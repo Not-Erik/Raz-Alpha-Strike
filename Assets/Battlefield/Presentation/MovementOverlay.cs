@@ -1,0 +1,172 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace AlphaStrike.Battlefield
+{
+    internal sealed class MovementOverlay
+    {
+        private readonly Color32 Fill = new(0xD4, 0xA3, 0x4F, 26);
+        private readonly Color32 Ink = new(0xD4, 0xA3, 0x4F, 255);
+        private readonly Vector3[] corners = new Vector3[6];
+        private readonly List<Vector3> vertices = new();
+        private readonly List<Color32> colors = new();
+        private readonly List<int> indices = new();
+        private readonly Material reachMaterial, routeMaterial;
+        private readonly Mesh reach, locked, preview;
+        private readonly Transform parent;
+
+        internal MovementOverlay(Transform parent)
+        {
+            this.parent = parent;
+            var shader = Resources.Load<Shader>("MovementInk");
+            reachMaterial = new Material(shader);
+            routeMaterial = new Material(shader) { renderQueue = reachMaterial.renderQueue + 1 };
+            reach = Create("Reachable tiles", reachMaterial);
+            locked = Create("Locked route", routeMaterial);
+            preview = Create("Preview route", routeMaterial);
+            for (int i = 0; i < corners.Length; i++)
+            {
+                float angle = i * Mathf.PI / 3;
+                corners[i] = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * 0.99f;
+            }
+        }
+
+        internal void DrawPlan(BattlefieldMap map, MovementPlan plan, float elevationStep)
+        {
+            Reset();
+            if (!plan.ChoosingFacing)
+                for (int row = 0; row < map.Height; row++)
+                for (int col = 0; col < map.Width; col++)
+                {
+                    var hex = Hex.FromOffset(col, row);
+                    if (!plan.IsReachable(hex) || hex.Equals(plan.Destination)) continue;
+                    HexTile(Position(map, hex, elevationStep) + Vector3.up * 0.012f);
+                }
+            Upload(reach);
+            DrawRoute(locked, map, plan.LockedPath, elevationStep, false);
+        }
+
+        internal void DrawPreview(BattlefieldMap map, IReadOnlyList<Hex> path, float elevationStep) =>
+            DrawRoute(preview, map, path, elevationStep, true);
+
+        internal void Clear()
+        {
+            reach.Clear();
+            locked.Clear();
+            preview.Clear();
+        }
+
+        internal void Dispose()
+        {
+            foreach (var mesh in new[] { reach, locked, preview }) Object.Destroy(mesh);
+            Object.Destroy(reachMaterial);
+            Object.Destroy(routeMaterial);
+        }
+
+        private Mesh Create(string name, Material material)
+        {
+            var obj = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+            obj.transform.SetParent(parent, false);
+            var mesh = new Mesh { name = name };
+            mesh.MarkDynamic();
+            obj.GetComponent<MeshFilter>().sharedMesh = mesh;
+            obj.GetComponent<MeshRenderer>().sharedMaterial = material;
+            return mesh;
+        }
+
+        private void HexTile(Vector3 center)
+        {
+            const float innerScale = 0.94f;
+            int start = vertices.Count;
+            Vertex(center, Fill);
+            for (int edge = 0; edge < 6; edge++) Vertex(center + corners[edge] * innerScale, Fill);
+            for (int edge = 0; edge < 6; edge++)
+            {
+                int next = (edge + 1) % 6;
+                Triangle(start, start + edge + 1, start + next + 1);
+                Quad(center + corners[edge], center + corners[next],
+                    center + corners[next] * innerScale, center + corners[edge] * innerScale);
+            }
+        }
+
+        private void DrawRoute(Mesh mesh, BattlefieldMap map, IReadOnlyList<Hex> path, float elevationStep, bool dashed)
+        {
+            Reset();
+            for (int i = 1; i < path.Count; i++)
+            {
+                var a = Position(map, path[i - 1], elevationStep) + Vector3.up * 0.028f;
+                var b = Position(map, path[i], elevationStep) + Vector3.up * 0.028f;
+                var flat = new Vector3(b.x - a.x, 0, b.z - a.z);
+                var wing = new Vector3(-flat.z, 0, flat.x).normalized * 0.055f;
+                var nearEdge = a + flat * 0.5f;
+                var farEdge = b - flat * 0.5f;
+                Strip(a, nearEdge, wing, dashed);
+                if (!Mathf.Approximately(nearEdge.y, farEdge.y)) Strip(nearEdge, farEdge, wing, dashed);
+                Strip(farEdge, b, wing, dashed);
+            }
+            Upload(mesh);
+        }
+
+        private void Strip(Vector3 start, Vector3 end, Vector3 wing, bool dashed)
+        {
+            if (!dashed)
+            {
+                Quad(start - wing, start + wing, end + wing, end - wing);
+                return;
+            }
+            int count = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(start, end) / 0.30f));
+            for (int dash = 0; dash < count; dash++)
+            {
+                var a = Vector3.Lerp(start, end, (float)dash / count);
+                var b = Vector3.Lerp(start, end, (dash + 0.62f) / count);
+                Quad(a - wing, a + wing, b + wing, b - wing);
+            }
+        }
+
+        internal static Vector3 Position(BattlefieldMap map, Hex hex, float step)
+        {
+            var (x, z) = hex.ToPlane();
+            return new Vector3((float)x, map[hex].Elevation * step, (float)z);
+        }
+
+        private void Reset()
+        {
+            vertices.Clear();
+            colors.Clear();
+            indices.Clear();
+        }
+
+        private void Upload(Mesh mesh)
+        {
+            mesh.Clear();
+            if (vertices.Count == 0) return;
+            mesh.SetVertices(vertices);
+            mesh.SetColors(colors);
+            mesh.SetTriangles(indices, 0);
+        }
+
+        private void Vertex(Vector3 vertex, Color32 color)
+        {
+            vertices.Add(vertex);
+            colors.Add(color);
+        }
+
+        private void Triangle(int a, int b, int c)
+        {
+            indices.Add(a);
+            indices.Add(b);
+            indices.Add(c);
+        }
+
+        private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            int start = vertices.Count;
+            Vertex(a, Ink);
+            Vertex(b, Ink);
+            Vertex(c, Ink);
+            Vertex(d, Ink);
+            Triangle(start, start + 1, start + 2);
+            Triangle(start, start + 2, start + 3);
+        }
+    }
+}

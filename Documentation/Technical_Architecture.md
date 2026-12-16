@@ -35,3 +35,7 @@ Columns share a mesh and four terrain materials. A baked texture supplies the to
 ## Phase 1B units
 
 UnitDefinition provides stable identity and display data. UnitState stores team, hex and facing. UnitRoster owns occupancy and selection, rejecting duplicate hexes and foreign selection. Unity presentation resolves the definition ID to a private mesh set and owns colliders, team base, shared materials and LODGroup. Test pieces use prototype definition data without rulebook stats. Team colors are independent of the shared body material. Unit placement is a fixture, with no movement or terrain legality rules.
+
+## Phase 1C movement
+
+MovementPlan searches the bounded axial map for cheapest costs from the current waypoint using a stable row-major tie break. It caches distances and parent links until a waypoint changes, then computes paths on hover changes. The plan owns provisional state. UnitRoster commits occupancy, facing and the activation only on confirmation, and a roster revision invalidates stale plans. Presentation reuses meshes for translucent reachable cells and route ribbons, uses a 50% transparent LOD piece for the destination, and keeps the two-button action bar in screen space.

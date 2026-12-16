@@ -26,9 +26,12 @@ namespace AlphaStrike.Battlefield
         private Material highlight;
         private BattlefieldMap map;
         private BattlefieldUnits units;
+        private MovementInteraction movement;
+        private Hex? previousHover, previousTerrainSelection;
         private float lastUnitClick = float.NegativeInfinity;
         private Vector2 rightPress;
         private bool rightDragged;
+        private bool rightStartedOverUi, middleStartedOverUi;
         private const int UnitPickingLayer = 2; // Ignore Raycast unless the unit mask is explicit.
         private GameObject terrainRoot;
         private PrototypeHud hud;
@@ -52,6 +55,7 @@ namespace AlphaStrike.Battlefield
             highlight = CreateMaterial(PrototypeHud.Amber);
             hud = PrototypeHud.Create(transform, ShowMap);
             units = new BattlefieldUnits(mesh, terrainShader);
+            movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep);
             ShowMap(MapSize.Small);
             if (!Application.isEditor && Array.IndexOf(Environment.GetCommandLineArgs(), AtlasBenchmark.Flag) >= 0)
                 StartCoroutine(gameObject.AddComponent<AtlasBenchmark>().Measure(this));
@@ -83,6 +87,8 @@ namespace AlphaStrike.Battlefield
 
         private void ShowMap(MapSize size, int benchmarkCount)
         {
+            movement.Cancel();
+            previousHover = previousTerrainSelection = null;
             if (terrainRoot != null)
             {
                 terrainRoot.SetActive(false);
@@ -145,56 +151,90 @@ namespace AlphaStrike.Battlefield
                 if (keys.escapeKey.wasPressedThisFrame) ClearSelection();
             }
             var mouse = Mouse.current;
-            if (mouse != null && !hud.Contains(mouse.position.ReadValue()))
-            {
-                var delta = mouse.delta.ReadValue();
-                if (mouse.rightButton.isPressed) { orbit += delta.x * 0.25f; pitch -= delta.y * 0.2f; }
-                if (mouse.middleButton.isPressed)
-                    pan -= delta * (2 * zoom / Mathf.Max(1, Screen.height)) / Mathf.Max(0.001f, zoom * Time.unscaledDeltaTime);
-                scroll = Mathf.Clamp(mouse.scroll.y.ReadValue(), -3f, 3f);
-            }
             if (mouse != null)
             {
                 Vector2 cursor = mouse.position.ReadValue();
-                if (mouse.rightButton.wasPressedThisFrame) { rightPress = cursor; rightDragged = false; }
+                bool mouseOverUi = hud.Contains(cursor);
+                if (mouse.rightButton.wasPressedThisFrame)
+                {
+                    rightPress = cursor;
+                    rightDragged = false;
+                    rightStartedOverUi = mouseOverUi;
+                }
+                if (mouse.middleButton.wasPressedThisFrame) middleStartedOverUi = mouseOverUi;
+                if (!mouseOverUi)
+                {
+                    Vector2 delta = mouse.delta.ReadValue();
+                    if (mouse.rightButton.isPressed && !rightStartedOverUi)
+                    {
+                        orbit += delta.x * 0.25f;
+                        pitch -= delta.y * 0.2f;
+                    }
+                    if (mouse.middleButton.isPressed && !middleStartedOverUi)
+                        pan -= delta * (2 * zoom / Mathf.Max(1, Screen.height)) / Mathf.Max(0.001f, zoom * Time.unscaledDeltaTime);
+                    scroll = Mathf.Clamp(mouse.scroll.y.ReadValue(), -3f, 3f);
+                }
                 if ((cursor - rightPress).sqrMagnitude > 16) rightDragged = true;
-                if (mouse.rightButton.wasReleasedThisFrame && !rightDragged && !hud.Contains(cursor)) ClearSelection();
+                if (mouse.rightButton.wasReleasedThisFrame && !rightDragged && !rightStartedOverUi && !mouseOverUi)
+                {
+                    if (movement.Active) movement.Undo();
+                    else ClearSelection();
+                }
             }
             MoveCamera(pan, orbit, pitch, scroll);
+            movement.PositionBar();
             var pointer = Pointer.current;
             if (pointer == null) return;
             Vector2 position = pointer.position.ReadValue();
             bool overUi = hud.Contains(position);
-            var hovered = overUi ? null : Pick(position, out _);
+            MeshRenderer tileRenderer = null;
+            var hovered = overUi ? null : Pick(position, out tileRenderer);
+            movement.Hover(hovered, position, overUi);
             if (!overUi && pointer.press.wasPressedThisFrame)
             {
                 var piece = PickUnit(position);
-                if (piece != null)
+                if (movement.Active)
                 {
-                    SelectUnit(piece, Time.unscaledTime);
+                    if (piece != null && piece == units.Selected && movement.CanFocusSelection &&
+                        Time.unscaledTime - lastUnitClick <= 0.35f)
+                    {
+                        FocusUnit(piece);
+                        lastUnitClick = float.NegativeInfinity;
+                    }
+                    else movement.Click(piece != null ? piece.State.Position : hovered);
                 }
+                else if (piece != null) SelectUnit(piece, Time.unscaledTime);
                 else
                 {
                     ClearSelection();
-                    var hex = Pick(position, out var renderer);
-                    SelectTerrain(hex, renderer);
+                    SelectTerrain(hovered, tileRenderer);
                 }
             }
-            hud.Inspect(Describe(hovered), Describe(selected));
+            if (!Nullable.Equals(previousHover, hovered) || !Nullable.Equals(previousTerrainSelection, selected))
+            {
+                hud.Inspect(Describe(hovered), Describe(selected));
+                previousHover = hovered;
+                previousTerrainSelection = selected;
+            }
         }
 
-        private void SelectUnit(UnitPiece piece, float clickTime)
+        internal MovementInteraction Movement => movement;
+
+        internal void SelectUnit(UnitPiece piece, float clickTime)
         {
-            if (piece == units.Selected && clickTime - lastUnitClick <= 0.35f)
-            {
-                focus = piece.transform.position;
-                zoom = 3f;
-                UpdateCamera();
-            }
+            if (piece == units.Selected && clickTime - lastUnitClick <= 0.35f) FocusUnit(piece);
             SelectTerrain(null, null);
             units.Select(piece);
             lastUnitClick = clickTime;
             hud.ShowUnit(units.Describe());
+            movement.Begin(map);
+        }
+
+        private void FocusUnit(UnitPiece piece)
+        {
+            focus = piece.transform.position;
+            zoom = 3f;
+            UpdateCamera();
         }
 
         private UnitPiece PickUnit(Vector2 position)
@@ -216,6 +256,7 @@ namespace AlphaStrike.Battlefield
 
         private void ClearSelection()
         {
+            movement.Cancel();
             units.Select(null);
             lastUnitClick = float.NegativeInfinity;
             hud.ShowUnit(null);
@@ -267,6 +308,7 @@ namespace AlphaStrike.Battlefield
         private void OnDestroy()
         {
             foreach (var material in materials.Values) Destroy(material);
+            movement?.Dispose();
             units?.Dispose();
             Destroy(highlight);
             Destroy(mesh);

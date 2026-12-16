@@ -1,0 +1,159 @@
+using System;
+using System.Collections.Generic;
+
+namespace AlphaStrike.Battlefield
+{
+    public sealed class MovementPlan
+    {
+        private readonly UnitRoster roster;
+        private readonly BattlefieldMap map;
+        private readonly int revision;
+        private readonly int allowance;
+        private readonly int[] distance, parent;
+        private readonly bool[] visited, minimum;
+        private readonly List<Hex> locked = new();
+        private readonly List<Hex> segment = new();
+        private readonly Stack<(int Count, int Spent, bool Minimum)> history = new();
+        private int spent;
+        private bool usedMinimum, cancelled;
+        private readonly IReadOnlyList<Hex> lockedView;
+
+        public UnitState Unit { get; }
+        public Hex Destination => locked[^1];
+        public IReadOnlyList<Hex> LockedPath => lockedView;
+        public int WaypointCount => history.Count;
+        public int Remaining => usedMinimum ? 0 : allowance - spent;
+        public bool ChoosingFacing { get; private set; }
+        public bool Active => !cancelled && roster.Revision == revision;
+        public bool CanUndo => ChoosingFacing || history.Count != 0;
+
+        internal MovementPlan(UnitRoster roster, BattlefieldMap map, UnitState unit, int allowance)
+        {
+            this.roster = roster;
+            this.map = map;
+            this.allowance = allowance;
+            revision = roster.Revision;
+            Unit = unit;
+            distance = new int[map.Count];
+            parent = new int[map.Count];
+            visited = new bool[map.Count];
+            minimum = new bool[map.Count];
+            lockedView = locked.AsReadOnly();
+            locked.Add(unit.Position);
+            Search();
+        }
+
+        public bool IsReachable(Hex hex) =>
+            Active && map.Contains(hex) && distance[Index(hex)] != int.MaxValue && CanStop(hex);
+
+        public bool Preview(Hex destination, List<Hex> output)
+        {
+            output.Clear();
+            if (ChoosingFacing || !IsReachable(destination)) return false;
+            for (int index = Index(destination); index >= 0; index = parent[index])
+                output.Add(HexAt(index));
+            output.Reverse();
+            return true;
+        }
+
+        public bool LockWaypoint(Hex target)
+        {
+            if (target.Equals(Destination) || !Preview(target, segment)) return false;
+            history.Push((locked.Count, spent, usedMinimum));
+            int index = Index(target);
+            usedMinimum = minimum[index];
+            spent += distance[index];
+            for (int i = 1; i < segment.Count; i++) locked.Add(segment[i]);
+            Search();
+            return true;
+        }
+
+        public bool LockDestination()
+        {
+            if (!Active || ChoosingFacing) return false;
+            ChoosingFacing = true;
+            return true;
+        }
+
+        public bool Undo()
+        {
+            if (!Active) return false;
+            if (ChoosingFacing) { ChoosingFacing = false; return true; }
+            if (history.Count == 0) return false;
+            var previous = history.Pop();
+            locked.RemoveRange(previous.Count, locked.Count - previous.Count);
+            spent = previous.Spent;
+            usedMinimum = previous.Minimum;
+            Search();
+            return true;
+        }
+
+        public void Cancel() => cancelled = true;
+
+        public bool Confirm(HexDirection facing) =>
+            Active && ChoosingFacing && (uint)facing < 6 &&
+            roster.Commit(this, Destination, facing);
+
+        private void Search()
+        {
+            Array.Fill(distance, int.MaxValue);
+            Array.Fill(parent, -1);
+            Array.Clear(visited, 0, visited.Length);
+            Array.Clear(minimum, 0, minimum.Length);
+            int start = Index(Destination);
+            distance[start] = 0;
+            int remaining = Remaining;
+
+            // On these small maps a stable row-major scan gives a deterministic tie break.
+            while (true)
+            {
+                int current = -1;
+                int best = int.MaxValue;
+                for (int index = 0; index < distance.Length; index++)
+                    if (!visited[index] && distance[index] < best)
+                    {
+                        current = index;
+                        best = distance[index];
+                    }
+                if (current < 0) break;
+                visited[current] = true;
+                var from = HexAt(current);
+                for (int direction = 0; direction < 6; direction++)
+                {
+                    var next = from.Neighbor((HexDirection)direction);
+                    if (!map.Contains(next) || !CanTraverse(next) ||
+                        !GroundMovement.TryCost(map[from], map[next], out int step) || step > remaining - best)
+                        continue;
+                    int index = Index(next);
+                    if (best + step >= distance[index]) continue;
+                    distance[index] = best + step;
+                    parent[index] = current;
+                }
+            }
+
+            // Minimum movement is a whole activation. It never extends a normal route.
+            if (history.Count != 0) return;
+            for (int direction = 0; direction < 6; direction++)
+            {
+                var next = Destination.Neighbor((HexDirection)direction);
+                if (!map.Contains(next) || !CanStop(next) ||
+                    !GroundMovement.TryCost(map[Destination], map[next], out _)) continue;
+                int index = Index(next);
+                if (distance[index] != int.MaxValue) continue;
+                distance[index] = allowance;
+                parent[index] = start;
+                minimum[index] = true;
+            }
+        }
+
+        private bool CanTraverse(Hex hex) => !roster.TryGet(hex, out var occupant) || occupant.Team == Unit.Team;
+        private bool CanStop(Hex hex) => !roster.TryGet(hex, out var occupant) || occupant == Unit;
+        private int Index(Hex hex)
+        {
+            var (column, row) = hex.ToOffset();
+            return row * map.Width + column;
+        }
+
+        private Hex HexAt(int index) => Hex.FromOffset(index % map.Width, index / map.Width);
+    }
+}

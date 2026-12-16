@@ -15,6 +15,10 @@ namespace AlphaStrike.Battlefield
         private RectTransform panel;
         private Text title, inspection, unitInfo;
         private RectTransform unitPanel;
+        private RectTransform movementBar;
+        private Button undoButton;
+        private RectTransform canvasRect;
+        private Canvas canvas;
         private string lastHover, lastSelection;
 
         internal static PrototypeHud Create(Transform parent, Action<MapSize> showMap)
@@ -27,7 +31,9 @@ namespace AlphaStrike.Battlefield
             }
             var canvasObject = new GameObject("Battlefield HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             canvasObject.transform.SetParent(parent, false);
-            canvasObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            hud.canvas = canvasObject.GetComponent<Canvas>();
+            hud.canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            hud.canvasRect = (RectTransform)canvasObject.transform;
             var scaler = canvasObject.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1100, 650);
@@ -84,7 +90,67 @@ namespace AlphaStrike.Battlefield
 
         internal bool Contains(Vector2 position) =>
             RectTransformUtility.RectangleContainsScreenPoint(panel, position) ||
-            (unitPanel.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(unitPanel, position));
+            (unitPanel.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(unitPanel, position)) ||
+            (movementBar != null && movementBar.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(movementBar, position));
+
+        internal void CreateMovementBar(Action undo, Action cancel)
+        {
+            movementBar = Box(canvasRect, "Movement actions", 0, 0, 104, 52);
+            movementBar.anchorMin = movementBar.anchorMax = new Vector2(0.5f, 0.5f);
+            movementBar.pivot = new Vector2(0.5f, 1f);
+            movementBar.gameObject.AddComponent<Image>().color = Graphite;
+            undoButton = MovementButton("Undo", "\u2190", Amber, undo);
+            MovementButton("Cancel", "X", new Color32(0xCF, 0x64, 0x64, 255), cancel);
+            HideMovementBar();
+        }
+
+        private Button MovementButton(string name, string glyph, Color color, Action action)
+        {
+            var rect = Box(movementBar, name, 0, 0, 48, 48);
+            var image = rect.gameObject.AddComponent<Image>();
+            image.color = Graphite;
+            var button = rect.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.onClick.AddListener(() => action());
+            var label = Label(rect, glyph, 0, 0, 48, 48, color);
+            label.alignment = TextAnchor.MiddleCenter;
+            label.fontSize = 26;
+            label.rectTransform.anchorMin = Vector2.zero;
+            label.rectTransform.anchorMax = Vector2.one;
+            label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
+            if (name == "Cancel")
+            {
+                rect.anchorMin = rect.anchorMax = new Vector2(1, 1);
+                rect.pivot = new Vector2(1, 1);
+            }
+            return button;
+        }
+
+        internal void PlaceMovementBar(Vector3 screen, bool canUndo)
+        {
+            if (screen.z <= 0 || screen.x < 0 || screen.x > Screen.width || screen.y < 0 || screen.y > Screen.height)
+            {
+                HideMovementBar();
+                return;
+            }
+            movementBar.gameObject.SetActive(true);
+            float dpiScale = Screen.dpi > 0 ? Mathf.Max(1f, Screen.dpi / 160f) : 1f;
+            float target = Mathf.Max(48f, 48f * dpiScale / canvas.scaleFactor);
+            movementBar.sizeDelta = new Vector2(target * 2, target);
+            for (int i = 0; i < 2; i++) ((RectTransform)movementBar.GetChild(i)).sizeDelta = Vector2.one * target;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screen, null, out var local);
+            Rect bounds = canvasRect.rect;
+            local.x = Mathf.Clamp(local.x, bounds.xMin + target, bounds.xMax - target);
+            local.y = Mathf.Clamp(local.y, bounds.yMin + target, bounds.yMax);
+            movementBar.anchoredPosition = local;
+            if (undoButton.interactable != canUndo)
+            {
+                undoButton.interactable = canUndo;
+                undoButton.GetComponentInChildren<Text>().color = canUndo ? Amber : new Color32(0x8C, 0x96, 0x9F, 255);
+            }
+        }
+
+        internal void HideMovementBar() => movementBar.gameObject.SetActive(false);
 
         internal void ShowUnit(string info)
         {

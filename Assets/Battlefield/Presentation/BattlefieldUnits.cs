@@ -5,10 +5,11 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed class BattlefieldUnits
     {
-        private readonly UnitDefinition atlas = new UnitDefinition("atlas", "Atlas");
+        private readonly UnitDefinition atlas = new UnitDefinition("atlas", "Atlas", groundMove: 8);
         private readonly Mesh[] atlasMeshes = new Mesh[4];
         private readonly Mesh baseMesh;
         private readonly Material allied, enemy, body, front, selection;
+        private readonly Material ghostTeam, ghostBody, ghostFront;
         private readonly List<UnitPiece> visuals = new();
         private GameObject root;
         private UnitRoster roster;
@@ -23,6 +24,9 @@ namespace AlphaStrike.Battlefield
             body = Paint(shader, new Color32(0x8C, 0x96, 0x9F, 255));
             front = Paint(shader, new Color32(0xEB, 0xE9, 0xE4, 255));
             selection = Paint(shader, PrototypeHud.Amber);
+            ghostTeam = GhostMaterial(allied);
+            ghostBody = GhostMaterial(body);
+            ghostFront = GhostMaterial(front);
             for (int i = 0; i < atlasMeshes.Length; i++)
             {
                 atlasMeshes[i] = Resources.Load<Mesh>($"Units/{atlas.Id}/LOD{i}");
@@ -94,10 +98,44 @@ namespace AlphaStrike.Battlefield
             return $"{state.Definition.DisplayName}  /  {state.Team}\nHex ({column}, {row})  /  {state.Facing}{model}";
         }
 
+        internal MovementPlan BeginMovement() => roster.BeginMovement(selected != null ? selected.State : null);
+
+        internal UnitPiece CreateGhost(Transform parent, UnitState unit)
+        {
+            var ghost = new GameObject("Destination preview").AddComponent<UnitPiece>();
+            ghost.transform.SetParent(parent, false);
+            ghost.Initialize(unit, atlasMeshes, baseMesh, ghostTeam, ghostBody, ghostFront, selection, ghost: true);
+            return ghost;
+        }
+
+        internal void ApplySelectedPosition(BattlefieldMap map, float elevationStep)
+        {
+            selected.transform.localPosition = MovementOverlay.Position(map, selected.State.Position, elevationStep);
+            selected.Face(selected.State.Facing);
+            Physics.SyncTransforms();
+        }
+
         internal void Dispose()
         {
-            foreach (var material in new[] { allied, enemy, body, front, selection })
+            foreach (var material in new[] { allied, enemy, body, front, selection, ghostTeam, ghostBody, ghostFront })
                 Object.Destroy(material);
+        }
+
+        private static Material GhostMaterial(Material source)
+        {
+            var material = new Material(source) { renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 2 };
+            Color color = source.GetColor("_BaseColor");
+            color.a = 0.5f;
+            material.SetColor("_BaseColor", color);
+            material.SetOverrideTag("RenderType", "Transparent");
+            material.SetFloat("_Surface", 1);
+            material.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            material.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            material.SetInt("_ZWrite", 0);
+            material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.SetShaderPassEnabled("ShadowCaster", false);
+            return material;
         }
 
         private static Material Paint(Shader shader, Color color)

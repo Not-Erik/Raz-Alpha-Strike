@@ -20,3 +20,7 @@ unity command script eval --code 'AlphaStrike.Battlefield.AtlasBenchmark.RunInPl
 ```
 
 The fixed 48 x 17 map uses one framing, four counts, 1.5 seconds of warm-up and 3 seconds of sampling per count. VSync is disabled and Application.targetFrameRate is uncapped during sampling. FPS and frame time are game-loop averages. UnityStats measures the whole Editor Game view, including terrain and HUD. The number of boxes inside the camera frustum is checked separately. These measurements are specific to this Editor configuration.
+
+## Phase 1C checks
+
+The Edit Mode filter exercises table costs and water/elevation combinations, minimum movement and slope limits, deterministic cheapest paths, occupancy, backtracking, allowance restoration, cancellation, stationary facing, stale plans and confirmation. The Play Mode filter loads the Battlefield and checks the reachable mesh, dashed preview geometry, translucent ghost, waypoint bar, undo and cancel buttons, facing snap, and deferred scene/roster updates. The development guide lists both Pipeline commands and how to retrieve the asynchronous Play Mode result.

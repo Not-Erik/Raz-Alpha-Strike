@@ -10,3 +10,7 @@ Pipeline validation passed five Edit Mode tests and the Play Mode map smoke chec
 ## 2026-12-15 - Phase 1B miniature foundation
 
 Added unit definition, occupancy, facing and selection logic; two team-based test pieces; a unit card and focus; private STL normalization; native LOD groups; and a repeatable miniature benchmark. Private sources and generated meshes are excluded from Git. Added three unit tests.
+
+## 2026-12-15 - Phase 1C movement planner
+
+Added deterministic ground BattleMech pathfinding, movement costs, occupancy and facing checks, waypoint planning with undo and cancel, a terrain-following preview, and confirmation-only movement. Documented verified AS:CE sources and the whole-cell adapter. Added Edit and Play Mode coverage.

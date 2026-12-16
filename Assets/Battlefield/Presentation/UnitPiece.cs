@@ -12,16 +12,19 @@ namespace AlphaStrike.Battlefield
         public UnitState State { get; private set; }
 
         public void Initialize(UnitState state, Mesh[] models, Mesh hex, Material team, Material body,
-            Material indicator, Material amber)
+            Material indicator, Material amber, bool ghost = false)
         {
             State = state;
             normalFront = indicator;
             selection = amber;
-            transform.localRotation = Quaternion.Euler(0, (int)state.Facing * 60, 0);
+            Face(state.Facing);
 
             AddMesh("Team base", hex, team, new Vector3(0, 0.12f, 0), new Vector3(0.80f, 0.12f, 0.80f));
-            ring = AddMesh("Selection rim", hex, amber, new Vector3(0, 0.035f, 0), new Vector3(0.89f, 0.03f, 0.89f));
-            ring.enabled = false;
+            if (!ghost)
+            {
+                ring = AddMesh("Selection rim", hex, amber, new Vector3(0, 0.035f, 0), new Vector3(0.89f, 0.03f, 0.89f));
+                ring.enabled = false;
+            }
             front = AddMesh("Front indicator", hex, indicator, new Vector3(0, 0.15f, 0.56f), new Vector3(0.13f, 0.03f, 0.13f));
 
             if (models == null)
@@ -42,10 +45,19 @@ namespace AlphaStrike.Battlefield
                 group.RecalculateBounds();
             }
 
+            if (ghost) return;
             var collider = gameObject.AddComponent<BoxCollider>();
             collider.center = Vector3.up * 0.72f;
             collider.size = new Vector3(1.15f, 1.44f, 1.15f);
         }
+
+        internal void ShowVisuals(bool visible)
+        {
+            for (int i = 0; i < transform.childCount; i++)
+                transform.GetChild(i).gameObject.SetActive(visible);
+        }
+
+        internal void Face(HexDirection direction) => transform.localRotation = Quaternion.Euler(0, (int)direction * 60, 0);
 
         public void SetSelected(bool value)
         {
