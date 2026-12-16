@@ -39,7 +39,7 @@ namespace AlphaStrike.Battlefield
         private PrototypeHud hud;
         private LineRenderer sightLine;
         private Material sightInk;
-        private UnitPiece shotTarget;
+        private UnitPiece shotTarget, clickedMeleeTarget;
         private MovementPlan highlightedPlan;
         private UnitState highlightedContact;
         private PhysicalAttackIntent highlightedIntent;
@@ -302,7 +302,8 @@ namespace AlphaStrike.Battlefield
                 }
                 if (movement.AttackIntent != PhysicalAttackIntent.None)
                 {
-                    movement.LockContact(piece?.State);
+                    if (piece != null && movement.Plan?.AttackTarget == piece.State) CombatShortcut(false);
+                    else movement.LockContact(piece?.State);
                     return false;
                 }
                 return movement.Press(piece != null ? piece.State.Position : hex, position, pointerId, false);
@@ -311,7 +312,12 @@ namespace AlphaStrike.Battlefield
             {
                 if (piece != null && piece.State.Team != units.Selected.State.Team)
                 {
-                    SelectTarget(piece);
+                    if (physicalSelected && shotTarget == piece && clickedMeleeTarget == piece) CombatShortcut(false);
+                    else
+                    {
+                        SelectTarget(piece);
+                        if (physicalSelected) clickedMeleeTarget = piece;
+                    }
                     return false;
                 }
                 if (!physicalSelected && hex.HasValue && map[hex.Value].BuildingHeight > 0 && piece == null)
@@ -623,6 +629,7 @@ namespace AlphaStrike.Battlefield
         {
             if (shotTarget != null) units.MarkTarget(shotTarget, false);
             shotTarget = null;
+            clickedMeleeTarget = null;
             shotBuilding = null;
             shotLegal = false;
             if (sightLine != null) sightLine.enabled = false;

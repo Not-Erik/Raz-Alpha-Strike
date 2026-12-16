@@ -128,7 +128,7 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
-        public IEnumerator DfaLocksAReachableMovedEnemyAndSpaceQueuesIt()
+        public IEnumerator DfaSecondClickQueuesAReachableMovedEnemyOnce()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -138,6 +138,11 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.CombatShortcut(true), Is.True, "Allied completes movement.");
             Assert.That(view.Hud.PressAction(6), Is.True);
             yield return null;
+            var charge = GameObject.Find("Action Charge").transform.Find("Icon").GetComponent<RawImage>();
+            var dfa = GameObject.Find("Action Dfa").transform.Find("Icon").GetComponent<RawImage>();
+            Assert.That(charge.texture.name, Is.EqualTo("charge"));
+            Assert.That(dfa.texture, Is.SameAs(charge.texture));
+            Assert.That(dfa.rectTransform.localEulerAngles.z, Is.EqualTo(270).Within(0.01f));
             Assert.That(view.Movement.Plan.PreviewAttack(allied.State, out var preview), Is.True);
             view.Movement.HoverContact(allied.State);
             Assert.That(view.CombatShortcut(false), Is.False, "Hover cannot confirm contact.");
@@ -145,11 +150,22 @@ namespace AlphaStrike.Battlefield
             Vector2 click = Camera.main.WorldToScreenPoint(allied.transform.position + Vector3.up * 0.4f);
             view.PressBoard(click, 1, 5);
             Assert.That(view.Movement.Plan.AttackTarget, Is.EqualTo(allied.State));
-            Assert.That(view.CombatShortcut(false), Is.True);
+            view.PressBoard(click, 1, 5.1f);
+            Assert.That(enemy.State.HasActed, Is.True);
+            Assert.That(view.CombatShortcut(false), Is.False, "The next activation cannot repeat the declaration.");
             Assert.That(enemy.State.Position, Is.EqualTo(preview.Destination));
             Assert.That(enemy.State.Facing, Is.EqualTo(preview.Facing));
             Assert.That(enemy.State.MovementAttackIntent, Is.EqualTo(PhysicalAttackIntent.Dfa));
             Assert.That(allied.State.Readout.Armor, Is.EqualTo(20));
+            Assert.That(view.CombatShortcut(true), Is.True);
+            Assert.That(view.CombatShortcut(true), Is.True);
+            Assert.That(view.PhysicalShortcut(), Is.True);
+            Vector2 meleeClick = Camera.main.WorldToScreenPoint(enemy.transform.position + Vector3.up * 0.4f);
+            view.PressBoard(meleeClick, 1, 6);
+            Assert.That(Pilot(), Is.EqualTo("Vale"), "First click selects the Melee target.");
+            view.PressBoard(meleeClick, 1, 6.1f);
+            Assert.That(Pilot(), Is.EqualTo("Reed"), "Second click declares and advances selection.");
+            Assert.That(view.CombatShortcut(false), Is.False);
         }
 
         private static Color BasePaint(GameObject unit) =>

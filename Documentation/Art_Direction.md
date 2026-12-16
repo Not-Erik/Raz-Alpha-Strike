@@ -15,3 +15,7 @@ Music direction Space Noir Jazz: 30% Gran Turismo lounge, 30% StarCraft Terran s
 ## Phase 1D tactical HUD implementation
 
 The landscape HUD uses compact Graphite & Amber panels. The selected card sits bottom left. Its compact layout uses one labeled row each for armor, structure and heat, a single row of four icon-and-counter targets, and wrapping nonempty ability groups. Selecting the unit name opens the detailed readout with PV, size, team and provenance. Mouse hover bolds and underlines the name and shows a hand pointer. Right-side drawers hold objectives, roster, events, settings and detail views. The contextual focus button is separate from movement undo and cancel, which remain in their world-anchored screen bar. Unit cards identify prototype statistics. UI scale is configurable, controls target at least 48 dp and final Android device validation remains open.
+
+## UI icons
+
+Lucide is the preferred UI icon source. Keep upstream SVGs locally and ship the Lucide license in StreamingAssets/ThirdPartyNotices. The action bar uses local white raster exports to preserve native Unity tinting and sizing. Charge adds a shaft to Lucide chevrons-right. DFA rotates that same icon 90 degrees downward. Reserve arrow-to-line icons for transport loading and unloading.

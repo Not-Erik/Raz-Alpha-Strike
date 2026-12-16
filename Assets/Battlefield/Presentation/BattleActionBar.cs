@@ -32,7 +32,7 @@ namespace AlphaStrike.Battlefield
             new(BattleAction.Skip, TurnPhase.Combat, 3, "Skip — pass this unit's attack (also Shift+Space).")
         };
         private readonly Button[] buttons;
-        private readonly ActionGlyph[] glyphs;
+        private readonly Graphic[] glyphs;
         private readonly HudHint[] hints;
         private readonly Func<BattleAction, string> reason;
         private readonly Func<BattleAction, bool> execute;
@@ -52,23 +52,50 @@ namespace AlphaStrike.Battlefield
             this.selectedAction = selectedAction;
             this.explain = explain;
             buttons = new Button[definitions.Length];
-            glyphs = new ActionGlyph[definitions.Length];
+            glyphs = new Graphic[definitions.Length];
             hints = new HudHint[definitions.Length];
             HudWidgets.Anchor(root, 0.5f, 0);
             for (int i = 0; i < definitions.Length; i++)
             {
                 Definition item = definitions[i];
                 var button = buttons[i] = HudWidgets.Button(root, "Action " + item.Id, "", () => Activate(item, true), label: false);
-                var glyph = glyphs[i] = HudWidgets.Rect(button.transform, "Icon").gameObject.AddComponent<ActionGlyph>();
-                HudWidgets.Fill(glyph.rectTransform);
-                glyph.raycastTarget = false;
-                glyph.Icon = item.Id;
+                glyphs[i] = CreateIcon(button.transform, item.Id);
                 var number = HudWidgets.Label(button.transform, "Hotkey", item.Key.ToString(), 11, HudWidgets.Secondary);
                 HudWidgets.Place(number.rectTransform, 4, 1, 12, 16);
                 hints[i] = button.gameObject.AddComponent<HudHint>();
                 hints[i].Show = hint;
             }
             Layout();
+        }
+
+        private static Graphic CreateIcon(Transform parent, BattleAction action)
+        {
+            var rect = HudWidgets.Rect(parent, "Icon");
+            string name = action switch
+            {
+                BattleAction.Ground => "chevron-right",
+                BattleAction.Sprint => "chevrons-right",
+                BattleAction.Charge or BattleAction.Dfa => "charge",
+                BattleAction.Physical => "boxing-glove",
+                BattleAction.Skip => "skip-forward",
+                _ => null
+            };
+            if (name == null)
+            {
+                HudWidgets.Fill(rect);
+                var glyph = rect.gameObject.AddComponent<ActionGlyph>();
+                glyph.Icon = action;
+                glyph.raycastTarget = false;
+                return glyph;
+            }
+
+            HudWidgets.Anchor(rect, 0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(24, 24);
+            if (action == BattleAction.Dfa) rect.localRotation = Quaternion.Euler(0, 0, -90);
+            var image = rect.gameObject.AddComponent<RawImage>();
+            image.texture = Resources.Load<Texture2D>("Lucide/" + name);
+            image.raycastTarget = false;
+            return image;
         }
 
         internal void Layout(float size = 0)
