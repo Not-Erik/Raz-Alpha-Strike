@@ -86,7 +86,7 @@ namespace AlphaStrike.Battlefield
             portrait.gameObject.SetActive(!string.IsNullOrEmpty(state.PilotName));
             nameHover.Refresh();
             stats.text = profile == null ? $"MV {definition.GroundMove}″" :
-                $"SK {profile.Skill}   MV {definition.GroundMove}″{(definition.JumpMove > 0 ? $"/{definition.JumpMove}j" : "")}   TMM {profile.Tmm}\n" +
+                $"SK {profile.Skill}   MV {definition.GroundMove}″{(definition.JumpMove > 0 ? $" / {definition.JumpMove}″j" : "")}   TMM {profile.Tmm}\n" +
                 $"S/M/L {profile.ShortDamage}/{profile.MediumDamage}/{profile.LongDamage}   OV {profile.Overheat}";
 
             BindReadout(armor, profile?.Armor ?? 0, data.Armor, HudWidgets.Secondary);

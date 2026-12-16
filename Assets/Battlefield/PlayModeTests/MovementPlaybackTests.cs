@@ -16,7 +16,6 @@ namespace AlphaStrike.Battlefield
             var unit = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
             view.Animation.Speed = PlaybackSpeed.Normal;
             view.SelectUnit(unit, 1);
-            Assert.That(view.Hud.PressAction(3), Is.False);
             Assert.That(view.Hud.PressAction(2), Is.True);
             var original = unit.transform.localPosition;
             var target = unit.State.Position.Neighbor(HexDirection.North);

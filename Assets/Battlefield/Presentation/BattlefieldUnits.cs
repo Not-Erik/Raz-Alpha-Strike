@@ -6,7 +6,6 @@ namespace AlphaStrike.Battlefield
     internal sealed class BattlefieldUnits
     {
         private readonly UnitDefinition atlas = PrototypeUnitData.Load();
-        private readonly UnitDefinition jumpingAtlas;
         private readonly Mesh[] atlasMeshes = new Mesh[4];
         private readonly Mesh baseMesh;
         private readonly Material allied, enemy, body, front, selection, targetRim;
@@ -20,7 +19,6 @@ namespace AlphaStrike.Battlefield
         internal BattlefieldUnits(Mesh baseMesh, Shader shader)
         {
             this.baseMesh = baseMesh;
-            jumpingAtlas = new UnitDefinition(atlas.Id, atlas.DisplayName, atlas.GroundMove, atlas.Profile, jumpMove: 8);
             allied = Paint(shader, new Color32(0x52, 0x89, 0xCB, 255));
             enemy = Paint(shader, new Color32(0xC9, 0x52, 0x52, 255));
             body = Paint(shader, new Color32(0x8C, 0x96, 0x9F, 255));
@@ -82,9 +80,8 @@ namespace AlphaStrike.Battlefield
         {
             var hex = Hex.FromOffset(column, row);
             Team team = index % 2 == 0 ? Team.Allied : Team.Enemy;
-            bool jumps = map.Width != (int)MapSize.Small || index == 2 || index == 5;
             string pilot = index switch { 0 => "Vale", 2 => "Reed", 3 => "Kestrel", 5 => "Quinn", _ => "Pilot" };
-            if (!roster.TryPlace(jumps ? jumpingAtlas : atlas, team, hex, facing ?? (HexDirection)(index % 6),
+            if (!roster.TryPlace(atlas, team, hex, facing ?? (HexDirection)(index % 6),
                 out var state, pilotName: pilot))
                 throw new System.InvalidOperationException($"Could not place test unit at {column},{row}.");
             var piece = new GameObject(index == 0 || index == 3 ? $"{team} Atlas" : $"{team} Atlas {index}").AddComponent<UnitPiece>();

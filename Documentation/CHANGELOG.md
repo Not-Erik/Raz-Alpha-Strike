@@ -52,3 +52,5 @@ Reproduced the covered TN 7 lane and corrected defender choices along successive
 ## Phase 2B.1 movement modes and action bar
 
 Added optional Sprint, direct Jump, Ground and Hold controls, committed-path playback, a compact action bar, pilot placeholders and the tactical action audit. Combat rolls and damage remain deferred.
+
+Loaded 8-inch Jump MV from the shared prototype Atlas fixture for all four test units. Added a scene regression that selects Jump and lands each unit in activation order.
