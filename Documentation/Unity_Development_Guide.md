@@ -119,3 +119,19 @@ unity command build run --target StandaloneWindows64 --output-path D:/UnityDev/A
 # Substitute the buildId returned above. Repeat until completed and check result.
 unity command build status --id build_dbba6cc4e25c
 ```
+
+## Phase 1A battlefield
+
+Open Assets/Scenes/Battlefield.unity. This is the Windows build entry scene. The SampleScene asset remains available.
+
+- Use the map buttons for 16 x 17, 32 x 17 and 48 x 17 fixtures. Hover a hex to inspect it. Left-click or tap to select it.
+- Pan with WASD, arrow keys or middle drag. Scroll to zoom. Right-drag horizontally to rotate and vertically to tilt. Q/E also rotate. F frames the map.
+- Run the following from the project root with the main Editor open and out of Play Mode. Poll recompilation before tests and poll the build using the returned ID. Use a fresh output directory or deliberately replace the previous output.
+
+```powershell
+unity command script recompile
+unity command script recompile_status
+unity command test run --mode editor --filter AlphaStrike.Battlefield.BattlefieldTests
+unity command build run --target StandaloneWindows64 --output-path D:/UnityDev/AlphaStrike-Artifacts/Phase1A/AlphaStrike.exe --confirm true
+unity command build status --id 'REPLACE_WITH_BUILD_ID'
+```

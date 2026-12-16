@@ -1,0 +1,1 @@
+{"name":"AlphaStrike.Battlefield.Tests","references":["AlphaStrike.Battlefield.Core"],"includePlatforms":["Editor"],"optionalUnityReferences":["TestAssemblies"],"noEngineReferences":true}

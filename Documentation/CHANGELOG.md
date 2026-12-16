@@ -1,3 +1,8 @@
 # Changelog
 ## 2026-12-15 — Design baseline v0.1
 Consolidated 15 design stages and latest decisions. Created human and Codex documentation, operating contract, specialist specifications and roadmap. No Unity project, implementation, build, rule verification or licensing review performed in this pass. Open decisions tracked in Game_Design and Rules_Reference. Future entries must distinguish design changes, code changes, test results and known issues.
+
+## 2026-12-15 - Phase 1A battlefield foundation
+
+Added the engine-independent hex core, three deterministic terrain fixtures, a shared-mesh URP battlefield, camera controls, terrain inspection and the Graphite & Amber prototype HUD. Added five Edit Mode cases and made Battlefield the startup scene. Added Git line-ending rules with binary formats preserved.
+Pipeline validation passed five Edit Mode tests and the Play Mode map smoke check. Windows x64 build succeeded with zero warnings and errors.

@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.unity text
+*.prefab text
+*.meta text
+*.png binary
+*.jpg binary
+*.tga binary
+*.fbx binary
+*.glb binary
+*.ogg binary
+*.wav binary
+*.docx binary
+*.pdf binary
