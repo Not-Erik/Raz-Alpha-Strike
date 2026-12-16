@@ -26,3 +26,7 @@ Added the data-bound Graphite & Amber tactical HUD, adjustable UI scale, unit ca
 ### Phase 1D playtest corrections
 
 Added remaining MV feedback and test deployments on both rough shelves. Verified default budget exhaustion and both directions through the scene's screen-space movement path. Kept AS:CE costs and the default deployment. Reduced the combat card to a compact name header, inline segmented readouts and a single critical row. Full information opens from the unit name. Empty ability groups stay hidden.
+
+### Final Phase 1D corrections
+
+Verified the default level-2 movement budgets on all three maps and added a playable Standard-map regression without changing movement costs. Added mouse-only name hover styling and a hand pointer. Registered Draconis Reach as the primary future campaign reference.

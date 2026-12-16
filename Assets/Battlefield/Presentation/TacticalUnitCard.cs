@@ -9,6 +9,7 @@ namespace AlphaStrike.Battlefield
     {
         private readonly RectTransform root, body, content, abilities, abilityContent;
         private readonly Button identity;
+        private readonly UnitNameHover nameHover;
         private readonly Text title, stats;
         private readonly (Text Label, Text Counter, SegmentTrack Track) armor, structure, heat;
         private readonly Button[] criticalButtons = new Button[4];
@@ -37,6 +38,8 @@ namespace AlphaStrike.Battlefield
             title = identity.GetComponentInChildren<Text>();
             title.alignment = TextAnchor.MiddleLeft;
             title.fontSize = 16;
+            nameHover = identity.gameObject.AddComponent<UnitNameHover>();
+            nameHover.Bind(title);
             body = HudWidgets.Scroll(root, "Unit stats scroll", out content);
             stats = HudWidgets.Label(content, "Unit statistics", "", 13);
             armor = Readout("Armor", HudWidgets.Ink);
@@ -74,6 +77,7 @@ namespace AlphaStrike.Battlefield
             var profile = definition.Profile;
             var data = state.Readout;
             title.text = definition.DisplayName;
+            nameHover.Refresh();
             stats.text = profile == null ? $"MV {definition.GroundMove}″" :
                 $"SK {profile.Skill}   MV {definition.GroundMove}″   TMM {profile.Tmm}\n" +
                 $"S/M/L {profile.ShortDamage}/{profile.MediumDamage}/{profile.LongDamage}   OV {profile.Overheat}";
@@ -134,6 +138,7 @@ namespace AlphaStrike.Battlefield
             root.sizeDelta = new Vector2(width, header + bodyViewport + tagViewport + footerGap + 2 * padding);
             root.anchoredPosition = new Vector2(10, 10);
             HudWidgets.Place((RectTransform)identity.transform, padding, 0, inner, header);
+            nameHover.Refresh();
             HudWidgets.Place(body, padding, header, inner, bodyViewport);
             HudWidgets.Place(abilities, padding, header + bodyViewport + footerGap, inner, tagViewport);
         }

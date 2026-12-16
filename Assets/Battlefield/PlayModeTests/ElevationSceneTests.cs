@@ -57,6 +57,27 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        [UnityTest]
+        public IEnumerator StandardDefaultDeploymentCanReachLevelTwoWithTwelveInches()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            GameObject.Find("Menu").GetComponent<Button>().onClick.Invoke();
+            GameObject.Find("Standard").GetComponent<Button>().onClick.Invoke();
+            yield return null;
+            var unit = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
+            Assert.That(unit.State.Position, Is.EqualTo(Hex.FromOffset(14, 7)));
+            Assert.That(unit.State.Definition.GroundMove, Is.EqualTo(12));
+            PickUnit(view, unit);
+            Vector2 target = ScreenAt(view, 12, 6, 0.72f);
+            Assert.That(view.PressBoard(target, 1, 4), Is.False);
+            Assert.That(GameObject.Find("Action hint").GetComponent<Text>().text, Does.Contain("0″ left"));
+            Assert.That(view.PressBoard(target, 1, 5), Is.True);
+            view.ReleaseBoard(target, 1);
+            Assert.That(unit.State.Position, Is.EqualTo(Hex.FromOffset(12, 6)));
+            Assert.That(unit.transform.position.y, Is.EqualTo(0.72f).Within(0.001f));
+        }
+
         private static void PickUnit(BattlefieldView view, UnitPiece unit)
         {
             var screen = Camera.main.WorldToScreenPoint(unit.transform.position + Vector3.up * 0.52f);

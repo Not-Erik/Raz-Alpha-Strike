@@ -5,6 +5,8 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -33,7 +35,9 @@ namespace AlphaStrike.Battlefield
             Assert.That(TextAt("Heat counter"), Is.EqualTo("0/4"));
             yield return null;
             Canvas.ForceUpdateCanvases();
-            AssertUiHit(GameObject.Find("Unit identity"));
+            var identity = GameObject.Find("Unit identity");
+            AssertUiHit(identity);
+            VerifyNameHover(identity);
             AssertUiHit(GameObject.Find("Engine"));
             Click("Unit identity");
             Assert.That(TextAt("Entry"), Does.Contain("PV 36").And.Contain("Size 4").And.Contain("Allied")
@@ -120,6 +124,33 @@ namespace AlphaStrike.Battlefield
             Assert.That(gauge.SegmentColor(0), Is.Not.EqualTo(empty));
             Object.Destroy(obj);
             yield return null;
+        }
+
+        private static void VerifyNameHover(GameObject identity)
+        {
+            var label = identity.GetComponentInChildren<Text>();
+            var hover = identity.GetComponent<UnitNameHover>();
+            var underline = label.transform.Find("Unit name underline");
+            Assert.That(label.fontStyle, Is.EqualTo(FontStyle.Normal));
+            Assert.That(underline.gameObject.activeSelf, Is.False);
+            var mouse = InputSystem.AddDevice<Mouse>();
+            try
+            {
+                hover.OnPointerEnter(new PointerEventData(EventSystem.current));
+                Assert.That(label.fontStyle, Is.EqualTo(FontStyle.Normal));
+                var data = new ExtendedPointerEventData(EventSystem.current) { device = mouse };
+                hover.OnPointerEnter(data);
+                Assert.That(label.fontStyle, Is.EqualTo(FontStyle.Bold));
+                Assert.That(underline.gameObject.activeSelf, Is.True);
+                Assert.That(((RectTransform)underline).rect.width, Is.GreaterThan(0));
+                hover.OnPointerExit(data);
+                Assert.That(label.fontStyle, Is.EqualTo(FontStyle.Normal));
+                Assert.That(underline.gameObject.activeSelf, Is.False);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(mouse);
+            }
         }
 
         private static void AssertUiHit(GameObject target)
