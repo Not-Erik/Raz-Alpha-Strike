@@ -32,3 +32,7 @@ Added remaining MV feedback and test deployments on both rough shelves. Verified
 Verified the default level-2 movement budgets on all three maps and added a playable Standard-map regression without changing movement costs. Added mouse-only name hover styling and a hand pointer. Registered Draconis Reach as the primary future campaign reference.
 
 Verified the 18-inch Small-map route to level 2, restored the 12-inch prototype allowance and removed temporary diagnostics.
+
+## Campaign specification and Phase 1 completion
+
+Registered [Campaign Rules](Campaign_Rules.md) as authoritative and reconciled earlier references. Recorded Phase 1 completion at 7ae590f.
