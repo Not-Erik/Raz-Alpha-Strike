@@ -5,7 +5,7 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed class BattlefieldUnits
     {
-        private readonly UnitDefinition atlas = new UnitDefinition("atlas", "Atlas", groundMove: 8);
+        private readonly UnitDefinition atlas = new UnitDefinition("atlas", "Atlas", groundMove: 12);
         private readonly Mesh[] atlasMeshes = new Mesh[4];
         private readonly Mesh baseMesh;
         private readonly Material allied, enemy, body, front, selection;

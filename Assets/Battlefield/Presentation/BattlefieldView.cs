@@ -27,6 +27,7 @@ namespace AlphaStrike.Battlefield
         private BattlefieldMap map;
         private BattlefieldUnits units;
         private MovementInteraction movement;
+        private Pointer facingPointer;
         private Hex? previousHover, previousTerrainSelection;
         private float lastUnitClick = float.NegativeInfinity;
         private Vector2 rightPress;
@@ -183,14 +184,16 @@ namespace AlphaStrike.Battlefield
             }
             MoveCamera(pan, orbit, pitch, scroll);
             movement.PositionBar();
-            var pointer = Pointer.current;
+            if (facingPointer != null && (!facingPointer.added || !facingPointer.enabled)) AbortFacingGesture();
+            if (facingPointer != null && !movement.IsHolding(facingPointer.deviceId)) facingPointer = null;
+            var pointer = facingPointer ?? Pointer.current;
             if (pointer == null) return;
             Vector2 position = pointer.position.ReadValue();
             bool overUi = hud.Contains(position);
             MeshRenderer tileRenderer = null;
             var hovered = overUi ? null : Pick(position, out tileRenderer);
             movement.Hover(hovered, position, overUi);
-            if (!overUi && pointer.press.wasPressedThisFrame)
+            if (facingPointer == null && !overUi && pointer.press.wasPressedThisFrame)
             {
                 var piece = PickUnit(position);
                 if (movement.Active)
@@ -201,7 +204,8 @@ namespace AlphaStrike.Battlefield
                         FocusUnit(piece);
                         lastUnitClick = float.NegativeInfinity;
                     }
-                    else movement.Click(piece != null ? piece.State.Position : hovered);
+                    else if (movement.Press(piece != null ? piece.State.Position : hovered, position, pointer.deviceId, overUi))
+                        facingPointer = pointer;
                 }
                 else if (piece != null) SelectUnit(piece, Time.unscaledTime);
                 else
@@ -210,6 +214,13 @@ namespace AlphaStrike.Battlefield
                     SelectTerrain(hovered, tileRenderer);
                 }
             }
+            if (facingPointer != null && pointer.press.wasReleasedThisFrame)
+            {
+                movement.Release(pointer.deviceId, overUi);
+                facingPointer = null;
+            }
+            else if (facingPointer != null && !pointer.press.isPressed) AbortFacingGesture();
+
             if (!Nullable.Equals(previousHover, hovered) || !Nullable.Equals(previousTerrainSelection, selected))
             {
                 hud.Inspect(Describe(hovered), Describe(selected));
@@ -217,6 +228,19 @@ namespace AlphaStrike.Battlefield
                 previousTerrainSelection = selected;
             }
         }
+
+        private void AbortFacingGesture()
+        {
+            movement?.AbortHold();
+            facingPointer = null;
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused) AbortFacingGesture();
+        }
+
+        private void OnDisable() => AbortFacingGesture();
 
         internal MovementInteraction Movement => movement;
 

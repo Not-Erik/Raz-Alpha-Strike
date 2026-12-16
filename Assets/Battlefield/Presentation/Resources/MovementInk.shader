@@ -30,6 +30,8 @@ Shader "AlphaStrike/Movement Ink"
                 #ifndef UNITY_COLORSPACE_GAMMA
                 input.color.rgb = SRGBToLinear(input.color.rgb);
                 #endif
+                // Keep the palette color in mesh data. Brighten this shared unlit pass only.
+                input.color.rgb = saturate(input.color.rgb * 1.10h);
                 return input.color;
             }
             ENDHLSL

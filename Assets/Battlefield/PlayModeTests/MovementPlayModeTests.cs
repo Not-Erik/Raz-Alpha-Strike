@@ -10,7 +10,7 @@ namespace AlphaStrike.Battlefield
     public sealed class MovementPlayModeTests
     {
         [UnityTest]
-        public IEnumerator MovementInteractionUpdatesBoardOnlyOnFinalClick()
+        public IEnumerator MovementInteractionCommitsOnlyOnCapturedRelease()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -21,7 +21,11 @@ namespace AlphaStrike.Battlefield
             view.SelectUnit(piece, Time.unscaledTime);
             var movement = view.Movement;
             Assert.That(movement.Active, Is.True);
-            Assert.That(GameObject.Find("Reachable tiles").GetComponent<MeshFilter>().sharedMesh.vertexCount, Is.GreaterThan(0));
+            Assert.That(piece.State.Definition.GroundMove, Is.EqualTo(12));
+            var reach = GameObject.Find("Reachable tiles").GetComponent<MeshFilter>().sharedMesh;
+            // Each reachable hex contributes 7 fill, 24 edge and 12 center-mark vertices.
+            Assert.That(reach.vertexCount, Is.EqualTo(95 * 43));
+            Assert.That(reach.colors32[0].a, Is.EqualTo(38));
             movement.Hover(next, Vector2.zero, false);
             Assert.That(GameObject.Find("Preview route").GetComponent<MeshFilter>().sharedMesh.vertexCount, Is.GreaterThan(0));
             var ghost = GameObject.Find("Destination preview");
@@ -29,19 +33,27 @@ namespace AlphaStrike.Battlefield
             Assert.That(ghost.GetComponentInChildren<MeshRenderer>().sharedMaterial.GetColor("_BaseColor").a, Is.EqualTo(0.5f));
             Assert.That(ghost.GetComponentInChildren<Collider>(), Is.Null);
 
-            movement.Click(next);
+            Vector2 press = Camera.main.WorldToScreenPoint(ghost.transform.position);
+            Assert.That(movement.Press(next, press, 1, false), Is.False);
+            movement.Release(1, false);
+            Assert.That(piece.State.Position, Is.EqualTo(start));
             Assert.That(GameObject.Find("Locked route").GetComponent<MeshFilter>().sharedMesh.vertexCount, Is.GreaterThan(0));
-            movement.Click(next);
+            Assert.That(movement.Press(next, press, 1, false), Is.True);
             var undo = GameObject.Find("Undo").GetComponent<Button>();
             Assert.That(undo.GetComponentInChildren<Text>().rectTransform.rect.height, Is.GreaterThan(0));
             undo.onClick.Invoke();
+            movement.Release(1, false);
             Assert.That(piece.State.Position, Is.EqualTo(start));
             Assert.That(piece.transform.position, Is.EqualTo(oldPosition));
-            movement.Click(next);
+            Assert.That(movement.Press(next, press, 1, false), Is.True);
+            movement.Hover(null, press + Vector2.right * 3, false);
+            Assert.That(Mathf.DeltaAngle(0, ghost.transform.eulerAngles.y), Is.EqualTo(0).Within(0.001));
             var plane = ghost.transform.position;
             var east = Camera.main.WorldToScreenPoint(plane + Vector3.right + Vector3.forward * 0.5f);
             movement.Hover(null, east, false);
-            movement.Click(null);
+            movement.Release(2, false);
+            Assert.That(piece.State.Position, Is.EqualTo(start));
+            movement.Release(1, false);
             Assert.That(piece.State.Position, Is.EqualTo(next));
             Assert.That(piece.State.Facing, Is.EqualTo(HexDirection.NorthEast));
             Assert.That(piece.transform.position, Is.Not.EqualTo(oldPosition));
@@ -57,13 +69,46 @@ namespace AlphaStrike.Battlefield
             var start = piece.State.Position;
             view.SelectUnit(piece, Time.unscaledTime);
             var movement = view.Movement;
-            movement.Click(start.Neighbor(HexDirection.North));
+            var next = start.Neighbor(HexDirection.North);
+            movement.Press(next, Vector2.zero, 1, false);
+            Assert.That(movement.Press(next, Vector2.zero, 1, false), Is.True);
             GameObject.Find("Cancel").GetComponent<Button>().onClick.Invoke();
+            movement.Release(1, false);
             Assert.That(movement.Active, Is.False);
             Assert.That(piece.State.Position, Is.EqualTo(start));
             Assert.That(piece.State.HasActed, Is.False);
             view.SelectUnit(piece, Time.unscaledTime + 1);
             Assert.That(movement.Active, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator UiAndLostPointerCannotConfirmMovement()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            var piece = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
+            var start = piece.State.Position;
+            var next = start.Neighbor(HexDirection.North);
+            view.SelectUnit(piece, Time.unscaledTime);
+            var movement = view.Movement;
+
+            Assert.That(movement.Press(next, Vector2.zero, 1, true), Is.False);
+            movement.Release(1, false);
+            Assert.That(GameObject.Find("Locked route").GetComponent<MeshFilter>().sharedMesh.vertexCount, Is.Zero);
+            movement.Press(next, Vector2.zero, 1, false);
+            Assert.That(movement.Press(next, Vector2.zero, 1, false), Is.True);
+            movement.Release(1, true);
+            Assert.That(movement.IsHolding(1), Is.False);
+            Assert.That(piece.State.Position, Is.EqualTo(start));
+
+            Assert.That(movement.Press(next, Vector2.zero, 1, false), Is.True);
+            movement.AbortHold();
+            movement.Release(1, false);
+            Assert.That(piece.State.Position, Is.EqualTo(start));
+            Assert.That(piece.State.HasActed, Is.False);
+            Assert.That(movement.Press(next, Vector2.zero, 1, false), Is.True);
+            movement.Release(1, false);
+            Assert.That(piece.State.Position, Is.EqualTo(next));
         }
     }
 }

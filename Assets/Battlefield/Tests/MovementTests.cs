@@ -146,6 +146,30 @@ namespace AlphaStrike.Battlefield
             Assert.That(unit.Facing, Is.EqualTo(HexDirection.NorthWest));
         }
 
+        [TestCase(8, 2, 0, 0)]
+        [TestCase(12, 7, 4, 3)]
+        public void StartingFixtureReachabilityReflectsTheAllowance(int allowance, int woods, int water, int raised)
+        {
+            var map = BattlefieldMap.CreateFixture(MapSize.Small);
+            var roster = new UnitRoster(map);
+            var unit = Place(roster, Hex.FromOffset(6, 7), allowance);
+            Place(roster, Hex.FromOffset(10, 9), allowance, Team.Enemy);
+            var plan = roster.BeginMovement(unit);
+            var counts = new Dictionary<string, int> { { "woods", 0 }, { "water", 0 }, { "raised", 0 } };
+            for (int row = 0; row < map.Height; row++)
+            for (int col = 0; col < map.Width; col++)
+            {
+                var hex = Hex.FromOffset(col, row);
+                if (!plan.IsReachable(hex)) continue;
+                var tile = map[hex];
+                if (counts.ContainsKey(tile.TerrainId)) counts[tile.TerrainId]++;
+                if (tile.Elevation > 0) counts["raised"]++;
+            }
+            Assert.That(counts["woods"], Is.EqualTo(woods));
+            Assert.That(counts["water"], Is.EqualTo(water));
+            Assert.That(counts["raised"], Is.EqualTo(raised));
+        }
+
         private static BattlefieldMap ClearMap() => BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0));
 
         private static UnitState Place(UnitRoster roster, Hex hex, int allowance, Team team = Team.Allied)

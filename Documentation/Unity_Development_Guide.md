@@ -156,9 +156,9 @@ Click or tap a unit to select it and show the bottom-left info panel. Double-cli
 
 ## Phase 1C movement planner
 
-Select a friendly unit with a remaining activation. Hover a reachable hex for its cheapest path and translucent destination. Click to lock a waypoint, then add more waypoints within the remaining allowance. Click the last locked destination again to enter facing selection. For a stationary facing change, click the unit's origin after the double-click focus interval. Mouse direction relative to the ghost snaps to a world-space hexside once outside the dead zone. Click the board to confirm. Confirmation commits both position and facing.
+Select a friendly unit with a remaining activation. Amber pluses mark reachable hexes. Hover to preview the cheapest path. Click a tile to lock a waypoint and click other reachable tiles to extend the route. Press and hold the last waypoint, move the pointer beyond the dead zone to snap the ghost to a world-space hexside, then release on the board to commit position and facing. For stationary facing, hold at the origin after the double-click focus interval.
 
-The amber arrow and stationary right-click undo the last waypoint, or return from facing selection to planning. The red X and Escape cancel. UI clicks stay within the UI. The existing camera controls are unchanged, including double-click focus at the start of a plan. Selecting a different unit during planning requires cancellation first. Each friendly fixture gets one activation per map load. The directional input path accepts a pointer position. Directional touch gestures and device testing are pending.
+The amber arrow and stationary right-click undo the last waypoint, or return from facing selection to planning. The red X and Escape cancel. A press that starts on UI cannot confirm movement. Releasing a board hold over UI or losing focus returns to planning with the route intact. The existing camera controls are unchanged, including double-click focus at the start of a plan. Selecting a different unit during planning requires cancellation first. Each friendly fixture gets one activation per map load. The directional input path accepts a pointer position. Directional touch gestures and device testing are pending.
 
 ```powershell
 unity command test run --mode editor --filter AlphaStrike.Battlefield

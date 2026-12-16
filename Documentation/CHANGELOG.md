@@ -14,3 +14,7 @@ Added unit definition, occupancy, facing and selection logic; two team-based tes
 ## 2026-12-15 - Phase 1C movement planner
 
 Added deterministic ground BattleMech pathfinding, movement costs, occupancy and facing checks, waypoint planning with undo and cancel, a terrain-following preview, and confirmation-only movement. Documented verified AS:CE sources and the whole-cell adapter. Added Edit and Play Mode coverage.
+
+### Phase 1C playtest corrections
+
+Raised the test allowance to 12 inches with existing terrain rules intact. Added center pluses, 15% fill and brighter shared unlit ink. A board press on the last waypoint captures facing and release commits. UI, lost capture and cancellation cannot commit a move. Added reachability and input regressions.

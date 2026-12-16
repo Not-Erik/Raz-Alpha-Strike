@@ -5,7 +5,7 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed class MovementOverlay
     {
-        private readonly Color32 Fill = new(0xD4, 0xA3, 0x4F, 26);
+        private readonly Color32 Fill = new(0xD4, 0xA3, 0x4F, 38);
         private readonly Color32 Ink = new(0xD4, 0xA3, 0x4F, 255);
         private readonly Vector3[] corners = new Vector3[6];
         private readonly List<Vector3> vertices = new();
@@ -39,7 +39,7 @@ namespace AlphaStrike.Battlefield
                 for (int col = 0; col < map.Width; col++)
                 {
                     var hex = Hex.FromOffset(col, row);
-                    if (!plan.IsReachable(hex) || hex.Equals(plan.Destination)) continue;
+                    if (!plan.IsReachable(hex)) continue;
                     HexTile(Position(map, hex, elevationStep) + Vector3.up * 0.012f);
                 }
             Upload(reach);
@@ -87,7 +87,21 @@ namespace AlphaStrike.Battlefield
                 Quad(center + corners[edge], center + corners[next],
                     center + corners[next] * innerScale, center + corners[edge] * innerScale);
             }
+            DrawCenterMark(center);
         }
+
+        private void DrawCenterMark(Vector3 center)
+        {
+            const float arm = 0.15f;
+            const float halfWidth = 0.035f;
+            MarkRect(center, -arm, arm, -halfWidth, halfWidth);
+            MarkRect(center, -halfWidth, halfWidth, -arm, -halfWidth);
+            MarkRect(center, -halfWidth, halfWidth, halfWidth, arm);
+        }
+
+        private void MarkRect(Vector3 center, float x0, float x1, float z0, float z1) =>
+            Quad(center + new Vector3(x0, 0, z0), center + new Vector3(x1, 0, z0),
+                center + new Vector3(x1, 0, z1), center + new Vector3(x0, 0, z1));
 
         private void DrawRoute(Mesh mesh, BattlefieldMap map, IReadOnlyList<Hex> path, float elevationStep, bool dashed)
         {

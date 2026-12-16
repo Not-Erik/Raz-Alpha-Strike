@@ -19,7 +19,9 @@ namespace AlphaStrike.Battlefield
         private Hex? lastHover;
         private HexDirection facing;
         private Vector2? lastPointer;
-        private Vector2 currentPointer;
+        private Vector2 facingPress;
+        private int? facingPointerId;
+        private const float FacingDeadZonePixels = 6f;
         private bool showingStationaryGhost;
 
         internal MovementInteraction(BattlefieldUnits units, PrototypeHud hud, Transform parent, Camera camera, float elevationStep)
@@ -58,17 +60,18 @@ namespace AlphaStrike.Battlefield
         internal void Hover(Hex? hex, Vector2 pointer, bool overUi)
         {
             if (!Active) return;
-            currentPointer = pointer;
             if (plan.ChoosingFacing)
             {
                 // Screen position is device-independent, allowing future touch direction gestures.
                 if (overUi || lastPointer == pointer) return;
                 lastPointer = pointer;
+                if ((pointer - facingPress).sqrMagnitude <= FacingDeadZonePixels * FacingDeadZonePixels) return;
                 var plane = new Plane(parent.up, ghost.transform.position);
                 var ray = camera.ScreenPointToRay(pointer);
-                if (!plane.Raycast(ray, out float hit)) return;
-                var delta = parent.InverseTransformPoint(ray.GetPoint(hit)) - ghost.transform.localPosition;
-                facing = GroundMovement.SnapFacing(delta.x, delta.z, facing, 0.22);
+                var startRay = camera.ScreenPointToRay(facingPress);
+                if (!plane.Raycast(ray, out float hit) || !plane.Raycast(startRay, out float startHit)) return;
+                var delta = parent.InverseTransformVector(ray.GetPoint(hit) - startRay.GetPoint(startHit));
+                facing = GroundMovement.SnapFacing(delta.x, delta.z, facing, 0.001);
                 ghost.Face(facing);
                 return;
             }
@@ -87,29 +90,46 @@ namespace AlphaStrike.Battlefield
             overlay.DrawPreview(map, path, elevationStep);
         }
 
-        internal void Click(Hex? tile)
+        // Returns true only when this press captures the facing gesture.
+        internal bool Press(Hex? tile, Vector2 position, int pointerId, bool overUi)
         {
-            if (!Active) return;
-            if (plan.ChoosingFacing)
+            if (!Active || overUi || plan.ChoosingFacing || !tile.HasValue) return false;
+            if (!tile.Value.Equals(plan.Destination))
             {
-                if (!plan.Confirm(facing)) return;
-                units.ApplySelectedPosition(map, elevationStep);
-                hud.ShowUnit(units.Describe());
-                Cancel();
-                return;
+                if (plan.LockWaypoint(tile.Value)) Refresh();
+                return false;
             }
 
-            if (!tile.HasValue) return;
-            if (tile.Value.Equals(plan.Destination))
+            if (!plan.LockDestination()) return false;
+            facingPress = position;
+            facingPointerId = pointerId;
+            Refresh();
+            return true;
+        }
+
+        internal bool IsHolding(int pointerId) => Active && facingPointerId == pointerId;
+
+        internal void Release(int pointerId, bool overUi)
+        {
+            if (!IsHolding(pointerId)) return;
+            if (overUi || !plan.Confirm(facing))
             {
-                plan.LockDestination();
-                Refresh();
+                AbortHold();
+                return;
             }
-            else if (plan.LockWaypoint(tile.Value)) Refresh();
+            units.ApplySelectedPosition(map, elevationStep);
+            hud.ShowUnit(units.Describe());
+            Cancel();
+        }
+
+        internal void AbortHold()
+        {
+            if (facingPointerId.HasValue) Undo();
         }
 
         internal void Undo()
         {
+            facingPointerId = null;
             if (!Active || !plan.Undo()) return;
             facing = plan.Unit.Facing;
             Refresh();
@@ -117,6 +137,7 @@ namespace AlphaStrike.Battlefield
 
         internal void Cancel()
         {
+            facingPointerId = null;
             plan?.Cancel();
             plan = null;
             if (ghost != null)
@@ -135,7 +156,7 @@ namespace AlphaStrike.Battlefield
         {
             path.Clear();
             lastHover = null;
-            lastPointer = plan.ChoosingFacing ? currentPointer : null;
+            lastPointer = plan.ChoosingFacing ? facingPress : null;
             overlay.DrawPlan(map, plan, elevationStep);
             overlay.DrawPreview(map, path, elevationStep);
             if (plan.WaypointCount > 0 || plan.ChoosingFacing) ShowGhost(plan.Destination);
