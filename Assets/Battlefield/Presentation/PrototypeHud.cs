@@ -13,7 +13,8 @@ namespace AlphaStrike.Battlefield
         private static readonly Color Background = new Color32(0x20, 0x21, 0x24, 255);
         private static readonly Color Ink = new Color32(0xEB, 0xE9, 0xE4, 255);
         private RectTransform panel;
-        private Text title, inspection;
+        private Text title, inspection, unitInfo;
+        private RectTransform unitPanel;
         private string lastHover, lastSelection;
 
         internal static PrototypeHud Create(Transform parent, Action<MapSize> showMap)
@@ -49,6 +50,13 @@ namespace AlphaStrike.Battlefield
             }
             hud.inspection = Label(hud.panel, "Terrain", 12, 84, 324, 58, Ink);
             hud.inspection.alignment = TextAnchor.UpperLeft;
+            hud.unitPanel = Box(canvasObject.transform, "Selected unit", 12, 0, 348, 82);
+            hud.unitPanel.anchorMin = hud.unitPanel.anchorMax = Vector2.zero;
+            hud.unitPanel.anchoredPosition = new Vector2(12, 94);
+            hud.unitPanel.gameObject.AddComponent<Image>().color = Graphite;
+            hud.unitInfo = Label(hud.unitPanel, "Unit details", 12, 8, 324, 66, Amber);
+            hud.unitInfo.alignment = TextAnchor.UpperLeft;
+            hud.ShowUnit(null);
             return hud;
         }
 
@@ -75,7 +83,14 @@ namespace AlphaStrike.Battlefield
         }
 
         internal bool Contains(Vector2 position) =>
-            RectTransformUtility.RectangleContainsScreenPoint(panel, position);
+            RectTransformUtility.RectangleContainsScreenPoint(panel, position) ||
+            (unitPanel.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(unitPanel, position));
+
+        internal void ShowUnit(string info)
+        {
+            unitPanel.gameObject.SetActive(info != null);
+            unitInfo.text = info ?? string.Empty;
+        }
 
         internal void ShowSize(MapSize size, int count)
         {

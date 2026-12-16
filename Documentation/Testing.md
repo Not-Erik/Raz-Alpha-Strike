@@ -8,3 +8,15 @@ UI: phone landscape, 48 dp targets, tag wrapping, TMM adjacent to damage, critic
 ## Phase 1A checks
 
 Run the BattlefieldTests Edit Mode fixture via the development guide. It covers six neighbors and opposite directions, axial/offset/plane conversion, distance, rectangular boundary rejection, exact counts, terrain variety and deterministic elevations. The Play Mode smoke check exercised all three map button callbacks, counted active columns, and verified the orthographic camera and input module. The Game view capture verifies initial layout.
+
+## Phase 1B checks
+
+Run the AlphaStrike.Battlefield Edit Mode filter for eight cases. Unit coverage includes occupied and out-of-bounds rejection, invalid facing, all six facing values and local selection ownership. In Play Mode, check all map buttons, both test units, selection and the unit card, and focus. The Pipeline smoke checked screen-ray picking and invoked the selection handler twice to validate focus. Touch gestures still need device testing.
+
+For the benchmark, restore the private meshes and start Battlefield Play Mode with Game view visible. Run the following through Pipeline and wait for four ATLAS_RESULT console records.
+
+```powershell
+unity command script eval --code 'AlphaStrike.Battlefield.AtlasBenchmark.RunInPlayMode();'
+```
+
+The fixed 48 x 17 map uses one framing, four counts, 1.5 seconds of warm-up and 3 seconds of sampling per count. VSync is disabled and Application.targetFrameRate is uncapped during sampling. FPS and frame time are game-loop averages. UnityStats measures the whole Editor Game view, including terrain and HUD. The number of boxes inside the camera frustum is checked separately. These measurements are specific to this Editor configuration.

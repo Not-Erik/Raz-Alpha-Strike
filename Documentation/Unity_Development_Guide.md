@@ -135,3 +135,21 @@ unity command test run --mode editor --filter AlphaStrike.Battlefield.Battlefiel
 unity command build run --target StandaloneWindows64 --output-path D:/UnityDev/AlphaStrike-Artifacts/Phase1A/AlphaStrike.exe --confirm true
 unity command build status --id 'REPLACE_WITH_BUILD_ID'
 ```
+
+## Phase 1B private miniatures
+
+Restore the supplied Atlas ZIP using Tools > AlphaStrike > Restore private Atlas meshes. Select %USERPROFILE%\Downloads\Atlas_low_poly_versions.zip. The Editor importer reads the four binary STL entries directly, leaving the ZIP and all original files untouched. Generated meshes go to Assets/PrivateUnitAssets/Resources/Units/atlas and are ignored by Git. Keep this ZIP and any build that includes these unverified assets private. A fresh checkout renders a generic proxy until restored.
+
+The importer converts the STL axes to Unity Y-up, reverses triangle winding for the handedness change, and applies a 180-degree Atlas yaw correction so the face aligns with the base marker. All four levels share the LOD0 bottom-center pivot and fit scale. Shared material uses object-space-compatible geometry, with no required UVs. Use the ordered-entry importer with explicit axis and yaw parameters for other authorized models.
+
+A single GLB can carry the mesh buffers for all four levels. Unity's glTFast package can export binary GLB. Portable LOD semantics would still need an agreed convention or extension and mapping to Unity's LODGroup. Use native Mesh assets for this phase. No GLB exporter was installed or tested. [Unity glTFast export](https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.14/manual/ExportRuntime.html)
+
+Run in the project root with the main Editor open and out of Play Mode.
+
+```powershell
+unity command test run --mode editor --filter AlphaStrike.Battlefield
+unity command build run --target StandaloneWindows64 --output-path D:/UnityDev/AlphaStrike-Artifacts/Phase1B/AlphaStrike.exe --confirm true
+unity command build status --id 'REPLACE_WITH_BUILD_ID'
+```
+
+Click or tap a unit to select it and show the bottom-left info panel. Double-click or double-tap to focus. Use Escape or a stationary right-click to clear selection. Right-drag still orbits and tilts. F frames the map.

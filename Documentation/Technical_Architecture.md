@@ -31,3 +31,7 @@ Separate pure C# simulation from Unity presentation. Tactical, Campaign, AI and 
 AlphaStrike.Battlefield.Core has no Unity references. It owns axial geometry, rectangular bounds and fixed map fixtures. AlphaStrike.Battlefield.Presentation maps tile IDs to labels and color in Assets/Battlefield/TerrainCatalog.json and owns rendering, camera, input and inspection. Each map uses odd-q offset bounds, with odd columns shifted half a hex toward +Z. Offset coordinates are zero-based. The six named directions are relative to +Z north. Elevation stays integer in core and uses a 0.36-unit visual step.
 
 Columns share a mesh and four terrain materials. A baked texture supplies the top-face borders. Selection swaps the tile material. The Graphite & Amber prototype uses the existing Unity UI package with Input System UI events. The design's UI Toolkit choice remains subject to mobile validation. Pointer selection and UI buttons accept touch through the input path. Dedicated touch camera gestures and device validation remain open.
+
+## Phase 1B units
+
+UnitDefinition provides stable identity and display data. UnitState stores team, hex and facing. UnitRoster owns occupancy and selection, rejecting duplicate hexes and foreign selection. Unity presentation resolves the definition ID to a private mesh set and owns colliders, team base, shared materials and LODGroup. Test pieces use prototype definition data without rulebook stats. Team colors are independent of the shared body material. Unit placement is a fixture, with no movement or terrain legality rules.

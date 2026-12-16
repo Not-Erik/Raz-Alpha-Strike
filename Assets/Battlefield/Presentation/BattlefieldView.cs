@@ -25,6 +25,11 @@ namespace AlphaStrike.Battlefield
         private Texture2D border;
         private Material highlight;
         private BattlefieldMap map;
+        private BattlefieldUnits units;
+        private float lastUnitClick = float.NegativeInfinity;
+        private Vector2 rightPress;
+        private bool rightDragged;
+        private const int UnitPickingLayer = 2; // Ignore Raycast unless the unit mask is explicit.
         private GameObject terrainRoot;
         private PrototypeHud hud;
         private Bounds bounds;
@@ -46,7 +51,10 @@ namespace AlphaStrike.Battlefield
             }
             highlight = CreateMaterial(PrototypeHud.Amber);
             hud = PrototypeHud.Create(transform, ShowMap);
+            units = new BattlefieldUnits(mesh, terrainShader);
             ShowMap(MapSize.Small);
+            if (!Application.isEditor && Array.IndexOf(Environment.GetCommandLineArgs(), AtlasBenchmark.Flag) >= 0)
+                StartCoroutine(gameObject.AddComponent<AtlasBenchmark>().Measure(this));
         }
 
         private Material CreateMaterial(Color color)
@@ -58,7 +66,22 @@ namespace AlphaStrike.Battlefield
             return material;
         }
 
-        private void ShowMap(MapSize size)
+        private void ShowMap(MapSize size) => ShowMap(size, 0);
+
+        internal bool HasPrivateModels => units.HasModels;
+
+        internal void ShowBenchmark(int count) => ShowMap(MapSize.Large, count);
+
+        internal int CountVisibleUnits()
+        {
+            var planes = GeometryUtility.CalculateFrustumPlanes(viewCamera);
+            int visible = 0;
+            foreach (var unit in units.Visuals)
+                if (GeometryUtility.TestPlanesAABB(planes, unit.GetComponent<BoxCollider>().bounds)) visible++;
+            return visible;
+        }
+
+        private void ShowMap(MapSize size, int benchmarkCount)
         {
             if (terrainRoot != null)
             {
@@ -92,8 +115,12 @@ namespace AlphaStrike.Battlefield
                 if (row == 0 && column == 0) bounds = renderer.bounds;
                 else bounds.Encapsulate(renderer.bounds);
             }
+            units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer);
+            lastUnitClick = float.NegativeInfinity;
+            hud.ShowUnit(null);
             FocusMap();
             UpdateCamera();
+            Physics.SyncTransforms();
         }
 
         private void FocusMap()
@@ -115,6 +142,7 @@ namespace AlphaStrike.Battlefield
                 pan.y = Axis(keys.wKey.isPressed || keys.upArrowKey.isPressed, keys.sKey.isPressed || keys.downArrowKey.isPressed);
                 orbit = Axis(keys.eKey.isPressed, keys.qKey.isPressed) * 90 * Time.unscaledDeltaTime;
                 if (keys.fKey.wasPressedThisFrame) FocusMap();
+                if (keys.escapeKey.wasPressedThisFrame) ClearSelection();
             }
             var mouse = Mouse.current;
             if (mouse != null && !hud.Contains(mouse.position.ReadValue()))
@@ -125,6 +153,13 @@ namespace AlphaStrike.Battlefield
                     pan -= delta * (2 * zoom / Mathf.Max(1, Screen.height)) / Mathf.Max(0.001f, zoom * Time.unscaledDeltaTime);
                 scroll = Mathf.Clamp(mouse.scroll.y.ReadValue(), -3f, 3f);
             }
+            if (mouse != null)
+            {
+                Vector2 cursor = mouse.position.ReadValue();
+                if (mouse.rightButton.wasPressedThisFrame) { rightPress = cursor; rightDragged = false; }
+                if ((cursor - rightPress).sqrMagnitude > 16) rightDragged = true;
+                if (mouse.rightButton.wasReleasedThisFrame && !rightDragged && !hud.Contains(cursor)) ClearSelection();
+            }
             MoveCamera(pan, orbit, pitch, scroll);
             var pointer = Pointer.current;
             if (pointer == null) return;
@@ -133,16 +168,58 @@ namespace AlphaStrike.Battlefield
             var hovered = overUi ? null : Pick(position, out _);
             if (!overUi && pointer.press.wasPressedThisFrame)
             {
-                selected = Pick(position, out var renderer);
-                if (selectedRenderer != null)
+                var piece = PickUnit(position);
+                if (piece != null)
                 {
-                    var oldPosition = selectedRenderer.transform.localPosition;
-                    selectedRenderer.sharedMaterial = materials[map[Hex.FromPlane(oldPosition.x, oldPosition.z)].TerrainId];
+                    SelectUnit(piece, Time.unscaledTime);
                 }
-                selectedRenderer = renderer;
-                if (renderer != null) renderer.sharedMaterial = highlight;
+                else
+                {
+                    ClearSelection();
+                    var hex = Pick(position, out var renderer);
+                    SelectTerrain(hex, renderer);
+                }
             }
             hud.Inspect(Describe(hovered), Describe(selected));
+        }
+
+        private void SelectUnit(UnitPiece piece, float clickTime)
+        {
+            if (piece == units.Selected && clickTime - lastUnitClick <= 0.35f)
+            {
+                focus = piece.transform.position;
+                zoom = 3f;
+                UpdateCamera();
+            }
+            SelectTerrain(null, null);
+            units.Select(piece);
+            lastUnitClick = clickTime;
+            hud.ShowUnit(units.Describe());
+        }
+
+        private UnitPiece PickUnit(Vector2 position)
+        {
+            Ray ray = viewCamera.ScreenPointToRay(position);
+            if (!Physics.Raycast(ray, out var unitHit, viewCamera.farClipPlane, 1 << UnitPickingLayer)) return null;
+            if (Physics.Raycast(ray, unitHit.distance, 1 << TerrainLayer)) return null;
+            return unitHit.transform.GetComponent<UnitPiece>();
+        }
+
+        private void SelectTerrain(Hex? hex, MeshRenderer renderer)
+        {
+            if (selectedRenderer != null && selected.HasValue)
+                selectedRenderer.sharedMaterial = materials[map[selected.Value].TerrainId];
+            selected = hex;
+            selectedRenderer = renderer;
+            if (renderer != null) renderer.sharedMaterial = highlight;
+        }
+
+        private void ClearSelection()
+        {
+            units.Select(null);
+            lastUnitClick = float.NegativeInfinity;
+            hud.ShowUnit(null);
+            SelectTerrain(null, null);
         }
 
         private static int Axis(bool positive, bool negative) => (positive ? 1 : 0) - (negative ? 1 : 0);
@@ -170,7 +247,7 @@ namespace AlphaStrike.Battlefield
         private Hex? Pick(Vector2 position, out MeshRenderer renderer)
         {
             renderer = null;
-            // Only columns have colliders in the battlefield scene.
+            // Terrain raycasts ignore the separate unit picking layer.
             if (!Physics.Raycast(viewCamera.ScreenPointToRay(position), out var hit,
                 viewCamera.farClipPlane, 1 << TerrainLayer)) return null;
             if (hit.transform.parent != terrainRoot.transform) return null;
@@ -190,6 +267,7 @@ namespace AlphaStrike.Battlefield
         private void OnDestroy()
         {
             foreach (var material in materials.Values) Destroy(material);
+            units?.Dispose();
             Destroy(highlight);
             Destroy(mesh);
             Destroy(border);

@@ -6,3 +6,7 @@ Consolidated 15 design stages and latest decisions. Created human and Codex docu
 
 Added the engine-independent hex core, three deterministic terrain fixtures, a shared-mesh URP battlefield, camera controls, terrain inspection and the Graphite & Amber prototype HUD. Added five Edit Mode cases and made Battlefield the startup scene. Added Git line-ending rules with binary formats preserved.
 Pipeline validation passed five Edit Mode tests and the Play Mode map smoke check. Windows x64 build succeeded with zero warnings and errors.
+
+## 2026-12-15 - Phase 1B miniature foundation
+
+Added unit definition, occupancy, facing and selection logic; two team-based test pieces; a unit card and focus; private STL normalization; native LOD groups; and a repeatable miniature benchmark. Private sources and generated meshes are excluded from Git. Added three unit tests.
