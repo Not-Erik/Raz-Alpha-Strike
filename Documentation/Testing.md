@@ -40,3 +40,7 @@ The battlefield suite checks clear and obstructed LOS, border choice, directiona
 ### Phase 2B acceptance regressions
 
 The Small scene checks clear, covered TN 7 and blocked lanes, distinct target colors, target cycling, illegal and repeated declarations, a pointer skip and preserved armor. Elevation tests assert the shared world scale and a real scene move to level 3. Turn tests cover automatic initiative on setup and the next turn. Border LOS checks cover independent defender choices on successive edges.
+
+## Phase 2B.1 regressions
+
+Covers optional Sprint and its attack gate, Jump height/distance/occupancy/depth/facing, committed movement modifiers, numbered action eligibility, animation input lock, segment rotation, base parenting and Instant facing. The full battlefield suites retain the prior movement and combat preview regressions.

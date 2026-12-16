@@ -6,6 +6,7 @@ namespace AlphaStrike.Battlefield
     internal sealed class BattlefieldUnits
     {
         private readonly UnitDefinition atlas = PrototypeUnitData.Load();
+        private readonly UnitDefinition jumpingAtlas;
         private readonly Mesh[] atlasMeshes = new Mesh[4];
         private readonly Mesh baseMesh;
         private readonly Material allied, enemy, body, front, selection, targetRim;
@@ -19,6 +20,7 @@ namespace AlphaStrike.Battlefield
         internal BattlefieldUnits(Mesh baseMesh, Shader shader)
         {
             this.baseMesh = baseMesh;
+            jumpingAtlas = new UnitDefinition(atlas.Id, atlas.DisplayName, atlas.GroundMove, atlas.Profile, jumpMove: 8);
             allied = Paint(shader, new Color32(0x52, 0x89, 0xCB, 255));
             enemy = Paint(shader, new Color32(0xC9, 0x52, 0x52, 255));
             body = Paint(shader, new Color32(0x8C, 0x96, 0x9F, 255));
@@ -52,7 +54,7 @@ namespace AlphaStrike.Battlefield
             root.transform.SetParent(parent, false);
             pickingLayerForUnits = pickingLayer;
             roster = new UnitRoster(map);
-            Turn = new BattleTurn(roster, 1u);
+            Turn = new BattleTurn(roster, 1u, sprintingEnabled: true);
             visuals.Clear();
             selected = null;
 
@@ -80,7 +82,10 @@ namespace AlphaStrike.Battlefield
         {
             var hex = Hex.FromOffset(column, row);
             Team team = index % 2 == 0 ? Team.Allied : Team.Enemy;
-            if (!roster.TryPlace(atlas, team, hex, facing ?? (HexDirection)(index % 6), out var state))
+            bool jumps = map.Width != (int)MapSize.Small || index == 2 || index == 5;
+            string pilot = index switch { 0 => "Vale", 2 => "Reed", 3 => "Kestrel", 5 => "Quinn", _ => "Pilot" };
+            if (!roster.TryPlace(jumps ? jumpingAtlas : atlas, team, hex, facing ?? (HexDirection)(index % 6),
+                out var state, pilotName: pilot))
                 throw new System.InvalidOperationException($"Could not place test unit at {column},{row}.");
             var piece = new GameObject(index == 0 || index == 3 ? $"{team} Atlas" : $"{team} Atlas {index}").AddComponent<UnitPiece>();
             piece.gameObject.layer = pickingLayerForUnits;
@@ -104,7 +109,8 @@ namespace AlphaStrike.Battlefield
             if (piece != null) piece.SetTargeted(marked ? targetRim : null);
         }
 
-        internal MovementPlan BeginMovement() => roster.BeginMovement(selected != null ? selected.State : null);
+        internal string MovementReason(MovementMode mode) => roster.MovementReason(selected != null ? selected.State : null, mode);
+        internal MovementPlan BeginMovement(MovementMode mode) => roster.BeginMovement(selected != null ? selected.State : null, mode);
 
         internal UnitPiece CreateGhost(Transform parent, UnitState unit)
         {
@@ -112,13 +118,6 @@ namespace AlphaStrike.Battlefield
             ghost.transform.SetParent(parent, false);
             ghost.Initialize(unit, atlasMeshes, baseMesh, ghostTeam, ghostBody, ghostFront, selection, ghost: true);
             return ghost;
-        }
-
-        internal void ApplySelectedPosition(BattlefieldMap map, float elevationStep)
-        {
-            selected.transform.localPosition = MovementOverlay.Position(map, selected.State.Position, elevationStep);
-            selected.Face(selected.State.Facing);
-            Physics.SyncTransforms();
         }
 
         internal void Dispose()

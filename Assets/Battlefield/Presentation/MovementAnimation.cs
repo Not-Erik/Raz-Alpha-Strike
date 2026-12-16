@@ -1,0 +1,99 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace AlphaStrike.Battlefield
+{
+    internal enum PlaybackSpeed { Instant, Normal, Double, Quadruple }
+
+    internal sealed class MovementAnimation
+    {
+        private UnitPiece piece;
+        private Vector3[] points;
+        private Quaternion startFacing, finishFacing;
+        private float elapsed, travel, total, peak;
+        private int jumpDistance;
+        private bool jump;
+
+        internal PlaybackSpeed Speed { get; set; } = PlaybackSpeed.Normal;
+        internal bool Busy => piece != null;
+        internal float Duration => total;
+
+        internal void Start(UnitPiece unit, IReadOnlyList<Hex> path, BattlefieldMap map,
+            float step, MovementMode mode)
+        {
+            piece = unit;
+            points = new Vector3[path.Count];
+            for (int i = 0; i < path.Count; i++) points[i] = MovementOverlay.Position(map, path[i], step);
+            startFacing = unit.transform.localRotation;
+            finishFacing = Quaternion.Euler(0, 60 * (int)unit.State.Facing, 0);
+            jump = mode == MovementMode.Jump;
+            jumpDistance = path[0].Distance(path[path.Count - 1]);
+            peak = JumpPeak(points[0], points[^1], step, unit.State.Definition.JumpMove);
+            elapsed = 0;
+            float length = jump ? 0.4f + 0.1f * jumpDistance :
+                (path.Count - 1) * 0.15f / (mode == MovementMode.Sprint ? 1.5f : 1);
+            float tail = path.Count == 1
+                ? (Quaternion.Angle(startFacing, finishFacing) > 0.1f ? 0.15f : 0)
+                : !jump && Quaternion.Angle(Heading(points[^2], points[^1]), finishFacing) > 0.1f ? 0.15f : 0;
+            float cap = Mathf.Min(1, 2 / Mathf.Max(0.001f, length + tail));
+            travel = length * cap;
+            total = (length + tail) * cap;
+            if (Speed == PlaybackSpeed.Instant || total <= 0) Finish();
+        }
+
+        internal void Tick(float delta)
+        {
+            if (!Busy) return;
+            if (Speed == PlaybackSpeed.Instant) { Finish(); return; }
+            elapsed += delta * (Speed == PlaybackSpeed.Quadruple ? 4 : Speed == PlaybackSpeed.Double ? 2 : 1);
+            if (elapsed >= total) { Finish(); return; }
+            if (jump)
+            {
+                float t = elapsed / travel;
+                piece.transform.SetLocalPositionAndRotation(JumpPoint(points[0], points[^1], peak, jumpDistance, t),
+                    Quaternion.Slerp(startFacing, finishFacing, Mathf.SmoothStep(0, 1, t)));
+            }
+            else if (elapsed >= travel || points.Length == 1)
+            {
+                var before = points.Length > 1 ? Heading(points[^2], points[^1]) : startFacing;
+                piece.transform.SetLocalPositionAndRotation(points[^1],
+                    Quaternion.Slerp(before, finishFacing, Mathf.SmoothStep(0, 1, (elapsed - travel) / (total - travel))));
+            }
+            else
+            {
+                float progress = elapsed / travel * (points.Length - 1);
+                int edge = Mathf.Min(points.Length - 2, Mathf.FloorToInt(progress));
+                float t = progress - edge;
+                Vector3 a = points[edge], b = points[edge + 1];
+                float ramp = b.y >= a.y ? Mathf.Min(1, t * 2) : Mathf.Max(0, t * 2 - 1);
+                var position = Vector3.Lerp(a, b, t);
+                position.y = Mathf.SmoothStep(a.y, b.y, ramp);
+                var before = edge == 0 ? startFacing : Heading(points[edge - 1], a);
+                piece.transform.SetLocalPositionAndRotation(position,
+                    Quaternion.Slerp(before, Heading(a, b), Mathf.SmoothStep(0, 1, Mathf.Min(1, t * 2))));
+            }
+        }
+
+        private void Finish()
+        {
+            piece.transform.SetLocalPositionAndRotation(points[^1], finishFacing);
+            piece = null;
+            Physics.SyncTransforms();
+        }
+
+        private static Quaternion Heading(Vector3 a, Vector3 b) => Quaternion.LookRotation(new Vector3(b.x - a.x, 0, b.z - a.z));
+
+        internal static float JumpPeak(Vector3 a, Vector3 b, float step, int allowance) =>
+            Mathf.Max(a.y + (allowance / 2) * step, b.y) + 0.3f;
+
+        internal static Vector3 JumpPoint(Vector3 a, Vector3 b, float peak, int distance, float t)
+        {
+            float ramp = 0.4f / Mathf.Max(1, distance);
+            var point = Vector3.Lerp(a, b, t);
+            point.y = t < ramp ? Mathf.SmoothStep(a.y, peak, t / ramp) :
+                t > 1 - ramp ? Mathf.SmoothStep(b.y, peak, (1 - t) / ramp) : peak;
+            point.y += 0.24f * 4 * t * (1 - t);
+            return point;
+        }
+    }
+}

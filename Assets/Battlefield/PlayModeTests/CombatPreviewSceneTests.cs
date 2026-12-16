@@ -14,6 +14,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
             var allied = Find("Allied Atlas");
             var enemy = Find("Enemy Atlas");
             var flank = Find("Allied Atlas 2");

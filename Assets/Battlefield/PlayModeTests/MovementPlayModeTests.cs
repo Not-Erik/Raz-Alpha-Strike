@@ -14,6 +14,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
             var piece = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
             var start = piece.State.Position;
             var next = start.Neighbor(HexDirection.North);
@@ -65,6 +66,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
             var piece = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
             view.SelectUnit(piece, Time.unscaledTime);
             var movement = view.Movement;
@@ -88,6 +90,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
             var piece = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
             var start = piece.State.Position;
             view.SelectUnit(piece, Time.unscaledTime);
@@ -109,6 +112,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
             var piece = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
             var start = piece.State.Position;
             var next = start.Neighbor(HexDirection.North);

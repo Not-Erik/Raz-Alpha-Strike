@@ -48,3 +48,7 @@ Added authoritative hex LOS, standard BattleMech arcs, range, terrain and moveme
 ### Phase 2B acceptance revisions
 
 Reproduced the covered TN 7 lane and corrected defender choices along successive shared LOS borders. Matched terrain height to the unscaled Atlas, added clear, covered and blocked lanes and accessible level-3 rough, and added automatic initiative, targeting colors, target outline and declaration/skip controls.
+
+## Phase 2B.1 movement modes and action bar
+
+Added optional Sprint, direct Jump, Ground and Hold controls, committed-path playback, a compact action bar, pilot placeholders and the tactical action audit. Combat rolls and damage remain deferred.

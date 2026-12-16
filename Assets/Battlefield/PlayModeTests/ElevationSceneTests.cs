@@ -14,6 +14,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
             var unit = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
             PickUnit(view, unit);
             Vector2 shelf = ScreenAt(view, 10, 7, BattlefieldView.ElevationStep);
@@ -32,6 +33,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
             for (int level = 1; level <= 2; level++)
             {
                 GameObject.Find("Menu").GetComponent<Button>().onClick.Invoke();
@@ -62,6 +64,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
             GameObject.Find("Menu").GetComponent<Button>().onClick.Invoke();
             GameObject.Find("Standard").GetComponent<Button>().onClick.Invoke();
             yield return null;
@@ -83,6 +86,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
             GameObject.Find("Menu").GetComponent<Button>().onClick.Invoke();
             GameObject.Find("Elevation level 2").GetComponent<Button>().onClick.Invoke();
             yield return null;

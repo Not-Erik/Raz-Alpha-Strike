@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -16,10 +17,10 @@ namespace AlphaStrike.Battlefield
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             var allied = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
             var enemy = GameObject.Find("Enemy Atlas").GetComponent<UnitPiece>();
-            var button = GameObject.Find("Phase action").GetComponent<Button>();
+            var button = Object.FindObjectsByType<Button>(FindObjectsInactive.Include).Single(b => b.name == "Phase action");
             view.SelectUnit(enemy, 1);
             Assert.That(view.Movement.Active, Is.False);
-            Assert.That(button.interactable, Is.False);
+            Assert.That(button.gameObject.activeSelf, Is.False);
             int time = 2;
             foreach (string name in new[] { "Allied Atlas", "Enemy Atlas", "Allied Atlas 2", "Enemy Atlas 5" })
             {

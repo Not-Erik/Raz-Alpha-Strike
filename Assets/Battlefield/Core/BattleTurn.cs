@@ -24,6 +24,7 @@ namespace AlphaStrike.Battlefield
         private readonly List<AttackDeclaration> attacks = new();
         private readonly int[] quota = new int[2];
 
+        public bool SprintingEnabled { get; }
         public int Number { get; private set; } = 1;
         public TurnPhase Phase { get; private set; }
         public EndStep End { get; private set; }
@@ -40,13 +41,14 @@ namespace AlphaStrike.Battlefield
         public event Action ResolveHeat;
         public event Action EndTurn;
 
-        public BattleTurn(UnitRoster roster, uint seed) : this(roster, SeededDie(seed)) { }
+        public BattleTurn(UnitRoster roster, uint seed, bool sprintingEnabled = false) : this(roster, SeededDie(seed), sprintingEnabled: sprintingEnabled) { }
 
-        public BattleTurn(UnitRoster roster, Func<int> die, Func<UnitState, bool> eligible = null)
+        public BattleTurn(UnitRoster roster, Func<int> die, Func<UnitState, bool> eligible = null, bool sprintingEnabled = false)
         {
             this.roster = roster ?? throw new ArgumentNullException(nameof(roster));
             this.die = die ?? throw new ArgumentNullException(nameof(die));
             this.eligible = eligible;
+            SprintingEnabled = sprintingEnabled;
             roster.Attach(this);
         }
 
@@ -115,7 +117,8 @@ namespace AlphaStrike.Battlefield
             : AttackPreview.Unavailable("Attacker is outside its combat activation.");
 
         public bool IsCombatAttacker(UnitState unit) => Phase == TurnPhase.Combat && unit != null &&
-            unit.Team == ActiveTeam && roster.Owns(unit) && !declared.Contains(unit);
+            unit.Team == ActiveTeam && roster.Owns(unit) && !declared.Contains(unit) &&
+            unit.Movement != MovementMode.Sprint && unit.Readout.Heat != HeatStage.Shutdown;
 
         public AttackPreview PreviewAttack(UnitState attacker, UnitState target)
         {

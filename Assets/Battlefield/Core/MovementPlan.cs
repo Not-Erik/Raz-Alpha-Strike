@@ -19,6 +19,8 @@ namespace AlphaStrike.Battlefield
         private readonly IReadOnlyList<Hex> lockedView;
 
         public UnitState Unit { get; }
+        public MovementMode Mode { get; }
+        private bool IsJump => Mode == MovementMode.Jump;
         public Hex Destination => locked[^1];
         public HexDirection ArrivalFacing(IReadOnlyList<Hex> preview = null)
         {
@@ -27,22 +29,29 @@ namespace AlphaStrike.Battlefield
             Hex from = route[route.Count - 2], to = route[route.Count - 1];
             for (int index = 0; index < 6; index++)
                 if (from.Neighbor((HexDirection)index).Equals(to)) return (HexDirection)index;
+            if (IsJump)
+            {
+                var (x, z) = from.ToPlane();
+                var (tx, tz) = to.ToPlane();
+                return GroundMovement.SnapFacing(tx - x, tz - z, Unit.Facing, 0);
+            }
             return Unit.Facing;
         }
         public IReadOnlyList<Hex> LockedPath => lockedView;
         public int WaypointCount => history.Count;
         internal MovementMode CommittedMode => usedMinimum ? MovementMode.Minimum :
-            locked.Count > 1 ? MovementMode.Ground : MovementMode.Standstill;
+            locked.Count > 1 ? Mode : MovementMode.Standstill;
         public int Remaining => usedMinimum ? 0 : allowance - spent;
         public bool ChoosingFacing { get; private set; }
         public bool Active => !cancelled && roster.Revision == revision && roster.CanPlan(Unit);
         public bool CanUndo => ChoosingFacing || history.Count != 0;
 
-        internal MovementPlan(UnitRoster roster, BattlefieldMap map, UnitState unit, int allowance)
+        internal MovementPlan(UnitRoster roster, BattlefieldMap map, UnitState unit, int allowance, MovementMode mode)
         {
             this.roster = roster;
             this.map = map;
             this.allowance = allowance;
+            Mode = mode;
             revision = roster.Revision;
             Unit = unit;
             distance = new int[map.Count];
@@ -51,16 +60,24 @@ namespace AlphaStrike.Battlefield
             minimum = new bool[map.Count];
             lockedView = locked.AsReadOnly();
             locked.Add(unit.Position);
-            Search();
+            if (!IsJump) Search();
         }
 
         public bool IsReachable(Hex hex) =>
-            Active && map.Contains(hex) && distance[Index(hex)] != int.MaxValue && CanStop(hex);
+            Active && map.Contains(hex) && CanStop(hex) && (IsJump ?
+                !hex.Equals(Unit.Position) && 2 * Unit.Position.Distance(hex) <= allowance &&
+                CombatGeometry.CanJump(map, Unit.Position, hex, allowance) : distance[Index(hex)] != int.MaxValue);
 
         public bool Preview(Hex destination, List<Hex> output)
         {
             output.Clear();
             if (ChoosingFacing || !IsReachable(destination)) return false;
+            if (IsJump)
+            {
+                output.Add(Unit.Position);
+                output.Add(destination);
+                return true;
+            }
             for (int index = Index(destination); index >= 0; index = parent[index])
                 output.Add(HexAt(index));
             output.Reverse();
@@ -70,6 +87,15 @@ namespace AlphaStrike.Battlefield
         public bool LockWaypoint(Hex target)
         {
             if (target.Equals(Destination) || !Preview(target, segment)) return false;
+            if (IsJump)
+            {
+                if (locked.Count > 1) locked.RemoveAt(1);
+                history.Clear();
+                history.Push((1, 0, false));
+                locked.Add(target);
+                spent = 2 * Unit.Position.Distance(target);
+                return true;
+            }
             history.Push((locked.Count, spent, usedMinimum));
             int index = Index(target);
             usedMinimum = minimum[index];
@@ -81,7 +107,7 @@ namespace AlphaStrike.Battlefield
 
         public bool LockDestination()
         {
-            if (!Active || ChoosingFacing) return false;
+            if (!Active || ChoosingFacing || (Mode != MovementMode.Ground && locked.Count == 1)) return false;
             ChoosingFacing = true;
             return true;
         }
@@ -95,7 +121,7 @@ namespace AlphaStrike.Battlefield
             locked.RemoveRange(previous.Count, locked.Count - previous.Count);
             spent = previous.Spent;
             usedMinimum = previous.Minimum;
-            Search();
+            if (!IsJump) Search();
             return true;
         }
 
@@ -143,7 +169,7 @@ namespace AlphaStrike.Battlefield
             }
 
             // Minimum movement is a whole activation. It never extends a normal route.
-            if (history.Count != 0) return;
+            if (history.Count != 0 || Mode != MovementMode.Ground) return;
             for (int direction = 0; direction < 6; direction++)
             {
                 var next = Destination.Neighbor((HexDirection)direction);

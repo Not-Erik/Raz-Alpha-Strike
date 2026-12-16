@@ -40,6 +40,9 @@ namespace AlphaStrike.Battlefield
         private LineRenderer sightLine;
         private Material sightInk;
         private UnitPiece shotTarget;
+        private bool shotLegal;
+        private readonly MovementAnimation animation = new();
+        internal MovementAnimation Animation => animation;
         private Hex? shotBuilding;
         private Bounds bounds;
         private Vector3 focus;
@@ -63,7 +66,9 @@ namespace AlphaStrike.Battlefield
                 piece => SelectUnit(piece, Time.unscaledTime), FocusUnit,
                 level => ShowMap(currentSize, 0, level), AdvanceTurnControl, skip => CombatShortcut(skip));
             units = new BattlefieldUnits(mesh, terrainShader);
-            movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep);
+            movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep, animation);
+            animation.Speed = (PlaybackSpeed)Mathf.Clamp(PlayerPrefs.GetInt("AlphaStrike.Animation", 1), 0, 3);
+            hud.CreateActions(ActionReason, ExecuteAction, () => movement.Mode, () => SpeedLabel(animation.Speed), CycleSpeed);
             var line = new GameObject("Combat sight line", typeof(LineRenderer));
             line.transform.SetParent(transform, false);
             sightLine = line.GetComponent<LineRenderer>();
@@ -105,6 +110,7 @@ namespace AlphaStrike.Battlefield
 
         private void ShowMap(MapSize size, int benchmarkCount, int elevationTestStart = 0)
         {
+            if (animation.Busy) return;
             movement.Cancel();
             ClearShot();
             previousHover = previousTerrainSelection = null;
@@ -163,7 +169,10 @@ namespace AlphaStrike.Battlefield
 
         private void Update()
         {
+            animation.Tick(Time.unscaledDeltaTime);
             hud.UpdateLayout();
+            hud.RefreshActions();
+            if (animation.Busy) return;
             Vector2 pan = Vector2.zero;
             float orbit = 0, pitch = 0, scroll = 0;
             var keys = Keyboard.current;
@@ -178,6 +187,10 @@ namespace AlphaStrike.Battlefield
                 if ((events == null || events.currentSelectedGameObject == null) &&
                     !keys.altKey.isPressed && !keys.ctrlKey.isPressed && !keys.leftMetaKey.isPressed && !keys.rightMetaKey.isPressed)
                 {
+                    if (keys.digit1Key.wasPressedThisFrame) hud.PressAction(1);
+                    if (keys.digit2Key.wasPressedThisFrame) hud.PressAction(2);
+                    if (keys.digit3Key.wasPressedThisFrame) hud.PressAction(3);
+                    if (keys.digit4Key.wasPressedThisFrame) hud.PressAction(4);
                     if (keys.tabKey.wasPressedThisFrame && !keys.shiftKey.isPressed) CycleTarget();
                     if (keys.spaceKey.wasPressedThisFrame) CombatShortcut(keys.shiftKey.isPressed);
                 }
@@ -244,7 +257,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool PressBoard(Vector2 position, int pointerId, float time)
         {
-            if (hud.Contains(position)) return false;
+            if (animation.Busy || hud.Contains(position)) return false;
             var piece = PickUnit(position);
             var hex = Pick(position, out var renderer);
             if (movement.Active)
@@ -285,6 +298,7 @@ namespace AlphaStrike.Battlefield
 
         private void AdvanceTurnControl()
         {
+            if (animation.Busy || movement.IsAiming) return;
             var turn = units.Turn;
             var state = units.Selected != null ? units.Selected.State : null;
             bool accepted = turn.Phase switch
@@ -325,6 +339,7 @@ namespace AlphaStrike.Battlefield
 
         internal void SelectUnit(UnitPiece piece, float clickTime)
         {
+            if (animation.Busy) return;
             if (piece == units.Selected && clickTime - lastUnitClick <= 0.35f) FocusUnit(piece);
             ClearShot();
             movement.Cancel();
@@ -353,7 +368,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool CycleTarget()
         {
-            if (units.Selected == null || !units.Turn.IsCombatAttacker(units.Selected.State)) return false;
+            if (animation.Busy || units.Selected == null || !units.Turn.IsCombatAttacker(units.Selected.State)) return false;
             var pieces = units.Visuals;
             int start = -1;
             for (int i = 0; i < pieces.Count; i++)
@@ -370,6 +385,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool CombatShortcut(bool skip)
         {
+            if (animation.Busy || movement.IsAiming) return false;
             var selected = units.Selected;
             var turn = units.Turn;
             if (selected == null) return false;
@@ -389,6 +405,54 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
+        private string ActionReason(BattleAction action)
+        {
+            if (animation.Busy) return "Wait for movement playback to finish.";
+            if (movement.IsAiming) return "Release or undo the facing gesture first.";
+            if (action <= BattleAction.Hold) return units.MovementReason(ModeFor(action));
+            var selected = units.Selected;
+            if (selected == null) return "Select an attacker.";
+            if (selected.State.Movement == MovementMode.Sprint) return "Sprint prohibits attacks and other actions.";
+            if (!units.Turn.IsCombatAttacker(selected.State)) return "Select a ready unit on the acting side.";
+            if (action == BattleAction.Attack && !shotLegal) return "Select a legal target first.";
+            return null;
+        }
+
+        internal bool ExecuteAction(BattleAction action)
+        {
+            if (ActionReason(action) != null) return false;
+            if (action == BattleAction.Hold || action == BattleAction.Skip) return CombatShortcut(true);
+            if (action == BattleAction.Attack) return CombatShortcut(false);
+            if (action == BattleAction.Next) return CycleTarget();
+            var mode = ModeFor(action);
+            if (movement.Mode != mode)
+            {
+                movement.Cancel();
+                movement.Begin(map, mode);
+            }
+            hud.RefreshActions();
+            return movement.Active;
+        }
+
+        private static MovementMode ModeFor(BattleAction action) => action switch
+        {
+            BattleAction.Sprint => MovementMode.Sprint,
+            BattleAction.Jump => MovementMode.Jump,
+            BattleAction.Hold => MovementMode.Standstill,
+            _ => MovementMode.Ground
+        };
+
+        private void CycleSpeed()
+        {
+            animation.Speed = (PlaybackSpeed)(((int)animation.Speed + 1) % 4);
+            PlayerPrefs.SetInt("AlphaStrike.Animation", (int)animation.Speed);
+        }
+
+        private static string SpeedLabel(PlaybackSpeed value) => value switch
+        {
+            PlaybackSpeed.Instant => "Instant", PlaybackSpeed.Double => "2×", PlaybackSpeed.Quadruple => "4×", _ => "1×"
+        };
+
         private void PreviewShot(Hex target, string label, AttackPreview preview, bool building)
         {
             Vector3 start = MovementOverlay.Position(map, units.Selected.State.Position, ElevationStep);
@@ -401,6 +465,7 @@ namespace AlphaStrike.Battlefield
                 preview.Cover > 0 ? new Color32(0xBC, 0x8F, 0xD8, 255) : new Color32(0x79, 0xB7, 0x80, 255);
             sightInk.SetFloat("_DashRepeat", preview.Legal ? 0 : Mathf.Max(1, Mathf.Round(Vector3.Distance(origin, destination) / 0.45f)));
             sightLine.enabled = true;
+            shotLegal = preview.Legal;
             hud.ShowShot(label, preview);
         }
 
@@ -409,12 +474,14 @@ namespace AlphaStrike.Battlefield
             if (shotTarget != null) units.MarkTarget(shotTarget, false);
             shotTarget = null;
             shotBuilding = null;
+            shotLegal = false;
             if (sightLine != null) sightLine.enabled = false;
             hud?.ShowShot(null, null);
         }
 
         private void FocusUnit(UnitPiece piece)
         {
+            if (animation.Busy) return;
             focus = piece.transform.position;
             zoom = 3f;
             UpdateCamera();

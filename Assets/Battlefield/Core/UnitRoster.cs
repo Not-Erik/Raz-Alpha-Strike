@@ -4,21 +4,24 @@ using System.Collections.Generic;
 namespace AlphaStrike.Battlefield
 {
     public enum Team { Allied, Enemy }
-    public enum MovementMode { None, Standstill, Ground, Minimum, Immobile }
+    public enum MovementMode { None, Standstill, Ground, Minimum, Immobile, Sprint, Jump }
 
     public sealed class UnitDefinition
     {
         public string Id { get; }
         public string DisplayName { get; }
         public int GroundMove { get; }
+        public int JumpMove { get; }
         public UnitProfile Profile { get; }
 
-        public UnitDefinition(string id, string displayName, int groundMove = 0, UnitProfile profile = null)
+        public UnitDefinition(string id, string displayName, int groundMove = 0, UnitProfile profile = null, int jumpMove = 0)
         {
             if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(displayName))
                 throw new ArgumentException("Unit definitions require an ID and display name.");
             if (groundMove < 0) throw new ArgumentOutOfRangeException(nameof(groundMove));
+            if (jumpMove < 0) throw new ArgumentOutOfRangeException(nameof(jumpMove));
             GroundMove = groundMove;
+            JumpMove = jumpMove;
             Profile = profile;
             Id = id;
             DisplayName = displayName;
@@ -33,6 +36,7 @@ namespace AlphaStrike.Battlefield
         public HexDirection Facing { get; private set; }
         public bool HasActed { get; private set; }
         public UnitReadout Readout { get; }
+        public string PilotName { get; }
         internal bool CanMove => Definition.GroundMove > 0 && Readout.Heat != HeatStage.Shutdown;
         public MovementMode Movement { get; private set; }
         internal void ResetActivation()
@@ -49,9 +53,10 @@ namespace AlphaStrike.Battlefield
             Movement = mode;
         }
 
-        internal UnitState(UnitDefinition definition, Team team, Hex position, HexDirection facing, UnitReadout? snapshot)
+        internal UnitState(UnitDefinition definition, Team team, Hex position, HexDirection facing, UnitReadout? snapshot, string pilotName)
         {
             Definition = definition;
+            PilotName = pilotName ?? "";
             UnitProfile profile = definition.Profile;
             Readout = profile == null ? default : snapshot.HasValue
                 ? new UnitReadout(profile, snapshot.Value.Armor, snapshot.Value.Structure, snapshot.Value.Heat,
@@ -98,12 +103,12 @@ namespace AlphaStrike.Battlefield
 
         public UnitRoster(BattlefieldMap map) => this.map = map ?? throw new ArgumentNullException(nameof(map));
 
-        public bool TryPlace(UnitDefinition definition, Team team, Hex position, HexDirection facing, out UnitState unit, UnitReadout? snapshot = null)
+        public bool TryPlace(UnitDefinition definition, Team team, Hex position, HexDirection facing, out UnitState unit, UnitReadout? snapshot = null, string pilotName = null)
         {
             unit = null;
             if (definition == null || !map.Contains(position) || occupancy.ContainsKey(position) ||
                 (uint)facing >= 6 || (uint)team >= 2) return false;
-            unit = new UnitState(definition, team, position, facing, snapshot);
+            unit = new UnitState(definition, team, position, facing, snapshot, pilotName);
             occupancy.Add(position, unit);
             Revision++;
             return true;
@@ -113,10 +118,28 @@ namespace AlphaStrike.Battlefield
 
         public bool TryGet(Hex position, out UnitState unit) => occupancy.TryGetValue(position, out unit);
 
-        public MovementPlan BeginMovement(UnitState unit)
+        public string MovementReason(UnitState unit, MovementMode mode)
         {
-            if (!CanPlan(unit)) return null;
-            return new MovementPlan(this, map, unit, unit.Definition.GroundMove);
+            if (!CanPlan(unit)) return "Select an eligible unit on the acting side.";
+            switch (mode)
+            {
+                case MovementMode.Standstill:
+                case MovementMode.Ground: return null;
+                case MovementMode.Sprint: return turn?.SprintingEnabled == true ? null : "Sprinting is disabled for this battle.";
+                case MovementMode.Jump:
+                    if (unit.Definition.JumpMove < 2) return "No jump allowance for a full hex.";
+                    Tile start = map[unit.Position];
+                    return start.TerrainId == "water" && start.Elevation < start.WaterSurface ? "Cannot jump out of depth-1 or deeper water." : null;
+                default: return "This movement mode is unavailable.";
+            }
+        }
+
+        public MovementPlan BeginMovement(UnitState unit, MovementMode mode = MovementMode.Ground)
+        {
+            if (mode == MovementMode.Standstill || MovementReason(unit, mode) != null) return null;
+            int allowance = mode == MovementMode.Jump ? unit.Definition.JumpMove : unit.Definition.GroundMove;
+            if (mode == MovementMode.Sprint) allowance += allowance / 2 + allowance % 2;
+            return new MovementPlan(this, map, unit, allowance, mode);
         }
 
         internal bool CanPlan(UnitState unit) => unit != null && Owns(unit) && !unit.HasActed && unit.CanMove &&

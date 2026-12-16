@@ -25,7 +25,8 @@ namespace AlphaStrike.Battlefield
             var selectedCard = (RectTransform)GameObject.Find("Selected unit").transform;
             Assert.That(selectedCard.rect.width, Is.LessThanOrEqualTo(257));
             Assert.That(selectedCard.rect.height, Is.InRange(155, 185));
-            Assert.That(GameObject.Find("Unit identity").GetComponentInChildren<Text>().text, Is.EqualTo("Atlas"));
+            Assert.That(GameObject.Find("Unit identity").GetComponentInChildren<Text>().text, Is.EqualTo("Atlas · Vale"));
+            Assert.That(GameObject.Find("Pilot portrait placeholder"), Is.Not.Null);
             Assert.That(GameObject.Find("Information"), Is.Null);
             Assert.That(GameObject.Find("SPA"), Is.Null);
             Assert.That(TextAt("Unit statistics"), Does.Contain("MV 12″").And.Contain("S/M/L"));
@@ -45,6 +46,7 @@ namespace AlphaStrike.Battlefield
             Click("Close drawer");
 
             var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
             var piece = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
             var start = piece.State.Position;
             var next = start.Neighbor(HexDirection.SouthWest);

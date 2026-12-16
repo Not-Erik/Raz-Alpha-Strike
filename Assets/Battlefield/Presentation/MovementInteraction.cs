@@ -12,6 +12,9 @@ namespace AlphaStrike.Battlefield
         private readonly Camera camera;
         private readonly float elevationStep;
         private readonly MovementOverlay overlay;
+        private readonly MovementAnimation animation;
+        internal MovementMode Mode => plan?.Mode ?? MovementMode.None;
+        internal bool IsAiming => facingPointerId.HasValue;
         private readonly List<Hex> path = new();
         private MovementPlan plan;
         private UnitPiece ghost;
@@ -24,13 +27,14 @@ namespace AlphaStrike.Battlefield
         private const float FacingDeadZonePixels = 6f;
         private bool showingStationaryGhost;
 
-        internal MovementInteraction(BattlefieldUnits units, PrototypeHud hud, Transform parent, Camera camera, float elevationStep)
+        internal MovementInteraction(BattlefieldUnits units, PrototypeHud hud, Transform parent, Camera camera, float elevationStep, MovementAnimation animation)
         {
             this.units = units;
             this.hud = hud;
             this.parent = parent;
             this.camera = camera;
             this.elevationStep = elevationStep;
+            this.animation = animation;
             overlay = new MovementOverlay(parent);
             hud.CreateMovementBar(Undo, Cancel);
         }
@@ -38,9 +42,9 @@ namespace AlphaStrike.Battlefield
         internal bool Active => plan != null && plan.Active;
         internal bool CanFocusSelection => Active && plan.WaypointCount == 0 && !plan.ChoosingFacing;
 
-        internal void Begin(BattlefieldMap battlefield)
+        internal void Begin(BattlefieldMap battlefield, MovementMode mode = MovementMode.Ground)
         {
-            plan = units.BeginMovement();
+            plan = units.BeginMovement(mode);
             if (plan == null) return;
             map = battlefield;
             facing = plan.Unit.Facing;
@@ -90,7 +94,7 @@ namespace AlphaStrike.Battlefield
                 if (plan.WaypointCount > 0) ShowGhost(plan.Destination);
                 else HideGhost();
             }
-            overlay.DrawPreview(map, path, elevationStep);
+            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.Definition.JumpMove : 0);
         }
 
         // Returns true only when this press captures the facing gesture.
@@ -116,13 +120,13 @@ namespace AlphaStrike.Battlefield
         {
             if (!IsHolding(pointerId)) return;
             Hex from = plan.Unit.Position;
-            int edges = plan.LockedPath.Count - 1;
+            int edges = plan.Mode == MovementMode.Jump ? from.Distance(plan.Destination) : plan.LockedPath.Count - 1;
             if (overUi || !plan.Confirm(facing))
             {
                 AbortHold();
                 return;
             }
-            units.ApplySelectedPosition(map, elevationStep);
+            animation.Start(units.Selected, plan.LockedPath, map, elevationStep, plan.Unit.Movement);
             hud.ShowUnit(plan.Unit);
             hud.RecordMovement(plan.Unit, from, edges);
             hud.ShowTurn(units.Turn);
@@ -167,10 +171,11 @@ namespace AlphaStrike.Battlefield
             facing = plan.ArrivalFacing();
             lastPointer = plan.ChoosingFacing ? facingPress : null;
             hud.ShowAction(plan.ChoosingFacing ? "Facing  /  Release to confirm" :
+                plan.Mode == MovementMode.Jump ? (plan.WaypointCount > 0 ? "Jump  /  Hold landing hex" : "Jump  /  Choose landing") :
                 plan.WaypointCount > 0 ? $"{plan.Remaining}″ left  /  Hold last waypoint" :
                 $"{plan.Remaining}″ left  /  Choose waypoint");
             overlay.DrawPlan(map, plan, elevationStep);
-            overlay.DrawPreview(map, path, elevationStep);
+            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.Definition.JumpMove : 0);
             if (plan.WaypointCount > 0 || plan.ChoosingFacing) ShowGhost(plan.Destination);
             else
             {

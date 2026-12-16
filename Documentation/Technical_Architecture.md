@@ -55,3 +55,7 @@ CombatGeometry evaluates authoritative hex terrain, building heights, unit posit
 ### Phase 2B presentation and declarations
 
 The visual terrain step is 0.775 units, about half the normalized Atlas body height. Unit/ghost placement, sidewalls and movement geometry share the step. The LOS line matches that scale without contributing to adjudication. Combat previews support unit and building declarations; declaring or skipping spends the acting unit's combat opportunity. Declaration batches still hand off by side and perform no attack or damage resolution.
+
+## Phase 2B.1 movement and actions
+
+The plan owns mode, route and facing. Jump checks a straight hex trajectory and stores one landing. A future Charge or DFA intent can be validated separately without weakening normal occupancy. Playback samples the committed route, moves the unit root and base together, and gates new board commands until visual synchronization. The action bar binds each implemented ID to an icon, phase, key, eligibility and command. Further SUA actions fit the same interface.

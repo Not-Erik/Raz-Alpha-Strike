@@ -109,6 +109,8 @@ namespace AlphaStrike.Battlefield
                 return AttackPreview.Unavailable("An on-map BattleMech profile is required.");
             if (attacker.Readout.Heat == HeatStage.Shutdown)
                 return AttackPreview.Unavailable("Attacker is shut down.");
+            if (attacker.Movement == MovementMode.Sprint)
+                return AttackPreview.Unavailable("A sprinting unit cannot attack.");
 
             int distance = attacker.Position.Distance(target);
             var sight = Trace(map, attacker.Position, target, building);
@@ -120,9 +122,10 @@ namespace AlphaStrike.Battlefield
                 WeaponRange.Long => profile.LongDamage,
                 _ => null
             };
-            int attackModifier = attacker.Movement == MovementMode.Standstill || !attacker.CanMove ? -1 : 0;
+            int attackModifier = attacker.Movement == MovementMode.Jump ? 2 :
+                attacker.Movement == MovementMode.Standstill || !attacker.CanMove ? -1 : 0;
             int targetModifier = building || !unit.CanMove ? -4 :
-                unit.Movement == MovementMode.Standstill || unit.Movement == MovementMode.Minimum ? 0 : unit.Definition.Profile.Tmm;
+                unit.Movement == MovementMode.Standstill || unit.Movement == MovementMode.Minimum ? 0 : unit.Definition.Profile.Tmm + (unit.Movement == MovementMode.Jump ? 1 : 0);
             int rangeModifier = range == WeaponRange.Medium ? 2 : range == WeaponRange.Long ? 4 : 0;
             int woods = sight.Woods ? 1 : 0, cover = sight.Cover ? 1 : 0, water = sight.Underwater ? 1 : 0;
             int number = profile.Skill + attackModifier + targetModifier + rangeModifier + woods + cover + water;
@@ -138,6 +141,21 @@ namespace AlphaStrike.Battlefield
             return new AttackPreview(reason, distance, range, profile.Skill, attackModifier, targetModifier,
                 rangeModifier, woods, cover, water);
         }
+
+        internal static bool CanJump(BattlefieldMap map, Hex from, Hex to, int jumpMove)
+        {
+            Tile landing = map[to];
+            long ceiling = (long)map[from].Elevation + jumpMove / 2;
+            if (landing.BuildingHeight > 0 || landing.Elevation > ceiling ||
+                landing.TerrainId is not ("clear" or "rough" or "woods" or "water")) return false;
+            var (x, z) = from.ToPlane();
+            var (tx, tz) = to.ToPlane();
+            foreach (var cell in Candidates(map, from, to))
+                if (Top(map[cell]) > ceiling && Clip(cell, x, z, tx - x, tz - z, out _, out _, out _)) return false;
+            return true;
+        }
+
+        private static long Top(Tile tile) => (long)tile.Elevation + Math.Max(tile.BuildingHeight, tile.TerrainId == "woods" ? 2 : 0);
 
         public static Sight Trace(BattlefieldMap map, Hex from, Hex to, bool targetBuilding = false)
         {

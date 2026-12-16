@@ -22,6 +22,10 @@ namespace AlphaStrike.Battlefield
         private readonly Button[] topButtons;
         private readonly Button closeDrawer, focusAction, phaseAction, declareShot, skipShot;
         private BattleTurn turn;
+        private BattleActionBar actions;
+        private RectTransform actionBarRect;
+        private Func<string> speedLabel;
+        private Action changeSpeed;
         private readonly CanvasScaler scaler;
         private readonly Canvas canvas;
         private readonly TacticalUnitCard card;
@@ -142,6 +146,7 @@ namespace AlphaStrike.Battlefield
             LayoutDrawer();
             HudWidgets.Place(drawerTitle.rectTransform, 10, 0, drawerWidth - touch - 30, topHeight);
             HudWidgets.Place((RectTransform)closeDrawer.transform, drawerWidth - touch - 18, 4, touch + 12, touch);
+            actions?.Layout(touch);
             if (open != Drawer.None) DrawDrawer();
         }
 
@@ -185,6 +190,19 @@ namespace AlphaStrike.Battlefield
             if (open == Drawer.Roster) DrawDrawer();
         }
 
+        internal void CreateActions(Func<BattleAction, string> reason, Func<BattleAction, bool> execute,
+            Func<MovementMode> mode, Func<string> speed, Action cycleSpeed)
+        {
+            actionBarRect = Panel("Battle actions");
+            actions = new BattleActionBar(actionBarRect, reason, execute, mode, ShowHint, ShowExplanation);
+            actions.Layout(touch);
+            speedLabel = speed;
+            changeSpeed = cycleSpeed;
+        }
+
+        internal void RefreshActions() { if (turn != null) actions?.Refresh(turn.Phase); }
+        internal bool PressAction(int number) => actions?.Press(number) == true;
+
         private void UpdatePhaseControl()
         {
             if (turn == null) return;
@@ -192,11 +210,11 @@ namespace AlphaStrike.Battlefield
             string active = turn.ActiveTeam.HasValue ? $"  •  {turn.ActiveTeam}" : "";
             if (turn.Phase == TurnPhase.Movement) active += $" ×{turn.Remaining}";
             turnText.text = $"Turn {turn.Number} / {turn.Phase}{active}\n{initiative}";
-            phaseAction.interactable = turn.Phase != TurnPhase.Movement || turn.CanMove(card.State);
+            phaseAction.gameObject.SetActive(turn.Phase != TurnPhase.Movement);
+            RefreshActions();
             phaseAction.GetComponentInChildren<Text>().text = turn.Phase switch
             {
                 TurnPhase.Initiative => "Roll",
-                TurnPhase.Movement => "Hold",
                 TurnPhase.Combat => "Pass side",
                 _ => turn.End switch { EndStep.CombatEffects => "Effects", EndStep.Heat => "Heat", _ => "Next turn" }
             };
@@ -207,7 +225,7 @@ namespace AlphaStrike.Battlefield
             var (fc, fr) = from.ToOffset();
             var (tc, tr) = unit.Position.ToOffset();
             string movement = edges == 0 ? $"held ({fc},{fr})" : $"({fc},{fr}) → ({tc},{tr})  /  {edges} hex steps";
-            events.Add($"{unit.Definition.DisplayName} · {unit.Team}\n{movement}  /  {unit.Facing}");
+            events.Add($"{unit.Definition.DisplayName} · {unit.Team}\n{unit.Movement}  /  {movement}  /  {unit.Facing}");
             if (open == Drawer.Log) DrawDrawer();
         }
 
@@ -318,6 +336,11 @@ namespace AlphaStrike.Battlefield
                     AddButton("Decrease UI scale", "UI −", () => ChangeScale(-0.1f), 0, 0.48f);
                     AddButton("Increase UI scale", $"UI +   {userScale:P0}", () => ChangeScale(0.1f), 0.5f, 0.5f);
                     drawerCursor += touch + 4;
+                    if (changeSpeed != null)
+                    {
+                        AddButton("Animation speed", $"Animation {speedLabel()}", () => { changeSpeed(); DrawDrawer(); });
+                        drawerCursor += touch + 4;
+                    }
                     Paragraph("Test maps");
                     foreach (MapSize size in new[] { MapSize.Small, MapSize.Standard, MapSize.Large })
                     {
@@ -456,8 +479,12 @@ namespace AlphaStrike.Battlefield
             for (int i = 0; i < 2; i++) ((RectTransform)movementBar.GetChild(i)).sizeDelta = Vector2.one * touch;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screen, null, out var local);
             Rect bounds = canvasRect.rect;
+            float bottom = bounds.yMin + touch;
+            if (actionBarRect != null && actionBarRect.gameObject.activeSelf &&
+                Mathf.Abs(local.x) < actionBarRect.rect.width / 2 + touch)
+                bottom += actionBarRect.rect.height + 13;
             movementBar.anchoredPosition = new Vector2(Mathf.Clamp(local.x, bounds.xMin + touch, bounds.xMax - touch),
-                Mathf.Clamp(local.y, bounds.yMin + touch, bounds.yMax));
+                Mathf.Clamp(local.y, bottom, bounds.yMax));
             if (undoButton.interactable != canUndo)
             {
                 undoButton.interactable = canUndo;

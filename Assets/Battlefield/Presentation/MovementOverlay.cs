@@ -43,11 +43,11 @@ namespace AlphaStrike.Battlefield
                     HexTile(Position(map, hex, elevationStep) + Vector3.up * 0.012f);
                 }
             Upload(reach);
-            DrawRoute(locked, map, plan.LockedPath, elevationStep, false);
+            DrawRoute(locked, map, plan.LockedPath, elevationStep, false, plan.Mode == MovementMode.Jump ? plan.Unit.Definition.JumpMove : 0);
         }
 
-        internal void DrawPreview(BattlefieldMap map, IReadOnlyList<Hex> path, float elevationStep) =>
-            DrawRoute(preview, map, path, elevationStep, true);
+        internal void DrawPreview(BattlefieldMap map, IReadOnlyList<Hex> path, float elevationStep, int jumpMove = 0) =>
+            DrawRoute(preview, map, path, elevationStep, true, jumpMove);
 
         internal void Clear()
         {
@@ -103,7 +103,7 @@ namespace AlphaStrike.Battlefield
             Quad(center + new Vector3(x0, 0, z0), center + new Vector3(x1, 0, z0),
                 center + new Vector3(x1, 0, z1), center + new Vector3(x0, 0, z1));
 
-        private void DrawRoute(Mesh mesh, BattlefieldMap map, IReadOnlyList<Hex> path, float elevationStep, bool dashed)
+        private void DrawRoute(Mesh mesh, BattlefieldMap map, IReadOnlyList<Hex> path, float elevationStep, bool dashed, int jumpMove)
         {
             Reset();
             for (int i = 1; i < path.Count; i++)
@@ -112,6 +112,20 @@ namespace AlphaStrike.Battlefield
                 var b = Position(map, path[i], elevationStep) + Vector3.up * 0.028f;
                 var flat = new Vector3(b.x - a.x, 0, b.z - a.z);
                 var wing = new Vector3(-flat.z, 0, flat.x).normalized * 0.055f;
+                if (jumpMove > 0)
+                {
+                    int distance = path[i - 1].Distance(path[i]);
+                    float peak = MovementAnimation.JumpPeak(a, b, elevationStep, jumpMove);
+                    int segments = Mathf.Max(12, distance * 8);
+                    for (int j = 0; j < segments; j++)
+                    {
+                        if (dashed && j % 3 == 2) continue;
+                        var start = MovementAnimation.JumpPoint(a, b, peak, distance, (float)j / segments);
+                        var end = MovementAnimation.JumpPoint(a, b, peak, distance, (float)(j + 1) / segments);
+                        Quad(start - wing, start + wing, end + wing, end - wing);
+                    }
+                    continue;
+                }
                 var nearEdge = a + flat * 0.5f;
                 var farEdge = b - flat * 0.5f;
                 Strip(a, nearEdge, wing, dashed);
