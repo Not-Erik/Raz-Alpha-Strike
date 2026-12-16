@@ -125,6 +125,7 @@ namespace AlphaStrike.Battlefield
             units.ApplySelectedPosition(map, elevationStep);
             hud.ShowUnit(plan.Unit);
             hud.RecordMovement(plan.Unit, from, edges);
+            hud.ShowTurn(units.Turn);
             Cancel();
             hud.ShowAction("Activation spent");
         }

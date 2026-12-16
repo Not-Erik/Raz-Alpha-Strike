@@ -13,6 +13,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator MovementInteractionCommitsOnlyOnCapturedRelease()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
+            GameObject.Find("Phase action").GetComponent<Button>().onClick.Invoke();
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             var piece = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
             var start = piece.State.Position;
@@ -64,6 +65,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator PreviewAndNoDragReleaseUseTheLastWaypointSegment()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
+            GameObject.Find("Phase action").GetComponent<Button>().onClick.Invoke();
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             var piece = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
             view.SelectUnit(piece, Time.unscaledTime);
@@ -87,6 +89,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator CancelButtonDiscardsRouteAndSelectionCanResume()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
+            GameObject.Find("Phase action").GetComponent<Button>().onClick.Invoke();
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             var piece = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
             var start = piece.State.Position;
@@ -108,6 +111,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator UiAndLostPointerCannotConfirmMovement()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
+            GameObject.Find("Phase action").GetComponent<Button>().onClick.Invoke();
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             var piece = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
             var start = piece.State.Position;

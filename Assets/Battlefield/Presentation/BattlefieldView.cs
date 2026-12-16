@@ -57,7 +57,7 @@ namespace AlphaStrike.Battlefield
             highlight = CreateMaterial(PrototypeHud.Amber);
             hud = PrototypeHud.Create(transform, ShowMap,
                 piece => SelectUnit(piece, Time.unscaledTime), FocusUnit,
-                level => ShowMap(currentSize, 0, level));
+                level => ShowMap(currentSize, 0, level), AdvanceTurnControl);
             units = new BattlefieldUnits(mesh, terrainShader);
             movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep);
             ShowMap(MapSize.Small);
@@ -128,6 +128,8 @@ namespace AlphaStrike.Battlefield
             }
             units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart);
             hud.SetRoster(units.Visuals);
+            units.Turn.Logged += hud.RecordEvent;
+            hud.ShowTurn(units.Turn);
             lastUnitClick = float.NegativeInfinity;
             hud.ShowUnit(null);
             FocusMap();
@@ -242,6 +244,28 @@ namespace AlphaStrike.Battlefield
         }
 
         internal void ReleaseBoard(Vector2 position, int pointerId) => movement.Release(pointerId, hud.Contains(position));
+
+        private void AdvanceTurnControl()
+        {
+            var turn = units.Turn;
+            var state = units.Selected != null ? units.Selected.State : null;
+            bool accepted = turn.Phase switch
+            {
+                TurnPhase.Initiative => turn.RollInitiative(),
+                TurnPhase.Movement => turn.Hold(state),
+                TurnPhase.Combat => turn.ActiveTeam.HasValue && turn.FinishCombatSide(turn.ActiveTeam.Value),
+                TurnPhase.End => turn.AdvanceEnd(),
+                _ => false
+            };
+            if (!accepted) return;
+            movement.Cancel();
+            if (state != null)
+            {
+                if (state.HasActed && turn.Phase != TurnPhase.Initiative) hud.ShowUnit(state);
+                if (turn.CanMove(state)) movement.Begin(map);
+            }
+            hud.ShowTurn(turn);
+        }
 
         private void AbortFacingGesture()
         {

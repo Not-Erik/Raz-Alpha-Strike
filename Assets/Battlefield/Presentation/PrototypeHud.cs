@@ -19,7 +19,8 @@ namespace AlphaStrike.Battlefield
         private readonly RectTransform canvasRect, top, terrain, action, drawer, drawerScroll, drawerContent, hint;
         private readonly Text turnText, inspection, actionText, drawerTitle, hintText;
         private readonly Button[] topButtons;
-        private readonly Button closeDrawer, focusAction;
+        private readonly Button closeDrawer, focusAction, phaseAction;
+        private BattleTurn turn;
         private readonly CanvasScaler scaler;
         private readonly Canvas canvas;
         private readonly TacticalUnitCard card;
@@ -36,7 +37,7 @@ namespace AlphaStrike.Battlefield
         private Button undoButton;
         private const string ScaleSetting = "AlphaStrike.TacticalUiScale";
 
-        private PrototypeHud(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select, Action<UnitPiece> focus, Action<int> showElevationTest)
+        private PrototypeHud(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select, Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn)
         {
             this.showMap = showMap;
             this.showElevationTest = showElevationTest;
@@ -58,10 +59,11 @@ namespace AlphaStrike.Battlefield
 
             top = Panel("Tactical top bar");
             turnText = HudWidgets.Label(top, "Turn and phase", "Turn 1  /  Movement", 17, Amber);
+            phaseAction = HudWidgets.Button(top, "Phase action", "Roll", advanceTurn, Amber);
             topButtons = new[]
             {
                 TopButton("Objectives", Drawer.Objectives), TopButton("Roster", Drawer.Roster),
-                TopButton("Log", Drawer.Log), TopButton("Menu", Drawer.Menu)
+                TopButton("Log", Drawer.Log), TopButton("Menu", Drawer.Menu), phaseAction
             };
             terrain = Panel("Terrain inspector");
             inspection = HudWidgets.Label(terrain, "Terrain readout", "", 14);
@@ -91,7 +93,7 @@ namespace AlphaStrike.Battlefield
         }
 
         internal static PrototypeHud Create(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select,
-            Action<UnitPiece> focus, Action<int> showElevationTest) => new PrototypeHud(parent, showMap, select, focus, showElevationTest);
+            Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn) => new PrototypeHud(parent, showMap, select, focus, showElevationTest, advanceTurn);
 
         internal void UpdateLayout()
         {
@@ -108,7 +110,7 @@ namespace AlphaStrike.Battlefield
             float topHeight = touch + 8;
             float buttonWidth = Mathf.Max(touch, 82);
             HudWidgets.Place(top, 10, 8, width - 20, topHeight);
-            HudWidgets.Place(turnText.rectTransform, 10, 0, Mathf.Max(20, width - buttonWidth * 4 - 46), topHeight);
+            HudWidgets.Place(turnText.rectTransform, 10, 0, Mathf.Max(20, width - (buttonWidth + 3) * topButtons.Length - 38), topHeight);
             for (int i = 0; i < topButtons.Length; i++)
             {
                 var rect = (RectTransform)topButtons[i].transform;
@@ -150,10 +152,41 @@ namespace AlphaStrike.Battlefield
         {
             ShowHint(null);
             card.Bind(state);
+            UpdatePhaseControl();
             LayoutCard();
             if (state == null && open == Drawer.Information) SetDrawer(Drawer.None);
             else if (open == Drawer.Information || open == Drawer.Roster) DrawDrawer();
             if (state == null) ShowAction(null);
+        }
+
+        internal void RecordEvent(string message)
+        {
+            events.Add(message);
+            if (open == Drawer.Log) DrawDrawer();
+        }
+
+        internal void ShowTurn(BattleTurn value)
+        {
+            turn = value;
+            UpdatePhaseControl();
+            if (open == Drawer.Roster) DrawDrawer();
+        }
+
+        private void UpdatePhaseControl()
+        {
+            if (turn == null) return;
+            string initiative = turn.Winner.HasValue ? $"Initiative {turn.Winner}  •  {turn.AlliedRoll}:{turn.EnemyRoll}" : "Roll initiative";
+            string active = turn.ActiveTeam.HasValue ? $"  •  {turn.ActiveTeam}" : "";
+            if (turn.Phase == TurnPhase.Movement) active += $" ×{turn.Remaining}";
+            turnText.text = $"Turn {turn.Number} / {turn.Phase}{active}\n{initiative}";
+            phaseAction.interactable = turn.Phase != TurnPhase.Movement || turn.CanMove(card.State);
+            phaseAction.GetComponentInChildren<Text>().text = turn.Phase switch
+            {
+                TurnPhase.Initiative => "Roll",
+                TurnPhase.Movement => "Hold",
+                TurnPhase.Combat => "Pass side",
+                _ => turn.End switch { EndStep.CombatEffects => "Effects", EndStep.Heat => "Heat", _ => "Next turn" }
+            };
         }
 
         internal void RecordMovement(UnitState unit, Hex from, int edges)
@@ -299,8 +332,8 @@ namespace AlphaStrike.Battlefield
         private void AddRosterRow(UnitPiece piece)
         {
             var unit = piece.State;
-            string state = unit.Readout.Heat == HeatStage.Shutdown ? "Shutdown" : unit.HasActed ? "Moved" :
-                unit.Team == Team.Allied ? "Ready" : "Opposing";
+            string state = unit.Readout.Heat == HeatStage.Shutdown ? "Shutdown" : unit.HasActed ? "Acted" :
+                turn?.CanMove(unit) == true ? "Ready" : turn?.IsPending(unit) == true ? "Waiting" : "—";
             string caption = $"{unit.Definition.DisplayName} · {unit.Team}   {state}\nA {unit.Readout.Armor}   S {unit.Readout.Structure}";
             var button = AddButton("Select " + unit.Team, caption, () => select(piece), 0, 0.70f);
             var text = button.GetComponentInChildren<Text>();

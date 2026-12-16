@@ -43,3 +43,7 @@ MovementPlan searches the bounded axial map for cheapest costs from the current 
 ## Phase 1D readout and tactical HUD
 
 The fixture definition loads from PrototypeAtlas.json. UnitProfile stores card capacity and base statistics, UnitReadout is an immutable display snapshot, and UnitState retains position, facing and activation. The HUD reads these without resolving combat. Native Unity UI panels route pointer input through the existing blocker and Input System. Health tracks tessellate as single graphics, with capacity-driven rows. The event drawer receives actual movement confirmations. The route model supplies last-edge facing to previews and held destinations, preserving zero-step facing.
+
+## Phase 2A turn authority
+
+BattleTurn owns the seeded initiative stream, phase, side quotas and eligibility snapshot. The roster checks that authority when opening and committing movement, and its revision invalidates stale plans. The combat side hook supplies ordered declaration batches, while separate End hooks apply effects and step heat. The HUD only reads turn state and submits commands. Both sides use manual fixture controls.

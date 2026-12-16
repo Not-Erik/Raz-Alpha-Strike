@@ -181,3 +181,15 @@ unity command test status --id 'REPLACE_WITH_TEST_ID'
 unity command build run --target StandaloneWindows64 --output-path D:/UnityDev/AlphaStrike-Artifacts/Phase1D/AlphaStrike.exe --confirm true
 unity command build status --id 'REPLACE_WITH_BUILD_ID'
 ```
+
+## Phase 2A turn controls
+
+Click Roll for seeded initiative. The top bar shows the acting side and remaining activations. Select a unit from that side and use the existing planner, or select Hold to spend its activation while preserving facing. Both teams use the same mouse/touch controls. Combat uses Pass side to exercise the ordered phase handoff. Effects, Heat and Next turn advance the End steps. No attacks are executed by the prototype. Menu still resets the fixture, and Log records roll totals and phase events.
+
+```powershell
+unity command test run --mode editor --filter AlphaStrike.Battlefield
+unity command test run --mode playmode --async-tests true --filter AlphaStrike.Battlefield
+unity command test status --id 'REPLACE_WITH_TEST_ID'
+unity command build run --target StandaloneWindows64 --output-path D:/UnityDev/AlphaStrike-Artifacts/Phase2A/AlphaStrike.exe --confirm true
+unity command build status --id 'REPLACE_WITH_BUILD_ID'
+```

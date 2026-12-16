@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+
+namespace AlphaStrike.Battlefield
+{
+    public enum TurnPhase { Initiative, Movement, Combat, End }
+    public enum EndStep { CombatEffects, Heat, Finish }
+
+    public sealed class BattleTurn
+    {
+        private readonly UnitRoster roster;
+        private readonly Func<int> die;
+        private readonly Func<UnitState, bool> eligible;
+        private readonly HashSet<UnitState> movers = new();
+        private readonly HashSet<UnitState> declared = new();
+        private readonly List<(UnitState Attacker, UnitState Target)> attacks = new();
+        private readonly int[] quota = new int[2];
+
+        public int Number { get; private set; } = 1;
+        public TurnPhase Phase { get; private set; }
+        public EndStep End { get; private set; }
+        public Team? Winner { get; private set; }
+        public Team? ActiveTeam { get; private set; }
+        public int Remaining => Phase == TurnPhase.Movement && ActiveTeam.HasValue ? quota[(int)ActiveTeam.Value] : 0;
+        public int AlliedRoll { get; private set; }
+        public int EnemyRoll { get; private set; }
+
+        public event Action<string> Logged;
+        // Resolution subscribers stage effects. Only the End-phase hook applies them.
+        public event Action<Team, IReadOnlyList<(UnitState Attacker, UnitState Target)>> ResolveCombatSide;
+        public event Action ApplyCombatEffects;
+        public event Action ResolveHeat;
+        public event Action EndTurn;
+
+        public BattleTurn(UnitRoster roster, uint seed) : this(roster, SeededDie(seed)) { }
+
+        public BattleTurn(UnitRoster roster, Func<int> die, Func<UnitState, bool> eligible = null)
+        {
+            this.roster = roster ?? throw new ArgumentNullException(nameof(roster));
+            this.die = die ?? throw new ArgumentNullException(nameof(die));
+            this.eligible = eligible;
+            roster.Attach(this);
+        }
+
+        public bool RollInitiative()
+        {
+            if (Phase != TurnPhase.Initiative) return false;
+            do
+            {
+                AlliedRoll = D6() + D6();
+                EnemyRoll = D6() + D6();
+                Logged?.Invoke($"Turn {Number} initiative • Allied {AlliedRoll}, Enemy {EnemyRoll}" +
+                    (AlliedRoll == EnemyRoll ? " • tie, reroll" : ""));
+            } while (AlliedRoll == EnemyRoll);
+            Winner = AlliedRoll > EnemyRoll ? Team.Allied : Team.Enemy;
+            movers.Clear();
+            foreach (var unit in roster.Units)
+            {
+                if (unit.CanMove && (eligible?.Invoke(unit) ?? true)) movers.Add(unit);
+                else Logged?.Invoke($"{unit.Team} {unit.Definition.DisplayName} skips movement.");
+            }
+            Phase = TurnPhase.Movement;
+            StartPair();
+            return true;
+        }
+
+        public bool CanMove(UnitState unit) => Phase == TurnPhase.Movement && unit != null &&
+            ActiveTeam == unit.Team && Remaining > 0 && !unit.HasActed && movers.Contains(unit);
+        public bool IsPending(UnitState unit) => Phase == TurnPhase.Movement && movers.Contains(unit);
+        public bool Hold(UnitState unit)
+        {
+            if (!CanMove(unit) || !roster.Hold(unit)) return false;
+            Logged?.Invoke($"{unit.Team} {unit.Definition.DisplayName} held at {unit.Position.ToOffset()}.");
+            return true;
+        }
+
+        internal void Moved(UnitState unit)
+        {
+            movers.Remove(unit);
+            quota[(int)unit.Team]--;
+            if (Remaining > 0) return;
+            Team other = Opposite(unit.Team);
+            if (quota[(int)other] > 0) ActiveTeam = other;
+            else StartPair();
+        }
+
+        private void StartPair()
+        {
+            int allied = 0, enemy = 0;
+            foreach (var unit in movers)
+                if (unit.Team == Team.Allied) allied++; else enemy++;
+            Team loser = Opposite(Winner.Value);
+            if (allied == 0 && enemy == 0)
+            {
+                Phase = TurnPhase.Combat;
+                ActiveTeam = loser;
+                Logged?.Invoke($"Combat begins • {loser} acts first.");
+                return;
+            }
+            quota[0] = enemy == 0 || allied == 0 ? allied : Math.Max(1, allied / enemy);
+            quota[1] = allied == 0 || enemy == 0 ? enemy : Math.Max(1, enemy / allied);
+            ActiveTeam = quota[(int)loser] > 0 ? loser : Opposite(loser);
+        }
+
+        public bool DeclareAttack(UnitState attacker, UnitState target)
+        {
+            if (Phase != TurnPhase.Combat || attacker == null || target == null ||
+                attacker.Team != ActiveTeam || target.Team == attacker.Team ||
+                attacker.Readout.Heat == HeatStage.Shutdown || !roster.Owns(attacker) ||
+                !roster.Owns(target) || !declared.Add(attacker)) return false;
+            attacks.Add((attacker, target));
+            return true;
+        }
+
+        public bool FinishCombatSide(Team side)
+        {
+            if (Phase != TurnPhase.Combat || ActiveTeam != side) return false;
+            var batch = attacks.ToArray();
+            attacks.Clear();
+            if (side == Winner)
+            {
+                Phase = TurnPhase.End;
+                End = EndStep.CombatEffects;
+                ActiveTeam = null;
+            }
+            else ActiveTeam = Winner;
+            ResolveCombatSide?.Invoke(side, Array.AsReadOnly(batch));
+            Logged?.Invoke($"{side} completed combat ({batch.Length} declarations). Effects deferred to End.");
+            return true;
+        }
+
+        public bool AdvanceEnd()
+        {
+            if (Phase != TurnPhase.End) return false;
+            switch (End)
+            {
+                case EndStep.CombatEffects:
+                    End = EndStep.Heat;
+                    ApplyCombatEffects?.Invoke();
+                    Logged?.Invoke("End • combat effects step complete.");
+                    break;
+                case EndStep.Heat:
+                    End = EndStep.Finish;
+                    ResolveHeat?.Invoke();
+                    Logged?.Invoke("End • heat step complete.");
+                    break;
+                default:
+                    EndTurn?.Invoke();
+                    Number++;
+                    Phase = TurnPhase.Initiative;
+                    Winner = null;
+                    AlliedRoll = EnemyRoll = 0;
+                    declared.Clear();
+                    roster.ResetActivations();
+                    Logged?.Invoke($"Turn {Number} begins.");
+                    break;
+            }
+            return true;
+        }
+
+        private int D6()
+        {
+            int roll = die();
+            if (roll < 1 || roll > 6) throw new InvalidOperationException("Initiative requires a d6.");
+            return roll;
+        }
+        private static Team Opposite(Team team) => team == Team.Allied ? Team.Enemy : Team.Allied;
+
+        private static Func<int> SeededDie(uint seed)
+        {
+            uint state = seed == 0 ? 0x9E3779B9u : seed;
+            return () =>
+            {
+                do
+                {
+                    state ^= state << 13;
+                    state ^= state >> 17;
+                    state ^= state << 5;
+                } while (state > uint.MaxValue - 3);
+                return (int)((state - 1) % 6) + 1;
+            };
+        }
+    }
+}

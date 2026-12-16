@@ -36,3 +36,7 @@ Verified the 18-inch Small-map route to level 2, restored the 12-inch prototype 
 ## Campaign specification and Phase 1 completion
 
 Registered [Campaign Rules](Campaign_Rules.md) as authoritative and reconciled earlier references. Recorded Phase 1 completion at 7ae590f.
+
+## Phase 2A initiative and turn sequence
+
+Added seeded initiative, proportional alternating movement, authoritative activation and phase gates, manual opposition and combat/End extension points. Added regressions and clarified campaign salvage accounting, breach, progression precedence and debt rules.

@@ -15,6 +15,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             var unit = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
+            GameObject.Find("Phase action").GetComponent<Button>().onClick.Invoke();
             PickUnit(view, unit);
             Vector2 shelf = ScreenAt(view, 10, 7, 0.36f);
             Vector2 ridge = ScreenAt(view, 11, 7, 0.72f);
@@ -44,7 +45,8 @@ namespace AlphaStrike.Battlefield
                 int destination = 9 + destinationLevel;
                 Assert.That(unit.State.Position, Is.EqualTo(Hex.FromOffset(from, 7)));
                 Assert.That(unit.transform.position.y, Is.EqualTo(level * 0.36f).Within(0.001f));
-                PickUnit(view, unit);
+                GameObject.Find("Phase action").GetComponent<Button>().onClick.Invoke();
+            PickUnit(view, unit);
                 Vector2 target = ScreenAt(view, destination, 7, destinationLevel * 0.36f);
                 Assert.That(view.Hud.Contains(target), Is.False);
                 Assert.That(view.PressBoard(target, 1, 4), Is.False);
@@ -68,6 +70,7 @@ namespace AlphaStrike.Battlefield
             var unit = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
             Assert.That(unit.State.Position, Is.EqualTo(Hex.FromOffset(14, 7)));
             Assert.That(unit.State.Definition.GroundMove, Is.EqualTo(12));
+            GameObject.Find("Phase action").GetComponent<Button>().onClick.Invoke();
             PickUnit(view, unit);
             Vector2 target = ScreenAt(view, 12, 6, 0.72f);
             Assert.That(view.PressBoard(target, 1, 4), Is.False);

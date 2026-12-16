@@ -19,6 +19,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Assert.That(GameObject.Find("Selected unit"), Is.Null);
+            Click("Phase action");
             Click("Roster");
             Click("Focus Allied");
             Assert.That(Camera.main.orthographicSize, Is.EqualTo(3));
@@ -58,7 +59,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(menu.rect.height * menu.GetComponentInParent<Canvas>().scaleFactor, Is.GreaterThanOrEqualTo(47.99));
             Assert.That(movement.Press(next, menuCenter, 1, view.Hud.Contains(menuCenter)), Is.False);
             Click("Log");
-            Assert.That(TextAt("Entry"), Does.Contain("No movement events yet."));
+            Assert.That(TextAt("Entry"), Does.Contain("initiative"));
             Click("Close drawer");
             movement.Press(next, Vector2.zero, 1, false);
             movement.Press(next, Vector2.zero, 1, false);

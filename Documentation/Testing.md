@@ -28,3 +28,7 @@ The Edit Mode filter exercises table costs and water/elevation combinations, min
 ## Phase 1D checks
 
 Use the Phase 1D development guide commands for the full Edit and Play Mode suites. Added checks for bidirectional level-two steps, two successive climbs/descents, woods/rough/water costs, returning to origin, last-edge default facing, and confirmation without a drag. UI checks cover binding and selection, roster focus, actual move logging, pointer blocking, 48-unit controls, armor/structure capacities of 20, 40 and 96 or higher, shutdown display and open-ended versus terminal critical counters. The playtest regression uses the Battlefield scene's actual terrain and shared screen-space picking and release path. It tests default route exhaustion, a normal 12-inch Standard-map move to level 2, and movement from level 1 to 2 and back via the test starts. The name control is checked for mouse-only hover styling and click-through to details. HUD tests also check the compact readout, gradient segments and invisible hit targets.
+
+## Phase 2A regressions
+
+The battlefield suite checks initiative ties, seeded replay, changing unequal quotas, skipped activations, out-of-phase and wrong-side actions, stale plans, combat side order and deferred End effects. The scene test drives both teams through the turn controls and rolls the next turn. Movement and HUD scene regressions first roll initiative.

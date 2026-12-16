@@ -33,7 +33,7 @@ namespace AlphaStrike.Battlefield
         public int WaypointCount => history.Count;
         public int Remaining => usedMinimum ? 0 : allowance - spent;
         public bool ChoosingFacing { get; private set; }
-        public bool Active => !cancelled && roster.Revision == revision;
+        public bool Active => !cancelled && roster.Revision == revision && roster.CanPlan(Unit);
         public bool CanUndo => ChoosingFacing || history.Count != 0;
 
         internal MovementPlan(UnitRoster roster, BattlefieldMap map, UnitState unit, int allowance)

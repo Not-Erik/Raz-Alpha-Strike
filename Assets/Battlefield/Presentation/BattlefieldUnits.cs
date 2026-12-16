@@ -34,6 +34,8 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        internal BattleTurn Turn { get; private set; }
+
         internal bool HasModels => atlasMeshes != null;
         internal UnitPiece Selected => selected;
         internal IReadOnlyList<UnitPiece> Visuals => visuals;
@@ -49,6 +51,7 @@ namespace AlphaStrike.Battlefield
             root.transform.SetParent(parent, false);
             pickingLayerForUnits = pickingLayer;
             roster = new UnitRoster(map);
+            Turn = new BattleTurn(roster, 1u);
             visuals.Clear();
             selected = null;
 
