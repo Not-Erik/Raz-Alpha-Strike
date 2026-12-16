@@ -98,12 +98,14 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.Hud.PressAction(1), Is.True);
             Assert.That(view.Movement.AttackIntent, Is.EqualTo(PhysicalAttackIntent.None));
             Assert.That(view.Hud.PressAction(5), Is.True);
+            Assert.That(view.Movement.LockContact(enemy.State), Is.False, "Enemy has not moved.");
+            Assert.That(view.Hud.PressAction(1), Is.True);
             var destination = ally.State.Position.Neighbor(HexDirection.North);
             view.Movement.Hover(destination, Vector2.zero, false);
             AssertTeamTint(ally, 0.5f);
             view.Movement.Press(destination, Vector2.zero, 1, false);
             Assert.That(view.CombatShortcut(false), Is.True);
-            Assert.That(ally.State.MovementAttackIntent, Is.EqualTo(PhysicalAttackIntent.Charge));
+            Assert.That(ally.State.MovementAttackIntent, Is.EqualTo(PhysicalAttackIntent.None));
             Assert.That(view.Animation.Busy, Is.True);
             Assert.That(view.PhysicalShortcut(), Is.False);
             yield return new WaitUntil(() => !view.Animation.Busy);
@@ -120,11 +122,34 @@ namespace AlphaStrike.Battlefield
             yield return null;
             Assert.That(view.CombatShortcut(true), Is.True);
             Assert.That(view.CombatShortcut(true), Is.True);
-            Assert.That(view.PhysicalShortcut(), Is.True);
+            Assert.That(view.PhysicalShortcut(), Is.False, "No adjacent enemy in arc.");
             Assert.That(view.CycleTarget(), Is.True);
-            Assert.That(view.CombatShortcut(false), Is.False);
-            Assert.That(view.Hud.PressAction(1), Is.True);
             Assert.That(view.CombatShortcut(false), Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator DfaLocksAReachableMovedEnemyAndSpaceQueuesIt()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
+            var allied = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
+            var enemy = GameObject.Find("Enemy Atlas").GetComponent<UnitPiece>();
+            Assert.That(view.CombatShortcut(true), Is.True, "Allied completes movement.");
+            Assert.That(view.Hud.PressAction(6), Is.True);
+            yield return null;
+            Assert.That(view.Movement.Plan.PreviewAttack(allied.State, out var preview), Is.True);
+            view.Movement.HoverContact(allied.State);
+            Assert.That(view.CombatShortcut(false), Is.False, "Hover cannot confirm contact.");
+            Assert.That(GameObject.Find("Action hint").GetComponent<Text>().text, Does.Contain("TN").And.Contain("Self"));
+            Vector2 click = Camera.main.WorldToScreenPoint(allied.transform.position + Vector3.up * 0.4f);
+            view.PressBoard(click, 1, 5);
+            Assert.That(view.Movement.Plan.AttackTarget, Is.EqualTo(allied.State));
+            Assert.That(view.CombatShortcut(false), Is.True);
+            Assert.That(enemy.State.Position, Is.EqualTo(preview.Destination));
+            Assert.That(enemy.State.Facing, Is.EqualTo(preview.Facing));
+            Assert.That(enemy.State.MovementAttackIntent, Is.EqualTo(PhysicalAttackIntent.Dfa));
+            Assert.That(allied.State.Readout.Armor, Is.EqualTo(20));
         }
 
         private static Color BasePaint(GameObject unit) =>

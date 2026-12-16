@@ -16,7 +16,14 @@ namespace AlphaStrike.Battlefield
         private readonly Action onCommitted;
         internal MovementMode Mode => plan?.Mode ?? MovementMode.None;
         internal PhysicalAttackIntent AttackIntent => plan?.AttackIntent ?? PhysicalAttackIntent.None;
-        internal bool SetAttackIntent(PhysicalAttackIntent intent) => plan?.SetAttackIntent(intent) == true;
+        internal bool SetAttackIntent(PhysicalAttackIntent intent)
+        {
+            if (plan?.SetAttackIntent(intent) != true) return false;
+            Refresh();
+            return true;
+        }
+        internal MovementPlan Plan => plan;
+        private UnitState hoveredAttack;
         internal bool IsAiming => facingPointerId.HasValue;
         private readonly List<Hex> path = new();
         private MovementPlan plan;
@@ -55,6 +62,41 @@ namespace AlphaStrike.Battlefield
             ghost = units.CreateGhost(parent, plan.Unit);
             Refresh();
         }
+
+        internal bool PreviewContact(UnitState target) => plan != null && plan.PreviewAttack(target, out _);
+
+        internal void HoverContact(UnitState target)
+        {
+            if (!Active || plan.AttackTarget != null || hoveredAttack == target) return;
+            hoveredAttack = target;
+            if (plan.PreviewAttack(target, out var attack))
+            {
+                plan.Preview(attack.Destination, path);
+                facing = attack.Facing;
+                ShowGhost(attack.Destination);
+                hud.ShowAction(ContactSummary(attack, "Click target"));
+            }
+            else
+            {
+                path.Clear();
+                HideGhost();
+                hud.ShowAction("Choose a reachable enemy that has moved");
+            }
+            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.Definition.JumpMove : 0);
+        }
+
+        internal bool LockContact(UnitState target)
+        {
+            if (!Active || !plan.PreviewAttack(target, out var attack) || !plan.LockAttack(target)) return false;
+            Refresh();
+            facing = attack.Facing;
+            ShowGhost(attack.Destination);
+            hud.ShowAction(ContactSummary(attack, "Space to declare"));
+            return true;
+        }
+
+        internal static string ContactSummary(PhysicalAttackPreview attack, string instruction) =>
+            $"TN {attack.Number}  {attack.Hits / 36.0:P0}  ·  Damage {attack.TargetDamage}\nSelf {attack.SelfOnHit}/{attack.SelfOnMiss} hit/miss\n{instruction}";
 
         internal void PositionBar()
         {
@@ -104,7 +146,7 @@ namespace AlphaStrike.Battlefield
         // Returns true only when this press captures the facing gesture.
         internal bool Press(Hex? tile, Vector2 position, int pointerId, bool overUi)
         {
-            if (!Active || overUi || plan.ChoosingFacing || !tile.HasValue) return false;
+            if (!Active || AttackIntent != PhysicalAttackIntent.None || overUi || plan.ChoosingFacing || !tile.HasValue) return false;
             if (!tile.Value.Equals(plan.Destination))
             {
                 if (plan.LockWaypoint(tile.Value)) Refresh();
@@ -130,6 +172,7 @@ namespace AlphaStrike.Battlefield
         {
             // A hover preview alone does not authorize movement.
             if (!Active) return false;
+            if (AttackIntent != PhysicalAttackIntent.None) return plan.AttackTarget != null && Commit(facing);
             if (IsAiming) return Commit(facing);
             if (plan.WaypointCount == 0 || !plan.LockDestination()) return false;
             if (Commit(plan.ArrivalFacing())) return true;
@@ -186,9 +229,11 @@ namespace AlphaStrike.Battlefield
         {
             path.Clear();
             lastHover = null;
+            hoveredAttack = null;
             facing = plan.ArrivalFacing();
             lastPointer = plan.ChoosingFacing ? facingPress : null;
-            hud.ShowAction(plan.ChoosingFacing ? "Facing  /  Release to confirm" :
+            hud.ShowAction(AttackIntent != PhysicalAttackIntent.None ? "Choose a reachable enemy that has moved" :
+                plan.ChoosingFacing ? "Facing  /  Release to confirm" :
                 plan.Mode == MovementMode.Jump ? (plan.WaypointCount > 0 ? "Jump  /  Hold landing hex" : "Jump  /  Choose landing") :
                 plan.WaypointCount > 0 ? $"{plan.Remaining}″ left  /  Hold last waypoint" :
                 $"{plan.Remaining}″ left  /  Choose waypoint");

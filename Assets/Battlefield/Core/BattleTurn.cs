@@ -10,8 +10,9 @@ namespace AlphaStrike.Battlefield
     {
         public readonly UnitState Attacker, Target;
         public readonly Hex? Building;
-        internal AttackDeclaration(UnitState attacker, UnitState target, Hex? building = null)
-        { Attacker = attacker; Target = target; Building = building; }
+        public readonly PhysicalAttackPreview? Physical;
+        internal AttackDeclaration(UnitState attacker, UnitState target, Hex? building = null, PhysicalAttackPreview? physical = null)
+        { Attacker = attacker; Target = target; Building = building; Physical = physical; }
     }
 
     public sealed class BattleTurn
@@ -112,6 +113,41 @@ namespace AlphaStrike.Battlefield
             ActiveTeam = quota[(int)loser] > 0 ? loser : Opposite(loser);
         }
 
+        internal bool CanTargetWithMovement(UnitState attacker, UnitState target) =>
+            CanMove(attacker) && target != null && target.Team != attacker.Team && target.HasActed &&
+            roster.Owns(target) && !target.IsDestroyed && !attacks.Exists(entry =>
+                entry.Target == target && entry.Physical.HasValue);
+
+        internal bool QueueMovementAttack(UnitState attacker, UnitState target, PhysicalAttackPreview preview)
+        {
+            if (!CanTargetWithMovement(attacker, target) || !declared.Add(attacker)) return false;
+            attacks.Add(new AttackDeclaration(attacker, target, physical: preview));
+            return true;
+        }
+
+        internal void RecordMovementAttack(UnitState attacker, UnitState target) =>
+            Logged?.Invoke($"{attacker.Team} declares {attacker.MovementAttackIntent} against {target.Team} {target.Definition.DisplayName}.");
+
+        public bool PreviewMelee(UnitState attacker, UnitState target, out PhysicalAttackPreview preview)
+        {
+            preview = default;
+            if (!IsCombatAttacker(attacker) || target == null || !roster.Owns(target) || attacker.Definition.Profile == null)
+                return false;
+            var kind = PhysicalAttackIntent.Standard;
+            foreach (var tag in attacker.Definition.Profile.Sua)
+                if (tag.Code == "MEL") { kind = PhysicalAttackIntent.Mel; break; }
+            return PhysicalCombat.TryPreview(roster.Map, attacker, target, kind, attacker.Position, attacker.Facing, 0, out preview);
+        }
+
+        public bool DeclareMelee(UnitState attacker, UnitState target)
+        {
+            if (!PreviewMelee(attacker, target, out var preview)) return false;
+            declared.Add(attacker);
+            attacks.Add(new AttackDeclaration(attacker, target, physical: preview));
+            Logged?.Invoke($"{attacker.Team} declares {preview.Kind} against {target.Team} {target.Definition.DisplayName}.");
+            return true;
+        }
+
         public AttackPreview PreviewBuilding(UnitState attacker, Hex target) => IsCombatAttacker(attacker)
             ? CombatGeometry.PreviewBuilding(roster.Map, attacker, target)
             : AttackPreview.Unavailable("Attacker is outside its combat activation.");
@@ -156,8 +192,8 @@ namespace AlphaStrike.Battlefield
         public bool FinishCombatSide(Team side)
         {
             if (Phase != TurnPhase.Combat || ActiveTeam != side) return false;
-            var batch = attacks.ToArray();
-            attacks.Clear();
+            var batch = attacks.FindAll(entry => entry.Attacker.Team == side).ToArray();
+            attacks.RemoveAll(entry => entry.Attacker.Team == side);
             if (side == Winner)
             {
                 Phase = TurnPhase.End;

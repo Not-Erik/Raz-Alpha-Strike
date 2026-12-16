@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace AlphaStrike.Battlefield
 {
     public enum Team { Allied, Enemy }
-    public enum PhysicalAttackIntent { None, Charge, Dfa }
+    public enum PhysicalAttackIntent { None, Charge, Dfa, Standard, Mel }
     public enum MovementMode { None, Standstill, Ground, Minimum, Immobile, Sprint, Jump }
 
     public sealed class UnitDefinition
@@ -121,6 +121,7 @@ namespace AlphaStrike.Battlefield
         }
 
         internal BattlefieldMap Map => map;
+        internal BattleTurn Turn => turn;
 
         public bool TryGet(Hex position, out UnitState unit) => occupancy.TryGetValue(position, out unit);
 
@@ -155,11 +156,15 @@ namespace AlphaStrike.Battlefield
         {
             var unit = plan.Unit;
             if (!CanPlan(unit) || !plan.IsReachable(destination)) return false;
+            if (plan.AttackIntent != PhysicalAttackIntent.None &&
+                (turn == null || !plan.TryLockedAttack(facing, out var attack) ||
+                    !turn.QueueMovementAttack(unit, plan.AttackTarget, attack))) return false;
             occupancy.Remove(unit.Position);
             unit.ApplyMove(destination, facing, plan.CommittedMode, plan.CommittedIntent);
             occupancy.Add(destination, unit);
             Revision++;
             turn?.Moved(unit);
+            if (plan.AttackTarget != null) turn.RecordMovementAttack(unit, plan.AttackTarget);
             return true;
         }
 

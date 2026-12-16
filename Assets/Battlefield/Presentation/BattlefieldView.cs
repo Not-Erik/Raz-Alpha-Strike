@@ -40,6 +40,10 @@ namespace AlphaStrike.Battlefield
         private LineRenderer sightLine;
         private Material sightInk;
         private UnitPiece shotTarget;
+        private MovementPlan highlightedPlan;
+        private UnitState highlightedContact;
+        private PhysicalAttackIntent highlightedIntent;
+        private readonly System.Collections.Generic.List<UnitPiece> contactHighlights = new();
         private bool physicalSelected, shotLegal, selectionPending, originNeedsClick;
         private readonly MovementAnimation animation = new();
         internal MovementAnimation Animation => animation;
@@ -172,6 +176,7 @@ namespace AlphaStrike.Battlefield
             animation.Tick(Time.unscaledDeltaTime);
             hud.UpdateLayout();
             hud.RefreshActions();
+            RefreshContactHighlights();
             if (animation.Busy) return;
             if (selectionPending) EnsureActingSelection();
             Vector2 pan = Vector2.zero;
@@ -246,7 +251,9 @@ namespace AlphaStrike.Battlefield
             Vector2 position = pointer.position.ReadValue();
             bool overUi = hud.Contains(position);
             var hovered = overUi ? null : Pick(position, out _);
-            movement.Hover(hovered, position, overUi);
+            if (movement.AttackIntent != PhysicalAttackIntent.None)
+                movement.HoverContact(overUi ? null : PickUnit(position)?.State);
+            else movement.Hover(hovered, position, overUi);
             if (facingPointer == null && !overUi && pointer.press.wasPressedThisFrame)
             {
                 if (PressBoard(position, pointer.deviceId, Time.unscaledTime)) facingPointer = pointer;
@@ -292,6 +299,11 @@ namespace AlphaStrike.Battlefield
                         lastUnitClick = float.NegativeInfinity;
                         return false;
                     }
+                }
+                if (movement.AttackIntent != PhysicalAttackIntent.None)
+                {
+                    movement.LockContact(piece?.State);
+                    return false;
                 }
                 return movement.Press(piece != null ? piece.State.Position : hex, position, pointerId, false);
             }
@@ -420,7 +432,13 @@ namespace AlphaStrike.Battlefield
             ClearShot();
             shotTarget = piece;
             units.MarkTarget(piece, true);
-            if (physicalSelected) return;
+            if (physicalSelected)
+            {
+                if (units.Turn.PreviewMelee(units.Selected.State, piece.State, out var attack))
+                    hud.ShowAction(MovementInteraction.ContactSummary(attack, "Space to declare"));
+                else hud.ShowAction("Target outside physical range or arc");
+                return;
+            }
             PreviewShot(piece.State.Position, piece.State.Definition.DisplayName,
                 units.Turn.PreviewAttack(units.Selected.State, piece.State), false);
         }
@@ -461,8 +479,9 @@ namespace AlphaStrike.Battlefield
                 if (committed) facingPointer = null;
                 return committed;
             }
-            if (!turn.IsCombatAttacker(selected.State) || (!skip && physicalSelected)) return false;
-            bool accepted = skip ? turn.SkipAttack(selected.State) : shotTarget != null
+            if (!turn.IsCombatAttacker(selected.State)) return false;
+            bool accepted = skip ? turn.SkipAttack(selected.State) : physicalSelected
+                ? turn.DeclareMelee(selected.State, shotTarget?.State) : shotTarget != null
                 ? turn.DeclareAttack(selected.State, shotTarget.State)
                 : shotBuilding.HasValue && turn.DeclareBuildingAttack(selected.State, shotBuilding.Value);
             if (!accepted) return false;
@@ -483,6 +502,7 @@ namespace AlphaStrike.Battlefield
             if (selected == null) return "Select an attacker.";
             if (selected.State.Movement == MovementMode.Sprint) return "Sprint prohibits attacks and other actions.";
             if (!units.Turn.IsCombatAttacker(selected.State)) return "Select a ready unit on the acting side.";
+            if (action == BattleAction.Physical && MeleeTarget() == null) return "No enemy in legal physical range and arc.";
             if (action == BattleAction.Attack && !physicalSelected && !shotLegal) return "Select a legal target first.";
             return null;
         }
@@ -502,16 +522,17 @@ namespace AlphaStrike.Battlefield
             }
             if (action == BattleAction.Physical)
             {
-                ClearShot();
+                var target = MeleeTarget();
                 physicalSelected = true;
-                bool mel = System.Linq.Enumerable.Any(units.Selected.State.Definition.Profile.Sua, tag => tag.Code == "MEL");
-                hud.ShowAction(mel ? "MEL selected · declaration pending" : "Physical selected · declaration pending");
+                SelectTarget(target);
                 hud.RefreshActions();
                 return true;
             }
             if (action == BattleAction.Next) return CycleTarget();
             var mode = ModeFor(action);
-            if (movement.Mode != mode)
+            if (movement.Mode != mode || movement.Plan?.AttackTarget != null ||
+                (movement.AttackIntent != PhysicalAttackIntent.None && action != BattleAction.Charge && action != BattleAction.Dfa) ||
+                (movement.Plan?.WaypointCount > 0 && (action == BattleAction.Charge || action == BattleAction.Dfa)))
             {
                 movement.Cancel();
                 movement.Begin(map, mode);
@@ -520,6 +541,33 @@ namespace AlphaStrike.Battlefield
             if (action == BattleAction.Dfa) movement.SetAttackIntent(PhysicalAttackIntent.Dfa);
             hud.RefreshActions();
             return movement.Active;
+        }
+
+        private UnitPiece MeleeTarget()
+        {
+            var attacker = units.Selected?.State;
+            if (units.Turn.PreviewMelee(attacker, shotTarget?.State, out _)) return shotTarget;
+            foreach (var piece in units.Visuals)
+                if (units.Turn.PreviewMelee(attacker, piece.State, out _)) return piece;
+            return null;
+        }
+
+        private void RefreshContactHighlights()
+        {
+            var contact = movement.Plan?.AttackTarget;
+            if (highlightedPlan == movement.Plan && highlightedIntent == movement.AttackIntent && highlightedContact == contact) return;
+            foreach (var piece in contactHighlights) if (piece != null) units.MarkTarget(piece, false);
+            contactHighlights.Clear();
+            highlightedPlan = movement.Plan;
+            highlightedIntent = movement.AttackIntent;
+            highlightedContact = contact;
+            if (highlightedIntent == PhysicalAttackIntent.None) return;
+            foreach (var piece in units.Visuals)
+            {
+                if (contact != null ? piece.State != contact : !movement.PreviewContact(piece.State)) continue;
+                units.MarkTarget(piece, true);
+                contactHighlights.Add(piece);
+            }
         }
 
         internal bool PhysicalShortcut() => units.Turn.Phase == TurnPhase.Combat

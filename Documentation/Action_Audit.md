@@ -9,8 +9,8 @@ Reviewed local AS:CE corrected third printing and v7.02 errata. References use p
 | Sprint | Optional ground mode. No other actions or objectives requiring an action. Passive equipment can still function | p. 38, errata p. 4. Current MV and scenario flag | 2B.1 |
 | Jump | Jump MV, straight legal trajectory and unoccupied landing. No combining with ground movement | pp. 37–38, 68, errata pp. 3–4. Elevation ceiling and water | 2B.1 |
 | Declare direct attack, choose target, skip | Eligible active side, firing arc, range and LOS. Sprint cannot attack | pp. 40–45, 68–70, errata pp. 6–7. Weapon profile, movement state | Declaration exists. Resolution later Phase 2 |
-| Charge and DFA declarations | Movement intent before the physical attack. Eligible Ground charge or jump-capable BattleMech DFA, with target contact and success/failure positioning | pp. 45–46, errata physical-attack entries. Special occupancy, movement intent, resolution and staged effects | Later Phase 2 physical attacks |
-| Standard or special melee | Combat attack choice. Same/adjacent as applicable in hex play, legal arc, eligible unit or MEL | pp. 45–46, 68 and MEL entry in SUA chapter. Contact and damage | Later Phase 2 physical attacks |
+| Charge and DFA declarations | Movement intent before the physical attack. Eligible Ground charge or jump-capable BattleMech DFA, with target contact and success/failure positioning | pp. 45–46, errata physical-attack entries. Adjacent approach, binding movement declaration and target reservation | 2B.1 declarations; Phase 2C resolution |
+| Standard or special melee | Combat attack choice. Same/adjacent as applicable in hex play, legal arc, eligible unit or MEL | pp. 45–46, 68 and MEL entry in SUA chapter. Contact and damage | 2B.1 declarations; Phase 2C resolution |
 | Hull-down, fortify or hit the deck | Move/stance option for eligible unit and terrain. Advanced infantry posture rules are optional | pp. 38, 138–140, 168 and v7.02 Hull Down. State and terrain | Later Phase 2 optional rules |
 | Choose OV with weapon attack | Eligible heat-tracking unit with OV; use supported range, OVL where applicable. No physical or SUA damage augmentation | pp. 52–53 and OVL. Damage and heat | Later Phase 2 heat |
 | Deliberate overheating | BattleMech declares in End. Increases heat after other adjustments without improving attack damage | p. 53 and applicable p. 52 errata. Heat and TSM | Later Phase 2 heat |
@@ -36,7 +36,7 @@ The reviewed AS:CE core heat rules and local errata establish automatic shutdown
 
 ## Integration boundaries
 
-Passive AMS, ordinary ECM/C3 effects, CASE, passive ability modifiers and automatic heat/shutdown effects do not create selectable actions. Optional equipment modes belong in future SUA/action menus once they have eligibility and execution handlers. Current action definitions expose only implemented commands. Movement mode, trajectory/waypoints and facing remain independent of attack intent. Reserve future Charge/DFA intent during planning, with separately validated exceptional contact and placement. Ordinary moves continue to reject occupied landings.
+Passive AMS, ordinary ECM/C3 effects, CASE, passive ability modifiers and automatic heat/shutdown effects do not create selectable actions. Optional equipment modes belong in future SUA/action menus once they have eligibility and execution handlers. Current action definitions expose only implemented commands. Charge/DFA use the normal movement cost search, with a separate contact endpoint and facing check. Ordinary moves continue to reject occupied landings.
 
 ## Phase 2C physical attack handoff
 
@@ -50,7 +50,7 @@ Passive AMS, ordinary ECM/C3 effects, CASE, passive ability modifiers and automa
 
 A unit gets one physical attack type per turn and cannot combine it with a weapon attack. Sprint and movement by VTOL, WiGE or aerospace modes preclude physical attacks. Use Skill and the physical rows of the corrected attack table, preserving movement and terrain modifiers. Verify any type-specific arc exceptions before enabling them. In hex play AS:CE p. 68 allows physical attacks at same or adjacent hexes, defines adjacent base contact within one elevation level, and allows weapon fire at contact subject to other rules. Exact mapping of MEL's additive vertical distance to hex adjacency, legal same-hex stacking by unit type, and approach hex/facing when multiple contact cells qualify need explicit decisions or further rules evidence. Ordinary occupancy remains exclusive, and Phase 2B.1 does not introduce target-hex landing or displacement. The earlier success/failure positioning entry is a dependency to verify, not permission to invent a relocation rule.
 
-The digital controls introduce provisional intent only. Phase 2B.1 records the choice with ordinary valid Ground or Jump movement, does not reserve a target, and discards the intent with a cancelled plan or turn reset. The combat selector chooses Standard or MEL, with confirmation held until legality exists. Phase 2C should first validate a target-specific contact route and already-moved status, then atomically commit position, facing, target ID, approach hex and reservation. Separate the contact endpoint from ordinary occupancy. Freeze eligible declarations for simultaneous effect application.
+Phase 2B.1 validates an already-moved opposing BattleMech and reserves it when Space commits the approach. Choose the cheapest legal unoccupied adjacent hex, with stable direction tie breaking and facing toward the target. Standard uses adjacent contact within one elevation level. MEL applies its summed 2-inch budget to adjacent hex centers, so the current digital interpretation requires equal elevation. Same-hex stacking and other unit types remain future work. Standard/MEL also enters the combat queue. Phase 2C consumes typed declarations and stages simultaneous effects.
 
 ### Action bar dependencies
 
@@ -61,7 +61,7 @@ The digital controls introduce provisional intent only. Phase 2B.1 records the c
 
 ### Resolution modes and implementation order
 
-1. Introduce typed attack declarations and contact geometry tests, then binding Charge/DFA movement declarations and target reservations.
+1. Extend typed contact declarations with outcome and critical metadata, preserving target reservations and movement legality.
 2. Resolve Standard 2d6 attacks and critical triggers through staged outcomes. Preserve simultaneous eligibility and add deterministic tests for self-damage and AM/DFA checks.
 3. Add official MAR (p. 175, v7.02 replacement). Roll independently per weapon damage point, aggregate by attack, and keep physical and area-effect attacks single-roll. Apply damage reductions and critical opportunities at the specified aggregation step.
 4. Dual-Factor is a digital adaptation under Game Design, not a verified AS:CE rule. Keep its shared pilot die out of legality and keep physical attacks single-roll as the proposed common contract. Confirm the exact convention, minimal damage, natural-12 handling and damage splitting before implementation.

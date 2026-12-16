@@ -57,6 +57,8 @@ Loaded 8-inch Jump MV from the shared prototype Atlas fixture for all four test 
 
 Revised the compact HUD, automatic acting-unit selection and shortcuts. Tab cycles ready units, Ctrl+Tab cycles combat targets, and Space confirms the locked movement plan or a legal declaration.
 
+Added reachable enemy contact previews and binding Charge/DFA declarations during movement. Melee now requires legal contact and arc, and appears immediately before Skip. Updated physical icons. Dice and damage remain deferred.
+
 Fixed OPFOR ghost paint and aligned the portrait to the three top card rows. Added Charge/DFA movement intent and the Standard/MEL selector, with fixed numbered shortcuts and V. Physical declaration validation and resolution remain later work.
 
 Corrected compact MV to one hex value with a filled inline symbol and a lowercase j for jump-capable units. Prototype Atlases jump their full 12-inch allowance. JMPW/JMPS SUA ratings affect jumping target TMM.

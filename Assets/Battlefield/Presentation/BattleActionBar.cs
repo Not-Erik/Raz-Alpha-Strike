@@ -24,11 +24,11 @@ namespace AlphaStrike.Battlefield
             new(BattleAction.Sprint, TurnPhase.Movement, 2, "Sprint — 1.5× ground MV, rounded up. No attacks or other actions."),
             new(BattleAction.Jump, TurnPhase.Movement, 3, "Jump — choose a legal landing directly."),
             new(BattleAction.Hold, TurnPhase.Movement, 4, "Hold — spend movement without changing position or facing."),
-            new(BattleAction.Charge, TurnPhase.Movement, 5, "Charge intent (V with Ground). Contact rules pending."),
-            new(BattleAction.Dfa, TurnPhase.Movement, 6, "DFA intent (V with Jump). Contact rules pending."),
-            new(BattleAction.Physical, TurnPhase.Combat, 5, "Select standard physical or MEL (V). Declaration rules pending."),
+            new(BattleAction.Charge, TurnPhase.Movement, 5, "Charge (V with Ground). Choose a reachable enemy that has moved."),
+            new(BattleAction.Dfa, TurnPhase.Movement, 6, "DFA (V with Jump). Choose a reachable enemy that has moved."),
             new(BattleAction.Attack, TurnPhase.Combat, 1, "Attack — declare the selected legal attack (also Space)."),
             new(BattleAction.Next, TurnPhase.Combat, 2, "Next Target — cycle enemies (also Ctrl+Tab)."),
+            new(BattleAction.Physical, TurnPhase.Combat, 5, "Melee (V) — select an enemy in physical range and arc."),
             new(BattleAction.Skip, TurnPhase.Combat, 3, "Skip — pass this unit's attack (also Shift+Space).")
         };
         private readonly Button[] buttons;

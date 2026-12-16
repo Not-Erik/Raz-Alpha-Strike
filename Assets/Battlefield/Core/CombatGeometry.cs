@@ -124,8 +124,7 @@ namespace AlphaStrike.Battlefield
             };
             int attackModifier = attacker.Movement == MovementMode.Jump ? 2 :
                 attacker.Movement == MovementMode.Standstill || !attacker.CanMove ? -1 : 0;
-            int targetModifier = building || !unit.CanMove ? -4 :
-                unit.Movement == MovementMode.Standstill || unit.Movement == MovementMode.Minimum ? 0 : unit.Definition.Profile.Tmm + (unit.Movement == MovementMode.Jump ? 1 + unit.Definition.Profile.JumpTmmAdjustment : 0);
+            int targetModifier = building ? -4 : TargetModifier(unit);
             int rangeModifier = range == WeaponRange.Medium ? 2 : range == WeaponRange.Long ? 4 : 0;
             int woods = sight.Woods ? 1 : 0, cover = sight.Cover ? 1 : 0, water = sight.Underwater ? 1 : 0;
             int number = profile.Skill + attackModifier + targetModifier + rangeModifier + woods + cover + water;
@@ -141,6 +140,10 @@ namespace AlphaStrike.Battlefield
             return new AttackPreview(reason, distance, range, profile.Skill, attackModifier, targetModifier,
                 rangeModifier, woods, cover, water);
         }
+
+        internal static int TargetModifier(UnitState unit) => !unit.CanMove ? -4 :
+            unit.Movement == MovementMode.Standstill || unit.Movement == MovementMode.Minimum ? 0 :
+            unit.Definition.Profile.Tmm + (unit.Movement == MovementMode.Jump ? 1 + unit.Definition.Profile.JumpTmmAdjustment : 0);
 
         internal static bool CanJump(BattlefieldMap map, Hex from, Hex to, int jumpMove)
         {

@@ -79,6 +79,50 @@ namespace AlphaStrike.Battlefield
             Assert.That(setup.turn.PreviewAttack(setup.red, setup.blue).Target, Is.EqualTo(targetModifier));
         }
 
+        [TestCase(MovementMode.Ground, PhysicalAttackIntent.Charge, 5, 2, 0, 5)]
+        [TestCase(MovementMode.Jump, PhysicalAttackIntent.Dfa, 6, 4, 5, 7)]
+        public void PhysicalContactQueuesForCorrectCombatSide(MovementMode mode, PhysicalAttackIntent kind,
+            int damage, int selfHit, int selfMiss, int number)
+        {
+            var map = BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0));
+            var roster = new UnitRoster(map);
+            var profile = new UnitProfile("fixture", UnitKind.BattleMech, true, 0, 4, 4, 2, "2", "2", "2", 0, 3, 3);
+            var definition = new UnitDefinition("fixture", "Fixture", 12, profile, jumpMove: 12);
+            roster.TryPlace(definition, Team.Allied, Start, HexDirection.North, out var attacker);
+            roster.TryPlace(definition, Team.Enemy, new Hex(2, 7), HexDirection.South, out var target);
+            var dice = new Queue<int>(new[] { 6, 6, 1, 1 });
+            var turn = new BattleTurn(roster, dice.Dequeue);
+            turn.RollInitiative();
+            Assert.That(turn.Hold(target), Is.True);
+            var plan = roster.BeginMovement(attacker, mode);
+            Assert.That(plan.SetAttackIntent(kind), Is.True);
+            Assert.That(plan.PreviewAttack(target, out var preview), Is.True);
+            Assert.That(preview.Destination.Distance(target.Position), Is.EqualTo(1));
+            Assert.That(preview.Cost, Is.EqualTo(4));
+            Assert.That(preview.TargetDamage, Is.EqualTo(damage));
+            Assert.That(preview.SelfOnHit, Is.EqualTo(selfHit));
+            Assert.That(preview.SelfOnMiss, Is.EqualTo(selfMiss));
+            Assert.That(preview.Number, Is.EqualTo(number));
+            Assert.That(plan.LockAttack(target), Is.True);
+            Assert.That(plan.Undo(), Is.True);
+            Assert.That(plan.AttackTarget, Is.Null);
+            Assert.That(plan.LockAttack(target), Is.True);
+            Assert.That(plan.Confirm((HexDirection)(((int)preview.Facing + 1) % 6)), Is.False);
+            Assert.That(plan.Confirm(preview.Facing), Is.True);
+            Assert.That(attacker.Position, Is.EqualTo(preview.Destination));
+            Assert.That(attacker.MovementAttackIntent, Is.EqualTo(kind));
+            Assert.That(turn.PreviewMelee(target, attacker, out _), Is.True);
+            Assert.That(turn.DeclareMelee(target, attacker), Is.True);
+            var allied = new List<AttackDeclaration>();
+            turn.ResolveCombatSide += (team, attacks) => { if (team == Team.Allied) allied.AddRange(attacks); };
+            Assert.That(turn.FinishCombatSide(Team.Enemy), Is.True);
+            Assert.That(turn.DeclareAttack(attacker, target), Is.False);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(allied.Count, Is.EqualTo(1));
+            Assert.That(allied[0].Physical.Value.Kind, Is.EqualTo(kind));
+            Assert.That(target.Readout.Armor, Is.EqualTo(3));
+        }
+
         private static (UnitRoster roster, BattleTurn turn, UnitState blue, UnitState red) Setup(BattlefieldMap map, bool sprint, string jumpTag = null)
         {
             var roster = new UnitRoster(map);

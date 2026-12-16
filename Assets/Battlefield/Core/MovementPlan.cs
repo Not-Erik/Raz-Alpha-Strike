@@ -115,7 +115,12 @@ namespace AlphaStrike.Battlefield
         public bool Undo()
         {
             if (!Active) return false;
-            if (ChoosingFacing) { ChoosingFacing = false; return true; }
+            if (ChoosingFacing)
+            {
+                ChoosingFacing = false;
+                if (AttackTarget == null) return true;
+                AttackTarget = null;
+            }
             if (history.Count == 0) return false;
             var previous = history.Pop();
             locked.RemoveRange(previous.Count, locked.Count - previous.Count);
@@ -130,6 +135,46 @@ namespace AlphaStrike.Battlefield
         public PhysicalAttackIntent AttackIntent { get; private set; }
         internal PhysicalAttackIntent CommittedIntent => CommittedMode == Mode && !Destination.Equals(Unit.Position)
             ? AttackIntent : PhysicalAttackIntent.None;
+
+        public UnitState AttackTarget { get; private set; }
+
+        public bool PreviewAttack(UnitState target, out PhysicalAttackPreview best)
+        {
+            best = default;
+            if (!Active || AttackIntent == PhysicalAttackIntent.None || ChoosingFacing ||
+                roster.Turn?.CanTargetWithMovement(Unit, target) != true) return false;
+            bool found = false;
+            for (int side = 0; side < 6; side++)
+            {
+                var endpoint = target.Position.Neighbor((HexDirection)side);
+                if (endpoint.Equals(Unit.Position) || !IsReachable(endpoint) || (!IsJump && minimum[Index(endpoint)]))
+                    continue;
+                int cost = IsJump ? 2 * Unit.Position.Distance(endpoint) : distance[Index(endpoint)];
+                var towardTarget = (HexDirection)((side + 3) % 6);
+                if ((!found || cost < best.Cost) &&
+                    PhysicalCombat.TryPreview(map, Unit, target, AttackIntent, endpoint, towardTarget, cost, out var preview))
+                {
+                    best = preview;
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        public bool LockAttack(UnitState target)
+        {
+            if (AttackTarget != null || !PreviewAttack(target, out var preview) || !LockWaypoint(preview.Destination)) return false;
+            AttackTarget = target;
+            return LockDestination();
+        }
+
+        internal bool TryLockedAttack(HexDirection facing, out PhysicalAttackPreview preview)
+        {
+            preview = default;
+            if (AttackTarget == null || roster.Turn?.CanTargetWithMovement(Unit, AttackTarget) != true ||
+                !Destination.Neighbor(facing).Equals(AttackTarget.Position)) return false;
+            return PhysicalCombat.TryPreview(map, Unit, AttackTarget, AttackIntent, Destination, facing, spent, out preview);
+        }
 
         public bool SetAttackIntent(PhysicalAttackIntent intent)
         {
