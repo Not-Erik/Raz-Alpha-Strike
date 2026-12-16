@@ -29,8 +29,8 @@ namespace AlphaStrike.Battlefield
                     Line(vh, 0, -12, 0, -4); Line(vh, 0, 4, 0, 12);
                     break;
                 case CriticalKind.Movement:
-                    SegmentTrack.Quad(vh, -8, 1, -3, 9, color); SegmentTrack.Quad(vh, -7, -3, -3, -1, color);
-                    SegmentTrack.Quad(vh, 2, -7, 7, 1, color); SegmentTrack.Quad(vh, 3, -11, 7, -9, color);
+                    Solid(vh, -8, 1, -3, 9); Solid(vh, -7, -3, -3, -1);
+                    Solid(vh, 2, -7, 7, 1); Solid(vh, 3, -11, 7, -9);
                     break;
                 case CriticalKind.Weapon:
                     Line(vh, -8, -5, 4, 7); Line(vh, -4, -9, 8, 3);
@@ -40,12 +40,17 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        private const float Scale = 0.64f;
+
+        private void Solid(VertexHelper vh, float x0, float y0, float x1, float y1) =>
+            SegmentTrack.Quad(vh, x0 * Scale, y0 * Scale, x1 * Scale, y1 * Scale, color);
+
         private void Line(VertexHelper vh, float ax, float ay, float bx, float by)
         {
-            var a = new Vector2(ax, ay);
-            var b = new Vector2(bx, by);
+            var a = new Vector2(ax, ay) * Scale;
+            var b = new Vector2(bx, by) * Scale;
             var direction = (b - a).normalized;
-            var wing = new Vector2(-direction.y, direction.x) * 0.95f;
+            var wing = new Vector2(-direction.y, direction.x) * 0.67f;
             SegmentTrack.Vertex(vh, a - wing, a + wing, b + wing, b - wing, color);
         }
     }

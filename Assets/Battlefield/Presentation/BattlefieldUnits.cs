@@ -38,7 +38,7 @@ namespace AlphaStrike.Battlefield
         internal UnitPiece Selected => selected;
         internal IReadOnlyList<UnitPiece> Visuals => visuals;
 
-        internal void Reset(Transform parent, BattlefieldMap map, float elevationStep, int benchmarkCount, int pickingLayer)
+        internal void Reset(Transform parent, BattlefieldMap map, float elevationStep, int benchmarkCount, int pickingLayer, int elevationTestStart)
         {
             if (root != null)
             {
@@ -54,7 +54,8 @@ namespace AlphaStrike.Battlefield
 
             if (benchmarkCount == 0)
             {
-                Place(map.Width / 2 - 2, 7, 0, map, elevationStep);
+                int alliedColumn = elevationTestStart == 0 ? map.Width / 2 - 2 : 9 + elevationTestStart;
+                Place(alliedColumn, 7, 0, map, elevationStep);
                 Place(map.Width / 2 + 2, 9, 3, map, elevationStep);
                 return;
             }

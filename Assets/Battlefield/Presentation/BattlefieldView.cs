@@ -25,6 +25,7 @@ namespace AlphaStrike.Battlefield
         private Texture2D border;
         private Material highlight;
         private BattlefieldMap map;
+        private MapSize currentSize;
         private BattlefieldUnits units;
         private MovementInteraction movement;
         private Pointer facingPointer;
@@ -55,7 +56,8 @@ namespace AlphaStrike.Battlefield
             }
             highlight = CreateMaterial(PrototypeHud.Amber);
             hud = PrototypeHud.Create(transform, ShowMap,
-                piece => SelectUnit(piece, Time.unscaledTime), FocusUnit);
+                piece => SelectUnit(piece, Time.unscaledTime), FocusUnit,
+                level => ShowMap(currentSize, 0, level));
             units = new BattlefieldUnits(mesh, terrainShader);
             movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep);
             ShowMap(MapSize.Small);
@@ -87,7 +89,7 @@ namespace AlphaStrike.Battlefield
             return visible;
         }
 
-        private void ShowMap(MapSize size, int benchmarkCount)
+        private void ShowMap(MapSize size, int benchmarkCount, int elevationTestStart = 0)
         {
             movement.Cancel();
             previousHover = previousTerrainSelection = null;
@@ -96,6 +98,7 @@ namespace AlphaStrike.Battlefield
                 terrainRoot.SetActive(false);
                 Destroy(terrainRoot);
             }
+            currentSize = size;
             map = BattlefieldMap.CreateFixture(size);
             selected = null;
             selectedRenderer = null;
@@ -123,7 +126,7 @@ namespace AlphaStrike.Battlefield
                 if (row == 0 && column == 0) bounds = renderer.bounds;
                 else bounds.Encapsulate(renderer.bounds);
             }
-            units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer);
+            units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart);
             hud.SetRoster(units.Visuals);
             lastUnitClick = float.NegativeInfinity;
             hud.ShowUnit(null);
@@ -193,33 +196,15 @@ namespace AlphaStrike.Battlefield
             if (pointer == null) return;
             Vector2 position = pointer.position.ReadValue();
             bool overUi = hud.Contains(position);
-            MeshRenderer tileRenderer = null;
-            var hovered = overUi ? null : Pick(position, out tileRenderer);
+            var hovered = overUi ? null : Pick(position, out _);
             movement.Hover(hovered, position, overUi);
             if (facingPointer == null && !overUi && pointer.press.wasPressedThisFrame)
             {
-                var piece = PickUnit(position);
-                if (movement.Active)
-                {
-                    if (piece != null && piece == units.Selected && movement.CanFocusSelection &&
-                        Time.unscaledTime - lastUnitClick <= 0.35f)
-                    {
-                        FocusUnit(piece);
-                        lastUnitClick = float.NegativeInfinity;
-                    }
-                    else if (movement.Press(piece != null ? piece.State.Position : hovered, position, pointer.deviceId, overUi))
-                        facingPointer = pointer;
-                }
-                else if (piece != null) SelectUnit(piece, Time.unscaledTime);
-                else
-                {
-                    ClearSelection();
-                    SelectTerrain(hovered, tileRenderer);
-                }
+                if (PressBoard(position, pointer.deviceId, Time.unscaledTime)) facingPointer = pointer;
             }
             if (facingPointer != null && pointer.press.wasReleasedThisFrame)
             {
-                movement.Release(pointer.deviceId, overUi);
+                ReleaseBoard(position, pointer.deviceId);
                 facingPointer = null;
             }
             else if (facingPointer != null && !pointer.press.isPressed) AbortFacingGesture();
@@ -231,6 +216,32 @@ namespace AlphaStrike.Battlefield
                 previousTerrainSelection = selected;
             }
         }
+
+        internal bool PressBoard(Vector2 position, int pointerId, float time)
+        {
+            if (hud.Contains(position)) return false;
+            var piece = PickUnit(position);
+            var hex = Pick(position, out var renderer);
+            if (movement.Active)
+            {
+                if (piece != null && piece == units.Selected && movement.CanFocusSelection && time - lastUnitClick <= 0.35f)
+                {
+                    FocusUnit(piece);
+                    lastUnitClick = float.NegativeInfinity;
+                    return false;
+                }
+                return movement.Press(piece != null ? piece.State.Position : hex, position, pointerId, false);
+            }
+            if (piece != null) SelectUnit(piece, time);
+            else
+            {
+                ClearSelection();
+                SelectTerrain(hex, renderer);
+            }
+            return false;
+        }
+
+        internal void ReleaseBoard(Vector2 position, int pointerId) => movement.Release(pointerId, hud.Contains(position));
 
         private void AbortFacingGesture()
         {

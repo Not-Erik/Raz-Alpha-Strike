@@ -166,7 +166,8 @@ namespace AlphaStrike.Battlefield
             facing = plan.ArrivalFacing();
             lastPointer = plan.ChoosingFacing ? facingPress : null;
             hud.ShowAction(plan.ChoosingFacing ? "Facing  /  Release to confirm" :
-                plan.WaypointCount > 0 ? "Movement  /  Hold final waypoint" : "Movement  /  Choose a waypoint");
+                plan.WaypointCount > 0 ? $"{plan.Remaining}″ left  /  Hold last waypoint" :
+                $"{plan.Remaining}″ left  /  Choose waypoint");
             overlay.DrawPlan(map, plan, elevationStep);
             overlay.DrawPreview(map, path, elevationStep);
             if (plan.WaypointCount > 0 || plan.ChoosingFacing) ShowGhost(plan.Destination);

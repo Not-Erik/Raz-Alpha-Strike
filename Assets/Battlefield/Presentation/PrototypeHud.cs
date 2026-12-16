@@ -24,6 +24,7 @@ namespace AlphaStrike.Battlefield
         private readonly Canvas canvas;
         private readonly TacticalUnitCard card;
         private readonly Action<MapSize> showMap;
+        private readonly Action<int> showElevationTest;
         private readonly Action<UnitPiece> select, focus;
         private IReadOnlyList<UnitPiece> pieces = Array.Empty<UnitPiece>();
         private Drawer open;
@@ -35,9 +36,10 @@ namespace AlphaStrike.Battlefield
         private Button undoButton;
         private const string ScaleSetting = "AlphaStrike.TacticalUiScale";
 
-        private PrototypeHud(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select, Action<UnitPiece> focus)
+        private PrototypeHud(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select, Action<UnitPiece> focus, Action<int> showElevationTest)
         {
             this.showMap = showMap;
+            this.showElevationTest = showElevationTest;
             this.select = select;
             this.focus = focus;
             if (EventSystem.current == null)
@@ -89,7 +91,7 @@ namespace AlphaStrike.Battlefield
         }
 
         internal static PrototypeHud Create(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select,
-            Action<UnitPiece> focus) => new PrototypeHud(parent, showMap, select, focus);
+            Action<UnitPiece> focus, Action<int> showElevationTest) => new PrototypeHud(parent, showMap, select, focus, showElevationTest);
 
         internal void UpdateLayout()
         {
@@ -192,7 +194,7 @@ namespace AlphaStrike.Battlefield
 
         private void UpdateTerrain() => inspection.text = $"{mapLabel}\n{lastHover ?? lastSelection ?? "Terrain —"}";
 
-        private void LayoutCard() => card.Layout(Mathf.Min(395, width * 0.55f), Mathf.Max(150, height * 0.63f), touch);
+        private void LayoutCard() => card.Layout(Mathf.Min(257, width * 0.55f), Mathf.Max(135, height * 0.54f), touch);
         private RectTransform Panel(string name)
         {
             var rect = HudWidgets.Rect(canvasRect, name);
@@ -264,6 +266,14 @@ namespace AlphaStrike.Battlefield
                         AddButton(size.ToString(), $"{(int)size} × 17", () => { showMap(size); SetDrawer(Drawer.None); });
                         drawerCursor += touch + 4;
                     }
+                    Paragraph("Rough elevation test starts");
+                    for (int level = 1; level <= 2; level++)
+                    {
+                        int startLevel = level;
+                        AddButton($"Elevation level {level}", $"Start on level {level}",
+                            () => { showElevationTest(startLevel); SetDrawer(Drawer.None); }, (level - 1) * 0.51f, 0.49f);
+                    }
+                    drawerCursor += touch + 4;
                     break;
                 case Drawer.Information:
                     Paragraph(Details(card.State));

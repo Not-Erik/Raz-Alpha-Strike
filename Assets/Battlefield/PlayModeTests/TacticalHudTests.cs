@@ -1,8 +1,10 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -18,13 +20,24 @@ namespace AlphaStrike.Battlefield
             Click("Roster");
             Click("Focus Allied");
             Assert.That(Camera.main.orthographicSize, Is.EqualTo(3));
-            Assert.That(TextAt("Unit identity"), Does.Contain("Atlas").And.Contain("PROTOTYPE"));
+            var selectedCard = (RectTransform)GameObject.Find("Selected unit").transform;
+            Assert.That(selectedCard.rect.width, Is.LessThanOrEqualTo(257));
+            Assert.That(selectedCard.rect.height, Is.InRange(155, 185));
+            Assert.That(GameObject.Find("Unit identity").GetComponentInChildren<Text>().text, Is.EqualTo("Atlas"));
+            Assert.That(GameObject.Find("Information"), Is.Null);
+            Assert.That(GameObject.Find("SPA"), Is.Null);
             Assert.That(TextAt("Unit statistics"), Does.Contain("MV 12″").And.Contain("S/M/L"));
             Assert.That(TextAt("Armor counter"), Does.Contain("20/20"));
             Assert.That(TextAt("Structure counter"), Does.Contain("12/12"));
             Assert.That(GameObject.Find("IF1"), Is.Not.Null);
-            Click("Information");
-            Assert.That(TextAt("Entry"), Does.Contain("Prototype values").And.Contain("Indirect Fire"));
+            Assert.That(TextAt("Heat counter"), Is.EqualTo("0/4"));
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            AssertUiHit(GameObject.Find("Unit identity"));
+            AssertUiHit(GameObject.Find("Engine"));
+            Click("Unit identity");
+            Assert.That(TextAt("Entry"), Does.Contain("PV 36").And.Contain("Size 4").And.Contain("Allied")
+                .And.Contain("Prototype values").And.Contain("Indirect Fire"));
             Click("Close drawer");
 
             var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -78,7 +91,16 @@ namespace AlphaStrike.Battlefield
                 Assert.That(armor.Current, Is.EqualTo(capacity - 3));
                 Assert.That(armor.RowCount, Is.EqualTo(capacity == 20 ? 1 : capacity == 40 ? 2 : 4));
                 var body = armor.transform.parent;
-                Assert.That(body.Find("Heat counter").GetComponent<Text>().text, Does.Contain("SHUTDOWN"));
+                Assert.That(body.Find("Heat label").GetComponent<Text>().text, Is.EqualTo("Shutdown"));
+                Assert.That(body.Find("Heat counter").GetComponent<Text>().text, Is.EqualTo("4/4"));
+                var heat = body.Find("Heat segments").GetComponent<SegmentTrack>();
+                Assert.That(heat.Capacity, Is.EqualTo(4));
+                Assert.That(heat.Current, Is.EqualTo(4));
+                Assert.That(heat.SegmentColor(0), Is.Not.EqualTo(heat.SegmentColor(3)));
+                var engineButton = body.Find("Engine").GetComponent<Button>();
+                Assert.That(engineButton.targetGraphic.color, Is.EqualTo(HudWidgets.Graphite));
+                Assert.That(engineButton.transition, Is.EqualTo(Selectable.Transition.None));
+                Assert.That(body.Find("Engine/Icon").GetComponent<RectTransform>().rect.width, Is.EqualTo(16));
                 var engine = body.Find("Engine").GetComponentInChildren<Text>();
                 var control = body.Find("FireControl").GetComponentInChildren<Text>();
                 Assert.That(engine.text, Is.EqualTo("1/2"));
@@ -89,8 +111,28 @@ namespace AlphaStrike.Battlefield
                 Assert.That(tagContent.Cast<RectTransform>().Where(r => r.gameObject.activeSelf && r.GetComponent<Button>() != null)
                     .Select(r => r.anchoredPosition.y).Distinct().Count(), Is.GreaterThan(1));
             }
+            var gauge = card.Root.Find("Unit stats scroll/Viewport/Content/Heat segments").GetComponent<SegmentTrack>();
+            var palette = new Color32[] { new(240, 164, 68, 255), new(236, 120, 59, 255), new(223, 84, 55, 255), new(200, 50, 57, 255) };
+            gauge.Bind(4, 0, palette[0], palette);
+            Color32 empty = gauge.SegmentColor(0);
+            gauge.Bind(4, 1, palette[0], palette);
+            Assert.That(gauge.SegmentColor(0), Is.EqualTo(palette[0]));
+            Assert.That(gauge.SegmentColor(0), Is.Not.EqualTo(empty));
             Object.Destroy(obj);
             yield return null;
+        }
+
+        private static void AssertUiHit(GameObject target)
+        {
+            var rect = (RectTransform)target.transform;
+            var pointer = new PointerEventData(EventSystem.current)
+            {
+                position = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center))
+            };
+            var hits = new List<RaycastResult>();
+            EventSystem.current.RaycastAll(pointer, hits);
+            Assert.That(hits.Count, Is.GreaterThan(0));
+            Assert.That(hits[0].gameObject, Is.EqualTo(target));
         }
 
         private static void Click(string name) => GameObject.Find(name).GetComponent<Button>().onClick.Invoke();
