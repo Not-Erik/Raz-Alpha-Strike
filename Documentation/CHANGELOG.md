@@ -64,3 +64,9 @@ Added reachable enemy contact previews and binding Charge/DFA declarations durin
 Fixed OPFOR ghost paint and aligned the portrait to the three top card rows. Added Charge/DFA movement intent and the Standard/MEL selector, with fixed numbered shortcuts and V. Physical declaration validation and resolution remain later work.
 
 Corrected compact MV to one hex value with a filled inline symbol and a lowercase j for jump-capable units. Prototype Atlases jump their full 12-inch allowance. JMPW/JMPS SUA ratings affect jumping target TMM.
+
+## 2026-12-16 - Phase 2C attack resolution
+
+Added seeded Standard, MAR and Dual-Factor combat rolls, single-roll physical attacks, exact hit previews, damage and critical-check results, and combat log entries. Standard is the default. Menu game settings select the method for the next fixture. The combat handoff resolves declarations while preserving simultaneous eligibility. Phase 2D owns damage application and critical effects.
+
+Pipeline passed 81 Edit Mode and 21 Play Mode tests. Windows x64 build succeeded with zero warnings and errors.

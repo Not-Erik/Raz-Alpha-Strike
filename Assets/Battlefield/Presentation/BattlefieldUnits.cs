@@ -42,7 +42,7 @@ namespace AlphaStrike.Battlefield
         internal UnitPiece Selected => selected;
         internal IReadOnlyList<UnitPiece> Visuals => visuals;
 
-        internal void Reset(Transform parent, BattlefieldMap map, float elevationStep, int benchmarkCount, int pickingLayer, int elevationTestStart)
+        internal void Reset(Transform parent, BattlefieldMap map, float elevationStep, int benchmarkCount, int pickingLayer, int elevationTestStart, AttackMethod method = AttackMethod.Standard)
         {
             if (root != null)
             {
@@ -53,7 +53,7 @@ namespace AlphaStrike.Battlefield
             root.transform.SetParent(parent, false);
             pickingLayerForUnits = pickingLayer;
             roster = new UnitRoster(map);
-            Turn = new BattleTurn(roster, 1u, sprintingEnabled: true);
+            Turn = new BattleTurn(roster, 1u, sprintingEnabled: true, method: method);
             visuals.Clear();
             selected = null;
 

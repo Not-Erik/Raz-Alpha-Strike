@@ -25,6 +25,8 @@ namespace AlphaStrike.Battlefield
         private BattleActionBar actions;
         private RectTransform actionBarRect;
         private Func<string> speedLabel;
+        private Func<AttackMethod> nextAttackMethod;
+        private Action cycleAttackMethod;
         private Action changeSpeed;
         private readonly CanvasScaler scaler;
         private readonly Canvas canvas;
@@ -200,6 +202,19 @@ namespace AlphaStrike.Battlefield
             changeSpeed = cycleSpeed;
         }
 
+        internal void ConfigureAttackMethod(Func<AttackMethod> nextMethod, Action cycleMethod)
+        {
+            nextAttackMethod = nextMethod;
+            cycleAttackMethod = cycleMethod;
+        }
+
+        private static string MethodLabel(AttackMethod method) => method switch
+        {
+            AttackMethod.MultipleAttackRolls => "MAR",
+            AttackMethod.DualFactor => "Dual-Factor",
+            _ => "Standard"
+        };
+
         internal void RefreshActions() { if (turn != null) actions?.Refresh(turn.Phase, card.State?.Definition.JumpMove > 0); }
         internal bool PressAction(int number) => actions?.Press(number) == true;
 
@@ -238,7 +253,8 @@ namespace AlphaStrike.Battlefield
             shotText.text = $"{target}  •  {p.Distance} hex  •  {p.Range}\n" +
                 $"SK {p.Skill}  Att {p.Attacker:+0;-0;0}  Tgt {p.Target:+0;-0;0}  Rng +{p.DistanceModifier}\n" +
                 $"Woods +{p.Woods}  Cover +{p.Cover}  Water +{p.Water}\n" +
-                $"TN {p.Number}  •  {p.Hits}/36 ({p.Hits / 36.0:P1})" + (p.Legal ? "" : $"\n{p.Reason}");
+                $"TN {p.Number}  •  {p.HitChance(turn.Method):P1} hit  •  Damage {(p.Damage.Minimal && p.RearBonus == 0 ? "0*" : p.MaximumDamage.ToString())}" +
+                (p.Legal ? "" : $"\n{p.Reason}");
         }
 
         internal void ShowAction(string value)
@@ -344,6 +360,13 @@ namespace AlphaStrike.Battlefield
                     {
                         AddButton("Animation speed", $"Animation {speedLabel()}", () => { changeSpeed(); DrawDrawer(); });
                         drawerCursor += touch + 4;
+                    }
+                    if (nextAttackMethod != null)
+                    {
+                        AddButton("Resolution method", $"New battle: {MethodLabel(nextAttackMethod())}",
+                            () => { cycleAttackMethod(); DrawDrawer(); });
+                        drawerCursor += touch + 4;
+                        Paragraph($"Current battle: {MethodLabel(turn.Method)}");
                     }
                     Paragraph("Test maps");
                     foreach (MapSize size in new[] { MapSize.Small, MapSize.Standard, MapSize.Large })

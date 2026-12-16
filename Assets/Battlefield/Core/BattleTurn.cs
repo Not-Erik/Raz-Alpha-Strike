@@ -11,19 +11,24 @@ namespace AlphaStrike.Battlefield
         public readonly UnitState Attacker, Target;
         public readonly Hex? Building;
         public readonly PhysicalAttackPreview? Physical;
-        internal AttackDeclaration(UnitState attacker, UnitState target, Hex? building = null, PhysicalAttackPreview? physical = null)
-        { Attacker = attacker; Target = target; Building = building; Physical = physical; }
+        public readonly AttackPreview Weapon;
+        internal AttackDeclaration(UnitState attacker, UnitState target, Hex? building = null, PhysicalAttackPreview? physical = null, AttackPreview weapon = default)
+        { Attacker = attacker; Target = target; Building = building; Physical = physical; Weapon = weapon; }
     }
 
     public sealed class BattleTurn
     {
         private readonly UnitRoster roster;
-        private readonly Func<int> die;
+        private readonly Func<int> die, combatDie;
+        private readonly List<AttackResult> results = new();
         private readonly Func<UnitState, bool> eligible;
         private readonly HashSet<UnitState> movers = new();
         private readonly HashSet<UnitState> declared = new();
         private readonly List<AttackDeclaration> attacks = new();
         private readonly int[] quota = new int[2];
+
+        public AttackMethod Method { get; }
+        public IReadOnlyList<AttackResult> CombatResults { get; }
 
         public bool SprintingEnabled { get; }
         public int Number { get; private set; } = 1;
@@ -42,13 +47,19 @@ namespace AlphaStrike.Battlefield
         public event Action ResolveHeat;
         public event Action EndTurn;
 
-        public BattleTurn(UnitRoster roster, uint seed, bool sprintingEnabled = false) : this(roster, SeededDie(seed), sprintingEnabled: sprintingEnabled) { }
+        public BattleTurn(UnitRoster roster, uint seed, bool sprintingEnabled = false, AttackMethod method = AttackMethod.Standard)
+            : this(roster, SeededDie(seed), sprintingEnabled: sprintingEnabled, method: method, combatDie: SeededDie(seed ^ 0xCA55A017u)) { }
 
-        public BattleTurn(UnitRoster roster, Func<int> die, Func<UnitState, bool> eligible = null, bool sprintingEnabled = false)
+        public BattleTurn(UnitRoster roster, Func<int> die, Func<UnitState, bool> eligible = null, bool sprintingEnabled = false,
+            AttackMethod method = AttackMethod.Standard, Func<int> combatDie = null)
         {
             this.roster = roster ?? throw new ArgumentNullException(nameof(roster));
             this.die = die ?? throw new ArgumentNullException(nameof(die));
             this.eligible = eligible;
+            if ((uint)method > (uint)AttackMethod.DualFactor) throw new ArgumentOutOfRangeException(nameof(method));
+            Method = method;
+            this.combatDie = combatDie ?? SeededDie(0xCA55A017u);
+            CombatResults = results.AsReadOnly();
             SprintingEnabled = sprintingEnabled;
             roster.Attach(this);
         }
@@ -165,18 +176,38 @@ namespace AlphaStrike.Battlefield
 
         public bool DeclareAttack(UnitState attacker, UnitState target)
         {
-            if (!PreviewAttack(attacker, target).Legal) return false;
+            var preview = PreviewAttack(attacker, target);
+            if (!preview.Legal) return false;
             declared.Add(attacker);
-            attacks.Add(new AttackDeclaration(attacker, target));
+            attacks.Add(new AttackDeclaration(attacker, target, weapon: preview));
             Logged?.Invoke($"{attacker.Team} {attacker.Definition.DisplayName} declares against {target.Team} {target.Definition.DisplayName} {target.Position.ToOffset()}.");
+            return true;
+        }
+
+        public bool DeclareSplitAttack(UnitState attacker, UnitState primary, int primaryPoints,
+            UnitState secondary, int secondaryPoints)
+        {
+            if (Method != AttackMethod.MultipleAttackRolls || primary == secondary || primaryPoints < 1 || secondaryPoints < 1)
+                return false;
+            var first = PreviewAttack(attacker, primary);
+            var second = PreviewAttack(attacker, secondary);
+            if (!first.Legal || !second.Legal || primaryPoints > first.Damage.Points ||
+                secondaryPoints > second.Damage.Points - primaryPoints) return false;
+            second = second.Allocate(secondaryPoints, 1);
+            if (!second.Legal) return false;
+            declared.Add(attacker);
+            attacks.Add(new AttackDeclaration(attacker, primary, weapon: first.Allocate(primaryPoints, 0)));
+            attacks.Add(new AttackDeclaration(attacker, secondary, weapon: second));
+            Logged?.Invoke($"{attacker.Team} {attacker.Definition.DisplayName} splits fire ({primaryPoints}/{secondaryPoints}).");
             return true;
         }
 
         public bool DeclareBuildingAttack(UnitState attacker, Hex target)
         {
-            if (!PreviewBuilding(attacker, target).Legal) return false;
+            var preview = PreviewBuilding(attacker, target);
+            if (!preview.Legal) return false;
             declared.Add(attacker);
-            attacks.Add(new AttackDeclaration(attacker, null, target));
+            attacks.Add(new AttackDeclaration(attacker, null, target, weapon: preview));
             Logged?.Invoke($"{attacker.Team} {attacker.Definition.DisplayName} declares against building {target.ToOffset()}.");
             return true;
         }
@@ -201,6 +232,12 @@ namespace AlphaStrike.Battlefield
                 ActiveTeam = null;
             }
             else ActiveTeam = Winner;
+            foreach (var declaration in batch)
+            {
+                var result = AttackResolution.Resolve(declaration, Method, CombatD6);
+                results.Add(result);
+                LogResult(result);
+            }
             ResolveCombatSide?.Invoke(side, Array.AsReadOnly(batch));
             Logged?.Invoke($"{side} completed combat ({batch.Length} declarations). Effects deferred to End.");
             return true;
@@ -228,11 +265,39 @@ namespace AlphaStrike.Battlefield
                     Winner = null;
                     AlliedRoll = EnemyRoll = 0;
                     declared.Clear();
+                    results.Clear();
                     roster.ResetActivations();
                     Logged?.Invoke($"Turn {Number} begins.");
                     break;
             }
             return true;
+        }
+
+        private void LogResult(AttackResult result)
+        {
+            var attack = result.Declaration;
+            string target = attack.Target == null ? $"building {attack.Building?.ToOffset()}" :
+                $"{attack.Target.Team} {attack.Target.Definition.DisplayName} {attack.Target.Position.ToOffset()}";
+            string kind = attack.Physical?.Kind.ToString() ?? result.Method.ToString();
+            var dice = new List<string>();
+            foreach (var roll in result.Rolls)
+                dice.Add($"{roll.First}+{roll.Second} {(roll.Hit ? "hit" : "miss")}");
+            string minimal = result.MinimalDie.HasValue ? $" | 0* die {result.MinimalDie}" : "";
+            string cover = result.CoverBuildingDamage > 0
+                ? $" | cover building {attack.Weapon.CoverBuilding?.ToOffset()} damage {result.CoverBuildingDamage}" : "";
+            string hull = result.HullSave is { } save ? $" | hull save {save.First}+{save.Second}" : "";
+            string selfChecks = result.SelfChecks != CriticalTrigger.None ? $" | self checks {result.SelfChecks}" : "";
+            if (result.SelfHullSave is { } selfSave) selfChecks += $" | self hull save {selfSave.First}+{selfSave.Second}";
+            string shared = result.SharedPilotDie.HasValue ? $" | pilot die {result.SharedPilotDie}" : "";
+            Logged?.Invoke($"{attack.Attacker.Team} {attack.Attacker.Definition.DisplayName} → {target} ({kind}, TN {result.TargetNumber}){shared}\n" +
+                $"{string.Join(", ", dice)}{minimal}{hull} | damage {result.TargetDamage}, self {result.SelfDamage} | checks {result.Checks}{selfChecks}{cover}");
+        }
+
+        private int CombatD6()
+        {
+            int roll = combatDie();
+            if (roll < 1 || roll > 6) throw new InvalidOperationException("Combat requires a d6.");
+            return roll;
         }
 
         private int D6()

@@ -227,3 +227,19 @@ unity command build status --id 'REPLACE_WITH_BUILD_ID'
 ### Phase 2B.1 controls revision
 
 The next eligible acting unit is selected at phase and side handoffs or after its action. Click eligible units or use Tab to change acting units. During combat use Ctrl+Tab or Next Target for enemies. Space confirms the locked movement route and facing, including an active aim, or the current legal attack. Hover alone cannot confirm movement. Shift+Space skips the current action. Objectives, Roster and Log are under Menu. The card displays movement allowances in hex equivalents. The simulation continues to calculate movement in inches.
+
+## Phase 2C attack resolution
+
+The fixture starts in Standard. In Menu, cycle **New battle** through Standard, MAR and Dual-Factor, then select a test map to start a battle with that method. Finish movement for both sides. Click or Ctrl+Tab to choose an opponent. The shot panel shows TN, the probability of at least one hit and potential damage. Space declares an attack. V or 5 selects an eligible Melee attack. Charge and DFA remain Movement declarations and use their existing second-click or Space confirmation. **Pass side** resolves the acting side's declarations. Menu > Log shows the method, dice, hits, damage, self-damage and critical checks. Readouts intentionally remain unchanged until the damage-application milestone.
+
+From the repository root with the main Editor open and out of Play Mode:
+
+```powershell
+unity command script recompile
+unity command script recompile_status
+unity command test run --mode editor --filter AlphaStrike.Battlefield
+unity command test run --mode playmode --async-tests true --filter AlphaStrike.Battlefield
+unity command test status --id 'REPLACE_WITH_TEST_ID'
+unity command build run --target StandaloneWindows64 --output-path D:/UnityDev/AlphaStrike-Artifacts/Phase2C/AlphaStrike.exe --confirm true
+unity command build status --id 'REPLACE_WITH_BUILD_ID'
+```

@@ -26,6 +26,7 @@ namespace AlphaStrike.Battlefield
         private Material highlight;
         private BattlefieldMap map;
         private MapSize currentSize;
+        private AttackMethod nextAttackMethod = AttackMethod.Standard;
         private BattlefieldUnits units;
         private MovementInteraction movement;
         private Pointer facingPointer;
@@ -73,6 +74,10 @@ namespace AlphaStrike.Battlefield
             movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep, animation, EnsureActingSelection);
             animation.Speed = (PlaybackSpeed)Mathf.Clamp(PlayerPrefs.GetInt("AlphaStrike.Animation", 1), 0, 3);
             hud.CreateActions(ActionReason, ExecuteAction, IsActionSelected, () => SpeedLabel(animation.Speed), CycleSpeed);
+            hud.ConfigureAttackMethod(() => nextAttackMethod, () =>
+            {
+                nextAttackMethod = (AttackMethod)(((int)nextAttackMethod + 1) % 3);
+            });
             var line = new GameObject("Combat sight line", typeof(LineRenderer));
             line.transform.SetParent(transform, false);
             sightLine = line.GetComponent<LineRenderer>();
@@ -150,7 +155,7 @@ namespace AlphaStrike.Battlefield
                 if (row == 0 && column == 0) bounds = renderer.bounds;
                 else bounds.Encapsulate(renderer.bounds);
             }
-            units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart);
+            units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart, nextAttackMethod);
             hud.SetRoster(units.Visuals);
             units.Turn.Logged += hud.RecordEvent;
             units.Turn.RollInitiative();

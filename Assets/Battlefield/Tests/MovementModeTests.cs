@@ -79,19 +79,24 @@ namespace AlphaStrike.Battlefield
             Assert.That(setup.turn.PreviewAttack(setup.red, setup.blue).Target, Is.EqualTo(targetModifier));
         }
 
-        [TestCase(MovementMode.Ground, PhysicalAttackIntent.Charge, 5, 2, 0, 5)]
-        [TestCase(MovementMode.Jump, PhysicalAttackIntent.Dfa, 6, 4, 5, 7)]
+        [TestCase(MovementMode.Ground, PhysicalAttackIntent.Charge, 5, 2, 0, 5, true, null)]
+        [TestCase(MovementMode.Ground, PhysicalAttackIntent.Charge, 5, 2, 0, 5, false, null)]
+        [TestCase(MovementMode.Jump, PhysicalAttackIntent.Dfa, 6, 4, 5, 7, false, null)]
+        [TestCase(MovementMode.Jump, PhysicalAttackIntent.Dfa, 7, 4, 5, 7, true, "JMPS2")]
+        [TestCase(MovementMode.Jump, PhysicalAttackIntent.Dfa, 5, 4, 5, 7, true, "JMPW2")]
         public void PhysicalContactQueuesForCorrectCombatSide(MovementMode mode, PhysicalAttackIntent kind,
-            int damage, int selfHit, int selfMiss, int number)
+            int damage, int selfHit, int selfMiss, int number, bool hits, string jumpAbility)
         {
             var map = BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0));
             var roster = new UnitRoster(map);
-            var profile = new UnitProfile("fixture", UnitKind.BattleMech, true, 0, 4, 4, 2, "2", "2", "2", 0, 3, 3);
+            var profile = new UnitProfile("fixture", UnitKind.BattleMech, true, 0, 4, 4, 2, "2", "2", "2", 0, 3, 3,
+                jumpAbility == null ? null : new[] { new AbilityTag(jumpAbility, "") });
             var definition = new UnitDefinition("fixture", "Fixture", 12, profile, jumpMove: 12);
             roster.TryPlace(definition, Team.Allied, Start, HexDirection.North, out var attacker);
             roster.TryPlace(definition, Team.Enemy, new Hex(2, 7), HexDirection.South, out var target);
             var dice = new Queue<int>(new[] { 6, 6, 1, 1 });
-            var turn = new BattleTurn(roster, dice.Dequeue);
+            var attackDice = new Queue<int>(new[] { 6, 6, hits ? 6 : 1, hits ? 6 : 1 });
+            var turn = new BattleTurn(roster, dice.Dequeue, method: AttackMethod.DualFactor, combatDie: attackDice.Dequeue);
             turn.RollInitiative();
             Assert.That(turn.Hold(target), Is.True);
             var plan = roster.BeginMovement(attacker, mode);
@@ -120,6 +125,14 @@ namespace AlphaStrike.Battlefield
             Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
             Assert.That(allied.Count, Is.EqualTo(1));
             Assert.That(allied[0].Physical.Value.Kind, Is.EqualTo(kind));
+            var result = turn.CombatResults[1];
+            Assert.That(result.TargetDamage, Is.EqualTo(hits ? damage : 0));
+            Assert.That(result.SelfDamage, Is.EqualTo(hits ? selfHit : selfMiss));
+            var checks = !hits ? CriticalTrigger.None : kind == PhysicalAttackIntent.Dfa
+                ? CriticalTrigger.NaturalTwelve | CriticalTrigger.DeathFromAbove : CriticalTrigger.NaturalTwelve;
+            Assert.That(result.Checks, Is.EqualTo(checks));
+            Assert.That(result.Rolls.Count, Is.EqualTo(1));
+            Assert.That(result.Method, Is.EqualTo(AttackMethod.Standard));
             Assert.That(target.Readout.Armor, Is.EqualTo(3));
         }
 

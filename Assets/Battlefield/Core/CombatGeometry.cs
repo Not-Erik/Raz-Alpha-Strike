@@ -18,11 +18,19 @@ namespace AlphaStrike.Battlefield
         public int Woods { get; }
         public int Cover { get; }
         public int Water { get; }
-        public int Number => Skill + Attacker + Target + DistanceModifier + Woods + Cover + Water;
+        public int Secondary { get; }
+        public DamagePotential Damage { get; }
+        public bool SubmergedTarget { get; }
+        public bool PartiallySubmerged { get; }
+        public Hex? CoverBuilding { get; }
+        public int RearBonus { get; }
+        public bool HalveDamage { get; }
+        public int Number => Secondary + Skill + Attacker + Target + DistanceModifier + Woods + Cover + Water;
         public int Hits => Legal ? CombatGeometry.SuccessfulRolls(Number) : 0;
 
         internal AttackPreview(string reason, int distance, WeaponRange range, int skill, int attacker, int target,
-            int rangeModifier, int woods, int cover, int water)
+            int rangeModifier, int woods, int cover, int water, DamagePotential damage = default,
+            bool submergedTarget = false, int rearBonus = 0, bool halveDamage = false, int secondary = 0, bool partiallySubmerged = false, Hex? coverBuilding = null)
         {
             Reason = reason;
             Distance = distance;
@@ -34,7 +42,27 @@ namespace AlphaStrike.Battlefield
             Woods = woods;
             Cover = cover;
             Water = water;
+            Damage = damage;
+            SubmergedTarget = submergedTarget;
+            PartiallySubmerged = partiallySubmerged;
+            CoverBuilding = coverBuilding;
+            RearBonus = rearBonus;
+            HalveDamage = halveDamage;
+            Secondary = secondary;
         }
+
+        internal AttackPreview Allocate(int points, int secondary) =>
+            new AttackPreview(Number + secondary > 12 ? "Target number exceeds 12." : Reason,
+                Distance, Range, Skill, Attacker, Target, DistanceModifier, Woods, Cover, Water,
+                new DamagePotential(points), SubmergedTarget, RearBonus, HalveDamage, secondary, PartiallySubmerged, CoverBuilding);
+
+        public int MaximumDamage => ModifyDamage((Damage.Minimal ? 1 : Damage.Points) + RearBonus);
+        internal int RollCount(AttackMethod method) => method == AttackMethod.Standard ? 1 : Math.Max(1, MaximumDamage);
+        internal int ModifyDamage(int points) => HalveDamage && points > 0 ? Math.Max(1, points / 2) : points;
+
+        public double HitChance(AttackMethod method) => Legal
+            ? AttackResolution.HitChance(Number, RollCount(method), method)
+            : 0;
 
         internal static AttackPreview Unavailable(string reason) =>
             new AttackPreview(reason, 0, WeaponRange.Outside, 0, 0, 0, 0, 0, 0, 0);
@@ -46,13 +74,15 @@ namespace AlphaStrike.Battlefield
         public bool Woods { get; }
         public bool Cover { get; }
         public bool Underwater { get; }
+        public Hex? CoverBuilding { get; }
 
-        internal Sight(string blocked, bool woods = false, bool cover = false, bool underwater = false)
+        internal Sight(string blocked, bool woods = false, bool cover = false, bool underwater = false, Hex? coverBuilding = null)
         {
             BlockedBy = blocked;
             Woods = woods;
             Cover = cover;
             Underwater = underwater;
+            CoverBuilding = coverBuilding;
         }
 
     }
@@ -114,6 +144,10 @@ namespace AlphaStrike.Battlefield
 
             int distance = attacker.Position.Distance(target);
             var sight = Trace(map, attacker.Position, target, building);
+            var tile = map[target];
+            bool submerged = !building && tile.TerrainId == "water" && tile.WaterSurface > tile.Elevation;
+            bool halve = sight.Underwater && submerged && !HasAbility(profile, "ENE");
+            int rear = building ? 0 : RearBonus(unit, attacker.Position);
             var range = RangeOf(distance, sight.Underwater);
             string damage = range switch
             {
@@ -122,6 +156,7 @@ namespace AlphaStrike.Battlefield
                 WeaponRange.Long => profile.LongDamage,
                 _ => null
             };
+            var potential = DamagePotential.Parse(damage);
             int attackModifier = attacker.Movement == MovementMode.Jump ? 2 :
                 attacker.Movement == MovementMode.Standstill || !attacker.CanMove ? -1 : 0;
             int targetModifier = building ? -4 : TargetModifier(unit);
@@ -133,12 +168,31 @@ namespace AlphaStrike.Battlefield
             {
                 if (!InArc(attacker.Position, attacker.Facing, target)) reason = "Outside firing arc.";
                 else if (range == WeaponRange.Outside) reason = "Beyond weapon range.";
-                else if (string.IsNullOrWhiteSpace(damage) || damage == "0" || damage == "—" || damage == "-")
+                else if (potential.Points == 0 && !potential.Minimal)
                     reason = "No weapon damage at this range.";
                 else if (number > 12) reason = "Target number exceeds 12.";
             }
             return new AttackPreview(reason, distance, range, profile.Skill, attackModifier, targetModifier,
-                rangeModifier, woods, cover, water);
+                rangeModifier, woods, cover, water, potential, submerged, rear, halve,
+                partiallySubmerged: submerged && (long)tile.WaterSurface - tile.Elevation == 1, coverBuilding: sight.CoverBuilding);
+        }
+
+        internal static bool HasAbility(UnitProfile profile, string code)
+        {
+            foreach (var ability in profile.Sua)
+                if (ability.Code == code) return true;
+            return false;
+        }
+
+        internal static int RearBonus(UnitState target, Hex origin)
+        {
+            var (x, z) = target.Position.ToPlane();
+            var (fromX, fromZ) = origin.ToPlane();
+            double angle = (int)target.Facing * Math.PI / 3;
+            double rear = -(fromX - x) * Math.Sin(angle) - (fromZ - z) * Math.Cos(angle);
+            double side = (fromX - x) * Math.Cos(angle) - (fromZ - z) * Math.Sin(angle);
+            // At a vertex the defender can choose the non-rear side.
+            return rear > Math.Sqrt(3) * Math.Abs(side) + EdgeTolerance ? 1 : 0;
         }
 
         internal static int TargetModifier(UnitState unit) => !unit.CanMove ? -4 :
@@ -202,7 +256,7 @@ namespace AlphaStrike.Battlefield
 
             // The defender chooses at each shared border. Retain only distinct
             // nonblocking modifier states, so alternating favorable sides is legal.
-            if (edges.Count == 0) return new Sight(null, initial.WoodsModifier, initial.Cover, submerged);
+            if (edges.Count == 0) return new Sight(null, initial.WoodsModifier, initial.Cover, submerged, initial.CoverBuilding);
             var candidates = new List<Interference> { initial };
             var next = new List<Interference>();
             foreach (var options in edges.Values)
@@ -221,13 +275,14 @@ namespace AlphaStrike.Battlefield
             var best = candidates[0];
             foreach (var state in candidates)
                 if (state.Score > best.Score) best = state;
-            return new Sight(null, best.WoodsModifier, best.Cover, submerged);
+            return new Sight(null, best.WoodsModifier, best.Cover, submerged, best.CoverBuilding);
         }
 
         private struct Interference
         {
             public int WoodsCount;
             public bool WoodsModifier, Cover;
+            public Hex? CoverBuilding;
             public int Score => (WoodsModifier ? 1 : 0) + (Cover ? 1 : 0);
             public int Key => WoodsCount * 4 + (WoodsModifier ? 2 : 0) + (Cover ? 1 : 0);
         }
@@ -248,7 +303,10 @@ namespace AlphaStrike.Battlefield
             if (Intervenes(solid, cell, from, to, aEye, bEye))
                 return tile.BuildingHeight > 0 ? "Intervening building." : "Intervening elevation.";
             if (!targetBuilding && cell.Distance(to) == 1 && solid == (long)target.Elevation + 1 && aEye <= bEye)
+            {
                 state.Cover = true;
+                if (tile.BuildingHeight > 0) state.CoverBuilding ??= cell;
+            }
             if (tile.TerrainId == "woods" && Intervenes((long)tile.Elevation + 2, cell, from, to, aEye, bEye))
             {
                 if (++state.WoodsCount >= 3) return "Three intervening woods hexes.";

@@ -8,10 +8,11 @@ namespace AlphaStrike.Battlefield
         public readonly Hex Destination;
         public readonly HexDirection Facing;
         public readonly int Cost, Number, TargetDamage, SelfOnHit, SelfOnMiss;
+        public readonly int TargetWaterDepth, AttackerWaterDepth;
         public int Hits => CombatGeometry.SuccessfulRolls(Number);
 
         internal PhysicalAttackPreview(PhysicalAttackIntent kind, Hex destination, HexDirection facing,
-            int cost, int number, int damage, int selfOnHit, int selfOnMiss)
+            int cost, int number, int damage, int selfOnHit, int selfOnMiss, int targetWaterDepth, int attackerWaterDepth)
         {
             Kind = kind;
             Destination = destination;
@@ -21,6 +22,8 @@ namespace AlphaStrike.Battlefield
             TargetDamage = damage;
             SelfOnHit = selfOnHit;
             SelfOnMiss = selfOnMiss;
+            TargetWaterDepth = targetWaterDepth;
+            AttackerWaterDepth = attackerWaterDepth;
         }
     }
 
@@ -32,13 +35,14 @@ namespace AlphaStrike.Battlefield
             preview = default;
             var profile = attacker?.Definition.Profile;
             if (profile == null || target?.Definition.Profile == null || attacker.Team == target.Team ||
-                target.IsDestroyed || !map.Contains(from) || !map.Contains(target.Position) ||
+                target.IsDestroyed || attacker.Readout.Heat == HeatStage.Shutdown || attacker.Movement == MovementMode.Sprint ||
+                (kind == PhysicalAttackIntent.Dfa && attacker.Definition.JumpMove < 2) || !map.Contains(from) || !map.Contains(target.Position) ||
                 from.Distance(target.Position) != 1 || !CombatGeometry.InArc(from, facing, target.Position))
                 return false;
 
             int height = Math.Abs(map[from].Elevation - map[target.Position].Elevation);
-            // Adjacent centers are two inches apart for MEL's combined distance limit.
-            if (height > (kind == PhysicalAttackIntent.Mel ? 0 : 1)) return false;
+            // Use the hex contact limit for all supported physical attacks.
+            if (height > 1) return false;
             var sight = CombatGeometry.Trace(map, from, target.Position);
             if (sight.BlockedBy != null) return false;
 
@@ -52,9 +56,14 @@ namespace AlphaStrike.Battlefield
             int jumpJets = profile.JumpTmmAdjustment;
             int damage = size + (special ? halfTmm : 0) + (dfa ? 1 + (Math.Abs(jumpJets) >= 2 ? Math.Sign(jumpJets) : 0) :
                 kind == PhysicalAttackIntent.Mel ? 1 : 0);
+            damage += CombatGeometry.RearBonus(target, from);
             int selfHit = dfa ? size : special ? halfTmm + (target.Definition.Profile.Size >= 3 ? 1 : 0) : 0;
-            preview = new PhysicalAttackPreview(kind, from, facing, cost, number, damage, selfHit, dfa ? size + 1 : 0);
+            preview = new PhysicalAttackPreview(kind, from, facing, cost, number, damage, selfHit, dfa ? size + 1 : 0,
+                WaterDepth(map[target.Position]), WaterDepth(map[from]));
             return true;
         }
+
+        private static int WaterDepth(Tile tile) => tile.TerrainId == "water"
+            ? (int)Math.Clamp((long)tile.WaterSurface - tile.Elevation, 0, 2) : 0;
     }
 }

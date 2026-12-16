@@ -9,3 +9,7 @@ Build moddable schemas, mobile-aware architecture, tests and save versioning fro
 ### Phase 2B.1
 
 Movement modes, presentation playback and the compact action bar extend accepted Phase 2B. The [action audit](Action_Audit.md) records later tactical dependencies and preserves pilot interaction for Phase 3 and broad UI changes for Phase 2G. Phase 2B.1 validates and queues Charge, DFA and Standard/MEL declarations. Phase 2C resolves queued declarations with simultaneous effects before extending damage modes and dependent actions per the audit.
+
+### Phase 2C
+
+Attack resolution is implemented and awaits owner acceptance. Phase 2D consumes structured attack results in their recorded order and applies damage and critical effects at the appropriate phase boundary. See [Rules Reference](Rules_Reference.md#phase-2c-attack-resolution).

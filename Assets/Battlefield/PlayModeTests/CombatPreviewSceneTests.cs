@@ -60,12 +60,40 @@ namespace AlphaStrike.Battlefield
             view.SelectUnit(flank, 7);
             Assert.That(view.CycleTarget(), Is.True);
             var text = GameObject.Find("Shot details").GetComponent<Text>().text;
-            Assert.That(text, Does.Contain("4 hex").And.Contain("Cover +1").And.Contain("TN 7"));
+            Assert.That(text, Does.Contain("4 hex").And.Contain("Cover +1").And.Contain("TN 7").And.Contain("Damage"));
             Assert.That(line.startColor, Is.EqualTo((Color)new Color32(0xBC, 0x8F, 0xD8, 255)));
             Assert.That(enemy.transform.Find("Selection rim").GetComponent<MeshRenderer>().enabled, Is.True);
             GameObject.Find("Skip shot").GetComponent<Button>().onClick.Invoke();
             Assert.That(view.CombatShortcut(true), Is.False);
+            GameObject.Find("Phase action").GetComponent<Button>().onClick.Invoke();
+            GameObject.Find("Menu").GetComponent<Button>().onClick.Invoke();
+            GameObject.Find("Log").GetComponent<Button>().onClick.Invoke();
+            Assert.That(System.Array.Exists(Object.FindObjectsByType<Text>(FindObjectsSortMode.None),
+                label => label.text.Contains("(Standard, TN") && label.text.Contains("damage") && label.text.Contains("checks")), Is.True);
             Assert.That(enemy.State.Readout.Armor, Is.EqualTo(enemy.State.Definition.Profile.Armor));
+        }
+
+        [UnityTest]
+        public IEnumerator ResolutionSettingAppliesWhenStartingANewFixture()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            GameObject.Find("Menu").GetComponent<Button>().onClick.Invoke();
+            var setting = GameObject.Find("Resolution method").GetComponent<Button>();
+            Assert.That(setting.GetComponentInChildren<Text>().text, Does.Contain("Standard"));
+            setting.onClick.Invoke();
+            yield return null;
+            setting = GameObject.Find("Resolution method").GetComponent<Button>();
+            Assert.That(setting.GetComponentInChildren<Text>().text, Does.Contain("MAR"));
+            Assert.That(System.Array.Exists(Object.FindObjectsByType<Text>(FindObjectsSortMode.None),
+                label => label.text == "Current battle: Standard"), Is.True);
+            GameObject.Find("Small").GetComponent<Button>().onClick.Invoke();
+            yield return null;
+            GameObject.Find("Menu").GetComponent<Button>().onClick.Invoke();
+            Assert.That(System.Array.Exists(Object.FindObjectsByType<Text>(FindObjectsSortMode.None),
+                label => label.text == "Current battle: MAR"), Is.True);
+            GameObject.Find("Resolution method").GetComponent<Button>().onClick.Invoke();
+            yield return null;
+            Assert.That(GameObject.Find("Resolution method").GetComponentInChildren<Text>().text, Does.Contain("Dual-Factor"));
         }
 
         private static UnitPiece Find(string name) => GameObject.Find(name).GetComponent<UnitPiece>();
