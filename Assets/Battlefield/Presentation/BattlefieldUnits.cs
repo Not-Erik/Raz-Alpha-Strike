@@ -9,7 +9,7 @@ namespace AlphaStrike.Battlefield
         private readonly Mesh[] atlasMeshes = new Mesh[4];
         private readonly Mesh baseMesh;
         private readonly Material allied, enemy, body, front, selection, targetRim;
-        private readonly Material ghostTeam, ghostBody, ghostFront;
+        private readonly Material ghostAllied, ghostEnemy, ghostBody, ghostFront;
         private readonly List<UnitPiece> visuals = new();
         private GameObject root;
         private UnitRoster roster;
@@ -25,7 +25,8 @@ namespace AlphaStrike.Battlefield
             front = Paint(shader, new Color32(0xEB, 0xE9, 0xE4, 255));
             selection = Paint(shader, PrototypeHud.Amber);
             targetRim = Paint(shader, HudWidgets.Damage);
-            ghostTeam = GhostMaterial(allied);
+            ghostAllied = GhostMaterial(allied);
+            ghostEnemy = GhostMaterial(enemy);
             ghostBody = GhostMaterial(body);
             ghostFront = GhostMaterial(front);
             for (int i = 0; i < atlasMeshes.Length; i++)
@@ -113,13 +114,13 @@ namespace AlphaStrike.Battlefield
         {
             var ghost = new GameObject("Destination preview").AddComponent<UnitPiece>();
             ghost.transform.SetParent(parent, false);
-            ghost.Initialize(unit, atlasMeshes, baseMesh, ghostTeam, ghostBody, ghostFront, selection, ghost: true);
+            ghost.Initialize(unit, atlasMeshes, baseMesh, unit.Team == Team.Allied ? ghostAllied : ghostEnemy, ghostBody, ghostFront, selection, ghost: true);
             return ghost;
         }
 
         internal void Dispose()
         {
-            foreach (var material in new[] { allied, enemy, body, front, selection, targetRim, ghostTeam, ghostBody, ghostFront })
+            foreach (var material in new[] { allied, enemy, body, front, selection, targetRim, ghostAllied, ghostEnemy, ghostBody, ghostFront })
                 Object.Destroy(material);
         }
 

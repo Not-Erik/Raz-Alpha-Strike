@@ -40,7 +40,7 @@ namespace AlphaStrike.Battlefield
         private LineRenderer sightLine;
         private Material sightInk;
         private UnitPiece shotTarget;
-        private bool shotLegal, selectionPending, originNeedsClick;
+        private bool physicalSelected, shotLegal, selectionPending, originNeedsClick;
         private readonly MovementAnimation animation = new();
         internal MovementAnimation Animation => animation;
         private Hex? shotBuilding;
@@ -68,7 +68,7 @@ namespace AlphaStrike.Battlefield
             units = new BattlefieldUnits(mesh, terrainShader);
             movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep, animation, EnsureActingSelection);
             animation.Speed = (PlaybackSpeed)Mathf.Clamp(PlayerPrefs.GetInt("AlphaStrike.Animation", 1), 0, 3);
-            hud.CreateActions(ActionReason, ExecuteAction, () => movement.Mode, () => SpeedLabel(animation.Speed), CycleSpeed);
+            hud.CreateActions(ActionReason, ExecuteAction, IsActionSelected, () => SpeedLabel(animation.Speed), CycleSpeed);
             var line = new GameObject("Combat sight line", typeof(LineRenderer));
             line.transform.SetParent(transform, false);
             sightLine = line.GetComponent<LineRenderer>();
@@ -199,6 +199,9 @@ namespace AlphaStrike.Battlefield
                         if (keys.digit2Key.wasPressedThisFrame) hud.PressAction(2);
                         if (keys.digit3Key.wasPressedThisFrame) hud.PressAction(3);
                         if (keys.digit4Key.wasPressedThisFrame) hud.PressAction(4);
+                        if (keys.digit5Key.wasPressedThisFrame) hud.PressAction(5);
+                        if (keys.digit6Key.wasPressedThisFrame) hud.PressAction(6);
+                        if (keys.vKey.wasPressedThisFrame) PhysicalShortcut();
                         if (keys.spaceKey.wasPressedThisFrame) CombatShortcut(keys.shiftKey.isPressed);
                     }
                 }
@@ -299,7 +302,7 @@ namespace AlphaStrike.Battlefield
                     SelectTarget(piece);
                     return false;
                 }
-                if (hex.HasValue && map[hex.Value].BuildingHeight > 0 && piece == null)
+                if (!physicalSelected && hex.HasValue && map[hex.Value].BuildingHeight > 0 && piece == null)
                 {
                     ClearShot();
                     shotBuilding = hex.Value;
@@ -364,6 +367,7 @@ namespace AlphaStrike.Battlefield
             if (selectionPending) return;
             if (Eligible(units.Selected))
             {
+                physicalSelected = false;
                 if (units.Turn.Phase == TurnPhase.Movement && !movement.Active) movement.Begin(map);
                 else if (units.Turn.Phase == TurnPhase.Combat) hud.ShowAction("Choose opposing target");
                 return;
@@ -396,6 +400,7 @@ namespace AlphaStrike.Battlefield
             movement.Cancel();
             SelectTerrain(null, null);
             units.Select(piece);
+            physicalSelected = false;
             facingPointer = null;
             lastUnitClick = clickTime;
             originNeedsClick = float.IsNegativeInfinity(clickTime);
@@ -415,6 +420,7 @@ namespace AlphaStrike.Battlefield
             ClearShot();
             shotTarget = piece;
             units.MarkTarget(piece, true);
+            if (physicalSelected) return;
             PreviewShot(piece.State.Position, piece.State.Definition.DisplayName,
                 units.Turn.PreviewAttack(units.Selected.State, piece.State), false);
         }
@@ -455,7 +461,7 @@ namespace AlphaStrike.Battlefield
                 if (committed) facingPointer = null;
                 return committed;
             }
-            if (!turn.IsCombatAttacker(selected.State)) return false;
+            if (!turn.IsCombatAttacker(selected.State) || (!skip && physicalSelected)) return false;
             bool accepted = skip ? turn.SkipAttack(selected.State) : shotTarget != null
                 ? turn.DeclareAttack(selected.State, shotTarget.State)
                 : shotBuilding.HasValue && turn.DeclareBuildingAttack(selected.State, shotBuilding.Value);
@@ -471,12 +477,13 @@ namespace AlphaStrike.Battlefield
         {
             if (animation.Busy) return "Wait for movement playback to finish.";
             if (movement.IsAiming) return "Release or undo the facing gesture first.";
-            if (action <= BattleAction.Hold) return units.MovementReason(ModeFor(action));
+            if (action <= BattleAction.Hold || action == BattleAction.Charge || action == BattleAction.Dfa)
+                return units.MovementReason(ModeFor(action));
             var selected = units.Selected;
             if (selected == null) return "Select an attacker.";
             if (selected.State.Movement == MovementMode.Sprint) return "Sprint prohibits attacks and other actions.";
             if (!units.Turn.IsCombatAttacker(selected.State)) return "Select a ready unit on the acting side.";
-            if (action == BattleAction.Attack && !shotLegal) return "Select a legal target first.";
+            if (action == BattleAction.Attack && !physicalSelected && !shotLegal) return "Select a legal target first.";
             return null;
         }
 
@@ -484,7 +491,24 @@ namespace AlphaStrike.Battlefield
         {
             if (ActionReason(action) != null) return false;
             if (action == BattleAction.Hold || action == BattleAction.Skip) return CombatShortcut(true);
-            if (action == BattleAction.Attack) return CombatShortcut(false);
+            if (action == BattleAction.Attack)
+            {
+                if (!physicalSelected) return CombatShortcut(false);
+                physicalSelected = false;
+                if (shotTarget != null) SelectTarget(shotTarget);
+                hud.ShowAction("Weapon attack selected");
+                hud.RefreshActions();
+                return true;
+            }
+            if (action == BattleAction.Physical)
+            {
+                ClearShot();
+                physicalSelected = true;
+                bool mel = System.Linq.Enumerable.Any(units.Selected.State.Definition.Profile.Sua, tag => tag.Code == "MEL");
+                hud.ShowAction(mel ? "MEL selected · declaration pending" : "Physical selected · declaration pending");
+                hud.RefreshActions();
+                return true;
+            }
             if (action == BattleAction.Next) return CycleTarget();
             var mode = ModeFor(action);
             if (movement.Mode != mode)
@@ -492,14 +516,30 @@ namespace AlphaStrike.Battlefield
                 movement.Cancel();
                 movement.Begin(map, mode);
             }
+            if (action == BattleAction.Charge) movement.SetAttackIntent(PhysicalAttackIntent.Charge);
+            if (action == BattleAction.Dfa) movement.SetAttackIntent(PhysicalAttackIntent.Dfa);
             hud.RefreshActions();
             return movement.Active;
         }
 
+        internal bool PhysicalShortcut() => units.Turn.Phase == TurnPhase.Combat
+            ? ExecuteAction(BattleAction.Physical)
+            : units.Turn.Phase == TurnPhase.Movement &&
+                ExecuteAction(movement.Mode == MovementMode.Jump ? BattleAction.Dfa : BattleAction.Charge);
+
+        private bool IsActionSelected(BattleAction action) => action switch
+        {
+            BattleAction.Ground or BattleAction.Sprint or BattleAction.Jump => movement.Mode == ModeFor(action),
+            BattleAction.Charge => movement.AttackIntent == PhysicalAttackIntent.Charge,
+            BattleAction.Dfa => movement.AttackIntent == PhysicalAttackIntent.Dfa,
+            BattleAction.Physical => physicalSelected,
+            _ => false
+        };
+
         private static MovementMode ModeFor(BattleAction action) => action switch
         {
             BattleAction.Sprint => MovementMode.Sprint,
-            BattleAction.Jump => MovementMode.Jump,
+            BattleAction.Jump or BattleAction.Dfa => MovementMode.Jump,
             BattleAction.Hold => MovementMode.Standstill,
             _ => MovementMode.Ground
         };

@@ -20,6 +20,13 @@ namespace AlphaStrike.Battlefield
                     Line(mesh, -11, -5, -6, 3); Line(mesh, -6, 3, 0, 7);
                     Line(mesh, 0, 7, 6, 3); Line(mesh, 6, 3, 11, -5);
                     Line(mesh, 11, -5, 5, -4); Line(mesh, 11, -5, 10, 1); break;
+                case BattleAction.Charge:
+                    Line(mesh, -11, 0, 4, 0); Arrow(mesh, 4, 0); Line(mesh, 9, -7, 9, 7); break;
+                case BattleAction.Dfa:
+                    Line(mesh, -9, -3, -4, 6); Line(mesh, -4, 6, 5, 6); Line(mesh, 5, 6, 5, -7);
+                    Line(mesh, 5, -7, 1, -3); Line(mesh, 5, -7, 9, -3); break;
+                case BattleAction.Physical:
+                    Line(mesh, -8, 7, 5, -6); Line(mesh, -2, -5, 5, 2); Line(mesh, 2, -6, 8, -12); break;
                 case BattleAction.Hold:
                     Line(mesh, -4, -7, -4, 7); Line(mesh, 4, -7, 4, 7); break;
                 case BattleAction.Attack:

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 namespace AlphaStrike.Battlefield
 {
     public enum Team { Allied, Enemy }
+    public enum PhysicalAttackIntent { None, Charge, Dfa }
     public enum MovementMode { None, Standstill, Ground, Minimum, Immobile, Sprint, Jump }
 
     public sealed class UnitDefinition
@@ -40,18 +41,22 @@ namespace AlphaStrike.Battlefield
         public bool IsDestroyed => Definition.Profile != null && Definition.Profile.Structure > 0 && Readout.Structure == 0;
         internal bool CanMove => !IsDestroyed && Definition.GroundMove > 0 && Readout.Heat != HeatStage.Shutdown;
         public MovementMode Movement { get; private set; }
+        public PhysicalAttackIntent MovementAttackIntent { get; private set; }
+
         internal void ResetActivation()
         {
             HasActed = false;
             Movement = MovementMode.None;
+            MovementAttackIntent = PhysicalAttackIntent.None;
         }
 
-        internal void ApplyMove(Hex hex, HexDirection facing, MovementMode mode)
+        internal void ApplyMove(Hex hex, HexDirection facing, MovementMode mode, PhysicalAttackIntent intent = PhysicalAttackIntent.None)
         {
             Position = hex;
             Facing = facing;
             HasActed = true;
             Movement = mode;
+            MovementAttackIntent = intent;
         }
 
         internal UnitState(UnitDefinition definition, Team team, Hex position, HexDirection facing, UnitReadout? snapshot, string pilotName)
@@ -151,7 +156,7 @@ namespace AlphaStrike.Battlefield
             var unit = plan.Unit;
             if (!CanPlan(unit) || !plan.IsReachable(destination)) return false;
             occupancy.Remove(unit.Position);
-            unit.ApplyMove(destination, facing, plan.CommittedMode);
+            unit.ApplyMove(destination, facing, plan.CommittedMode, plan.CommittedIntent);
             occupancy.Add(destination, unit);
             Revision++;
             turn?.Moved(unit);

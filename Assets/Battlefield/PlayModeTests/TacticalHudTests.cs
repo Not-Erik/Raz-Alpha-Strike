@@ -48,6 +48,14 @@ namespace AlphaStrike.Battlefield
             yield return null;
             Canvas.ForceUpdateCanvases();
             var identity = GameObject.Find("Unit identity");
+            var portrait = (RectTransform)GameObject.Find("Pilot portrait placeholder").transform;
+            var heading = (RectTransform)identity.transform;
+            var stats = (RectTransform)GameObject.Find("Unit statistics").transform;
+            Assert.That(portrait.rect.width, Is.EqualTo(portrait.rect.height));
+            Assert.That(portrait.anchoredPosition.y, Is.EqualTo(heading.anchoredPosition.y));
+            Assert.That(selectedCard.rect.width - portrait.anchoredPosition.x - portrait.rect.width,
+                Is.EqualTo(-portrait.anchoredPosition.y).Within(0.01f));
+            Assert.That(portrait.rect.height, Is.EqualTo(heading.rect.height + pilot.rectTransform.rect.height + stats.rect.height / 2));
             AssertUiHit(identity);
             VerifyNameHover(identity);
             AssertUiHit(GameObject.Find("Engine"));
@@ -59,6 +67,16 @@ namespace AlphaStrike.Battlefield
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             view.Animation.Speed = PlaybackSpeed.Instant;
             var piece = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
+            var noJumpRoster = new UnitRoster(BattlefieldMap.CreateFixture(MapSize.Small));
+            Assert.That(noJumpRoster.TryPlace(new UnitDefinition("no-jump", "No jump", 12, piece.State.Definition.Profile),
+                Team.Allied, piece.State.Position, piece.State.Facing, out var noJump), Is.True);
+            view.Hud.ShowUnit(noJump);
+            view.Hud.RefreshActions();
+            Assert.That(GameObject.Find("Action Jump"), Is.Null);
+            Assert.That(GameObject.Find("Action Dfa"), Is.Null);
+            Assert.That(view.Hud.PressAction(6), Is.False);
+            Assert.That(GameObject.Find("Action Charge").transform.Find("Hotkey").GetComponent<Text>().text, Is.EqualTo("5"));
+            view.Hud.ShowUnit(piece.State);
             var start = piece.State.Position;
             var next = start.Neighbor(HexDirection.SouthWest);
             var movement = view.Movement;

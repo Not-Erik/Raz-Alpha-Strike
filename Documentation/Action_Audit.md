@@ -36,4 +36,33 @@ The reviewed AS:CE core heat rules and local errata establish automatic shutdown
 
 ## Integration boundaries
 
-Passive AMS, ordinary ECM/C3 effects, CASE, passive ability modifiers and automatic heat/shutdown effects do not create selectable actions. Optional equipment modes belong in future SUA/action menus once they have eligibility and execution handlers. Current action definitions expose only implemented commands. Movement mode, trajectory/waypoints and facing remain independent of attack intent. Reserve future Charge/DFA intent during planning, with separately validated exceptional contact and placement. Ordinary moves must continue to reject occupied landings.
+Passive AMS, ordinary ECM/C3 effects, CASE, passive ability modifiers and automatic heat/shutdown effects do not create selectable actions. Optional equipment modes belong in future SUA/action menus once they have eligibility and execution handlers. Current action definitions expose only implemented commands. Movement mode, trajectory/waypoints and facing remain independent of attack intent. Reserve future Charge/DFA intent during planning, with separately validated exceptional contact and placement. Ordinary moves continue to reject occupied landings.
+
+## Phase 2C physical attack handoff
+
+| Attack | Official timing and eligibility | Damage and critical effects |
+|---|---|---|
+| Standard | Combat, Mech or ProtoMech, within firing arc. AS:CE p. 46 as corrected in v7.02 p. 8 requires 1 inch horizontal and within 1 inch vertically in miniature play. Use p. 68 for hex contact. MEL-equipped units use MEL instead of Standard. | Size. Apply normal critical triggers from pp. 49–51. |
+| MEL | Combat, MEL-equipped eligible Mech, ProtoMech or vehicle. Within the firing arc. Miniature play uses 2 inches with elevation difference added to distance. Hex play already caps physical attacks to same or adjacent hexes. | Size +1. Apply normal critical triggers. |
+| Charge | Declare against an already-moved target in Movement, with legal Ground contact and one special physical declaration per target per turn. Once declared it is binding. Mechs and eligible vehicles only. | v7.02 p. 9 replaces the distance formula with Size + floor(TMM/2). On a hit, self-damage is floor(TMM/2) plus 1 against Size 3+. A miss deals no self-damage. |
+| DFA | Same declaration window and target reservation as Charge. Jump-capable Mech with sufficient legal Jump MV to contact a non-airborne target. | Charge damage +1, adjusted by +1 for JMPS2+ or −1 for JMPW2+. A successful DFA grants a critical check through armor. Attacker takes its Size on success or Size +1 on failure. AS:CE p. 46 and v7.02 pp. 9, 15. |
+| Anti-Mech | Combat, infantry or battle armor with AM against ground, landed VTOL/WiGE or grounded aerospace at base contact. AS:CE pp. 46 and 75. | Short damage plus applicable HT. At least one point of heat or damage grants a critical check through armor, cumulative with other triggers. |
+
+A unit gets one physical attack type per turn and cannot combine it with a weapon attack. Sprint and movement by VTOL, WiGE or aerospace modes preclude physical attacks. Use Skill and the physical rows of the corrected attack table, preserving movement and terrain modifiers. Verify any type-specific arc exceptions before enabling them. In hex play AS:CE p. 68 allows physical attacks at same or adjacent hexes, defines adjacent base contact within one elevation level, and allows weapon fire at contact subject to other rules. Exact mapping of MEL's additive vertical distance to hex adjacency, legal same-hex stacking by unit type, and approach hex/facing when multiple contact cells qualify need explicit decisions or further rules evidence. Ordinary occupancy remains exclusive, and Phase 2B.1 does not introduce target-hex landing or displacement. The earlier success/failure positioning entry is a dependency to verify, not permission to invent a relocation rule.
+
+The digital controls introduce provisional intent only. Phase 2B.1 records the choice with ordinary valid Ground or Jump movement, does not reserve a target, and discards the intent with a cancelled plan or turn reset. The combat selector chooses Standard or MEL, with confirmation held until legality exists. Phase 2C should first validate a target-specific contact route and already-moved status, then atomically commit position, facing, target ID, approach hex and reservation. Separate the contact endpoint from ordinary occupancy. Freeze eligible declarations for simultaneous effect application.
+
+### Action bar dependencies
+
+- Indirect Fire and spotting (AS:CE p. 41, IF p. 78, v7.02 entries): select a spotter with LOS and legal availability, record its target and attack timing, and apply spotter firing and movement modifiers. Sprint cannot spot.
+- REAR (p. 79) is an attacker rear-arc weapon profile, distinct from the target rear-hit damage bonus (pp. 48–49). Keep profile, arc and attack target separate.
+- Multiple targets (p. 175, v7.02 replacement): MAR allows two targets with damage and SUA assignment before rolls, plus a secondary-target TN penalty. Keep this a ruleset-dependent declaration editor.
+- OV (pp. 52–53, OVL p. 79) belongs to eligible weapon declarations and generates heat. Deliberate overheating belongs in End and gives no attack bonus. Active SUAs require a profile or phase-specific action, with passive effects applied by the simulator.
+
+### Resolution modes and implementation order
+
+1. Introduce typed attack declarations and contact geometry tests, then binding Charge/DFA movement declarations and target reservations.
+2. Resolve Standard 2d6 attacks and critical triggers through staged outcomes. Preserve simultaneous eligibility and add deterministic tests for self-damage and AM/DFA checks.
+3. Add official MAR (p. 175, v7.02 replacement). Roll independently per weapon damage point, aggregate by attack, and keep physical and area-effect attacks single-roll. Apply damage reductions and critical opportunities at the specified aggregation step.
+4. Dual-Factor is a digital adaptation under Game Design, not a verified AS:CE rule. Keep its shared pilot die out of legality and keep physical attacks single-roll as the proposed common contract. Confirm the exact convention, minimal damage, natural-12 handling and damage splitting before implementation.
+5. Add indirect fire, profiles/SUAs, split targets and OV/heat through their own declaration options once applicable rules are implemented.

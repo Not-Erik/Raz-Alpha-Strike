@@ -81,6 +81,65 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.Movement.Active, Is.True);
         }
 
+        [UnityTest]
+        public IEnumerator PhysicalShortcutsKeepMovementIntentSeparateFromCombatDeclaration()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Normal;
+            var ally = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
+            var enemy = GameObject.Find("Enemy Atlas").GetComponent<UnitPiece>();
+            Assert.That(view.PhysicalShortcut(), Is.True);
+            Assert.That(view.Movement.AttackIntent, Is.EqualTo(PhysicalAttackIntent.Charge));
+            Assert.That(view.Hud.PressAction(6), Is.True);
+            Assert.That(view.Movement.Mode, Is.EqualTo(MovementMode.Jump));
+            Assert.That(view.PhysicalShortcut(), Is.True);
+            Assert.That(view.Movement.AttackIntent, Is.EqualTo(PhysicalAttackIntent.Dfa));
+            Assert.That(view.Hud.PressAction(1), Is.True);
+            Assert.That(view.Movement.AttackIntent, Is.EqualTo(PhysicalAttackIntent.None));
+            Assert.That(view.Hud.PressAction(5), Is.True);
+            var destination = ally.State.Position.Neighbor(HexDirection.North);
+            view.Movement.Hover(destination, Vector2.zero, false);
+            AssertTeamTint(ally, 0.5f);
+            view.Movement.Press(destination, Vector2.zero, 1, false);
+            Assert.That(view.CombatShortcut(false), Is.True);
+            Assert.That(ally.State.MovementAttackIntent, Is.EqualTo(PhysicalAttackIntent.Charge));
+            Assert.That(view.Animation.Busy, Is.True);
+            Assert.That(view.PhysicalShortcut(), Is.False);
+            yield return new WaitUntil(() => !view.Animation.Busy);
+            yield return null;
+
+            destination = Hex.FromOffset(10, 10);
+            view.Movement.Hover(destination, Vector2.zero, false);
+            AssertTeamTint(enemy, 0.5f);
+            view.Movement.Press(destination, Vector2.zero, 1, false);
+            Assert.That(view.CombatShortcut(false), Is.True);
+            Assert.That(view.Animation.Busy, Is.True);
+            Assert.That(BasePaint(enemy.gameObject).r, Is.GreaterThan(BasePaint(enemy.gameObject).b));
+            yield return new WaitUntil(() => !view.Animation.Busy);
+            yield return null;
+            Assert.That(view.CombatShortcut(true), Is.True);
+            Assert.That(view.CombatShortcut(true), Is.True);
+            Assert.That(view.PhysicalShortcut(), Is.True);
+            Assert.That(view.CycleTarget(), Is.True);
+            Assert.That(view.CombatShortcut(false), Is.False);
+            Assert.That(view.Hud.PressAction(1), Is.True);
+            Assert.That(view.CombatShortcut(false), Is.True);
+        }
+
+        private static Color BasePaint(GameObject unit) =>
+            unit.transform.Find("Team base").GetComponent<Renderer>().sharedMaterial.GetColor("_BaseColor");
+
+        private static void AssertTeamTint(UnitPiece piece, float alpha)
+        {
+            var visible = BasePaint(piece.gameObject);
+            var ghost = BasePaint(GameObject.Find("Destination preview"));
+            Assert.That(ghost.r, Is.EqualTo(visible.r).Within(0.001f));
+            Assert.That(ghost.g, Is.EqualTo(visible.g).Within(0.001f));
+            Assert.That(ghost.b, Is.EqualTo(visible.b).Within(0.001f));
+            Assert.That(ghost.a, Is.EqualTo(alpha).Within(0.001f));
+        }
+
         private static string Pilot() => GameObject.Find("Pilot name").GetComponent<Text>().text;
     }
 }

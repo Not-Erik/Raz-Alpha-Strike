@@ -127,6 +127,24 @@ namespace AlphaStrike.Battlefield
 
         public void Cancel() => cancelled = true;
 
+        public PhysicalAttackIntent AttackIntent { get; private set; }
+        internal PhysicalAttackIntent CommittedIntent => CommittedMode == Mode && !Destination.Equals(Unit.Position)
+            ? AttackIntent : PhysicalAttackIntent.None;
+
+        public bool SetAttackIntent(PhysicalAttackIntent intent)
+        {
+            if (!Active || ChoosingFacing) return false;
+            if (intent != PhysicalAttackIntent.None &&
+                (Unit.Definition.Profile?.Kind != UnitKind.BattleMech || !(intent switch
+                {
+                    PhysicalAttackIntent.Charge => Mode == MovementMode.Ground,
+                    PhysicalAttackIntent.Dfa => Mode == MovementMode.Jump,
+                    _ => false
+                }))) return false;
+            AttackIntent = intent;
+            return true;
+        }
+
         public bool Confirm(HexDirection facing) =>
             Active && ChoosingFacing && (uint)facing < 6 &&
             roster.Commit(this, Destination, facing);

@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot }
+    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot, Charge, Dfa, Physical }
 
     internal sealed class BattleActionBar
     {
@@ -24,6 +24,9 @@ namespace AlphaStrike.Battlefield
             new(BattleAction.Sprint, TurnPhase.Movement, 2, "Sprint — 1.5× ground MV, rounded up. No attacks or other actions."),
             new(BattleAction.Jump, TurnPhase.Movement, 3, "Jump — choose a legal landing directly."),
             new(BattleAction.Hold, TurnPhase.Movement, 4, "Hold — spend movement without changing position or facing."),
+            new(BattleAction.Charge, TurnPhase.Movement, 5, "Charge intent (V with Ground). Contact rules pending."),
+            new(BattleAction.Dfa, TurnPhase.Movement, 6, "DFA intent (V with Jump). Contact rules pending."),
+            new(BattleAction.Physical, TurnPhase.Combat, 5, "Select standard physical or MEL (V). Declaration rules pending."),
             new(BattleAction.Attack, TurnPhase.Combat, 1, "Attack — declare the selected legal attack (also Space)."),
             new(BattleAction.Next, TurnPhase.Combat, 2, "Next Target — cycle enemies (also Ctrl+Tab)."),
             new(BattleAction.Skip, TurnPhase.Combat, 3, "Skip — pass this unit's attack (also Shift+Space).")
@@ -33,19 +36,20 @@ namespace AlphaStrike.Battlefield
         private readonly HudHint[] hints;
         private readonly Func<BattleAction, string> reason;
         private readonly Func<BattleAction, bool> execute;
-        private readonly Func<MovementMode> mode;
+        private readonly Func<BattleAction, bool> selectedAction;
+        private bool jumpVisible;
         private readonly RectTransform root;
         private readonly Action<string> explain;
         private TurnPhase phase;
         private float touch = 48;
 
         internal BattleActionBar(RectTransform root, Func<BattleAction, string> reason, Func<BattleAction, bool> execute,
-            Func<MovementMode> mode, Action<string> hint, Action<string> explain)
+            Func<BattleAction, bool> selectedAction, Action<string> hint, Action<string> explain)
         {
             this.root = root;
             this.reason = reason;
             this.execute = execute;
-            this.mode = mode;
+            this.selectedAction = selectedAction;
             this.explain = explain;
             buttons = new Button[definitions.Length];
             glyphs = new ActionGlyph[definitions.Length];
@@ -73,7 +77,7 @@ namespace AlphaStrike.Battlefield
             int count = 0;
             for (int i = 0; i < definitions.Length; i++)
             {
-                bool visible = definitions[i].Phase == phase;
+                bool visible = Visible(definitions[i]);
                 buttons[i].gameObject.SetActive(visible);
                 if (visible)
                     HudWidgets.Place((RectTransform)buttons[i].transform, 4 + count++ * (touch + 3), 4, touch, touch);
@@ -83,17 +87,15 @@ namespace AlphaStrike.Battlefield
             root.gameObject.SetActive(count > 0);
         }
 
-        internal void Refresh(TurnPhase value)
+        internal void Refresh(TurnPhase value, bool canJump)
         {
-            if (phase != value) { phase = value; Layout(); }
+            if (phase != value || jumpVisible != canJump) { phase = value; jumpVisible = canJump; Layout(); }
             for (int i = 0; i < definitions.Length; i++)
             {
                 var item = definitions[i];
                 if (item.Phase != phase) continue;
                 string unavailable = reason(item.Id);
-                bool selected = (item.Id == BattleAction.Ground && mode() == MovementMode.Ground) ||
-                    (item.Id == BattleAction.Sprint && mode() == MovementMode.Sprint) ||
-                    (item.Id == BattleAction.Jump && mode() == MovementMode.Jump);
+                bool selected = selectedAction(item.Id);
                 glyphs[i].color = unavailable != null ? HudWidgets.Secondary : selected ? HudWidgets.Amber : HudWidgets.Ink;
                 buttons[i].targetGraphic.color = selected && unavailable == null ?
                     Color.Lerp(HudWidgets.Background, HudWidgets.Amber, 0.15f) : HudWidgets.Background;
@@ -104,13 +106,16 @@ namespace AlphaStrike.Battlefield
         internal bool Press(int hotkey)
         {
             foreach (var item in definitions)
-                if (item.Phase == phase && item.Key == hotkey) return Activate(item, false);
+                if (Visible(item) && item.Key == hotkey) return Activate(item, false);
             return false;
         }
 
+        private bool Visible(Definition item) => item.Phase == phase &&
+            (jumpVisible || (item.Id != BattleAction.Jump && item.Id != BattleAction.Dfa));
+
         private bool Activate(Definition item, bool showReason)
         {
-            if (item.Phase != phase) return false;
+            if (!Visible(item)) return false;
             var why = reason(item.Id);
             if (why == null) return execute(item.Id);
             if (showReason) explain(why);

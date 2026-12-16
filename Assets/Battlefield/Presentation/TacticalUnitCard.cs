@@ -116,7 +116,9 @@ namespace AlphaStrike.Battlefield
         internal void Layout(float width, float maxHeight, float target)
         {
             if (State == null) return;
-            const float padding = 5, header = 41, statsHeight = 28;
+            const float padding = 5, portraitMargin = 3, nameHeight = 22, pilotHeight = 16, statRowHeight = 14;
+            const float header = portraitMargin + nameHeight + pilotHeight, statsHeight = 2 * statRowHeight;
+            const float portraitSize = nameHeight + pilotHeight + statRowHeight;
             float inner = width - 2 * padding;
             float cursor = statsHeight;
             HudWidgets.Place(stats.rectTransform, 0, 0, inner, statsHeight);
@@ -149,9 +151,9 @@ namespace AlphaStrike.Battlefield
             float bodyViewport = Mathf.Min(cursor, Mathf.Max(40, maxHeight - header - tagViewport - footerGap - 2 * padding));
             root.sizeDelta = new Vector2(width, header + bodyViewport + tagViewport + footerGap + 2 * padding);
             root.anchoredPosition = new Vector2(10, 10);
-            HudWidgets.Place((RectTransform)identity.transform, padding, 0, inner - 36, 23);
-            HudWidgets.Place(pilot.rectTransform, padding + 2, 23, inner - 36, 16);
-            HudWidgets.Place(portrait, width - 36, 2, 30, 30);
+            HudWidgets.Place((RectTransform)identity.transform, padding, portraitMargin, inner - portraitSize - padding, nameHeight);
+            HudWidgets.Place(pilot.rectTransform, padding + 2, portraitMargin + nameHeight, inner - portraitSize - padding, pilotHeight);
+            HudWidgets.Place(portrait, width - portraitMargin - portraitSize, portraitMargin, portraitSize, portraitSize);
             nameHover.Refresh();
             HudWidgets.Place(body, padding, header, inner, bodyViewport);
             HudWidgets.Place(abilities, padding, header + bodyViewport + footerGap, inner, tagViewport);

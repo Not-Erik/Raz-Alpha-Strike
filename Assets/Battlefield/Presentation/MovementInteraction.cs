@@ -15,6 +15,8 @@ namespace AlphaStrike.Battlefield
         private readonly MovementAnimation animation;
         private readonly Action onCommitted;
         internal MovementMode Mode => plan?.Mode ?? MovementMode.None;
+        internal PhysicalAttackIntent AttackIntent => plan?.AttackIntent ?? PhysicalAttackIntent.None;
+        internal bool SetAttackIntent(PhysicalAttackIntent intent) => plan?.SetAttackIntent(intent) == true;
         internal bool IsAiming => facingPointerId.HasValue;
         private readonly List<Hex> path = new();
         private MovementPlan plan;

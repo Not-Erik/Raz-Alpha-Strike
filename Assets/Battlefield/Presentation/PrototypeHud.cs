@@ -191,16 +191,16 @@ namespace AlphaStrike.Battlefield
         }
 
         internal void CreateActions(Func<BattleAction, string> reason, Func<BattleAction, bool> execute,
-            Func<MovementMode> mode, Func<string> speed, Action cycleSpeed)
+            Func<BattleAction, bool> selectedAction, Func<string> speed, Action cycleSpeed)
         {
             actionBarRect = Panel("Battle actions");
-            actions = new BattleActionBar(actionBarRect, reason, execute, mode, ShowHint, ShowExplanation);
+            actions = new BattleActionBar(actionBarRect, reason, execute, selectedAction, ShowHint, ShowExplanation);
             actions.Layout(touch);
             speedLabel = speed;
             changeSpeed = cycleSpeed;
         }
 
-        internal void RefreshActions() { if (turn != null) actions?.Refresh(turn.Phase); }
+        internal void RefreshActions() { if (turn != null) actions?.Refresh(turn.Phase, card.State?.Definition.JumpMove > 0); }
         internal bool PressAction(int number) => actions?.Press(number) == true;
 
         private void UpdatePhaseControl()
