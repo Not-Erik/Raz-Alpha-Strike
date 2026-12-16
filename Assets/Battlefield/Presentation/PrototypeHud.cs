@@ -34,7 +34,7 @@ namespace AlphaStrike.Battlefield
         private readonly Action<UnitPiece> select, focus;
         private IReadOnlyList<UnitPiece> pieces = Array.Empty<UnitPiece>();
         private Drawer open;
-        private string explanation, lastHover, lastSelection, mapLabel;
+        private string explanation, lastHover, lastSelection;
         private float userScale, touch, width, height, drawerWidth, drawerCursor;
         private int screenWidth, screenHeight;
         private float screenDpi;
@@ -67,12 +67,12 @@ namespace AlphaStrike.Battlefield
             phaseAction = HudWidgets.Button(top, "Phase action", "Roll", advanceTurn, Amber);
             topButtons = new[]
             {
-                TopButton("Objectives", Drawer.Objectives), TopButton("Roster", Drawer.Roster),
-                TopButton("Log", Drawer.Log), TopButton("Menu", Drawer.Menu), phaseAction
+                TopButton("Menu", Drawer.Menu), phaseAction
             };
             terrain = Panel("Terrain inspector");
             inspection = HudWidgets.Label(terrain, "Terrain readout", "", 14);
             HudWidgets.Fill(inspection.rectTransform, 6);
+            terrain.gameObject.SetActive(false);
             action = Panel("Context");
             HudWidgets.Anchor(action, 1, 0);
             actionText = HudWidgets.Label(action, "Action hint", "", 14);
@@ -129,7 +129,7 @@ namespace AlphaStrike.Battlefield
                 HudWidgets.Anchor(rect, 1, 1);
                 HudWidgets.Place(rect, -4 - (topButtons.Length - 1 - i) * (buttonWidth + 3), 4, buttonWidth, touch);
             }
-            HudWidgets.Place(terrain, 10, topHeight + 13, Mathf.Min(350, width * 0.42f), 43);
+            HudWidgets.Place(terrain, 10, topHeight + 13, Mathf.Min(300, width * 0.42f), 30);
             float actionWidth = Mathf.Min(284, width * 0.36f);
             HudWidgets.Place(action, -10, -10, actionWidth, touch + 6);
             HudWidgets.Place(actionText.rectTransform, 6, 0, actionWidth - touch - 16, touch + 6);
@@ -253,13 +253,6 @@ namespace AlphaStrike.Battlefield
                 if (piece.State == card.State) { focus(piece); return; }
         }
 
-        internal void ShowSize(MapSize size, int count)
-        {
-            mapLabel = $"{(int)size} × 17  /  {count} hexes";
-            lastHover = lastSelection = null;
-            UpdateTerrain();
-        }
-
         internal void Inspect(string hover, string selection)
         {
             if (lastHover == hover && lastSelection == selection) return;
@@ -268,7 +261,12 @@ namespace AlphaStrike.Battlefield
             UpdateTerrain();
         }
 
-        private void UpdateTerrain() => inspection.text = $"{mapLabel}\n{lastHover ?? lastSelection ?? "Terrain —"}";
+        private void UpdateTerrain()
+        {
+            string label = lastHover ?? lastSelection;
+            terrain.gameObject.SetActive(label != null);
+            inspection.text = label ?? "";
+        }
 
         private void LayoutCard() => card.Layout(Mathf.Min(257, width * 0.55f), Mathf.Max(135, height * 0.54f), touch);
         private RectTransform Panel(string name)
@@ -333,6 +331,12 @@ namespace AlphaStrike.Battlefield
                     Paragraph("No objectives assigned to this prototype battlefield.");
                     break;
                 case Drawer.Menu:
+                    AddButton("Objectives", "Objectives", () => SetDrawer(Drawer.Objectives));
+                    drawerCursor += touch + 4;
+                    AddButton("Roster", "Roster", () => SetDrawer(Drawer.Roster));
+                    drawerCursor += touch + 4;
+                    AddButton("Log", "Log", () => SetDrawer(Drawer.Log));
+                    drawerCursor += touch + 4;
                     AddButton("Decrease UI scale", "UI −", () => ChangeScale(-0.1f), 0, 0.48f);
                     AddButton("Increase UI scale", $"UI +   {userScale:P0}", () => ChangeScale(0.1f), 0.5f, 0.5f);
                     drawerCursor += touch + 4;
@@ -438,7 +442,7 @@ namespace AlphaStrike.Battlefield
             if (profile.IsPrototype) text.AppendLine("Prototype values. No official variant statistics are claimed.");
             text.AppendLine($"Hex ({column},{row}) · {state.Facing}");
             text.AppendLine($"Armor {state.Readout.Armor}/{profile.Armor} · Structure {state.Readout.Structure}/{profile.Structure}");
-            text.AppendLine($"Skill {profile.Skill} · Size {profile.Size} · Move {definition.GroundMove}″ · TMM {profile.Tmm}");
+            text.AppendLine($"Skill {profile.Skill} · Size {profile.Size} · Move {definition.GroundMove / 2.0:0.#} hex{(definition.JumpMove > 0 ? $" / {definition.JumpMove / 2.0:0.#} hex jump" : "")} · TMM {profile.Tmm}");
             text.AppendLine($"Damage {profile.ShortDamage}/{profile.MediumDamage}/{profile.LongDamage} · Overheat {profile.Overheat}");
             text.AppendLine($"Heat {state.Readout.Heat} · {(state.HasActed ? "Activation spent" : "Activation available")}");
             text.AppendLine();

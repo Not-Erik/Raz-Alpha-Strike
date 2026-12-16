@@ -1,0 +1,86 @@
+using System.Collections;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+
+namespace AlphaStrike.Battlefield
+{
+    public sealed class ActingSelectionTests
+    {
+        [UnityTest]
+        public IEnumerator ActingSelectionAndKeyboardConfirmationNeverReuseStalePlans()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
+            var allied = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
+            Assert.That(Pilot(), Is.EqualTo("Vale"));
+            Assert.That(view.CycleActingUnit(), Is.True);
+            Assert.That(Pilot(), Is.EqualTo("Reed"));
+            Assert.That(view.CombatShortcut(false), Is.False);
+
+            Vector2 alliedScreen = Camera.main.WorldToScreenPoint(allied.transform.position + Vector3.up * 0.52f);
+            view.PressBoard(alliedScreen, 1, 5);
+            Assert.That(Pilot(), Is.EqualTo("Vale"));
+            var destination = allied.State.Position.Neighbor(HexDirection.North);
+            view.Movement.Hover(destination, Vector2.zero, false);
+            Assert.That(view.CombatShortcut(false), Is.False, "Hover cannot commit a route.");
+            view.Movement.Press(destination, Vector2.zero, 1, false);
+            Assert.That(view.CycleActingUnit(), Is.True);
+            Assert.That(view.CombatShortcut(false), Is.False, "Switching discards the previous route.");
+            Assert.That(view.CycleActingUnit(), Is.True);
+            view.Movement.Press(destination, Vector2.zero, 1, false);
+            Assert.That(view.CombatShortcut(false), Is.True);
+            Assert.That(allied.State.Position, Is.EqualTo(destination));
+            Assert.That(allied.State.Facing, Is.EqualTo(HexDirection.North));
+            Assert.That(Pilot(), Is.EqualTo("Kestrel"));
+
+            Assert.That(view.CombatShortcut(true), Is.True);
+            Assert.That(Pilot(), Is.EqualTo("Reed"));
+            Assert.That(view.CycleActingUnit(), Is.True);
+            Assert.That(Pilot(), Is.EqualTo("Reed"), "Spent Allied Atlas is not cycled.");
+            Assert.That(view.CombatShortcut(true), Is.True);
+            Assert.That(Pilot(), Is.EqualTo("Quinn"));
+            Assert.That(view.CombatShortcut(true), Is.True);
+            Assert.That(Pilot(), Is.EqualTo("Vale"), "Combat starts with the initiative loser.");
+
+            Assert.That(view.CycleTarget(), Is.True);
+            Assert.That(view.CycleActingUnit(), Is.True);
+            Assert.That(Pilot(), Is.EqualTo("Reed"));
+            Assert.That(view.CombatShortcut(false), Is.False, "Switching attackers clears the target.");
+            Assert.That(view.CycleActingUnit(), Is.True);
+            Assert.That(view.CycleTarget(), Is.True);
+            Assert.That(view.CombatShortcut(false), Is.True);
+            Assert.That(Pilot(), Is.EqualTo("Reed"));
+            Assert.That(view.CycleActingUnit(), Is.True);
+            Assert.That(Pilot(), Is.EqualTo("Reed"), "Declared attacker is no longer cycled.");
+        }
+
+        [UnityTest]
+        public IEnumerator SpaceUsesAimedFacingAndMouseReleaseCannotCommitAgain()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
+            var unit = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
+            var target = unit.State.Position.Neighbor(HexDirection.North);
+            var center = view.transform.Find("Terrain/Hex 6,8").position;
+            Vector2 press = Camera.main.WorldToScreenPoint(center);
+            Vector2 aim = Camera.main.WorldToScreenPoint(center + new Vector3(1.5f, 0, -0.866f));
+            Assert.That(view.Movement.Press(target, press, 1, false), Is.False);
+            Assert.That(view.Movement.Press(target, press, 1, false), Is.True);
+            view.Movement.Hover(null, aim, false);
+            Assert.That(view.CombatShortcut(true), Is.False, "Skip cannot interrupt the facing gesture.");
+            Assert.That(view.CombatShortcut(false), Is.True);
+            Assert.That(unit.State.Facing, Is.EqualTo(HexDirection.SouthEast));
+            Assert.That(unit.State.Position, Is.EqualTo(target));
+            view.ReleaseBoard(aim, 1);
+            Assert.That(Pilot(), Is.EqualTo("Kestrel"));
+            Assert.That(view.Movement.Active, Is.True);
+        }
+
+        private static string Pilot() => GameObject.Find("Pilot name").GetComponent<Text>().text;
+    }
+}

@@ -18,18 +18,30 @@ namespace AlphaStrike.Battlefield
         public IEnumerator RosterSelectionInfoAndLogBindToTheActualUnit()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Assert.That(GameObject.Find("Selected unit"), Is.Null);
+            Assert.That(GameObject.Find("Terrain inspector"), Is.Null);
+            Assert.That(GameObject.Find("Roster"), Is.Null);
+            Assert.That(GameObject.Find("Log"), Is.Null);
+            Click("Menu");
+            Click("Objectives");
+            Assert.That(TextAt("Entry"), Does.Contain("No objectives"));
+            Click("Close drawer");
+            Click("Menu");
             Click("Roster");
             Click("Focus Allied");
             Assert.That(Camera.main.orthographicSize, Is.EqualTo(3));
             var selectedCard = (RectTransform)GameObject.Find("Selected unit").transform;
             Assert.That(selectedCard.rect.width, Is.LessThanOrEqualTo(257));
             Assert.That(selectedCard.rect.height, Is.InRange(155, 185));
-            Assert.That(GameObject.Find("Unit identity").GetComponentInChildren<Text>().text, Is.EqualTo("Atlas · Vale"));
-            Assert.That(GameObject.Find("Pilot portrait placeholder"), Is.Not.Null);
+            Assert.That(GameObject.Find("Unit identity").GetComponentInChildren<Text>().text, Is.EqualTo("Atlas"));
+            var pilot = GameObject.Find("Pilot name").GetComponent<Text>();
+            Assert.That(pilot.text, Is.EqualTo("Vale"));
+            Assert.That(pilot.fontStyle, Is.EqualTo(FontStyle.Bold));
+            Assert.That(pilot.fontSize, Is.EqualTo(GameObject.Find("Unit statistics").GetComponent<Text>().fontSize));
+            Assert.That(GameObject.Find("Pilot portrait placeholder").GetComponent<Image>().color, Is.EqualTo(Color.white));
+            Assert.That(GameObject.Find("Movement hex symbol"), Is.Not.Null);
             Assert.That(GameObject.Find("Information"), Is.Null);
             Assert.That(GameObject.Find("SPA"), Is.Null);
-            Assert.That(TextAt("Unit statistics"), Does.Contain("MV 12″").And.Contain("S/M/L"));
+            Assert.That(TextAt("Unit statistics"), Does.Contain("MV 6 / 4j").And.Contain("S/M/L"));
             Assert.That(TextAt("Armor counter"), Does.Contain("20/20"));
             Assert.That(TextAt("Structure counter"), Does.Contain("12/12"));
             Assert.That(GameObject.Find("IF1"), Is.Not.Null);
@@ -59,6 +71,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.Hud.Contains(menuCenter), Is.True);
             Assert.That(menu.rect.height * menu.GetComponentInParent<Canvas>().scaleFactor, Is.GreaterThanOrEqualTo(47.99));
             Assert.That(movement.Press(next, menuCenter, 1, view.Hud.Contains(menuCenter)), Is.False);
+            Click("Menu");
             Click("Log");
             Assert.That(TextAt("Entry"), Does.Contain("initiative"));
             Click("Close drawer");
@@ -66,6 +79,7 @@ namespace AlphaStrike.Battlefield
             movement.Press(next, Vector2.zero, 1, false);
             movement.Release(1, false);
             Assert.That(piece.State.Position, Is.EqualTo(next));
+            Click("Menu");
             Click("Log");
             var (column, row) = next.ToOffset();
             Assert.That(TextAt("Entry"), Does.Contain($"({column},{row})").And.Contain("SouthWest"));

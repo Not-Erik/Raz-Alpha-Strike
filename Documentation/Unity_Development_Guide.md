@@ -208,13 +208,13 @@ unity command build status --id 'REPLACE_WITH_BUILD_ID'
 
 ### Phase 2B acceptance revision
 
-Initiative rolls automatically on load and when the next turn starts. In Movement or Combat, Shift+Space spends the selected eligible unit's action. During Combat, select an acting unit and use Tab or click an enemy to preview, including illegal targets. Space or Declare commits a legal declaration only. Click Skip to forgo that unit's attack and Pass side to hand off combat. The line is solid green for a clear legal shot, solid purple for a covered legal shot, and dashed grey for any illegal shot. A red rim identifies the target. No attack rolls or damage occur.
+Initiative rolls automatically on load and when the next turn starts. In Movement or Combat, Shift+Space spends the selected eligible unit's action. During Combat, select an acting unit and use Ctrl+Tab or click an enemy to preview, including illegal targets. Space or Declare commits a legal declaration only. Click Skip to forgo that unit's attack and Pass side to hand off combat. The line is solid green for a clear legal shot, solid purple for a covered legal shot, and dashed grey for any illegal shot. A red rim identifies the target. No attack rolls or damage occur.
 
 Small has four Atlas fixtures. The original pair has clear LOS at setup. The east-side allied Atlas at (14,8) has a covered four-hex lane to the original enemy at (10,9). The east-side enemy at (14,7) is blocked from the original ally. From Menu > Start on level 2, the level-3 rough at (12,6) is reachable during the allied activation.
 
 ## Phase 2B.1 movement actions
 
-Select an eligible unit, then use 1 Ground, 2 Sprint, 3 Jump or 4 Hold. The numbered icon bar also accepts clicks and taps. Ground and Sprint keep the existing waypoints. Jump selects a single landing, shows a trajectory and still uses hold-to-face and release-to-confirm. All four Small-map test Atlases have 8 inches of Jump MV in fixture data. Sprint is enabled in the test battle. Menu cycles animation through Instant, 1×, 2× and 4×. In Combat, the bar offers Attack, Next Target and Skip. Tab, Space and Shift+Space still work.
+Select an eligible unit, then use 1 Ground, 2 Sprint, 3 Jump or 4 Hold. The numbered icon bar also accepts clicks and taps. Ground and Sprint keep the existing waypoints. Jump selects a single landing, shows a trajectory and still uses hold-to-face and release-to-confirm. All four Small-map test Atlases have 8 inches of Jump MV in fixture data. Sprint is enabled in the test battle. Menu cycles animation through Instant, 1×, 2× and 4×. In Combat, the bar offers Attack, Next Target and Skip. Ctrl+Tab cycles targets. Space and Shift+Space retain their combat actions.
 
 ```powershell
 unity command test run --mode editor --filter AlphaStrike.Battlefield
@@ -223,3 +223,7 @@ unity command test status --id 'REPLACE_WITH_TEST_ID'
 unity command build run --target StandaloneWindows64 --output-path D:/UnityDev/AlphaStrike-Artifacts/Phase2B1/AlphaStrike.exe --confirm true
 unity command build status --id 'REPLACE_WITH_BUILD_ID'
 ```
+
+### Phase 2B.1 controls revision
+
+The next eligible acting unit is selected at phase and side handoffs or after its action. Click eligible units or use Tab to change acting units. During combat use Ctrl+Tab or Next Target for enemies. Space confirms the locked movement route and facing, including an active aim, or the current legal attack. Hover alone cannot confirm movement. Shift+Space skips the current action. Objectives, Roster and Log are under Menu. The card displays movement allowances in hex equivalents. The simulation continues to calculate movement in inches.

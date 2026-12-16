@@ -37,7 +37,8 @@ namespace AlphaStrike.Battlefield
         public bool HasActed { get; private set; }
         public UnitReadout Readout { get; }
         public string PilotName { get; }
-        internal bool CanMove => Definition.GroundMove > 0 && Readout.Heat != HeatStage.Shutdown;
+        public bool IsDestroyed => Definition.Profile != null && Definition.Profile.Structure > 0 && Readout.Structure == 0;
+        internal bool CanMove => !IsDestroyed && Definition.GroundMove > 0 && Readout.Heat != HeatStage.Shutdown;
         public MovementMode Movement { get; private set; }
         internal void ResetActivation()
         {

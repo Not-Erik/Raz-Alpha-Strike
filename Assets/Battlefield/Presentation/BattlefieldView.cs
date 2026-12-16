@@ -40,7 +40,7 @@ namespace AlphaStrike.Battlefield
         private LineRenderer sightLine;
         private Material sightInk;
         private UnitPiece shotTarget;
-        private bool shotLegal;
+        private bool shotLegal, selectionPending, originNeedsClick;
         private readonly MovementAnimation animation = new();
         internal MovementAnimation Animation => animation;
         private Hex? shotBuilding;
@@ -66,7 +66,7 @@ namespace AlphaStrike.Battlefield
                 piece => SelectUnit(piece, Time.unscaledTime), FocusUnit,
                 level => ShowMap(currentSize, 0, level), AdvanceTurnControl, skip => CombatShortcut(skip));
             units = new BattlefieldUnits(mesh, terrainShader);
-            movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep, animation);
+            movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep, animation, EnsureActingSelection);
             animation.Speed = (PlaybackSpeed)Mathf.Clamp(PlayerPrefs.GetInt("AlphaStrike.Animation", 1), 0, 3);
             hud.CreateActions(ActionReason, ExecuteAction, () => movement.Mode, () => SpeedLabel(animation.Speed), CycleSpeed);
             var line = new GameObject("Combat sight line", typeof(LineRenderer));
@@ -123,7 +123,6 @@ namespace AlphaStrike.Battlefield
             map = BattlefieldMap.CreateFixture(size);
             selected = null;
             selectedRenderer = null;
-            hud.ShowSize(size, map.Count);
             hud.Inspect(null, null);
             terrainRoot = new GameObject("Terrain");
             terrainRoot.transform.SetParent(transform, false);
@@ -157,6 +156,7 @@ namespace AlphaStrike.Battlefield
             FocusMap();
             UpdateCamera();
             Physics.SyncTransforms();
+            EnsureActingSelection();
         }
 
         private void FocusMap()
@@ -173,6 +173,7 @@ namespace AlphaStrike.Battlefield
             hud.UpdateLayout();
             hud.RefreshActions();
             if (animation.Busy) return;
+            if (selectionPending) EnsureActingSelection();
             Vector2 pan = Vector2.zero;
             float orbit = 0, pitch = 0, scroll = 0;
             var keys = Keyboard.current;
@@ -185,14 +186,21 @@ namespace AlphaStrike.Battlefield
                 if (keys.escapeKey.wasPressedThisFrame) ClearSelection();
                 var events = UnityEngine.EventSystems.EventSystem.current;
                 if ((events == null || events.currentSelectedGameObject == null) &&
-                    !keys.altKey.isPressed && !keys.ctrlKey.isPressed && !keys.leftMetaKey.isPressed && !keys.rightMetaKey.isPressed)
+                    !keys.altKey.isPressed && !keys.leftMetaKey.isPressed && !keys.rightMetaKey.isPressed)
                 {
-                    if (keys.digit1Key.wasPressedThisFrame) hud.PressAction(1);
-                    if (keys.digit2Key.wasPressedThisFrame) hud.PressAction(2);
-                    if (keys.digit3Key.wasPressedThisFrame) hud.PressAction(3);
-                    if (keys.digit4Key.wasPressedThisFrame) hud.PressAction(4);
-                    if (keys.tabKey.wasPressedThisFrame && !keys.shiftKey.isPressed) CycleTarget();
-                    if (keys.spaceKey.wasPressedThisFrame) CombatShortcut(keys.shiftKey.isPressed);
+                    if (keys.tabKey.wasPressedThisFrame && !keys.shiftKey.isPressed)
+                    {
+                        if (keys.ctrlKey.isPressed) CycleTarget();
+                        else CycleActingUnit();
+                    }
+                    if (!keys.ctrlKey.isPressed)
+                    {
+                        if (keys.digit1Key.wasPressedThisFrame) hud.PressAction(1);
+                        if (keys.digit2Key.wasPressedThisFrame) hud.PressAction(2);
+                        if (keys.digit3Key.wasPressedThisFrame) hud.PressAction(3);
+                        if (keys.digit4Key.wasPressedThisFrame) hud.PressAction(4);
+                        if (keys.spaceKey.wasPressedThisFrame) CombatShortcut(keys.shiftKey.isPressed);
+                    }
                 }
             }
             var mouse = Mouse.current;
@@ -262,11 +270,25 @@ namespace AlphaStrike.Battlefield
             var hex = Pick(position, out var renderer);
             if (movement.Active)
             {
-                if (piece != null && piece == units.Selected && movement.CanFocusSelection && time - lastUnitClick <= 0.35f)
+                if (piece != null && piece != units.Selected && Eligible(piece))
                 {
-                    FocusUnit(piece);
-                    lastUnitClick = float.NegativeInfinity;
+                    SelectUnit(piece, time);
                     return false;
+                }
+                if (piece != null && piece == units.Selected && movement.CanFocusSelection)
+                {
+                    if (originNeedsClick)
+                    {
+                        originNeedsClick = false;
+                        lastUnitClick = time;
+                        return false;
+                    }
+                    if (time - lastUnitClick <= 0.35f)
+                    {
+                        FocusUnit(piece);
+                        lastUnitClick = float.NegativeInfinity;
+                        return false;
+                    }
                 }
                 return movement.Press(piece != null ? piece.State.Position : hex, position, pointerId, false);
             }
@@ -313,12 +335,8 @@ namespace AlphaStrike.Battlefield
             if (turn.Phase == TurnPhase.Initiative) turn.RollInitiative();
             ClearShot();
             movement.Cancel();
-            if (state != null)
-            {
-                if (state.HasActed && turn.Phase != TurnPhase.Initiative) hud.ShowUnit(state);
-                if (turn.CanMove(state)) movement.Begin(map);
-            }
             hud.ShowTurn(turn);
+            EnsureActingSelection();
         }
 
         private void AbortFacingGesture()
@@ -337,6 +355,39 @@ namespace AlphaStrike.Battlefield
         internal MovementInteraction Movement => movement;
         internal PrototypeHud Hud => hud;
 
+        private bool Eligible(UnitPiece piece) => piece != null &&
+            (units.Turn.CanMove(piece.State) || units.Turn.IsCombatAttacker(piece.State));
+
+        private void EnsureActingSelection()
+        {
+            selectionPending = animation.Busy;
+            if (selectionPending) return;
+            if (Eligible(units.Selected))
+            {
+                if (units.Turn.Phase == TurnPhase.Movement && !movement.Active) movement.Begin(map);
+                else if (units.Turn.Phase == TurnPhase.Combat) hud.ShowAction("Choose opposing target");
+                return;
+            }
+            if (!CycleActingUnit()) ClearSelection();
+        }
+
+        internal bool CycleActingUnit()
+        {
+            if (animation.Busy || movement.IsAiming) return false;
+            var pieces = units.Visuals;
+            int start = -1;
+            for (int i = 0; i < pieces.Count; i++)
+                if (pieces[i] == units.Selected) { start = i; break; }
+            for (int offset = 1; offset <= pieces.Count; offset++)
+            {
+                var next = pieces[(start + offset) % pieces.Count];
+                if (!Eligible(next)) continue;
+                if (next != units.Selected) SelectUnit(next, float.NegativeInfinity);
+                return true;
+            }
+            return false;
+        }
+
         internal void SelectUnit(UnitPiece piece, float clickTime)
         {
             if (animation.Busy) return;
@@ -345,7 +396,9 @@ namespace AlphaStrike.Battlefield
             movement.Cancel();
             SelectTerrain(null, null);
             units.Select(piece);
+            facingPointer = null;
             lastUnitClick = clickTime;
+            originNeedsClick = float.IsNegativeInfinity(clickTime);
             hud.ShowUnit(piece.State);
             movement.Begin(map);
             if (!movement.Active)
@@ -368,7 +421,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool CycleTarget()
         {
-            if (animation.Busy || units.Selected == null || !units.Turn.IsCombatAttacker(units.Selected.State)) return false;
+            if (animation.Busy || movement.IsAiming || units.Selected == null || !units.Turn.IsCombatAttacker(units.Selected.State)) return false;
             var pieces = units.Visuals;
             int start = -1;
             for (int i = 0; i < pieces.Count; i++)
@@ -376,7 +429,7 @@ namespace AlphaStrike.Battlefield
             for (int offset = 1; offset <= pieces.Count; offset++)
             {
                 var candidate = pieces[(start + offset) % pieces.Count];
-                if (candidate.State.Team == units.Selected.State.Team) continue;
+                if (candidate.State.Team == units.Selected.State.Team || candidate.State.IsDestroyed) continue;
                 SelectTarget(candidate);
                 return true;
             }
@@ -385,7 +438,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool CombatShortcut(bool skip)
         {
-            if (animation.Busy || movement.IsAiming) return false;
+            if (animation.Busy || (skip && movement.IsAiming)) return false;
             var selected = units.Selected;
             var turn = units.Turn;
             if (selected == null) return false;
@@ -393,6 +446,14 @@ namespace AlphaStrike.Battlefield
             {
                 AdvanceTurnControl();
                 return true;
+            }
+            if (turn.Phase == TurnPhase.Movement)
+            {
+                if (skip || (facingPointer != null && hud.Contains(facingPointer.position.ReadValue()))) return false;
+                if (facingPointer != null) movement.Hover(null, facingPointer.position.ReadValue(), false);
+                bool committed = movement.ConfirmPlanned();
+                if (committed) facingPointer = null;
+                return committed;
             }
             if (!turn.IsCombatAttacker(selected.State)) return false;
             bool accepted = skip ? turn.SkipAttack(selected.State) : shotTarget != null
@@ -402,6 +463,7 @@ namespace AlphaStrike.Battlefield
             ClearShot();
             hud.ShowAction(skip ? "Attack skipped" : "Attack declared");
             hud.ShowTurn(turn);
+            EnsureActingSelection();
             return true;
         }
 

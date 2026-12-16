@@ -117,7 +117,7 @@ namespace AlphaStrike.Battlefield
             : AttackPreview.Unavailable("Attacker is outside its combat activation.");
 
         public bool IsCombatAttacker(UnitState unit) => Phase == TurnPhase.Combat && unit != null &&
-            unit.Team == ActiveTeam && roster.Owns(unit) && !declared.Contains(unit) &&
+            unit.Team == ActiveTeam && !unit.IsDestroyed && roster.Owns(unit) && !declared.Contains(unit) &&
             unit.Movement != MovementMode.Sprint && unit.Readout.Heat != HeatStage.Shutdown;
 
         public AttackPreview PreviewAttack(UnitState attacker, UnitState target)

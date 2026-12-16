@@ -31,7 +31,7 @@ namespace AlphaStrike.Battlefield
                 view.SelectUnit(pieces[i], i + 1);
                 yield return null;
                 Assert.That(GameObject.Find("Unit statistics").GetComponent<Text>().text,
-                    Does.Contain("MV 12″ / 8″j"), names[i]);
+                    Does.Contain("MV 6 / 4j"), names[i]);
                 var jump = GameObject.Find("Action Jump");
                 Assert.That(jump.GetComponent<HudHint>().Explanation, Does.StartWith("Jump"), names[i]);
                 jump.GetComponent<Button>().onClick.Invoke();

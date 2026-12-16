@@ -44,3 +44,5 @@ The Small scene checks clear, covered TN 7 and blocked lanes, distinct target co
 ## Phase 2B.1 regressions
 
 Covers optional Sprint and its attack gate, Jump height/distance/occupancy/depth/facing, committed movement modifiers, numbered action eligibility, animation input lock, segment rotation, base parenting and Instant facing. The full battlefield suites retain the prior movement and combat preview regressions.
+
+Phase 2B.1 controls regressions cover automatic player/side handoff, manual unit overrides, acting-unit cycling, target reset, layout/menu access, and committing locked and aimed movement with Space without a second release commit.

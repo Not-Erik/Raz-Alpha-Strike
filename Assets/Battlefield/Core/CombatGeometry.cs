@@ -90,7 +90,7 @@ namespace AlphaStrike.Battlefield
 
         public static AttackPreview Preview(BattlefieldMap map, UnitState attacker, UnitState target)
         {
-            if (target == null || attacker == null || target.Team == attacker.Team || target.Definition.Profile == null)
+            if (target == null || attacker == null || target.Team == attacker.Team || target.IsDestroyed || target.Definition.Profile == null)
                 return AttackPreview.Unavailable("Select an opposing BattleMech.");
             return Evaluate(map, attacker, target.Position, target, false);
         }

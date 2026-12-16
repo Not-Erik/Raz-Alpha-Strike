@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot }
+    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot, Hex }
 
     internal sealed class BattleActionBar
     {
@@ -25,7 +25,7 @@ namespace AlphaStrike.Battlefield
             new(BattleAction.Jump, TurnPhase.Movement, 3, "Jump — choose a legal landing directly."),
             new(BattleAction.Hold, TurnPhase.Movement, 4, "Hold — spend movement without changing position or facing."),
             new(BattleAction.Attack, TurnPhase.Combat, 1, "Attack — declare the selected legal attack (also Space)."),
-            new(BattleAction.Next, TurnPhase.Combat, 2, "Next Target — cycle enemies (also Tab)."),
+            new(BattleAction.Next, TurnPhase.Combat, 2, "Next Target — cycle enemies (also Ctrl+Tab)."),
             new(BattleAction.Skip, TurnPhase.Combat, 3, "Skip — pass this unit's attack (also Shift+Space).")
         };
         private readonly Button[] buttons;

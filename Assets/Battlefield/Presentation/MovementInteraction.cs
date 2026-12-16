@@ -13,6 +13,7 @@ namespace AlphaStrike.Battlefield
         private readonly float elevationStep;
         private readonly MovementOverlay overlay;
         private readonly MovementAnimation animation;
+        private readonly Action onCommitted;
         internal MovementMode Mode => plan?.Mode ?? MovementMode.None;
         internal bool IsAiming => facingPointerId.HasValue;
         private readonly List<Hex> path = new();
@@ -27,7 +28,7 @@ namespace AlphaStrike.Battlefield
         private const float FacingDeadZonePixels = 6f;
         private bool showingStationaryGhost;
 
-        internal MovementInteraction(BattlefieldUnits units, PrototypeHud hud, Transform parent, Camera camera, float elevationStep, MovementAnimation animation)
+        internal MovementInteraction(BattlefieldUnits units, PrototypeHud hud, Transform parent, Camera camera, float elevationStep, MovementAnimation animation, Action onCommitted)
         {
             this.units = units;
             this.hud = hud;
@@ -35,6 +36,7 @@ namespace AlphaStrike.Battlefield
             this.camera = camera;
             this.elevationStep = elevationStep;
             this.animation = animation;
+            this.onCommitted = onCommitted;
             overlay = new MovementOverlay(parent);
             hud.CreateMovementBar(Undo, Cancel);
         }
@@ -119,19 +121,33 @@ namespace AlphaStrike.Battlefield
         internal void Release(int pointerId, bool overUi)
         {
             if (!IsHolding(pointerId)) return;
+            if (overUi || !Commit(facing)) AbortHold();
+        }
+
+        internal bool ConfirmPlanned()
+        {
+            // A hover preview alone does not authorize movement.
+            if (!Active) return false;
+            if (IsAiming) return Commit(facing);
+            if (plan.WaypointCount == 0 || !plan.LockDestination()) return false;
+            if (Commit(plan.ArrivalFacing())) return true;
+            Undo();
+            return false;
+        }
+
+        private bool Commit(HexDirection finalFacing)
+        {
             Hex from = plan.Unit.Position;
             int edges = plan.Mode == MovementMode.Jump ? from.Distance(plan.Destination) : plan.LockedPath.Count - 1;
-            if (overUi || !plan.Confirm(facing))
-            {
-                AbortHold();
-                return;
-            }
+            if (!plan.Confirm(finalFacing)) return false;
             animation.Start(units.Selected, plan.LockedPath, map, elevationStep, plan.Unit.Movement);
             hud.ShowUnit(plan.Unit);
             hud.RecordMovement(plan.Unit, from, edges);
             hud.ShowTurn(units.Turn);
             Cancel();
             hud.ShowAction("Activation spent");
+            onCommitted();
+            return true;
         }
 
         internal void AbortHold()
