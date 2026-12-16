@@ -10,28 +10,63 @@ namespace AlphaStrike.Battlefield
     public sealed class CombatPreviewSceneTests
     {
         [UnityTest]
-        public IEnumerator CombatClickPreviewsWithoutDeclaringOrChangingState()
+        public IEnumerator RealFourHexLanesPreviewAndDeclareWithoutDamage()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
-            var allied = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
-            var enemy = GameObject.Find("Enemy Atlas").GetComponent<UnitPiece>();
-            var button = GameObject.Find("Phase action").GetComponent<Button>();
-            button.onClick.Invoke();
+            var allied = Find("Allied Atlas");
+            var enemy = Find("Enemy Atlas");
+            var flank = Find("Allied Atlas 2");
+            var blocked = Find("Enemy Atlas 5");
+
             view.SelectUnit(allied, 1);
-            button.onClick.Invoke();
+            Assert.That(view.CombatShortcut(true), Is.True);
             view.SelectUnit(enemy, 2);
-            button.onClick.Invoke();
-            view.SelectUnit(allied, 3);
+            Assert.That(view.CombatShortcut(true), Is.True);
+            view.SelectUnit(flank, 3);
+            var movement = view.Movement;
+            var start = flank.State.Position;
+            movement.Press(Hex.FromOffset(15, 8), Vector2.zero, 1, false);
+            movement.Press(start, Vector2.zero, 1, false);
+            movement.Press(start, Vector2.zero, 1, false);
+            // Stationary facing after paid backtracking, restored to northwest.
+            var center = flank.transform.position;
+            var end = Camera.main.WorldToScreenPoint(center + new Vector3(-1.5f, 0, 0.866f));
+            var projected = Camera.main.WorldToScreenPoint(center);
+            movement.AbortHold();
+            movement.Press(start, projected, 1, false);
+            movement.Hover(null, end, false);
+            movement.Release(1, false);
+            Assert.That(flank.State.Movement, Is.EqualTo(MovementMode.Ground));
+            view.SelectUnit(blocked, 4);
+            Assert.That(view.CombatShortcut(true), Is.True);
+
+            view.SelectUnit(allied, 5);
             var screen = Camera.main.WorldToScreenPoint(enemy.transform.position + Vector3.up * 0.52f);
-            Assert.That(view.Hud.Contains(screen), Is.False);
-            view.PressBoard(screen, 1, 4);
+            view.PressBoard(screen, 1, 6);
+            var line = GameObject.Find("Combat sight line").GetComponent<LineRenderer>();
+            Assert.That(line.enabled, Is.True);
+            Assert.That(line.startColor, Is.EqualTo((Color)new Color32(0x79, 0xB7, 0x80, 255)));
+            Assert.That(view.CycleTarget(), Is.True);
+            Assert.That(line.sharedMaterial.GetFloat("_DashRepeat"), Is.GreaterThan(0));
+            Assert.That(line.startColor, Is.EqualTo((Color)new Color32(0xAA, 0xAB, 0xB0, 255)));
+            Assert.That(GameObject.Find("Declare shot").GetComponent<Button>().interactable, Is.False);
+            Assert.That(view.CombatShortcut(false), Is.False);
+            Assert.That(view.CycleTarget(), Is.True);
+            Assert.That(view.CombatShortcut(false), Is.True);
+            Assert.That(view.CombatShortcut(false), Is.False);
+
+            view.SelectUnit(flank, 7);
+            Assert.That(view.CycleTarget(), Is.True);
             var text = GameObject.Find("Shot details").GetComponent<Text>().text;
-            Assert.That(text, Does.Contain("TN ").And.Contain("/36"));
-            Assert.That(GameObject.Find("Combat sight line").GetComponent<LineRenderer>().enabled, Is.True);
+            Assert.That(text, Does.Contain("4 hex").And.Contain("Cover +1").And.Contain("TN 7"));
+            Assert.That(line.startColor, Is.EqualTo((Color)new Color32(0xBC, 0x8F, 0xD8, 255)));
+            Assert.That(enemy.transform.Find("Selection rim").GetComponent<MeshRenderer>().enabled, Is.True);
+            GameObject.Find("Skip shot").GetComponent<Button>().onClick.Invoke();
+            Assert.That(view.CombatShortcut(true), Is.False);
             Assert.That(enemy.State.Readout.Armor, Is.EqualTo(enemy.State.Definition.Profile.Armor));
-            button.onClick.Invoke();
-            Assert.That(GameObject.Find("Attack preview"), Is.Null);
         }
+
+        private static UnitPiece Find(string name) => GameObject.Find(name).GetComponent<UnitPiece>();
     }
 }

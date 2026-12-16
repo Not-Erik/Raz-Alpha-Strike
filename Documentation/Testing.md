@@ -36,3 +36,7 @@ The battlefield suite checks initiative ties, seeded replay, changing unequal qu
 ## Phase 2B regressions
 
 The battlefield suite checks clear and obstructed LOS, border choice, directional cover and woods, water, building targets, arc and range edges, committed movement modifiers, illegal phases and targets, and exact 2d6 odds. The scene regression selects a target through the board and checks the preview and line without mutating damage state.
+
+### Phase 2B acceptance regressions
+
+The Small scene checks clear, covered TN 7 and blocked lanes, distinct target colors, target cycling, illegal and repeated declarations, a pointer skip and preserved armor. Elevation tests assert the shared world scale and a real scene move to level 3. Turn tests cover automatic initiative on setup and the next turn. Border LOS checks cover independent defender choices on successive edges.

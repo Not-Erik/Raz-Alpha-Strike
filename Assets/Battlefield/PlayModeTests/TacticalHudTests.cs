@@ -19,7 +19,6 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Assert.That(GameObject.Find("Selected unit"), Is.Null);
-            Click("Phase action");
             Click("Roster");
             Click("Focus Allied");
             Assert.That(Camera.main.orthographicSize, Is.EqualTo(3));

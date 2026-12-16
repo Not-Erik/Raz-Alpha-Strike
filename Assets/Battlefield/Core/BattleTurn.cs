@@ -6,6 +6,14 @@ namespace AlphaStrike.Battlefield
     public enum TurnPhase { Initiative, Movement, Combat, End }
     public enum EndStep { CombatEffects, Heat, Finish }
 
+    public readonly struct AttackDeclaration
+    {
+        public readonly UnitState Attacker, Target;
+        public readonly Hex? Building;
+        internal AttackDeclaration(UnitState attacker, UnitState target, Hex? building = null)
+        { Attacker = attacker; Target = target; Building = building; }
+    }
+
     public sealed class BattleTurn
     {
         private readonly UnitRoster roster;
@@ -13,7 +21,7 @@ namespace AlphaStrike.Battlefield
         private readonly Func<UnitState, bool> eligible;
         private readonly HashSet<UnitState> movers = new();
         private readonly HashSet<UnitState> declared = new();
-        private readonly List<(UnitState Attacker, UnitState Target)> attacks = new();
+        private readonly List<AttackDeclaration> attacks = new();
         private readonly int[] quota = new int[2];
 
         public int Number { get; private set; } = 1;
@@ -27,7 +35,7 @@ namespace AlphaStrike.Battlefield
 
         public event Action<string> Logged;
         // Resolution subscribers stage effects. Only the End-phase hook applies them.
-        public event Action<Team, IReadOnlyList<(UnitState Attacker, UnitState Target)>> ResolveCombatSide;
+        public event Action<Team, IReadOnlyList<AttackDeclaration>> ResolveCombatSide;
         public event Action ApplyCombatEffects;
         public event Action ResolveHeat;
         public event Action EndTurn;
@@ -106,7 +114,7 @@ namespace AlphaStrike.Battlefield
             ? CombatGeometry.PreviewBuilding(roster.Map, attacker, target)
             : AttackPreview.Unavailable("Attacker is outside its combat activation.");
 
-        private bool IsCombatAttacker(UnitState unit) => Phase == TurnPhase.Combat && unit != null &&
+        public bool IsCombatAttacker(UnitState unit) => Phase == TurnPhase.Combat && unit != null &&
             unit.Team == ActiveTeam && roster.Owns(unit) && !declared.Contains(unit);
 
         public AttackPreview PreviewAttack(UnitState attacker, UnitState target)
@@ -120,7 +128,25 @@ namespace AlphaStrike.Battlefield
         {
             if (!PreviewAttack(attacker, target).Legal) return false;
             declared.Add(attacker);
-            attacks.Add((attacker, target));
+            attacks.Add(new AttackDeclaration(attacker, target));
+            Logged?.Invoke($"{attacker.Team} {attacker.Definition.DisplayName} declares against {target.Team} {target.Definition.DisplayName} {target.Position.ToOffset()}.");
+            return true;
+        }
+
+        public bool DeclareBuildingAttack(UnitState attacker, Hex target)
+        {
+            if (!PreviewBuilding(attacker, target).Legal) return false;
+            declared.Add(attacker);
+            attacks.Add(new AttackDeclaration(attacker, null, target));
+            Logged?.Invoke($"{attacker.Team} {attacker.Definition.DisplayName} declares against building {target.ToOffset()}.");
+            return true;
+        }
+
+        public bool SkipAttack(UnitState unit)
+        {
+            if (!IsCombatAttacker(unit)) return false;
+            declared.Add(unit);
+            Logged?.Invoke($"{unit.Team} {unit.Definition.DisplayName} skips its attack at {unit.Position.ToOffset()}.");
             return true;
         }
 

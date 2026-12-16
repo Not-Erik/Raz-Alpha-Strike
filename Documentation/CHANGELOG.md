@@ -44,3 +44,7 @@ Added seeded initiative, proportional alternating movement, authoritative activa
 ## Phase 2B direct-fire preview
 
 Added authoritative hex LOS, standard BattleMech arcs, range, terrain and movement modifiers, target legality and exact 2d6 probabilities. Added combat-phase target preview and LOS line to the existing HUD. Attack rolls, damage and subsequent milestones remain deferred.
+
+### Phase 2B acceptance revisions
+
+Reproduced the covered TN 7 lane and corrected defender choices along successive shared LOS borders. Matched terrain height to the unscaled Atlas, added clear, covered and blocked lanes and accessible level-3 rough, and added automatic initiative, targeting colors, target outline and declaration/skip controls.

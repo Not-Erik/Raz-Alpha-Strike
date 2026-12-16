@@ -8,6 +8,9 @@ namespace AlphaStrike.Battlefield
         private MeshRenderer ring;
         private Material normalFront;
         private Material selection;
+        private Material targetOutline;
+        private bool selected;
+        internal const float BaseHeight = 0.12f;
 
         public UnitState State { get; private set; }
 
@@ -19,7 +22,7 @@ namespace AlphaStrike.Battlefield
             selection = amber;
             Face(state.Facing);
 
-            AddMesh("Team base", hex, team, new Vector3(0, 0.12f, 0), new Vector3(0.80f, 0.12f, 0.80f));
+            AddMesh("Team base", hex, team, new Vector3(0, BaseHeight, 0), new Vector3(0.80f, BaseHeight, 0.80f));
             if (!ghost)
             {
                 ring = AddMesh("Selection rim", hex, amber, new Vector3(0, 0.035f, 0), new Vector3(0.89f, 0.03f, 0.89f));
@@ -29,7 +32,8 @@ namespace AlphaStrike.Battlefield
 
             if (models == null)
             {
-                AddMesh("Private model unavailable", hex, body, new Vector3(0, 0.62f, 0), new Vector3(0.32f, 0.5f, 0.32f));
+                float height = 2 * BattlefieldView.ElevationStep;
+                AddMesh("Private model unavailable", hex, body, new Vector3(0, BaseHeight + height, 0), new Vector3(0.32f, height, 0.32f));
             }
             else
             {
@@ -37,7 +41,7 @@ namespace AlphaStrike.Battlefield
                 float[] thresholds = { 0.22f, 0.10f, 0.045f, 0.001f };
                 for (int i = 0; i < models.Length; i++)
                 {
-                    var renderer = AddMesh($"Model LOD{i}", models[i], body, Vector3.up * 0.12f, Vector3.one);
+                    var renderer = AddMesh($"Model LOD{i}", models[i], body, Vector3.up * BaseHeight, Vector3.one);
                     lod[i] = new LOD(thresholds[i], new Renderer[] { renderer });
                 }
                 var group = gameObject.AddComponent<LODGroup>();
@@ -47,8 +51,9 @@ namespace AlphaStrike.Battlefield
 
             if (ghost) return;
             var collider = gameObject.AddComponent<BoxCollider>();
-            collider.center = Vector3.up * 0.72f;
-            collider.size = new Vector3(1.15f, 1.44f, 1.15f);
+            float pickHeight = BaseHeight + (models != null ? models[0].bounds.size.y : 2 * BattlefieldView.ElevationStep);
+            collider.center = Vector3.up * (pickHeight * 0.5f);
+            collider.size = new Vector3(1.15f, pickHeight, 1.15f);
         }
 
         internal void ShowVisuals(bool visible)
@@ -61,8 +66,21 @@ namespace AlphaStrike.Battlefield
 
         public void SetSelected(bool value)
         {
-            ring.enabled = value;
+            selected = value;
             front.sharedMaterial = value ? selection : normalFront;
+            UpdateOutline();
+        }
+
+        internal void SetTargeted(Material material)
+        {
+            targetOutline = material;
+            UpdateOutline();
+        }
+
+        private void UpdateOutline()
+        {
+            ring.enabled = selected || targetOutline != null;
+            ring.sharedMaterial = selected || targetOutline == null ? selection : targetOutline;
         }
 
         private MeshRenderer AddMesh(string label, Mesh mesh, Material material, Vector3 position, Vector3 scale)

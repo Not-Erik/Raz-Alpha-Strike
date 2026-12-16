@@ -184,7 +184,7 @@ unity command build status --id 'REPLACE_WITH_BUILD_ID'
 
 ## Phase 2A turn controls
 
-Click Roll for seeded initiative. The top bar shows the acting side and remaining activations. Select a unit from that side and use the existing planner, or select Hold to spend its activation while preserving facing. Both teams use the same mouse/touch controls. Combat uses Pass side to exercise the ordered phase handoff. Effects, Heat and Next turn advance the End steps. No attacks are executed by the prototype. Menu still resets the fixture, and Log records roll totals and phase events.
+Initiative is seeded and now rolls automatically. The top bar shows the acting side and remaining activations. Select a unit from that side and use the existing planner, or select Hold to spend its activation while preserving facing. Both teams use the same mouse/touch controls. Combat uses Pass side to exercise the ordered phase handoff. Effects, Heat and Next turn advance the End steps. No attacks are executed by the prototype. Menu still resets the fixture, and Log records roll totals and phase events.
 
 ```powershell
 unity command test run --mode editor --filter AlphaStrike.Battlefield
@@ -196,7 +196,7 @@ unity command build status --id 'REPLACE_WITH_BUILD_ID'
 
 ## Phase 2B attack preview
 
-Roll initiative and finish both sides' movement. During the acting side's Combat slot, select its BattleMech, then click an opposing miniature. The right-side panel shows range, modifier breakdown, target number and exact success fraction. Amber marks a legal shot and red marks a rejected one. Pass side advances combat without executing any attack.
+After automatic initiative, finish both sides' movement. During the acting side's Combat slot, select its BattleMech, then click an opposing miniature. The right-side panel shows range, modifier breakdown, target number and exact success fraction. Amber marks a legal shot and red marks a rejected one. Pass side advances combat without executing any attack.
 
 ```powershell
 unity command test run --mode editor --filter AlphaStrike.Battlefield
@@ -205,3 +205,9 @@ unity command test status --id 'REPLACE_WITH_TEST_ID'
 unity command build run --target StandaloneWindows64 --output-path D:/UnityDev/AlphaStrike-Artifacts/Phase2B/AlphaStrike.exe --confirm true
 unity command build status --id 'REPLACE_WITH_BUILD_ID'
 ```
+
+### Phase 2B acceptance revision
+
+Initiative rolls automatically on load and when the next turn starts. In Movement or Combat, Shift+Space spends the selected eligible unit's action. During Combat, select an acting unit and use Tab or click an enemy to preview, including illegal targets. Space or Declare commits a legal declaration only. Click Skip to forgo that unit's attack and Pass side to hand off combat. The line is solid green for a clear legal shot, solid purple for a covered legal shot, and dashed grey for any illegal shot. A red rim identifies the target. No attack rolls or damage occur.
+
+Small has four Atlas fixtures. The original pair has clear LOS at setup. The east-side allied Atlas at (14,8) has a covered four-hex lane to the original enemy at (10,9). The east-side enemy at (14,7) is blocked from the original ally. From Menu > Start on level 2, the level-3 rough at (12,6) is reachable during the allied activation.

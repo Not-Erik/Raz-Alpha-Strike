@@ -20,7 +20,7 @@ namespace AlphaStrike.Battlefield
         private readonly Text turnText, inspection, actionText, drawerTitle, hintText, shotText;
         private readonly RectTransform shot;
         private readonly Button[] topButtons;
-        private readonly Button closeDrawer, focusAction, phaseAction;
+        private readonly Button closeDrawer, focusAction, phaseAction, declareShot, skipShot;
         private BattleTurn turn;
         private readonly CanvasScaler scaler;
         private readonly Canvas canvas;
@@ -38,7 +38,7 @@ namespace AlphaStrike.Battlefield
         private Button undoButton;
         private const string ScaleSetting = "AlphaStrike.TacticalUiScale";
 
-        private PrototypeHud(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select, Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn)
+        private PrototypeHud(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select, Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn, Action<bool> combatAction)
         {
             this.showMap = showMap;
             this.showElevationTest = showElevationTest;
@@ -78,7 +78,8 @@ namespace AlphaStrike.Battlefield
             shot = Panel("Attack preview");
             HudWidgets.Anchor(shot, 1, 0);
             shotText = HudWidgets.Label(shot, "Shot details", "", 14);
-            HudWidgets.Fill(shotText.rectTransform, 7);
+            declareShot = HudWidgets.Button(shot, "Declare shot", "Declare", () => combatAction(false), Amber);
+            skipShot = HudWidgets.Button(shot, "Skip shot", "Skip", () => combatAction(true));
             shot.gameObject.SetActive(false);
 
             card = new TacticalUnitCard(canvasRect, () => Toggle(Drawer.Information), ShowHint, ShowExplanation);
@@ -100,7 +101,7 @@ namespace AlphaStrike.Battlefield
         }
 
         internal static PrototypeHud Create(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select,
-            Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn) => new PrototypeHud(parent, showMap, select, focus, showElevationTest, advanceTurn);
+            Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn, Action<bool> combatAction) => new PrototypeHud(parent, showMap, select, focus, showElevationTest, advanceTurn, combatAction);
 
         internal void UpdateLayout()
         {
@@ -129,7 +130,11 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(action, -10, -10, actionWidth, touch + 6);
             HudWidgets.Place(actionText.rectTransform, 6, 0, actionWidth - touch - 16, touch + 6);
             HudWidgets.Place((RectTransform)focusAction.transform, actionWidth - touch - 8, 3, touch + 5, touch);
-            HudWidgets.Place(shot, -10, -touch - 20, Mathf.Min(330, width * 0.41f), 115);
+            float shotWidth = Mathf.Min(330, width * 0.41f);
+            HudWidgets.Place(shot, -10, -touch - 20, shotWidth, 115 + touch + 8);
+            HudWidgets.Place(shotText.rectTransform, 7, 3, shotWidth - 14, 110);
+            HudWidgets.Place((RectTransform)declareShot.transform, 4, 115, (shotWidth - 12) * 0.5f, touch);
+            HudWidgets.Place((RectTransform)skipShot.transform, (shotWidth + 4) * 0.5f, 115, (shotWidth - 12) * 0.5f, touch);
             HudWidgets.Place(hint, 0, topHeight + 14, Mathf.Min(440, width * 0.64f), 54);
             LayoutCard();
 
@@ -211,6 +216,7 @@ namespace AlphaStrike.Battlefield
             shot.gameObject.SetActive(preview.HasValue);
             if (!preview.HasValue) return;
             var p = preview.Value;
+            declareShot.interactable = p.Legal;
             shotText.text = $"{target}  •  {p.Distance} hex  •  {p.Range}\n" +
                 $"SK {p.Skill}  Att {p.Attacker:+0;-0;0}  Tgt {p.Target:+0;-0;0}  Rng +{p.DistanceModifier}\n" +
                 $"Woods +{p.Woods}  Cover +{p.Cover}  Water +{p.Water}\n" +
@@ -353,11 +359,13 @@ namespace AlphaStrike.Battlefield
             var unit = piece.State;
             string state = unit.Readout.Heat == HeatStage.Shutdown ? "Shutdown" : unit.HasActed ? "Acted" :
                 turn?.CanMove(unit) == true ? "Ready" : turn?.IsPending(unit) == true ? "Waiting" : "—";
-            string caption = $"{unit.Definition.DisplayName} · {unit.Team}   {state}\nA {unit.Readout.Armor}   S {unit.Readout.Structure}";
-            var button = AddButton("Select " + unit.Team, caption, () => select(piece), 0, 0.70f);
+            var (column, row) = unit.Position.ToOffset();
+            string key = piece.name == $"{unit.Team} Atlas" ? unit.Team.ToString() : piece.name;
+            string caption = $"{unit.Definition.DisplayName} · {unit.Team}   {state}\nA {unit.Readout.Armor}   S {unit.Readout.Structure}   ({column},{row})";
+            var button = AddButton("Select " + key, caption, () => select(piece), 0, 0.70f);
             var text = button.GetComponentInChildren<Text>();
             text.color = unit == card.State ? Amber : HudWidgets.Ink;
-            AddButton("Focus " + unit.Team, "Focus", () => { select(piece); focus(piece); }, 0.72f, 0.28f);
+            AddButton("Focus " + key, "Focus", () => { select(piece); focus(piece); }, 0.72f, 0.28f);
             drawerCursor += touch + 4;
         }
 

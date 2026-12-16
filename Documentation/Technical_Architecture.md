@@ -51,3 +51,7 @@ BattleTurn owns the seeded initiative stream, phase, side quotas and eligibility
 ## Phase 2B direct-fire geometry
 
 CombatGeometry evaluates authoritative hex terrain, building heights, unit positions and committed movement. BattleTurn owns the turn and side gate. The battlefield colliders only select a target for the UI. The preview and its line do not declare attacks or change state.
+
+### Phase 2B presentation and declarations
+
+The visual terrain step is 0.775 units, about half the normalized Atlas body height. Unit/ghost placement, sidewalls and movement geometry share the step. The LOS line matches that scale without contributing to adjudication. Combat previews support unit and building declarations; declaring or skipping spends the acting unit's combat opportunity. Declaration batches still hand off by side and perform no attack or damage resolution.

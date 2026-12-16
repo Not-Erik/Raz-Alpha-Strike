@@ -69,6 +69,17 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
+        public void DefenderCanChooseDifferentSidesAtSuccessiveBorders()
+        {
+            var a = new Hex(2, 6);
+            var b = new Hex(10, 2);
+            var map = BattlefieldMap.Create(MapSize.Small, h => h.Equals(new Hex(3, 6)) ||
+                h.Equals(new Hex(5, 4)) || h.Equals(new Hex(7, 4)) ? new Tile("woods", 0) : new Tile("clear", 0));
+            Assert.That(CombatGeometry.Trace(map, a, b).BlockedBy, Does.Contain("Three"));
+            Assert.That(CombatGeometry.Trace(map, b, a).BlockedBy, Does.Contain("Three"));
+        }
+
+        [Test]
         public void DepthOneProvidesCoverAndDepthTwoBlocksSurfaceFire()
         {
             var a = new Hex(2, 5);

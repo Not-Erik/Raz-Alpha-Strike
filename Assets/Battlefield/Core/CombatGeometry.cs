@@ -55,7 +55,6 @@ namespace AlphaStrike.Battlefield
             Underwater = underwater;
         }
 
-        internal int DefenderScore => BlockedBy != null ? 100 : (Woods ? 1 : 0) + (Cover ? 1 : 0);
     }
 
     public static class CombatGeometry
@@ -158,62 +157,83 @@ namespace AlphaStrike.Battlefield
             var (x, z) = from.ToPlane();
             var (tx, tz) = to.ToPlane();
             double dx = tx - x, dz = tz - z;
-            bool border = false;
             var crossed = new List<Hex>();
-            var corner = new List<Hex>();
+            var edges = new Dictionary<long, List<Hex>>();
             foreach (var cell in Candidates(map, from, to))
             {
-                if (!Clip(cell, x, z, dx, dz, out bool edge, out bool point)) continue;
-                border |= edge && !point;
-                crossed.Add(cell);
-                if (point) corner.Add(cell);
-            }
-
-            if (!border) return EvaluateSight(map, crossed, from, to, aEye, bEye, submerged, targetWet, targetBuilding);
-            double len = Math.Sqrt(dx * dx + dz * dz);
-            double ox = -dz / len * 1e-5, oz = dx / len * 1e-5;
-            var left = new List<Hex>(corner);
-            var right = new List<Hex>(corner);
-            foreach (var cell in crossed)
-            {
-                if (corner.Contains(cell)) continue;
-                if (Clip(cell, x + ox, z + oz, dx, dz, out _, out _)) left.Add(cell);
-                if (Clip(cell, x - ox, z - oz, dx, dz, out _, out _)) right.Add(cell);
-            }
-            var first = EvaluateSight(map, left, from, to, aEye, bEye, submerged, targetWet, targetBuilding);
-            var second = EvaluateSight(map, right, from, to, aEye, bEye, submerged, targetWet, targetBuilding);
-            return first.DefenderScore >= second.DefenderScore ? first : second;
-        }
-
-        private static Sight EvaluateSight(BattlefieldMap map, List<Hex> cells, Hex from, Hex to,
-            long aEye, long bEye, bool submerged, bool targetWet, bool targetBuilding)
-        {
-            Tile target = map[to];
-            int woods = 0;
-            bool woodsModifier = target.TerrainId == "woods";
-            bool cover = targetWet && (long)target.WaterSurface - target.Elevation == 1;
-            foreach (var cell in cells)
-            {
-                Tile tile = map[cell];
-                if (submerged && (long)target.Elevation + 2 > target.WaterSurface)
-                    return new Sight("Intervening water requires both units below the surface.");
-                if (submerged && (tile.TerrainId != "water" || tile.WaterSurface != target.WaterSurface))
-                    return new Sight("Underwater line leaves the water feature.");
-                if (submerged && (tile.Elevation >= tile.WaterSurface ||
-                    Intervenes(tile.Elevation, cell, from, to, aEye, bEye)))
-                    return new Sight("Underwater terrain blocks line of sight.");
-                long solid = (long)tile.Elevation + tile.BuildingHeight;
-                if (Intervenes(solid, cell, from, to, aEye, bEye))
-                    return new Sight(tile.BuildingHeight > 0 ? "Intervening building." : "Intervening elevation.");
-                if (!targetBuilding && cell.Distance(to) == 1 && solid == (long)target.Elevation + 1 && aEye <= bEye)
-                    cover = true;
-                if (tile.TerrainId == "woods" && Intervenes((long)tile.Elevation + 2, cell, from, to, aEye, bEye))
+                if (!Clip(cell, x, z, dx, dz, out bool edge, out bool point, out double middle)) continue;
+                if (!edge || point) crossed.Add(cell);
+                else
                 {
-                    if (++woods >= 3) return new Sight("Three intervening woods hexes.");
-                    if (cell.Distance(from) > 1) woodsModifier = true;
+                    long key = (long)Math.Round(middle * 100000000);
+                    if (!edges.TryGetValue(key, out var options)) edges.Add(key, options = new List<Hex>(2));
+                    options.Add(cell);
                 }
             }
-            return new Sight(null, woodsModifier, cover, submerged);
+
+            var initial = new Interference { WoodsModifier = b.TerrainId == "woods",
+                Cover = targetWet && (long)b.WaterSurface - b.Elevation == 1 };
+            foreach (var cell in crossed)
+            {
+                var blocked = ReadCell(map, cell, from, to, aEye, bEye, submerged, targetBuilding, ref initial);
+                if (blocked != null) return new Sight(blocked);
+            }
+
+            // The defender chooses at each shared border. Retain only distinct
+            // nonblocking modifier states, so alternating favorable sides is legal.
+            if (edges.Count == 0) return new Sight(null, initial.WoodsModifier, initial.Cover, submerged);
+            var candidates = new List<Interference> { initial };
+            var next = new List<Interference>();
+            foreach (var options in edges.Values)
+            {
+                next.Clear();
+                foreach (var state in candidates)
+                foreach (var cell in options)
+                {
+                    var candidate = state;
+                    var blocked = ReadCell(map, cell, from, to, aEye, bEye, submerged, targetBuilding, ref candidate);
+                    if (blocked != null) return new Sight(blocked);
+                    if (!next.Exists(item => item.Key == candidate.Key)) next.Add(candidate);
+                }
+                (candidates, next) = (next, candidates);
+            }
+            var best = candidates[0];
+            foreach (var state in candidates)
+                if (state.Score > best.Score) best = state;
+            return new Sight(null, best.WoodsModifier, best.Cover, submerged);
+        }
+
+        private struct Interference
+        {
+            public int WoodsCount;
+            public bool WoodsModifier, Cover;
+            public int Score => (WoodsModifier ? 1 : 0) + (Cover ? 1 : 0);
+            public int Key => WoodsCount * 4 + (WoodsModifier ? 2 : 0) + (Cover ? 1 : 0);
+        }
+
+        private static string ReadCell(BattlefieldMap map, Hex cell, Hex from, Hex to,
+            long aEye, long bEye, bool submerged, bool targetBuilding, ref Interference state)
+        {
+            Tile target = map[to];
+            Tile tile = map[cell];
+            if (submerged && (long)target.Elevation + 2 > target.WaterSurface)
+                return "Intervening water requires both units below the surface.";
+            if (submerged && (tile.TerrainId != "water" || tile.WaterSurface != target.WaterSurface))
+                return "Underwater line leaves the water feature.";
+            if (submerged && (tile.Elevation >= tile.WaterSurface ||
+                Intervenes(tile.Elevation, cell, from, to, aEye, bEye)))
+                return "Underwater terrain blocks line of sight.";
+            long solid = (long)tile.Elevation + tile.BuildingHeight;
+            if (Intervenes(solid, cell, from, to, aEye, bEye))
+                return tile.BuildingHeight > 0 ? "Intervening building." : "Intervening elevation.";
+            if (!targetBuilding && cell.Distance(to) == 1 && solid == (long)target.Elevation + 1 && aEye <= bEye)
+                state.Cover = true;
+            if (tile.TerrainId == "woods" && Intervenes((long)tile.Elevation + 2, cell, from, to, aEye, bEye))
+            {
+                if (++state.WoodsCount >= 3) return "Three intervening woods hexes.";
+                if (cell.Distance(from) > 1) state.WoodsModifier = true;
+            }
+            return null;
         }
 
         private static bool Intervenes(long height, Hex cell, Hex from, Hex to, long aEye, long bEye) =>
@@ -234,11 +254,12 @@ namespace AlphaStrike.Battlefield
         }
 
         // Clip the exact center line against all six half-planes of a flat-top hex.
-        private static bool Clip(Hex hex, double x, double z, double dx, double dz, out bool edge, out bool point)
+        private static bool Clip(Hex hex, double x, double z, double dx, double dz, out bool edge, out bool point, out double middle)
         {
             var (cx, cz) = hex.ToPlane();
             double enter = 0, exit = 1;
             edge = point = false;
+            middle = 0;
             for (int side = 0; side < 6; side++)
             {
                 double angle = side * Math.PI / 3;
@@ -255,6 +276,7 @@ namespace AlphaStrike.Battlefield
                 if (enter - exit > EdgeTolerance) return false;
             }
             point = exit - enter < EdgeTolerance;
+            middle = (enter + exit) * 0.5;
             return true;
         }
     }

@@ -8,7 +8,7 @@ namespace AlphaStrike.Battlefield
         private readonly UnitDefinition atlas = PrototypeUnitData.Load();
         private readonly Mesh[] atlasMeshes = new Mesh[4];
         private readonly Mesh baseMesh;
-        private readonly Material allied, enemy, body, front, selection;
+        private readonly Material allied, enemy, body, front, selection, targetRim;
         private readonly Material ghostTeam, ghostBody, ghostFront;
         private readonly List<UnitPiece> visuals = new();
         private GameObject root;
@@ -24,6 +24,7 @@ namespace AlphaStrike.Battlefield
             body = Paint(shader, new Color32(0x8C, 0x96, 0x9F, 255));
             front = Paint(shader, new Color32(0xEB, 0xE9, 0xE4, 255));
             selection = Paint(shader, PrototypeHud.Amber);
+            targetRim = Paint(shader, HudWidgets.Damage);
             ghostTeam = GhostMaterial(allied);
             ghostBody = GhostMaterial(body);
             ghostFront = GhostMaterial(front);
@@ -60,6 +61,11 @@ namespace AlphaStrike.Battlefield
                 int alliedColumn = elevationTestStart == 0 ? map.Width / 2 - 2 : 9 + elevationTestStart;
                 Place(alliedColumn, 7, 0, map, elevationStep);
                 Place(map.Width / 2 + 2, 9, 3, map, elevationStep);
+                if (map.Width == (int)MapSize.Small)
+                {
+                    Place(14, 8, 2, map, elevationStep, HexDirection.NorthWest);
+                    Place(14, 7, 5, map, elevationStep, HexDirection.SouthWest);
+                }
                 return;
             }
 
@@ -70,13 +76,13 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        private void Place(int column, int row, int index, BattlefieldMap map, float elevationStep)
+        private void Place(int column, int row, int index, BattlefieldMap map, float elevationStep, HexDirection? facing = null)
         {
             var hex = Hex.FromOffset(column, row);
             Team team = index % 2 == 0 ? Team.Allied : Team.Enemy;
-            if (!roster.TryPlace(atlas, team, hex, (HexDirection)(index % 6), out var state))
+            if (!roster.TryPlace(atlas, team, hex, facing ?? (HexDirection)(index % 6), out var state))
                 throw new System.InvalidOperationException($"Could not place test unit at {column},{row}.");
-            var piece = new GameObject($"{team} Atlas").AddComponent<UnitPiece>();
+            var piece = new GameObject(index == 0 || index == 3 ? $"{team} Atlas" : $"{team} Atlas {index}").AddComponent<UnitPiece>();
             piece.gameObject.layer = pickingLayerForUnits;
             piece.transform.SetParent(root.transform, false);
             var (x, z) = hex.ToPlane();
@@ -91,6 +97,11 @@ namespace AlphaStrike.Battlefield
             if (selected != null) selected.SetSelected(false);
             selected = unit;
             if (selected != null) selected.SetSelected(true);
+        }
+
+        internal void MarkTarget(UnitPiece piece, bool marked)
+        {
+            if (piece != null) piece.SetTargeted(marked ? targetRim : null);
         }
 
         internal MovementPlan BeginMovement() => roster.BeginMovement(selected != null ? selected.State : null);
@@ -112,7 +123,7 @@ namespace AlphaStrike.Battlefield
 
         internal void Dispose()
         {
-            foreach (var material in new[] { allied, enemy, body, front, selection, ghostTeam, ghostBody, ghostFront })
+            foreach (var material in new[] { allied, enemy, body, front, selection, targetRim, ghostTeam, ghostBody, ghostFront })
                 Object.Destroy(material);
         }
 

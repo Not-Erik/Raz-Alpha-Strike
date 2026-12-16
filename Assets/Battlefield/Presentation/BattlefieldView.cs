@@ -39,12 +39,14 @@ namespace AlphaStrike.Battlefield
         private PrototypeHud hud;
         private LineRenderer sightLine;
         private Material sightInk;
+        private UnitPiece shotTarget;
+        private Hex? shotBuilding;
         private Bounds bounds;
         private Vector3 focus;
         private float yaw, tilt = 55f, zoom;
         private Hex? selected;
         private MeshRenderer selectedRenderer;
-        private const float ElevationStep = 0.36f;
+        internal const float ElevationStep = 0.775f;
         private const int TerrainLayer = 0;
 
         private void Awake()
@@ -59,7 +61,7 @@ namespace AlphaStrike.Battlefield
             highlight = CreateMaterial(PrototypeHud.Amber);
             hud = PrototypeHud.Create(transform, ShowMap,
                 piece => SelectUnit(piece, Time.unscaledTime), FocusUnit,
-                level => ShowMap(currentSize, 0, level), AdvanceTurnControl);
+                level => ShowMap(currentSize, 0, level), AdvanceTurnControl, skip => CombatShortcut(skip));
             units = new BattlefieldUnits(mesh, terrainShader);
             movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep);
             var line = new GameObject("Combat sight line", typeof(LineRenderer));
@@ -68,6 +70,7 @@ namespace AlphaStrike.Battlefield
             sightInk = new Material(Resources.Load<Shader>("MovementInk"));
             sightLine.sharedMaterial = sightInk;
             sightLine.positionCount = 2;
+            sightLine.textureMode = LineTextureMode.Stretch;
             sightLine.widthMultiplier = 0.065f;
             sightLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             ClearShot();
@@ -141,6 +144,7 @@ namespace AlphaStrike.Battlefield
             units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart);
             hud.SetRoster(units.Visuals);
             units.Turn.Logged += hud.RecordEvent;
+            units.Turn.RollInitiative();
             hud.ShowTurn(units.Turn);
             lastUnitClick = float.NegativeInfinity;
             hud.ShowUnit(null);
@@ -170,6 +174,13 @@ namespace AlphaStrike.Battlefield
                 orbit = Axis(keys.eKey.isPressed, keys.qKey.isPressed) * 90 * Time.unscaledDeltaTime;
                 if (keys.fKey.wasPressedThisFrame) FocusMap();
                 if (keys.escapeKey.wasPressedThisFrame) ClearSelection();
+                var events = UnityEngine.EventSystems.EventSystem.current;
+                if ((events == null || events.currentSelectedGameObject == null) &&
+                    !keys.altKey.isPressed && !keys.ctrlKey.isPressed && !keys.leftMetaKey.isPressed && !keys.rightMetaKey.isPressed)
+                {
+                    if (keys.tabKey.wasPressedThisFrame && !keys.shiftKey.isPressed) CycleTarget();
+                    if (keys.spaceKey.wasPressedThisFrame) CombatShortcut(keys.shiftKey.isPressed);
+                }
             }
             var mouse = Mouse.current;
             if (mouse != null)
@@ -246,17 +257,17 @@ namespace AlphaStrike.Battlefield
                 }
                 return movement.Press(piece != null ? piece.State.Position : hex, position, pointerId, false);
             }
-            if (units.Turn.Phase == TurnPhase.Combat && units.Selected != null &&
-                units.Selected.State.Team == units.Turn.ActiveTeam)
+            if (units.Selected != null && units.Turn.IsCombatAttacker(units.Selected.State))
             {
                 if (piece != null && piece.State.Team != units.Selected.State.Team)
                 {
-                    PreviewShot(piece.State.Position, piece.State.Definition.DisplayName,
-                        units.Turn.PreviewAttack(units.Selected.State, piece.State), false);
+                    SelectTarget(piece);
                     return false;
                 }
                 if (hex.HasValue && map[hex.Value].BuildingHeight > 0 && piece == null)
                 {
+                    ClearShot();
+                    shotBuilding = hex.Value;
                     PreviewShot(hex.Value, "Building", units.Turn.PreviewBuilding(units.Selected.State, hex.Value), true);
                     return false;
                 }
@@ -285,6 +296,7 @@ namespace AlphaStrike.Battlefield
                 _ => false
             };
             if (!accepted) return;
+            if (turn.Phase == TurnPhase.Initiative) turn.RollInitiative();
             ClearShot();
             movement.Cancel();
             if (state != null)
@@ -321,25 +333,82 @@ namespace AlphaStrike.Battlefield
             lastUnitClick = clickTime;
             hud.ShowUnit(piece.State);
             movement.Begin(map);
-            if (!movement.Active) hud.ShowAction(piece.State.HasActed ? "Activation spent" :
-                piece.State.Readout.Heat == HeatStage.Shutdown ? "Shutdown" :
-                units.Turn.Phase == TurnPhase.Combat && units.Turn.ActiveTeam == piece.State.Team
-                    ? "Choose opposing target" : "Inspect unit");
+            if (!movement.Active)
+            {
+                bool actingSide = units.Turn.Phase == TurnPhase.Combat && units.Turn.ActiveTeam == piece.State.Team;
+                hud.ShowAction(piece.State.Readout.Heat == HeatStage.Shutdown ? "Shutdown" : actingSide
+                    ? units.Turn.IsCombatAttacker(piece.State) ? "Choose opposing target" : "Attack spent"
+                    : piece.State.HasActed ? "Movement spent" : "Inspect unit");
+            }
+        }
+
+        private void SelectTarget(UnitPiece piece)
+        {
+            ClearShot();
+            shotTarget = piece;
+            units.MarkTarget(piece, true);
+            PreviewShot(piece.State.Position, piece.State.Definition.DisplayName,
+                units.Turn.PreviewAttack(units.Selected.State, piece.State), false);
+        }
+
+        internal bool CycleTarget()
+        {
+            if (units.Selected == null || !units.Turn.IsCombatAttacker(units.Selected.State)) return false;
+            var pieces = units.Visuals;
+            int start = -1;
+            for (int i = 0; i < pieces.Count; i++)
+                if (pieces[i] == shotTarget) { start = i; break; }
+            for (int offset = 1; offset <= pieces.Count; offset++)
+            {
+                var candidate = pieces[(start + offset) % pieces.Count];
+                if (candidate.State.Team == units.Selected.State.Team) continue;
+                SelectTarget(candidate);
+                return true;
+            }
+            return false;
+        }
+
+        internal bool CombatShortcut(bool skip)
+        {
+            var selected = units.Selected;
+            var turn = units.Turn;
+            if (selected == null) return false;
+            if (skip && turn.Phase == TurnPhase.Movement && turn.CanMove(selected.State))
+            {
+                AdvanceTurnControl();
+                return true;
+            }
+            if (!turn.IsCombatAttacker(selected.State)) return false;
+            bool accepted = skip ? turn.SkipAttack(selected.State) : shotTarget != null
+                ? turn.DeclareAttack(selected.State, shotTarget.State)
+                : shotBuilding.HasValue && turn.DeclareBuildingAttack(selected.State, shotBuilding.Value);
+            if (!accepted) return false;
+            ClearShot();
+            hud.ShowAction(skip ? "Attack skipped" : "Attack declared");
+            hud.ShowTurn(turn);
+            return true;
         }
 
         private void PreviewShot(Hex target, string label, AttackPreview preview, bool building)
         {
             Vector3 start = MovementOverlay.Position(map, units.Selected.State.Position, ElevationStep);
             Vector3 end = MovementOverlay.Position(map, target, ElevationStep);
-            sightLine.SetPosition(0, transform.TransformPoint(start + Vector3.up * (2 * ElevationStep)));
-            sightLine.SetPosition(1, transform.TransformPoint(end + Vector3.up * ((building ? map[target].BuildingHeight : 2) * ElevationStep)));
-            sightLine.startColor = sightLine.endColor = preview.Legal ? HudWidgets.Amber : HudWidgets.Damage;
+            Vector3 origin = start + Vector3.up * (2 * ElevationStep + UnitPiece.BaseHeight);
+            Vector3 destination = end + Vector3.up * (building ? map[target].BuildingHeight * ElevationStep : 2 * ElevationStep + UnitPiece.BaseHeight);
+            sightLine.SetPosition(0, transform.TransformPoint(origin));
+            sightLine.SetPosition(1, transform.TransformPoint(destination));
+            sightLine.startColor = sightLine.endColor = !preview.Legal ? new Color32(0xAA, 0xAB, 0xB0, 255) :
+                preview.Cover > 0 ? new Color32(0xBC, 0x8F, 0xD8, 255) : new Color32(0x79, 0xB7, 0x80, 255);
+            sightInk.SetFloat("_DashRepeat", preview.Legal ? 0 : Mathf.Max(1, Mathf.Round(Vector3.Distance(origin, destination) / 0.45f)));
             sightLine.enabled = true;
             hud.ShowShot(label, preview);
         }
 
         private void ClearShot()
         {
+            if (shotTarget != null) units.MarkTarget(shotTarget, false);
+            shotTarget = null;
+            shotBuilding = null;
             if (sightLine != null) sightLine.enabled = false;
             hud?.ShowShot(null, null);
         }
