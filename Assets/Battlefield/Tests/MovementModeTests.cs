@@ -62,24 +62,28 @@ namespace AlphaStrike.Battlefield
             Assert.That(submerged.roster.BeginMovement(submerged.blue, MovementMode.Jump), Is.Null);
         }
 
-        [Test]
-        public void JumpAppliesAttackerPlusTwoAndTargetPlusOne()
+        [TestCase(null, 3)]
+        [TestCase("JMPW1", 2)]
+        [TestCase("JMPS2", 5)]
+        public void JumpTagsChangeTargetTmmButNotAllowance(string code, int targetModifier)
         {
-            var setup = Setup(BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0)), true);
+            var setup = Setup(BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0)), true, code);
             var plan = setup.roster.BeginMovement(setup.blue, MovementMode.Jump);
+            Assert.That(plan.Remaining, Is.EqualTo(8));
             plan.LockWaypoint(new Hex(2, 5));
             plan.LockDestination();
             plan.Confirm(HexDirection.North);
             setup.turn.Hold(setup.red);
             Assert.That(setup.turn.PreviewAttack(setup.blue, setup.red).Attacker, Is.EqualTo(2));
             setup.turn.FinishCombatSide(Team.Allied);
-            Assert.That(setup.turn.PreviewAttack(setup.red, setup.blue).Target, Is.EqualTo(3));
+            Assert.That(setup.turn.PreviewAttack(setup.red, setup.blue).Target, Is.EqualTo(targetModifier));
         }
 
-        private static (UnitRoster roster, BattleTurn turn, UnitState blue, UnitState red) Setup(BattlefieldMap map, bool sprint)
+        private static (UnitRoster roster, BattleTurn turn, UnitState blue, UnitState red) Setup(BattlefieldMap map, bool sprint, string jumpTag = null)
         {
             var roster = new UnitRoster(map);
-            var profile = new UnitProfile("fixture", UnitKind.BattleMech, true, 0, 4, 4, 2, "2", "2", "2", 0, 3, 3);
+            var profile = new UnitProfile("fixture", UnitKind.BattleMech, true, 0, 4, 4, 2, "2", "2", "2", 0, 3, 3,
+                sua: jumpTag == null ? null : new[] { new AbilityTag(jumpTag, "") });
             var definition = new UnitDefinition("fixture", "Fixture", 7, profile, jumpMove: 8);
             roster.TryPlace(definition, Team.Allied, Start, HexDirection.North, out var blue);
             roster.TryPlace(definition, Team.Enemy, new Hex(3, 6), HexDirection.South, out var red);

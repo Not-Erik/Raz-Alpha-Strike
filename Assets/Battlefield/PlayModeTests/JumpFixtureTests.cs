@@ -24,14 +24,14 @@ namespace AlphaStrike.Battlefield
                 var definition = pieces[i].State.Definition;
                 Assert.That(definition.Profile.IsPrototype, Is.True, names[i]);
                 Assert.That(definition.GroundMove, Is.EqualTo(12), names[i]);
-                Assert.That(definition.JumpMove, Is.EqualTo(8), names[i]);
+                Assert.That(definition.JumpMove, Is.EqualTo(12), names[i]);
             }
             for (int i = 0; i < pieces.Length; i++)
             {
                 view.SelectUnit(pieces[i], i + 1);
                 yield return null;
                 Assert.That(GameObject.Find("Unit statistics").GetComponent<Text>().text,
-                    Does.Contain("MV 6 / 4j"), names[i]);
+                    Does.Contain($"MV 6{HexMovementText.HexSlot}j"), names[i]);
                 var jump = GameObject.Find("Action Jump");
                 Assert.That(jump.GetComponent<HudHint>().Explanation, Does.StartWith("Jump"), names[i]);
                 jump.GetComponent<Button>().onClick.Invoke();

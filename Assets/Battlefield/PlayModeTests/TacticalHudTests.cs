@@ -38,10 +38,9 @@ namespace AlphaStrike.Battlefield
             Assert.That(pilot.fontStyle, Is.EqualTo(FontStyle.Bold));
             Assert.That(pilot.fontSize, Is.EqualTo(GameObject.Find("Unit statistics").GetComponent<Text>().fontSize));
             Assert.That(GameObject.Find("Pilot portrait placeholder").GetComponent<Image>().color, Is.EqualTo(Color.white));
-            Assert.That(GameObject.Find("Movement hex symbol"), Is.Not.Null);
             Assert.That(GameObject.Find("Information"), Is.Null);
             Assert.That(GameObject.Find("SPA"), Is.Null);
-            Assert.That(TextAt("Unit statistics"), Does.Contain("MV 6 / 4j").And.Contain("S/M/L"));
+            Assert.That(TextAt("Unit statistics"), Does.Contain($"MV 6{HexMovementText.HexSlot}j").And.Contain("S/M/L"));
             Assert.That(TextAt("Armor counter"), Does.Contain("20/20"));
             Assert.That(TextAt("Structure counter"), Does.Contain("12/12"));
             Assert.That(GameObject.Find("IF1"), Is.Not.Null);
@@ -92,7 +91,7 @@ namespace AlphaStrike.Battlefield
         {
             var obj = new GameObject("Readout test", typeof(Canvas));
             var card = new TacticalUnitCard(obj.transform, () => { }, _ => { }, _ => { });
-            var tags = new[] { new AbilityTag("IF1", "Test ability"), new AbilityTag("TEST-LONG", "Wrap fixture"),
+            var tags = new[] { new AbilityTag("JMPW1", "Weak jump jets"), new AbilityTag("TEST-LONG", "Wrap fixture"),
                 new AbilityTag("TEST-LONGER", "Wrap fixture") };
             foreach (int capacity in new[] { 20, 40, 96 })
             {
@@ -101,7 +100,7 @@ namespace AlphaStrike.Battlefield
                 var roster = new UnitRoster(BattlefieldMap.CreateFixture(MapSize.Small));
                 var snapshot = new UnitReadout(profile, capacity - 3, capacity - 5, HeatStage.Shutdown,
                     engine: 1, fireControl: 7);
-                roster.TryPlace(new UnitDefinition("fixture", "Fixture", 12, profile), Team.Allied,
+                roster.TryPlace(new UnitDefinition("fixture", "Fixture", 12, profile, jumpMove: 12), Team.Allied,
                     new Hex(0, 0), HexDirection.North, out var unit, snapshot);
                 card.Bind(unit);
                 card.Layout(280, 390, 48);
@@ -128,6 +127,7 @@ namespace AlphaStrike.Battlefield
                 Assert.That(engine.color, Is.EqualTo(HudWidgets.Damage));
                 Assert.That(body.Find("Weapon").GetComponentInChildren<Text>().color, Is.EqualTo(HudWidgets.Secondary));
                 var tagContent = card.Root.Find("Ability tags/Viewport/Content");
+                Assert.That(tagContent.Find("JMPW1").GetComponentInChildren<Text>().text, Is.EqualTo("JMPW1"));
                 Assert.That(tagContent.Cast<RectTransform>().Where(r => r.gameObject.activeSelf && r.GetComponent<Button>() != null)
                     .Select(r => r.anchoredPosition.y).Distinct().Count(), Is.GreaterThan(1));
             }

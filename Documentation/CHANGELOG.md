@@ -56,3 +56,5 @@ Added optional Sprint, direct Jump, Ground and Hold controls, committed-path pla
 Loaded 8-inch Jump MV from the shared prototype Atlas fixture for all four test units. Added a scene regression that selects Jump and lands each unit in activation order.
 
 Revised the compact HUD, automatic acting-unit selection and shortcuts. Tab cycles ready units, Ctrl+Tab cycles combat targets, and Space confirms the locked movement plan or a legal declaration.
+
+Corrected compact MV to one hex value with a filled inline symbol and a lowercase j for jump-capable units. Prototype Atlases jump their full 12-inch allowance. JMPW/JMPS SUA ratings affect jumping target TMM.

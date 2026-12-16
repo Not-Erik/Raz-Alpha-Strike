@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot, Hex }
+    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot }
 
     internal sealed class BattleActionBar
     {

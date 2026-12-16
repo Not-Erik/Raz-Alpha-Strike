@@ -48,7 +48,12 @@ namespace AlphaStrike.Battlefield
 
         internal static Text Label(Transform parent, string name, string value, int size = 16, Color? color = null)
         {
-            var text = Rect(parent, name).gameObject.AddComponent<Text>();
+            return Label<Text>(parent, name, value, size, color);
+        }
+
+        internal static T Label<T>(Transform parent, string name, string value, int size, Color? color = null) where T : Text
+        {
+            var text = Rect(parent, name).gameObject.AddComponent<T>();
             text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             text.fontSize = size;
             text.color = color ?? Ink;

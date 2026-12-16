@@ -214,7 +214,7 @@ Small has four Atlas fixtures. The original pair has clear LOS at setup. The eas
 
 ## Phase 2B.1 movement actions
 
-Select an eligible unit, then use 1 Ground, 2 Sprint, 3 Jump or 4 Hold. The numbered icon bar also accepts clicks and taps. Ground and Sprint keep the existing waypoints. Jump selects a single landing, shows a trajectory and still uses hold-to-face and release-to-confirm. All four Small-map test Atlases have 8 inches of Jump MV in fixture data. Sprint is enabled in the test battle. Menu cycles animation through Instant, 1×, 2× and 4×. In Combat, the bar offers Attack, Next Target and Skip. Ctrl+Tab cycles targets. Space and Shift+Space retain their combat actions.
+Select an eligible unit, then use 1 Ground, 2 Sprint, 3 Jump or 4 Hold. The numbered icon bar also accepts clicks and taps. Ground and Sprint keep the existing waypoints. Jump selects a single landing, shows a trajectory and still uses hold-to-face and release-to-confirm. All four Small-map test Atlases can jump their full 12-inch MV (6 hexes) in fixture data. Sprint is enabled in the test battle. Menu cycles animation through Instant, 1×, 2× and 4×. In Combat, the bar offers Attack, Next Target and Skip. Ctrl+Tab cycles targets. Space and Shift+Space retain their combat actions.
 
 ```powershell
 unity command test run --mode editor --filter AlphaStrike.Battlefield

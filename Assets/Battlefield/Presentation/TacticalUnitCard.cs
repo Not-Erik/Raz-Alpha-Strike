@@ -10,8 +10,7 @@ namespace AlphaStrike.Battlefield
         private readonly RectTransform root, body, content, abilities, abilityContent;
         private readonly Button identity;
         private readonly UnitNameHover nameHover;
-        private readonly RectTransform portrait, movementSymbol;
-        private string statsFirstLine;
+        private readonly RectTransform portrait;
         private readonly Text title, pilot, stats;
         private readonly (Text Label, Text Counter, SegmentTrack Track) armor, structure, heat;
         private readonly Button[] criticalButtons = new Button[4];
@@ -52,12 +51,7 @@ namespace AlphaStrike.Battlefield
             silhouette.Icon = BattleAction.Pilot;
             silhouette.color = HudWidgets.Graphite;
             body = HudWidgets.Scroll(root, "Unit stats scroll", out content);
-            stats = HudWidgets.Label(content, "Unit statistics", "", 13);
-            var hex = HudWidgets.Rect(content, "Movement hex symbol").gameObject.AddComponent<ActionGlyph>();
-            hex.Icon = BattleAction.Hex;
-            hex.color = HudWidgets.Secondary;
-            hex.raycastTarget = false;
-            movementSymbol = hex.rectTransform;
+            stats = HudWidgets.Label<HexMovementText>(content, "Unit statistics", "", 13);
             armor = Readout("Armor", HudWidgets.Ink);
             structure = Readout("Structure", HudWidgets.Amber);
             heat = Readout("Heat", HudWidgets.Ink);
@@ -96,9 +90,8 @@ namespace AlphaStrike.Battlefield
             pilot.text = state.PilotName;
             portrait.gameObject.SetActive(!string.IsNullOrEmpty(state.PilotName));
             nameHover.Refresh();
-            string mv = $"MV {definition.GroundMove / 2.0:0.#}" + (definition.JumpMove > 0 ? $" / {definition.JumpMove / 2.0:0.#}j" : "");
-            statsFirstLine = profile == null ? mv : $"SK {profile.Skill}   TMM {profile.Tmm}   {mv}";
-            stats.text = profile == null ? statsFirstLine : statsFirstLine +
+            string mv = $"MV {definition.GroundMove / 2.0:0.#}{HexMovementText.HexSlot}{(definition.JumpMove > 0 ? "j" : "")}";
+            stats.text = profile == null ? mv : $"SK {profile.Skill}   TMM {profile.Tmm}   {mv}" +
                 $"\nS/M/L {profile.ShortDamage}/{profile.MediumDamage}/{profile.LongDamage}   OV {profile.Overheat}";
 
             BindReadout(armor, profile?.Armor ?? 0, data.Armor, HudWidgets.Secondary);
@@ -127,9 +120,6 @@ namespace AlphaStrike.Battlefield
             float inner = width - 2 * padding;
             float cursor = statsHeight;
             HudWidgets.Place(stats.rectTransform, 0, 0, inner, statsHeight);
-            var settings = stats.GetGenerationSettings(Vector2.zero);
-            float textWidth = stats.cachedTextGeneratorForLayout.GetPreferredWidth(statsFirstLine, settings) / stats.pixelsPerUnit;
-            HudWidgets.Place(movementSymbol, Mathf.Min(inner - 12, textWidth + 3), 2, 11, 11);
 
             cursor = LayoutReadout(armor, inner, cursor);
             cursor = LayoutReadout(structure, inner, cursor);

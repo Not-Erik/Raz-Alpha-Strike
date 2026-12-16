@@ -35,6 +35,7 @@ namespace AlphaStrike.Battlefield
         public int Armor { get; }
         public int Structure { get; }
         public IReadOnlyList<AbilityTag> Sua { get; }
+        internal int JumpTmmAdjustment { get; }
         public IReadOnlyList<AbilityTag> Spa { get; }
 
         public UnitProfile(string variant, UnitKind kind, bool prototype, int pv, int skill, int size, int tmm,
@@ -57,6 +58,14 @@ namespace AlphaStrike.Battlefield
             Armor = armor;
             Structure = structure;
             Sua = Array.AsReadOnly(sua == null ? Array.Empty<AbilityTag>() : (AbilityTag[])sua.Clone());
+            foreach (var tag in Sua)
+            {
+                string code = tag.Code;
+                if (code == null || code.Length <= 4 || !int.TryParse(code.AsSpan(4), out int rating) || rating < 0)
+                    continue;
+                if (code.StartsWith("JMPS", StringComparison.Ordinal)) JumpTmmAdjustment += rating;
+                if (code.StartsWith("JMPW", StringComparison.Ordinal)) JumpTmmAdjustment -= rating;
+            }
             Spa = Array.AsReadOnly(spa == null ? Array.Empty<AbilityTag>() : (AbilityTag[])spa.Clone());
         }
 

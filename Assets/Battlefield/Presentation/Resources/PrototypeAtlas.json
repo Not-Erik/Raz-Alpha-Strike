@@ -3,7 +3,7 @@
   "name": "Atlas",
   "variant": "Test configuration",
   "groundMove": 12,
-  "jumpMove": 8,
+  "jumpCapable": true,
   "pv": 36,
   "skill": 4,
   "size": 4,

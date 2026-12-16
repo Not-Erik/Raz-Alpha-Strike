@@ -29,13 +29,6 @@ namespace AlphaStrike.Battlefield
                     Arrow(mesh, 4, 0); Arrow(mesh, 11, 0); break;
                 case BattleAction.Skip:
                     Arrow(mesh, 4, 0); Line(mesh, 9, -6, 9, 6); break;
-                case BattleAction.Hex:
-                    for (int i = 0; i < 6; i++)
-                    {
-                        float a = i * Mathf.PI / 3, b = (i + 1) * Mathf.PI / 3;
-                        Line(mesh, Mathf.Cos(a) * 8, Mathf.Sin(a) * 8, Mathf.Cos(b) * 8, Mathf.Sin(b) * 8);
-                    }
-                    break;
                 case BattleAction.Pilot:
                     Ring(mesh, 4, 4);
                     Line(mesh, -8, -7, -6, -3); Line(mesh, -6, -3, 6, -3); Line(mesh, 6, -3, 8, -7);
@@ -62,7 +55,7 @@ namespace AlphaStrike.Battlefield
         private void Line(VertexHelper mesh, float x0, float y0, float x1, float y1)
         {
             Vector2 center = rectTransform.rect.center;
-            float scale = Icon == BattleAction.Hex || Icon == BattleAction.Pilot ?
+            float scale = Icon == BattleAction.Pilot ?
                 Mathf.Min(rectTransform.rect.width, rectTransform.rect.height) / 18f : 1;
             var a = center + new Vector2(x0, y0) * scale;
             var b = center + new Vector2(x1, y1) * scale;
