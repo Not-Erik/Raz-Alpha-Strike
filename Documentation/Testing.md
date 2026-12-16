@@ -32,3 +32,7 @@ Use the Phase 1D development guide commands for the full Edit and Play Mode suit
 ## Phase 2A regressions
 
 The battlefield suite checks initiative ties, seeded replay, changing unequal quotas, skipped activations, out-of-phase and wrong-side actions, stale plans, combat side order and deferred End effects. The scene test drives both teams through the turn controls and rolls the next turn. Movement and HUD scene regressions first roll initiative.
+
+## Phase 2B regressions
+
+The battlefield suite checks clear and obstructed LOS, border choice, directional cover and woods, water, building targets, arc and range edges, committed movement modifiers, illegal phases and targets, and exact 2d6 odds. The scene regression selects a target through the board and checks the preview and line without mutating damage state.

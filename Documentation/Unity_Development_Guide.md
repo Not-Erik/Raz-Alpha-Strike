@@ -193,3 +193,15 @@ unity command test status --id 'REPLACE_WITH_TEST_ID'
 unity command build run --target StandaloneWindows64 --output-path D:/UnityDev/AlphaStrike-Artifacts/Phase2A/AlphaStrike.exe --confirm true
 unity command build status --id 'REPLACE_WITH_BUILD_ID'
 ```
+
+## Phase 2B attack preview
+
+Roll initiative and finish both sides' movement. During the acting side's Combat slot, select its BattleMech, then click an opposing miniature. The right-side panel shows range, modifier breakdown, target number and exact success fraction. Amber marks a legal shot and red marks a rejected one. Pass side advances combat without executing any attack.
+
+```powershell
+unity command test run --mode editor --filter AlphaStrike.Battlefield
+unity command test run --mode playmode --async-tests true --filter AlphaStrike.Battlefield
+unity command test status --id 'REPLACE_WITH_TEST_ID'
+unity command build run --target StandaloneWindows64 --output-path D:/UnityDev/AlphaStrike-Artifacts/Phase2B/AlphaStrike.exe --confirm true
+unity command build status --id 'REPLACE_WITH_BUILD_ID'
+```

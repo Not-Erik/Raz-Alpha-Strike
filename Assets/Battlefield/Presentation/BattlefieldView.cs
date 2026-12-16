@@ -37,6 +37,8 @@ namespace AlphaStrike.Battlefield
         private const int UnitPickingLayer = 2; // Ignore Raycast unless the unit mask is explicit.
         private GameObject terrainRoot;
         private PrototypeHud hud;
+        private LineRenderer sightLine;
+        private Material sightInk;
         private Bounds bounds;
         private Vector3 focus;
         private float yaw, tilt = 55f, zoom;
@@ -60,6 +62,15 @@ namespace AlphaStrike.Battlefield
                 level => ShowMap(currentSize, 0, level), AdvanceTurnControl);
             units = new BattlefieldUnits(mesh, terrainShader);
             movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep);
+            var line = new GameObject("Combat sight line", typeof(LineRenderer));
+            line.transform.SetParent(transform, false);
+            sightLine = line.GetComponent<LineRenderer>();
+            sightInk = new Material(Resources.Load<Shader>("MovementInk"));
+            sightLine.sharedMaterial = sightInk;
+            sightLine.positionCount = 2;
+            sightLine.widthMultiplier = 0.065f;
+            sightLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            ClearShot();
             ShowMap(MapSize.Small);
             if (!Application.isEditor && Array.IndexOf(Environment.GetCommandLineArgs(), AtlasBenchmark.Flag) >= 0)
                 StartCoroutine(gameObject.AddComponent<AtlasBenchmark>().Measure(this));
@@ -92,6 +103,7 @@ namespace AlphaStrike.Battlefield
         private void ShowMap(MapSize size, int benchmarkCount, int elevationTestStart = 0)
         {
             movement.Cancel();
+            ClearShot();
             previousHover = previousTerrainSelection = null;
             if (terrainRoot != null)
             {
@@ -234,6 +246,21 @@ namespace AlphaStrike.Battlefield
                 }
                 return movement.Press(piece != null ? piece.State.Position : hex, position, pointerId, false);
             }
+            if (units.Turn.Phase == TurnPhase.Combat && units.Selected != null &&
+                units.Selected.State.Team == units.Turn.ActiveTeam)
+            {
+                if (piece != null && piece.State.Team != units.Selected.State.Team)
+                {
+                    PreviewShot(piece.State.Position, piece.State.Definition.DisplayName,
+                        units.Turn.PreviewAttack(units.Selected.State, piece.State), false);
+                    return false;
+                }
+                if (hex.HasValue && map[hex.Value].BuildingHeight > 0 && piece == null)
+                {
+                    PreviewShot(hex.Value, "Building", units.Turn.PreviewBuilding(units.Selected.State, hex.Value), true);
+                    return false;
+                }
+            }
             if (piece != null) SelectUnit(piece, time);
             else
             {
@@ -258,6 +285,7 @@ namespace AlphaStrike.Battlefield
                 _ => false
             };
             if (!accepted) return;
+            ClearShot();
             movement.Cancel();
             if (state != null)
             {
@@ -286,6 +314,7 @@ namespace AlphaStrike.Battlefield
         internal void SelectUnit(UnitPiece piece, float clickTime)
         {
             if (piece == units.Selected && clickTime - lastUnitClick <= 0.35f) FocusUnit(piece);
+            ClearShot();
             movement.Cancel();
             SelectTerrain(null, null);
             units.Select(piece);
@@ -293,7 +322,26 @@ namespace AlphaStrike.Battlefield
             hud.ShowUnit(piece.State);
             movement.Begin(map);
             if (!movement.Active) hud.ShowAction(piece.State.HasActed ? "Activation spent" :
-                piece.State.Readout.Heat == HeatStage.Shutdown ? "Shutdown" : "Inspect unit");
+                piece.State.Readout.Heat == HeatStage.Shutdown ? "Shutdown" :
+                units.Turn.Phase == TurnPhase.Combat && units.Turn.ActiveTeam == piece.State.Team
+                    ? "Choose opposing target" : "Inspect unit");
+        }
+
+        private void PreviewShot(Hex target, string label, AttackPreview preview, bool building)
+        {
+            Vector3 start = MovementOverlay.Position(map, units.Selected.State.Position, ElevationStep);
+            Vector3 end = MovementOverlay.Position(map, target, ElevationStep);
+            sightLine.SetPosition(0, transform.TransformPoint(start + Vector3.up * (2 * ElevationStep)));
+            sightLine.SetPosition(1, transform.TransformPoint(end + Vector3.up * ((building ? map[target].BuildingHeight : 2) * ElevationStep)));
+            sightLine.startColor = sightLine.endColor = preview.Legal ? HudWidgets.Amber : HudWidgets.Damage;
+            sightLine.enabled = true;
+            hud.ShowShot(label, preview);
+        }
+
+        private void ClearShot()
+        {
+            if (sightLine != null) sightLine.enabled = false;
+            hud?.ShowShot(null, null);
         }
 
         private void FocusUnit(UnitPiece piece)
@@ -322,6 +370,7 @@ namespace AlphaStrike.Battlefield
 
         private void ClearSelection()
         {
+            ClearShot();
             movement.Cancel();
             units.Select(null);
             lastUnitClick = float.NegativeInfinity;
@@ -374,6 +423,7 @@ namespace AlphaStrike.Battlefield
         private void OnDestroy()
         {
             foreach (var material in materials.Values) Destroy(material);
+            Destroy(sightInk);
             movement?.Dispose();
             units?.Dispose();
             Destroy(highlight);

@@ -31,6 +31,8 @@ namespace AlphaStrike.Battlefield
         }
         public IReadOnlyList<Hex> LockedPath => lockedView;
         public int WaypointCount => history.Count;
+        internal MovementMode CommittedMode => usedMinimum ? MovementMode.Minimum :
+            locked.Count > 1 ? MovementMode.Ground : MovementMode.Standstill;
         public int Remaining => usedMinimum ? 0 : allowance - spent;
         public bool ChoosingFacing { get; private set; }
         public bool Active => !cancelled && roster.Revision == revision && roster.CanPlan(Unit);

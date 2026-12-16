@@ -115,8 +115,9 @@ namespace AlphaStrike.Battlefield
         {
             var units = new UnitState[count];
             for (int i = 0; i < count; i++)
-                Assert.That(roster.TryPlace(new UnitDefinition("fixture", "Fixture", mv), side,
-                    Hex.FromOffset(i, (int)side), HexDirection.North, out units[i]), Is.True);
+                Assert.That(roster.TryPlace(new UnitDefinition("fixture", "Fixture", mv,
+                    new UnitProfile("fixture", UnitKind.BattleMech, true, 0, 4, 4, 2, "1", "1", "1", 0, 1, 1)), side,
+                    Hex.FromOffset(i, (int)side), side == Team.Allied ? HexDirection.North : HexDirection.South, out units[i]), Is.True);
             return units;
         }
     }

@@ -8,11 +8,15 @@ namespace AlphaStrike.Battlefield
     {
         public readonly string TerrainId;
         public readonly int Elevation;
+        public readonly int BuildingHeight;
+        public readonly int WaterSurface;
 
-        public Tile(string terrainId, int elevation)
+        public Tile(string terrainId, int elevation, int buildingHeight = 0, int waterSurface = 0)
         {
             TerrainId = terrainId;
             Elevation = elevation;
+            BuildingHeight = Math.Max(0, buildingHeight);
+            WaterSurface = waterSurface;
         }
     }
 

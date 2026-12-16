@@ -102,12 +102,24 @@ namespace AlphaStrike.Battlefield
             ActiveTeam = quota[(int)loser] > 0 ? loser : Opposite(loser);
         }
 
+        public AttackPreview PreviewBuilding(UnitState attacker, Hex target) => IsCombatAttacker(attacker)
+            ? CombatGeometry.PreviewBuilding(roster.Map, attacker, target)
+            : AttackPreview.Unavailable("Attacker is outside its combat activation.");
+
+        private bool IsCombatAttacker(UnitState unit) => Phase == TurnPhase.Combat && unit != null &&
+            unit.Team == ActiveTeam && roster.Owns(unit) && !declared.Contains(unit);
+
+        public AttackPreview PreviewAttack(UnitState attacker, UnitState target)
+        {
+            if (!IsCombatAttacker(attacker) || target == null || !roster.Owns(target))
+                return AttackPreview.Unavailable("Attacker is outside its combat activation.");
+            return CombatGeometry.Preview(roster.Map, attacker, target);
+        }
+
         public bool DeclareAttack(UnitState attacker, UnitState target)
         {
-            if (Phase != TurnPhase.Combat || attacker == null || target == null ||
-                attacker.Team != ActiveTeam || target.Team == attacker.Team ||
-                attacker.Readout.Heat == HeatStage.Shutdown || !roster.Owns(attacker) ||
-                !roster.Owns(target) || !declared.Add(attacker)) return false;
+            if (!PreviewAttack(attacker, target).Legal) return false;
+            declared.Add(attacker);
             attacks.Add((attacker, target));
             return true;
         }

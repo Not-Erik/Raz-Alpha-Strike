@@ -47,3 +47,7 @@ The fixture definition loads from PrototypeAtlas.json. UnitProfile stores card c
 ## Phase 2A turn authority
 
 BattleTurn owns the seeded initiative stream, phase, side quotas and eligibility snapshot. The roster checks that authority when opening and committing movement, and its revision invalidates stale plans. The combat side hook supplies ordered declaration batches, while separate End hooks apply effects and step heat. The HUD only reads turn state and submits commands. Both sides use manual fixture controls.
+
+## Phase 2B direct-fire geometry
+
+CombatGeometry evaluates authoritative hex terrain, building heights, unit positions and committed movement. BattleTurn owns the turn and side gate. The battlefield colliders only select a target for the UI. The preview and its line do not declare attacks or change state.

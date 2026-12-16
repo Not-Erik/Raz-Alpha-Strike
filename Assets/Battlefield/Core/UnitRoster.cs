@@ -4,6 +4,7 @@ using System.Collections.Generic;
 namespace AlphaStrike.Battlefield
 {
     public enum Team { Allied, Enemy }
+    public enum MovementMode { None, Standstill, Ground, Minimum, Immobile }
 
     public sealed class UnitDefinition
     {
@@ -33,13 +34,19 @@ namespace AlphaStrike.Battlefield
         public bool HasActed { get; private set; }
         public UnitReadout Readout { get; }
         internal bool CanMove => Definition.GroundMove > 0 && Readout.Heat != HeatStage.Shutdown;
-        internal void ResetActivation() => HasActed = false;
+        public MovementMode Movement { get; private set; }
+        internal void ResetActivation()
+        {
+            HasActed = false;
+            Movement = MovementMode.None;
+        }
 
-        internal void ApplyMove(Hex hex, HexDirection facing)
+        internal void ApplyMove(Hex hex, HexDirection facing, MovementMode mode)
         {
             Position = hex;
             Facing = facing;
             HasActed = true;
+            Movement = mode;
         }
 
         internal UnitState(UnitDefinition definition, Team team, Hex position, HexDirection facing, UnitReadout? snapshot)
@@ -83,7 +90,7 @@ namespace AlphaStrike.Battlefield
         internal bool Hold(UnitState unit)
         {
             if (!CanPlan(unit) || turn == null) return false;
-            unit.ApplyMove(unit.Position, unit.Facing);
+            unit.ApplyMove(unit.Position, unit.Facing, MovementMode.Standstill);
             Revision++;
             turn.Moved(unit);
             return true;
@@ -102,6 +109,8 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
+        internal BattlefieldMap Map => map;
+
         public bool TryGet(Hex position, out UnitState unit) => occupancy.TryGetValue(position, out unit);
 
         public MovementPlan BeginMovement(UnitState unit)
@@ -118,7 +127,7 @@ namespace AlphaStrike.Battlefield
             var unit = plan.Unit;
             if (!CanPlan(unit) || !plan.IsReachable(destination)) return false;
             occupancy.Remove(unit.Position);
-            unit.ApplyMove(destination, facing);
+            unit.ApplyMove(destination, facing, plan.CommittedMode);
             occupancy.Add(destination, unit);
             Revision++;
             turn?.Moved(unit);

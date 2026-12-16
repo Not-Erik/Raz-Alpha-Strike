@@ -17,7 +17,8 @@ namespace AlphaStrike.Battlefield
         private readonly List<string> events = new();
         private readonly List<RectTransform> drawerRows = new();
         private readonly RectTransform canvasRect, top, terrain, action, drawer, drawerScroll, drawerContent, hint;
-        private readonly Text turnText, inspection, actionText, drawerTitle, hintText;
+        private readonly Text turnText, inspection, actionText, drawerTitle, hintText, shotText;
+        private readonly RectTransform shot;
         private readonly Button[] topButtons;
         private readonly Button closeDrawer, focusAction, phaseAction;
         private BattleTurn turn;
@@ -74,6 +75,12 @@ namespace AlphaStrike.Battlefield
             focusAction = HudWidgets.Button(action, "Focus selected", "Focus", FocusSelected);
             action.gameObject.SetActive(false);
 
+            shot = Panel("Attack preview");
+            HudWidgets.Anchor(shot, 1, 0);
+            shotText = HudWidgets.Label(shot, "Shot details", "", 14);
+            HudWidgets.Fill(shotText.rectTransform, 7);
+            shot.gameObject.SetActive(false);
+
             card = new TacticalUnitCard(canvasRect, () => Toggle(Drawer.Information), ShowHint, ShowExplanation);
             blocking.Add(card.Root);
             hint = HudWidgets.Rect(canvasRect, "Tooltip");
@@ -122,6 +129,7 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(action, -10, -10, actionWidth, touch + 6);
             HudWidgets.Place(actionText.rectTransform, 6, 0, actionWidth - touch - 16, touch + 6);
             HudWidgets.Place((RectTransform)focusAction.transform, actionWidth - touch - 8, 3, touch + 5, touch);
+            HudWidgets.Place(shot, -10, -touch - 20, Mathf.Min(330, width * 0.41f), 115);
             HudWidgets.Place(hint, 0, topHeight + 14, Mathf.Min(440, width * 0.64f), 54);
             LayoutCard();
 
@@ -196,6 +204,17 @@ namespace AlphaStrike.Battlefield
             string movement = edges == 0 ? $"held ({fc},{fr})" : $"({fc},{fr}) → ({tc},{tr})  /  {edges} hex steps";
             events.Add($"{unit.Definition.DisplayName} · {unit.Team}\n{movement}  /  {unit.Facing}");
             if (open == Drawer.Log) DrawDrawer();
+        }
+
+        internal void ShowShot(string target, AttackPreview? preview)
+        {
+            shot.gameObject.SetActive(preview.HasValue);
+            if (!preview.HasValue) return;
+            var p = preview.Value;
+            shotText.text = $"{target}  •  {p.Distance} hex  •  {p.Range}\n" +
+                $"SK {p.Skill}  Att {p.Attacker:+0;-0;0}  Tgt {p.Target:+0;-0;0}  Rng +{p.DistanceModifier}\n" +
+                $"Woods +{p.Woods}  Cover +{p.Cover}  Water +{p.Water}\n" +
+                $"TN {p.Number}  •  {p.Hits}/36 ({p.Hits / 36.0:P1})" + (p.Legal ? "" : $"\n{p.Reason}");
         }
 
         internal void ShowAction(string value)

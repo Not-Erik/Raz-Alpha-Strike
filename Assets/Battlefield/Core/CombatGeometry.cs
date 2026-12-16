@@ -1,0 +1,261 @@
+using System;
+using System.Collections.Generic;
+
+namespace AlphaStrike.Battlefield
+{
+    public enum WeaponRange { Short, Medium, Long, Outside }
+
+    public readonly struct AttackPreview
+    {
+        public bool Legal => Reason == null;
+        public string Reason { get; }
+        public int Distance { get; }
+        public WeaponRange Range { get; }
+        public int Skill { get; }
+        public int Attacker { get; }
+        public int Target { get; }
+        public int DistanceModifier { get; }
+        public int Woods { get; }
+        public int Cover { get; }
+        public int Water { get; }
+        public int Number => Skill + Attacker + Target + DistanceModifier + Woods + Cover + Water;
+        public int Hits => Legal ? CombatGeometry.SuccessfulRolls(Number) : 0;
+
+        internal AttackPreview(string reason, int distance, WeaponRange range, int skill, int attacker, int target,
+            int rangeModifier, int woods, int cover, int water)
+        {
+            Reason = reason;
+            Distance = distance;
+            Range = range;
+            Skill = skill;
+            Attacker = attacker;
+            Target = target;
+            DistanceModifier = rangeModifier;
+            Woods = woods;
+            Cover = cover;
+            Water = water;
+        }
+
+        internal static AttackPreview Unavailable(string reason) =>
+            new AttackPreview(reason, 0, WeaponRange.Outside, 0, 0, 0, 0, 0, 0, 0);
+    }
+
+    public readonly struct Sight
+    {
+        public string BlockedBy { get; }
+        public bool Woods { get; }
+        public bool Cover { get; }
+        public bool Underwater { get; }
+
+        internal Sight(string blocked, bool woods = false, bool cover = false, bool underwater = false)
+        {
+            BlockedBy = blocked;
+            Woods = woods;
+            Cover = cover;
+            Underwater = underwater;
+        }
+
+        internal int DefenderScore => BlockedBy != null ? 100 : (Woods ? 1 : 0) + (Cover ? 1 : 0);
+    }
+
+    public static class CombatGeometry
+    {
+        private const double EdgeTolerance = 1e-8;
+        private static readonly double Apothem = Math.Sqrt(3) / 2;
+
+        public static WeaponRange RangeOf(int hexes, bool underwater = false)
+        {
+            int inches = hexes * 2 * (underwater ? 2 : 1);
+            if (inches <= 6) return WeaponRange.Short;
+            if (inches <= 24) return WeaponRange.Medium;
+            return inches <= 42 ? WeaponRange.Long : WeaponRange.Outside;
+        }
+
+        public static int SuccessfulRolls(int number)
+        {
+            int hits = 0;
+            for (int roll = Math.Max(2, number); roll <= 12; roll++)
+                hits += 6 - Math.Abs(7 - roll);
+            return hits;
+        }
+
+        public static bool InArc(Hex origin, HexDirection facing, Hex target)
+        {
+            var (x, z) = origin.ToPlane();
+            var (tx, tz) = target.ToPlane();
+            double angle = (int)facing * Math.PI / 3;
+            // The diagram's boundary is the rear base edge. At least half a
+            // symmetric target base is in arc when its center is on that line.
+            return (tx - x) * Math.Sin(angle) + (tz - z) * Math.Cos(angle) >= -Apothem - EdgeTolerance;
+        }
+
+        public static AttackPreview Preview(BattlefieldMap map, UnitState attacker, UnitState target)
+        {
+            if (target == null || attacker == null || target.Team == attacker.Team || target.Definition.Profile == null)
+                return AttackPreview.Unavailable("Select an opposing BattleMech.");
+            return Evaluate(map, attacker, target.Position, target, false);
+        }
+
+        public static AttackPreview PreviewBuilding(BattlefieldMap map, UnitState attacker, Hex target)
+        {
+            if (!map.Contains(target) || map[target].BuildingHeight == 0)
+                return AttackPreview.Unavailable("Select a building.");
+            return Evaluate(map, attacker, target, null, true);
+        }
+
+        private static AttackPreview Evaluate(BattlefieldMap map, UnitState attacker, Hex target, UnitState unit, bool building)
+        {
+            var profile = attacker?.Definition.Profile;
+            if (profile == null || !map.Contains(attacker.Position) || !map.Contains(target))
+                return AttackPreview.Unavailable("An on-map BattleMech profile is required.");
+            if (attacker.Readout.Heat == HeatStage.Shutdown)
+                return AttackPreview.Unavailable("Attacker is shut down.");
+
+            int distance = attacker.Position.Distance(target);
+            var sight = Trace(map, attacker.Position, target, building);
+            var range = RangeOf(distance, sight.Underwater);
+            string damage = range switch
+            {
+                WeaponRange.Short => profile.ShortDamage,
+                WeaponRange.Medium => profile.MediumDamage,
+                WeaponRange.Long => profile.LongDamage,
+                _ => null
+            };
+            int attackModifier = attacker.Movement == MovementMode.Standstill || !attacker.CanMove ? -1 : 0;
+            int targetModifier = building || !unit.CanMove ? -4 :
+                unit.Movement == MovementMode.Standstill || unit.Movement == MovementMode.Minimum ? 0 : unit.Definition.Profile.Tmm;
+            int rangeModifier = range == WeaponRange.Medium ? 2 : range == WeaponRange.Long ? 4 : 0;
+            int woods = sight.Woods ? 1 : 0, cover = sight.Cover ? 1 : 0, water = sight.Underwater ? 1 : 0;
+            int number = profile.Skill + attackModifier + targetModifier + rangeModifier + woods + cover + water;
+            string reason = sight.BlockedBy;
+            if (reason == null)
+            {
+                if (!InArc(attacker.Position, attacker.Facing, target)) reason = "Outside firing arc.";
+                else if (range == WeaponRange.Outside) reason = "Beyond weapon range.";
+                else if (string.IsNullOrWhiteSpace(damage) || damage == "0" || damage == "—" || damage == "-")
+                    reason = "No weapon damage at this range.";
+                else if (number > 12) reason = "Target number exceeds 12.";
+            }
+            return new AttackPreview(reason, distance, range, profile.Skill, attackModifier, targetModifier,
+                rangeModifier, woods, cover, water);
+        }
+
+        public static Sight Trace(BattlefieldMap map, Hex from, Hex to, bool targetBuilding = false)
+        {
+            if (!map.Contains(from) || !map.Contains(to)) return new Sight("Outside battlefield.");
+            Tile a = map[from], b = map[to];
+            long aEye = (long)a.Elevation + 2;
+            long bEye = (long)b.Elevation + (targetBuilding ? b.BuildingHeight : 2);
+            bool submerged = a.TerrainId == "water" && aEye <= a.WaterSurface;
+            bool targetUnder = !targetBuilding && b.TerrainId == "water" && bEye <= b.WaterSurface;
+            bool targetWet = !targetBuilding && b.TerrainId == "water" && b.Elevation < b.WaterSurface;
+            if ((targetUnder && !submerged) || (submerged && (!targetWet || a.WaterSurface != b.WaterSurface)))
+                return new Sight("Water surface blocks line of sight.");
+            if (from.Distance(to) == 1 && a.BuildingHeight > 0 && b.BuildingHeight > 0 &&
+                a.Elevation != b.Elevation && !targetBuilding)
+                return new Sight("Adjacent buildings at different levels require an interior LOS ruling.");
+
+            var (x, z) = from.ToPlane();
+            var (tx, tz) = to.ToPlane();
+            double dx = tx - x, dz = tz - z;
+            bool border = false;
+            var crossed = new List<Hex>();
+            var corner = new List<Hex>();
+            foreach (var cell in Candidates(map, from, to))
+            {
+                if (!Clip(cell, x, z, dx, dz, out bool edge, out bool point)) continue;
+                border |= edge && !point;
+                crossed.Add(cell);
+                if (point) corner.Add(cell);
+            }
+
+            if (!border) return EvaluateSight(map, crossed, from, to, aEye, bEye, submerged, targetWet, targetBuilding);
+            double len = Math.Sqrt(dx * dx + dz * dz);
+            double ox = -dz / len * 1e-5, oz = dx / len * 1e-5;
+            var left = new List<Hex>(corner);
+            var right = new List<Hex>(corner);
+            foreach (var cell in crossed)
+            {
+                if (corner.Contains(cell)) continue;
+                if (Clip(cell, x + ox, z + oz, dx, dz, out _, out _)) left.Add(cell);
+                if (Clip(cell, x - ox, z - oz, dx, dz, out _, out _)) right.Add(cell);
+            }
+            var first = EvaluateSight(map, left, from, to, aEye, bEye, submerged, targetWet, targetBuilding);
+            var second = EvaluateSight(map, right, from, to, aEye, bEye, submerged, targetWet, targetBuilding);
+            return first.DefenderScore >= second.DefenderScore ? first : second;
+        }
+
+        private static Sight EvaluateSight(BattlefieldMap map, List<Hex> cells, Hex from, Hex to,
+            long aEye, long bEye, bool submerged, bool targetWet, bool targetBuilding)
+        {
+            Tile target = map[to];
+            int woods = 0;
+            bool woodsModifier = target.TerrainId == "woods";
+            bool cover = targetWet && (long)target.WaterSurface - target.Elevation == 1;
+            foreach (var cell in cells)
+            {
+                Tile tile = map[cell];
+                if (submerged && (long)target.Elevation + 2 > target.WaterSurface)
+                    return new Sight("Intervening water requires both units below the surface.");
+                if (submerged && (tile.TerrainId != "water" || tile.WaterSurface != target.WaterSurface))
+                    return new Sight("Underwater line leaves the water feature.");
+                if (submerged && (tile.Elevation >= tile.WaterSurface ||
+                    Intervenes(tile.Elevation, cell, from, to, aEye, bEye)))
+                    return new Sight("Underwater terrain blocks line of sight.");
+                long solid = (long)tile.Elevation + tile.BuildingHeight;
+                if (Intervenes(solid, cell, from, to, aEye, bEye))
+                    return new Sight(tile.BuildingHeight > 0 ? "Intervening building." : "Intervening elevation.");
+                if (!targetBuilding && cell.Distance(to) == 1 && solid == (long)target.Elevation + 1 && aEye <= bEye)
+                    cover = true;
+                if (tile.TerrainId == "woods" && Intervenes((long)tile.Elevation + 2, cell, from, to, aEye, bEye))
+                {
+                    if (++woods >= 3) return new Sight("Three intervening woods hexes.");
+                    if (cell.Distance(from) > 1) woodsModifier = true;
+                }
+            }
+            return new Sight(null, woodsModifier, cover, submerged);
+        }
+
+        private static bool Intervenes(long height, Hex cell, Hex from, Hex to, long aEye, long bEye) =>
+            (height >= aEye && height >= bEye) ||
+            (cell.Distance(from) == 1 && height >= aEye) ||
+            (cell.Distance(to) == 1 && height >= bEye);
+
+        private static IEnumerable<Hex> Candidates(BattlefieldMap map, Hex from, Hex to)
+        {
+            var (ac, ar) = from.ToOffset();
+            var (bc, br) = to.ToOffset();
+            for (int row = Math.Max(0, Math.Min(ar, br) - 1); row <= Math.Min(map.Height - 1, Math.Max(ar, br) + 1); row++)
+            for (int col = Math.Min(ac, bc); col <= Math.Max(ac, bc); col++)
+            {
+                var cell = Hex.FromOffset(col, row);
+                if (!cell.Equals(from) && !cell.Equals(to)) yield return cell;
+            }
+        }
+
+        // Clip the exact center line against all six half-planes of a flat-top hex.
+        private static bool Clip(Hex hex, double x, double z, double dx, double dz, out bool edge, out bool point)
+        {
+            var (cx, cz) = hex.ToPlane();
+            double enter = 0, exit = 1;
+            edge = point = false;
+            for (int side = 0; side < 6; side++)
+            {
+                double angle = side * Math.PI / 3;
+                double nx = Math.Sin(angle), nz = Math.Cos(angle);
+                double limit = Apothem - ((x - cx) * nx + (z - cz) * nz);
+                double slope = dx * nx + dz * nz;
+                if (Math.Abs(slope) < EdgeTolerance)
+                {
+                    if (limit < -EdgeTolerance) return false;
+                    if (Math.Abs(limit) < EdgeTolerance) edge = true;
+                }
+                else if (slope < 0) enter = Math.Max(enter, limit / slope);
+                else exit = Math.Min(exit, limit / slope);
+                if (enter - exit > EdgeTolerance) return false;
+            }
+            point = exit - enter < EdgeTolerance;
+            return true;
+        }
+    }
+}

@@ -40,3 +40,7 @@ Registered [Campaign Rules](Campaign_Rules.md) as authoritative and reconciled e
 ## Phase 2A initiative and turn sequence
 
 Added seeded initiative, proportional alternating movement, authoritative activation and phase gates, manual opposition and combat/End extension points. Added regressions and clarified campaign salvage accounting, breach, progression precedence and debt rules.
+
+## Phase 2B direct-fire preview
+
+Added authoritative hex LOS, standard BattleMech arcs, range, terrain and movement modifiers, target legality and exact 2d6 probabilities. Added combat-phase target preview and LOS line to the existing HUD. Attack rolls, damage and subsequent milestones remain deferred.
