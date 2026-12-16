@@ -1,0 +1,16 @@
+/Library/
+/Temp/
+/Obj/
+/Logs/
+/UserSettings/
+/Build/
+/Builds/
+/.vs/
+*.csproj
+*.sln
+*.pdf
+/.env
+
+*.slnx
+*.bak
+/.vscode/

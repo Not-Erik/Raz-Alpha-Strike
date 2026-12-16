@@ -1,0 +1,121 @@
+# Unity 6000.7.0f1 on Windows
+
+Reviewed 2026-12-15. Use the installed Editor for unattended work. For interactive scene changes, start with the Editor UI or a small C# Editor method tracked in Git. Add Unity CLI and Pipeline later only if Codex needs live Editor access.
+
+Local checks confirmed Unity.exe product version 6000.7.0f1_ea2b73bb28cf, the WindowsStandaloneSupport directory and Git on PATH. This PowerShell session could not resolve codex, unity or unity-cli. A different terminal may have its own PATH. The commands below were checked against official documentation. No Editor, project, license, MCP connection, tests or build were exercised.
+
+## PowerShell workflow with the installed Editor
+
+Use an activated Editor. Close any Editor holding the same project before batch runs. Replace Example with the intended folder. Logs go outside Assets. In PowerShell, piping the GUI executable to Out-Host waits for it to finish.
+
+```powershell
+$u = 'C:\Program Files\Unity\Hub\Editor\6000.7.0f1\Editor\Unity.exe'
+$p = 'D:\UnityDev\Example'
+$out = 'D:\UnityDev\Example-Artifacts'
+New-Item -ItemType Directory -Force -Path $out | Out-Null
+function Invoke-UnityBatch([string]$step, [string[]]$flags) {
+    $log = "$out\$step.log"
+    & $u -batchmode -logFile $log @flags | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "Unity failed ($LASTEXITCODE). See $log" }
+}
+```
+
+### 1. Create once or open an existing project
+
+Run creation only for an unused path. For a specific render pipeline, choose a template in Hub or supply -cloneFromTemplate with a compatible local template archive.
+
+```powershell
+if (Test-Path $p) { throw "Choose a new project path" }
+Invoke-UnityBatch create @('-createProject',$p,'-quit')
+```
+
+For an interactive session use `& $u -projectPath $p`. Save and close before resuming batch work.
+
+### 2. Edit scenes safely
+
+For repeatable changes, put a public static parameterless method such as SceneTasks.UpdateScene in Assets/Editor/SceneTasks.cs. Use EditorSceneManager.OpenScene on a known Assets/...unity path, find or create objects by stable identifiers, update components, mark the scene dirty and check EditorSceneManager.SaveScene returns true. Throw on failure. Run twice and review git diff for duplicates or unintended serialized changes. Keep .meta files with assets.
+
+```powershell
+# Requires the project-defined method above
+Invoke-UnityBatch scene @('-projectPath',$p,'-executeMethod','SceneTasks.UpdateScene','-quit')
+```
+
+### 3. Import, compile and test
+
+```powershell
+Invoke-UnityBatch compile @('-projectPath',$p,'-quit')
+foreach ($mode in 'EditMode','PlayMode') {
+    $xml = "$out\$mode-$([guid]::NewGuid()).xml"
+    Invoke-UnityBatch $mode @('-projectPath',$p,'-runTests','-testPlatform',$mode,'-testResults',$xml)
+    if (!(Test-Path $xml)) { throw "Missing results for $mode" }
+    ([xml](Get-Content -Raw $xml)).DocumentElement | Select-Object total,passed,failed,skipped,result
+}
+```
+
+Opening in batch imports changes and compiles affected scripts. Check compile.log for compiler and package errors. This checks Editor assemblies only. Tests require Unity Test Framework and discoverable test assemblies. Let the runner exit on completion, omitting -quit. Inspect the NUnit XML and reject failures, unexpected skips or zero tests. Preserve logs and XML even on nonzero exit.
+
+### 4. Capture a screenshot
+
+In a graphics-enabled Play Mode session, set the Game view resolution, wait for the target scene and camera to settle, then call this once from a runtime script with the output directory already present.
+
+```csharp
+UnityEngine.ScreenCapture.CaptureScreenshot(@"D:\UnityDev\Example-Artifacts\game.png");
+```
+
+Allow rendering to continue and verify the PNG before stopping. Avoid -nographics and immediate -quit. For unattended capture, run a graphics-enabled player with a capture script that waits for the file before exiting. This captures game output, excluding Editor panels.
+
+### 5. Build Windows x64
+
+Select the Windows profile and enabled scenes in File > Build Profiles first. Use a fresh output directory for each build.
+
+```powershell
+$dir = New-Item -ItemType Directory -Path "$out\Win-$([guid]::NewGuid())"
+$exe = Join-Path $dir.FullName 'Example.exe'
+Invoke-UnityBatch build @('-projectPath',$p,'-buildWindows64Player',$exe,'-quit')
+if (!(Test-Path $exe)) { throw 'Missing player executable' }
+```
+
+Check build.log and smoke-test the player. Distribute the entire output folder. For custom scene lists or CI validation use -executeMethod with BuildPipeline.BuildPlayer and fail on an unsuccessful BuildReport.
+
+## Optional live Codex integration
+
+Unity's standalone CLI is free, works without a Unity AI subscription and supports live control through Unity Pipeline on Unity 6.0 LTS or later. Editor licensing and Codex usage remain separate. Unity recommends CLI-based MCP in place of the older in-Editor AI Assistant MCP server. Unity's official Codex plugin provides Unity skills for Unity 6.0+, while the CLI supplies the live connection.
+
+In a terminal where both tools resolve, use the following sequence from the project root after the standalone CLI is available. The install line changes the project. Skip it if Pipeline is present. Open the project and wait for compilation before discovery.
+
+```powershell
+Set-Location $p
+unity pipeline install
+unity pipeline editors
+unity command --project-path="$p"
+unity mcp configure --list
+```
+
+Use the discovered commands for that Editor. Available scene, evaluation and capture tools depend on the package version. For direct CLI use, no MCP registration is required. For Codex, choose one registration route only.
+
+```powershell
+# If configure --list includes codex
+unity mcp configure codex
+# Alternative manual stdio registration
+codex mcp add unity -- unity mcp
+```
+
+Restart Codex in the project and check /mcp. Start with a read-only scene hierarchy query. Keep only the intended Editor open when targeting is ambiguous. The Pipeline connection is local, but agent requests may send context to the model provider. Review code execution and scene saves before approving them.
+
+## Official references
+
+- [Unity 6000.7 Editor arguments](https://docs.unity.com/en-us/engine/6000.7/manual/unity-editor/command-line-arguments/editor)
+- [Unity Test Framework command line](https://docs.unity3d.com/Packages/com.unity.test-framework@1.4/manual/reference-command-line.html) — match the project's package version.
+- [ScreenCapture](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/ScreenCapture.CaptureScreenshot.html) and [EditorSceneManager](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/SceneManagement.EditorSceneManager.html)
+- [Unity CLI migration and licensing](https://docs.unity.com/en-us/unity-cli/replace-mcp-server-unity-cli), [Pipeline setup](https://docs.unity.com/en-us/unity-cli/unity-pipeline/unity-pipeline-package) and [CLI commands](https://docs.unity.com/en-us/unity-cli/reference/editor-project-commands)
+- [Unity agent plugins](https://docs.unity.com/en-us/ai/unity-plugin/about-unity-plugin) and [OpenAI MCP configuration](https://developers.openai.com/codex/mcp/)
+## Verified Windows baseline through the open Editor
+
+From D:\UnityDev\AlphaStrike, use the existing main Editor. On 2026-12-15 these commands produced a successful 6000.7.0f1 Windows x64 player with zero warnings and errors. Choose a fresh output folder for a new baseline.
+
+```powershell
+unity command editor status
+unity command build run --target StandaloneWindows64 --output-path D:/UnityDev/AlphaStrike-Artifacts/Phase0/AlphaStrike.exe --confirm true
+# Substitute the buildId returned above. Repeat until completed and check result.
+unity command build status --id build_dbba6cc4e25c
+```
