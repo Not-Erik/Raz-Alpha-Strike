@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -8,121 +10,367 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed class PrototypeHud
     {
-        internal static readonly Color Amber = new Color32(0xD4, 0xA3, 0x4F, 255);
-        private static readonly Color Graphite = new Color32(0x30, 0x32, 0x37, 255);
-        private static readonly Color Background = new Color32(0x20, 0x21, 0x24, 255);
-        private static readonly Color Ink = new Color32(0xEB, 0xE9, 0xE4, 255);
-        private RectTransform panel;
-        private Text title, inspection, unitInfo;
-        private RectTransform unitPanel;
+        internal static Color Amber => HudWidgets.Amber;
+        private enum Drawer { None, Roster, Log, Objectives, Menu, Information, Explanation }
+
+        private readonly List<RectTransform> blocking = new();
+        private readonly List<string> events = new();
+        private readonly List<RectTransform> drawerRows = new();
+        private readonly RectTransform canvasRect, top, terrain, action, drawer, drawerScroll, drawerContent, hint;
+        private readonly Text turnText, inspection, actionText, drawerTitle, hintText;
+        private readonly Button[] topButtons;
+        private readonly Button closeDrawer, focusAction;
+        private readonly CanvasScaler scaler;
+        private readonly Canvas canvas;
+        private readonly TacticalUnitCard card;
+        private readonly Action<MapSize> showMap;
+        private readonly Action<UnitPiece> select, focus;
+        private IReadOnlyList<UnitPiece> pieces = Array.Empty<UnitPiece>();
+        private Drawer open;
+        private string explanation, lastHover, lastSelection, mapLabel;
+        private float userScale, touch, width, height, drawerWidth, drawerCursor;
+        private int screenWidth, screenHeight;
+        private float screenDpi;
         private RectTransform movementBar;
         private Button undoButton;
-        private RectTransform canvasRect;
-        private Canvas canvas;
-        private string lastHover, lastSelection;
+        private const string ScaleSetting = "AlphaStrike.TacticalUiScale";
 
-        internal static PrototypeHud Create(Transform parent, Action<MapSize> showMap)
+        private PrototypeHud(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select, Action<UnitPiece> focus)
         {
-            var hud = new PrototypeHud();
+            this.showMap = showMap;
+            this.select = select;
+            this.focus = focus;
             if (EventSystem.current == null)
             {
-                var events = new GameObject("Battlefield input", typeof(EventSystem), typeof(InputSystemUIInputModule));
-                events.transform.SetParent(parent, false);
+                var inputs = new GameObject("Battlefield input", typeof(EventSystem), typeof(InputSystemUIInputModule));
+                inputs.transform.SetParent(parent, false);
             }
-            var canvasObject = new GameObject("Battlefield HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            canvasObject.transform.SetParent(parent, false);
-            hud.canvas = canvasObject.GetComponent<Canvas>();
-            hud.canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            hud.canvasRect = (RectTransform)canvasObject.transform;
-            var scaler = canvasObject.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1100, 650);
-            scaler.matchWidthOrHeight = 0.5f;
+            var obj = new GameObject("Battlefield HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            obj.transform.SetParent(parent, false);
+            canvas = obj.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvasRect = (RectTransform)obj.transform;
+            scaler = obj.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+            userScale = Mathf.Clamp(PlayerPrefs.GetFloat(ScaleSetting, 1), 0.8f, 1.3f);
 
-            hud.panel = Box(canvasObject.transform, "Terrain inspector", 12, 12, 348, 150);
-            hud.panel.gameObject.AddComponent<Image>().color = Graphite;
-            hud.title = Label(hud.panel, "Map size", 12, 6, 324, 28, Amber);
-            MapSize[] sizes = { MapSize.Small, MapSize.Standard, MapSize.Large };
-            for (int i = 0; i < sizes.Length; i++)
+            top = Panel("Tactical top bar");
+            turnText = HudWidgets.Label(top, "Turn and phase", "Turn 1  /  Movement", 17, Amber);
+            topButtons = new[]
             {
-                MapSize size = sizes[i];
-                var rect = Box(hud.panel, size.ToString(), 12 + i * 109, 40, 105, 38);
-                var image = rect.gameObject.AddComponent<Image>();
-                image.color = Background;
-                var button = rect.gameObject.AddComponent<Button>();
-                button.targetGraphic = image;
-                button.onClick.AddListener(() => showMap(size));
-                Label(rect, $"{(int)size} x 17", 8, 0, 91, 38, Ink);
-            }
-            hud.inspection = Label(hud.panel, "Terrain", 12, 84, 324, 58, Ink);
-            hud.inspection.alignment = TextAnchor.UpperLeft;
-            hud.unitPanel = Box(canvasObject.transform, "Selected unit", 12, 0, 348, 82);
-            hud.unitPanel.anchorMin = hud.unitPanel.anchorMax = Vector2.zero;
-            hud.unitPanel.anchoredPosition = new Vector2(12, 94);
-            hud.unitPanel.gameObject.AddComponent<Image>().color = Graphite;
-            hud.unitInfo = Label(hud.unitPanel, "Unit details", 12, 8, 324, 66, Amber);
-            hud.unitInfo.alignment = TextAnchor.UpperLeft;
-            hud.ShowUnit(null);
-            return hud;
+                TopButton("Objectives", Drawer.Objectives), TopButton("Roster", Drawer.Roster),
+                TopButton("Log", Drawer.Log), TopButton("Menu", Drawer.Menu)
+            };
+            terrain = Panel("Terrain inspector");
+            inspection = HudWidgets.Label(terrain, "Terrain readout", "", 14);
+            HudWidgets.Fill(inspection.rectTransform, 6);
+            action = Panel("Context");
+            HudWidgets.Anchor(action, 1, 0);
+            actionText = HudWidgets.Label(action, "Action hint", "", 14);
+            focusAction = HudWidgets.Button(action, "Focus selected", "Focus", FocusSelected);
+            action.gameObject.SetActive(false);
+
+            card = new TacticalUnitCard(canvasRect, () => Toggle(Drawer.Information), ShowHint, ShowExplanation);
+            blocking.Add(card.Root);
+            hint = HudWidgets.Rect(canvasRect, "Tooltip");
+            HudWidgets.Anchor(hint, 0.5f, 1);
+            HudWidgets.Surface(hint, HudWidgets.Background).raycastTarget = false;
+            hintText = HudWidgets.Label(hint, "Explanation", "", 14);
+            HudWidgets.Fill(hintText.rectTransform, 7);
+            hint.gameObject.SetActive(false);
+
+            drawer = Panel("Tactical drawer");
+            HudWidgets.Anchor(drawer, 1, 1);
+            drawerTitle = HudWidgets.Label(drawer, "Drawer title", "", 17, Amber);
+            closeDrawer = HudWidgets.Button(drawer, "Close drawer", "Close", () => SetDrawer(Drawer.None));
+            drawerScroll = HudWidgets.Scroll(drawer, "Drawer scroll", out drawerContent);
+            drawer.gameObject.SetActive(false);
+            UpdateLayout();
         }
 
-        private static RectTransform Box(Transform parent, string name, int x, int y, int width, int height)
+        internal static PrototypeHud Create(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select,
+            Action<UnitPiece> focus) => new PrototypeHud(parent, showMap, select, focus);
+
+        internal void UpdateLayout()
         {
-            var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
-            rect.SetParent(parent, false);
-            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0, 1);
-            rect.anchoredPosition = new Vector2(x, -y);
-            rect.sizeDelta = new Vector2(width, height);
+            if (screenWidth == Screen.width && screenHeight == Screen.height && Mathf.Approximately(screenDpi, Screen.dpi))
+                return;
+            screenWidth = Screen.width;
+            screenHeight = Screen.height;
+            screenDpi = Screen.dpi;
+            float scale = Mathf.Max(0.4f, Mathf.Min(screenWidth / 1280f, screenHeight / 720f) * userScale);
+            scaler.scaleFactor = scale;
+            width = screenWidth / scale;
+            height = screenHeight / scale;
+            touch = Mathf.Max(48, 48 * Mathf.Max(1, screenDpi / 160f) / scale);
+            float topHeight = touch + 8;
+            float buttonWidth = Mathf.Max(touch, 82);
+            HudWidgets.Place(top, 10, 8, width - 20, topHeight);
+            HudWidgets.Place(turnText.rectTransform, 10, 0, Mathf.Max(20, width - buttonWidth * 4 - 46), topHeight);
+            for (int i = 0; i < topButtons.Length; i++)
+            {
+                var rect = (RectTransform)topButtons[i].transform;
+                HudWidgets.Anchor(rect, 1, 1);
+                HudWidgets.Place(rect, -4 - (topButtons.Length - 1 - i) * (buttonWidth + 3), 4, buttonWidth, touch);
+            }
+            HudWidgets.Place(terrain, 10, topHeight + 13, Mathf.Min(350, width * 0.42f), 43);
+            float actionWidth = Mathf.Min(284, width * 0.36f);
+            HudWidgets.Place(action, -10, -10, actionWidth, touch + 6);
+            HudWidgets.Place(actionText.rectTransform, 6, 0, actionWidth - touch - 16, touch + 6);
+            HudWidgets.Place((RectTransform)focusAction.transform, actionWidth - touch - 8, 3, touch + 5, touch);
+            HudWidgets.Place(hint, 0, topHeight + 14, Mathf.Min(440, width * 0.64f), 54);
+            LayoutCard();
+
+            drawerWidth = Mathf.Min(390, width * 0.57f);
+            LayoutDrawer();
+            HudWidgets.Place(drawerTitle.rectTransform, 10, 0, drawerWidth - touch - 30, topHeight);
+            HudWidgets.Place((RectTransform)closeDrawer.transform, drawerWidth - touch - 18, 4, touch + 12, touch);
+            if (open != Drawer.None) DrawDrawer();
+        }
+
+        internal bool Contains(Vector2 position)
+        {
+            foreach (var rect in blocking)
+                if (rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(rect, position))
+                    return true;
+            return false;
+        }
+
+        internal void SetRoster(IReadOnlyList<UnitPiece> units)
+        {
+            pieces = units;
+            events.Clear();
+            if (open == Drawer.Information || open == Drawer.Explanation) SetDrawer(Drawer.None);
+            else if (open == Drawer.Roster || open == Drawer.Log) DrawDrawer();
+        }
+
+        internal void ShowUnit(UnitState state)
+        {
+            ShowHint(null);
+            card.Bind(state);
+            LayoutCard();
+            if (state == null && open == Drawer.Information) SetDrawer(Drawer.None);
+            else if (open == Drawer.Information || open == Drawer.Roster) DrawDrawer();
+            if (state == null) ShowAction(null);
+        }
+
+        internal void RecordMovement(UnitState unit, Hex from, int edges)
+        {
+            var (fc, fr) = from.ToOffset();
+            var (tc, tr) = unit.Position.ToOffset();
+            string movement = edges == 0 ? $"held ({fc},{fr})" : $"({fc},{fr}) → ({tc},{tr})  /  {edges} hex steps";
+            events.Add($"{unit.Definition.DisplayName} · {unit.Team}\n{movement}  /  {unit.Facing}");
+            if (open == Drawer.Log) DrawDrawer();
+        }
+
+        internal void ShowAction(string value)
+        {
+            action.gameObject.SetActive(value != null || card.State != null);
+            actionText.text = value ?? "Unit selected";
+        }
+
+        private void FocusSelected()
+        {
+            foreach (var piece in pieces)
+                if (piece.State == card.State) { focus(piece); return; }
+        }
+
+        internal void ShowSize(MapSize size, int count)
+        {
+            mapLabel = $"{(int)size} × 17  /  {count} hexes";
+            lastHover = lastSelection = null;
+            UpdateTerrain();
+        }
+
+        internal void Inspect(string hover, string selection)
+        {
+            if (lastHover == hover && lastSelection == selection) return;
+            lastHover = hover;
+            lastSelection = selection;
+            UpdateTerrain();
+        }
+
+        private void UpdateTerrain() => inspection.text = $"{mapLabel}\n{lastHover ?? lastSelection ?? "Terrain —"}";
+
+        private void LayoutCard() => card.Layout(Mathf.Min(395, width * 0.55f), Mathf.Max(150, height * 0.63f), touch);
+        private RectTransform Panel(string name)
+        {
+            var rect = HudWidgets.Rect(canvasRect, name);
+            HudWidgets.Surface(rect, HudWidgets.Graphite);
+            blocking.Add(rect);
             return rect;
         }
 
-        private static Text Label(Transform parent, string name, int x, int y, int w, int h, Color color)
+        private Button TopButton(string label, Drawer target) =>
+            HudWidgets.Button(top, label, label, () => Toggle(target));
+
+        private void Toggle(Drawer target) => SetDrawer(open == target ? Drawer.None : target);
+
+        private void SetDrawer(Drawer target)
         {
-            var label = Box(parent, name, x, y, w, h).gameObject.AddComponent<Text>();
-            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            label.fontSize = 16;
-            label.alignment = TextAnchor.MiddleLeft;
-            label.color = color;
-            label.raycastTarget = false;
-            label.text = name;
-            return label;
+            open = target;
+            drawer.gameObject.SetActive(target != Drawer.None);
+            ShowHint(null);
+            if (target != Drawer.None) DrawDrawer();
         }
 
-        internal bool Contains(Vector2 position) =>
-            RectTransformUtility.RectangleContainsScreenPoint(panel, position) ||
-            (unitPanel.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(unitPanel, position)) ||
-            (movementBar != null && movementBar.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(movementBar, position));
+        private void ShowHint(string value)
+        {
+            hint.gameObject.SetActive(value != null);
+            hintText.text = value ?? "";
+        }
+
+        private void ShowExplanation(string value)
+        {
+            explanation = value;
+            SetDrawer(Drawer.Explanation);
+        }
+
+        private void DrawDrawer()
+        {
+            foreach (var row in drawerRows)
+            {
+                row.gameObject.SetActive(false);
+                UnityEngine.Object.Destroy(row.gameObject);
+            }
+            drawerRows.Clear();
+            drawerCursor = 0;
+            drawerTitle.text = open switch
+            {
+                Drawer.Log => "Event / combat log",
+                Drawer.Information => "Unit information",
+                Drawer.Explanation => "Explanation",
+                _ => open.ToString()
+            };
+            switch (open)
+            {
+                case Drawer.Roster:
+                    foreach (var piece in pieces) AddRosterRow(piece);
+                    break;
+                case Drawer.Log:
+                    if (events.Count == 0) Paragraph("No movement events yet.");
+                    for (int i = events.Count - 1; i >= 0; i--) Paragraph(events[i]);
+                    break;
+                case Drawer.Objectives:
+                    Paragraph("No objectives assigned to this prototype battlefield.");
+                    break;
+                case Drawer.Menu:
+                    AddButton("Decrease UI scale", "UI −", () => ChangeScale(-0.1f), 0, 0.48f);
+                    AddButton("Increase UI scale", $"UI +   {userScale:P0}", () => ChangeScale(0.1f), 0.5f, 0.5f);
+                    drawerCursor += touch + 4;
+                    Paragraph("Test maps");
+                    foreach (MapSize size in new[] { MapSize.Small, MapSize.Standard, MapSize.Large })
+                    {
+                        AddButton(size.ToString(), $"{(int)size} × 17", () => { showMap(size); SetDrawer(Drawer.None); });
+                        drawerCursor += touch + 4;
+                    }
+                    break;
+                case Drawer.Information:
+                    Paragraph(Details(card.State));
+                    break;
+                case Drawer.Explanation:
+                    Paragraph(explanation);
+                    break;
+            }
+            drawerContent.sizeDelta = new Vector2(0, drawerCursor);
+            LayoutDrawer();
+            drawerScroll.GetComponent<ScrollRect>().verticalNormalizedPosition = 1;
+        }
+
+        private void LayoutDrawer()
+        {
+            float header = touch + 8;
+            float maxHeight = Mathf.Clamp(height - header - touch - 32, header + 55, 415);
+            float drawerHeight = Mathf.Min(maxHeight, header + Mathf.Max(42, drawerCursor) + 8);
+            HudWidgets.Place(drawer, -10, header + 13, drawerWidth, drawerHeight);
+            HudWidgets.Place(drawerScroll, 8, header, drawerWidth - 16, drawerHeight - header - 8);
+        }
+
+        private void AddRosterRow(UnitPiece piece)
+        {
+            var unit = piece.State;
+            string state = unit.Readout.Heat == HeatStage.Shutdown ? "Shutdown" : unit.HasActed ? "Moved" :
+                unit.Team == Team.Allied ? "Ready" : "Opposing";
+            string caption = $"{unit.Definition.DisplayName} · {unit.Team}   {state}\nA {unit.Readout.Armor}   S {unit.Readout.Structure}";
+            var button = AddButton("Select " + unit.Team, caption, () => select(piece), 0, 0.70f);
+            var text = button.GetComponentInChildren<Text>();
+            text.color = unit == card.State ? Amber : HudWidgets.Ink;
+            AddButton("Focus " + unit.Team, "Focus", () => { select(piece); focus(piece); }, 0.72f, 0.28f);
+            drawerCursor += touch + 4;
+        }
+
+        private Button AddButton(string name, string caption, Action activate, float x = 0, float proportion = 1)
+        {
+            float inner = drawerWidth - 16;
+            float buttonWidth = Mathf.Max(touch, inner * proportion);
+            var button = HudWidgets.Button(drawerContent, name, caption, activate);
+            var rect = (RectTransform)button.transform;
+            HudWidgets.Place(rect, Mathf.Min(inner - buttonWidth, inner * x), drawerCursor, buttonWidth, touch);
+            drawerRows.Add(rect);
+            return button;
+        }
+
+        private void Paragraph(string value)
+        {
+            var label = HudWidgets.Label(drawerContent, "Entry", value, 15);
+            label.alignment = TextAnchor.UpperLeft;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
+            var inner = drawerWidth - 20;
+            var paramsForText = label.GetGenerationSettings(new Vector2(inner, 0));
+            float lines = label.cachedTextGeneratorForLayout.GetPreferredHeight(value, paramsForText) / label.pixelsPerUnit;
+            float rowHeight = Mathf.Max(30, lines + 14);
+            HudWidgets.Place(label.rectTransform, 2, drawerCursor + 3, inner, rowHeight);
+            drawerRows.Add(label.rectTransform);
+            drawerCursor += rowHeight;
+        }
+
+        private void ChangeScale(float amount)
+        {
+            userScale = Mathf.Clamp(userScale + amount, 0.8f, 1.3f);
+            PlayerPrefs.SetFloat(ScaleSetting, userScale);
+            screenWidth = 0;
+            UpdateLayout();
+        }
+
+        private static string Details(UnitState state)
+        {
+            if (state == null) return "Select a unit to inspect its information.";
+            var definition = state.Definition;
+            var profile = definition.Profile;
+            if (profile == null) return definition.DisplayName;
+            var (column, row) = state.Position.ToOffset();
+            var text = new StringBuilder();
+            text.AppendLine($"{definition.DisplayName} · {profile.Variant}");
+            text.AppendLine($"{profile.Kind} · {state.Team} · PV {profile.Pv}");
+            if (profile.IsPrototype) text.AppendLine("Prototype values. No official variant statistics are claimed.");
+            text.AppendLine($"Hex ({column},{row}) · {state.Facing}");
+            text.AppendLine($"Armor {state.Readout.Armor}/{profile.Armor} · Structure {state.Readout.Structure}/{profile.Structure}");
+            text.AppendLine($"Skill {profile.Skill} · Size {profile.Size} · Move {definition.GroundMove}″ · TMM {profile.Tmm}");
+            text.AppendLine($"Damage {profile.ShortDamage}/{profile.MediumDamage}/{profile.LongDamage} · Overheat {profile.Overheat}");
+            text.AppendLine($"Heat {state.Readout.Heat} · {(state.HasActed ? "Activation spent" : "Activation available")}");
+            text.AppendLine();
+            foreach (var tag in profile.Sua) text.AppendLine($"SUA {tag.Code} — {tag.Explanation}");
+            foreach (var tag in profile.Spa) text.AppendLine($"SPA {tag.Code} — {tag.Explanation}");
+            return text.ToString();
+        }
 
         internal void CreateMovementBar(Action undo, Action cancel)
         {
-            movementBar = Box(canvasRect, "Movement actions", 0, 0, 104, 52);
-            movementBar.anchorMin = movementBar.anchorMax = new Vector2(0.5f, 0.5f);
-            movementBar.pivot = new Vector2(0.5f, 1f);
-            movementBar.gameObject.AddComponent<Image>().color = Graphite;
-            undoButton = MovementButton("Undo", "\u2190", Amber, undo);
-            MovementButton("Cancel", "X", new Color32(0xCF, 0x64, 0x64, 255), cancel);
+            movementBar = Panel("Movement actions");
+            HudWidgets.Anchor(movementBar, 0.5f, 0.5f);
+            movementBar.pivot = new Vector2(0.5f, 1);
+            undoButton = MovementButton("Undo", "←", Amber, undo);
+            var button = MovementButton("Cancel", "X", HudWidgets.Damage, cancel);
+            HudWidgets.Anchor((RectTransform)button.transform, 1, 1);
             HideMovementBar();
         }
 
-        private Button MovementButton(string name, string glyph, Color color, Action action)
+        private Button MovementButton(string name, string glyph, Color color, Action actionForButton)
         {
-            var rect = Box(movementBar, name, 0, 0, 48, 48);
-            var image = rect.gameObject.AddComponent<Image>();
-            image.color = Graphite;
-            var button = rect.gameObject.AddComponent<Button>();
-            button.targetGraphic = image;
-            button.onClick.AddListener(() => action());
-            var label = Label(rect, glyph, 0, 0, 48, 48, color);
-            label.alignment = TextAnchor.MiddleCenter;
-            label.fontSize = 26;
-            label.rectTransform.anchorMin = Vector2.zero;
-            label.rectTransform.anchorMax = Vector2.one;
-            label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
-            if (name == "Cancel")
-            {
-                rect.anchorMin = rect.anchorMax = new Vector2(1, 1);
-                rect.pivot = new Vector2(1, 1);
-            }
+            var button = HudWidgets.Button(movementBar, name, glyph, actionForButton, color);
+            var text = button.GetComponentInChildren<Text>();
+            text.fontSize = 26;
+            button.targetGraphic.color = HudWidgets.Graphite;
             return button;
         }
 
@@ -134,42 +382,19 @@ namespace AlphaStrike.Battlefield
                 return;
             }
             movementBar.gameObject.SetActive(true);
-            float dpiScale = Screen.dpi > 0 ? Mathf.Max(1f, Screen.dpi / 160f) : 1f;
-            float target = Mathf.Max(48f, 48f * dpiScale / canvas.scaleFactor);
-            movementBar.sizeDelta = new Vector2(target * 2, target);
-            for (int i = 0; i < 2; i++) ((RectTransform)movementBar.GetChild(i)).sizeDelta = Vector2.one * target;
+            movementBar.sizeDelta = new Vector2(touch * 2, touch);
+            for (int i = 0; i < 2; i++) ((RectTransform)movementBar.GetChild(i)).sizeDelta = Vector2.one * touch;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screen, null, out var local);
             Rect bounds = canvasRect.rect;
-            local.x = Mathf.Clamp(local.x, bounds.xMin + target, bounds.xMax - target);
-            local.y = Mathf.Clamp(local.y, bounds.yMin + target, bounds.yMax);
-            movementBar.anchoredPosition = local;
+            movementBar.anchoredPosition = new Vector2(Mathf.Clamp(local.x, bounds.xMin + touch, bounds.xMax - touch),
+                Mathf.Clamp(local.y, bounds.yMin + touch, bounds.yMax));
             if (undoButton.interactable != canUndo)
             {
                 undoButton.interactable = canUndo;
-                undoButton.GetComponentInChildren<Text>().color = canUndo ? Amber : new Color32(0x8C, 0x96, 0x9F, 255);
+                undoButton.GetComponentInChildren<Text>().color = canUndo ? Amber : HudWidgets.Secondary;
             }
         }
 
         internal void HideMovementBar() => movementBar.gameObject.SetActive(false);
-
-        internal void ShowUnit(string info)
-        {
-            unitPanel.gameObject.SetActive(info != null);
-            unitInfo.text = info ?? string.Empty;
-        }
-
-        internal void ShowSize(MapSize size, int count)
-        {
-            title.text = $"{size} battlefield  /  {count} hexes";
-            lastHover = lastSelection = string.Empty;
-        }
-
-        internal void Inspect(string hover, string selection)
-        {
-            if (lastHover == hover && lastSelection == selection) return;
-            inspection.text = $"Hover     {hover ?? "-"}\nSelected  {selection ?? "-"}";
-            lastHover = hover;
-            lastSelection = selection;
-        }
     }
 }

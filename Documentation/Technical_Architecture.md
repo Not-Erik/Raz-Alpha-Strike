@@ -39,3 +39,7 @@ UnitDefinition provides stable identity and display data. UnitState stores team,
 ## Phase 1C movement
 
 MovementPlan searches the bounded axial map for cheapest costs from the current waypoint using a stable row-major tie break. It caches distances and parent links until a waypoint changes, then computes paths on hover changes. The plan owns provisional state. UnitRoster commits occupancy, facing and the activation only on confirmation, and a roster revision invalidates stale plans. Presentation reuses meshes for translucent reachable cells and route ribbons, uses a 50% transparent LOD piece for the destination, and keeps the two-button action bar in screen space. The reachable mesh carries 15% fill, solid borders and a center plus per hex. Both ink materials share one unlit shader with a small brightness multiplier. Only release from the pointer that started a valid board hold can commit the move.
+
+## Phase 1D readout and tactical HUD
+
+The fixture definition loads from PrototypeAtlas.json. UnitProfile stores card capacity and base statistics, UnitReadout is an immutable display snapshot, and UnitState retains position, facing and activation. The HUD reads these without resolving combat. Native Unity UI panels route pointer input through the existing blocker and Input System. Health tracks tessellate as single graphics, with capacity-driven rows. The event drawer receives actual movement confirmations. The route model supplies last-edge facing to previews and held destinations, preserving zero-step facing.

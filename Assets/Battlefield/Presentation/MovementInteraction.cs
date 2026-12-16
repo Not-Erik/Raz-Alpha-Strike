@@ -40,7 +40,6 @@ namespace AlphaStrike.Battlefield
 
         internal void Begin(BattlefieldMap battlefield)
         {
-            Cancel();
             plan = units.BeginMovement();
             if (plan == null) return;
             map = battlefield;
@@ -80,10 +79,14 @@ namespace AlphaStrike.Battlefield
             if (Nullable.Equals(lastHover, hex)) return;
             lastHover = hex;
             if (hex.HasValue && plan.Preview(hex.Value, path))
+            {
+                facing = plan.ArrivalFacing(path);
                 ShowGhost(hex.Value);
+            }
             else
             {
                 path.Clear();
+                facing = plan.ArrivalFacing();
                 if (plan.WaypointCount > 0) ShowGhost(plan.Destination);
                 else HideGhost();
             }
@@ -112,14 +115,18 @@ namespace AlphaStrike.Battlefield
         internal void Release(int pointerId, bool overUi)
         {
             if (!IsHolding(pointerId)) return;
+            Hex from = plan.Unit.Position;
+            int edges = plan.LockedPath.Count - 1;
             if (overUi || !plan.Confirm(facing))
             {
                 AbortHold();
                 return;
             }
             units.ApplySelectedPosition(map, elevationStep);
-            hud.ShowUnit(units.Describe());
+            hud.ShowUnit(plan.Unit);
+            hud.RecordMovement(plan.Unit, from, edges);
             Cancel();
+            hud.ShowAction("Activation spent");
         }
 
         internal void AbortHold()
@@ -131,7 +138,6 @@ namespace AlphaStrike.Battlefield
         {
             facingPointerId = null;
             if (!Active || !plan.Undo()) return;
-            facing = plan.Unit.Facing;
             Refresh();
         }
 
@@ -148,6 +154,7 @@ namespace AlphaStrike.Battlefield
             }
             overlay.Clear();
             hud.HideMovementBar();
+            hud.ShowAction(null);
         }
 
         internal void Dispose() => overlay.Dispose();
@@ -156,7 +163,10 @@ namespace AlphaStrike.Battlefield
         {
             path.Clear();
             lastHover = null;
+            facing = plan.ArrivalFacing();
             lastPointer = plan.ChoosingFacing ? facingPress : null;
+            hud.ShowAction(plan.ChoosingFacing ? "Facing  /  Release to confirm" :
+                plan.WaypointCount > 0 ? "Movement  /  Hold final waypoint" : "Movement  /  Choose a waypoint");
             overlay.DrawPlan(map, plan, elevationStep);
             overlay.DrawPreview(map, path, elevationStep);
             if (plan.WaypointCount > 0 || plan.ChoosingFacing) ShowGhost(plan.Destination);

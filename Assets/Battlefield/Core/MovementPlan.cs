@@ -20,6 +20,15 @@ namespace AlphaStrike.Battlefield
 
         public UnitState Unit { get; }
         public Hex Destination => locked[^1];
+        public HexDirection ArrivalFacing(IReadOnlyList<Hex> preview = null)
+        {
+            var route = preview != null && preview.Count > 1 ? preview : lockedView;
+            if (route.Count < 2) return Unit.Facing;
+            Hex from = route[route.Count - 2], to = route[route.Count - 1];
+            for (int index = 0; index < 6; index++)
+                if (from.Neighbor((HexDirection)index).Equals(to)) return (HexDirection)index;
+            return Unit.Facing;
+        }
         public IReadOnlyList<Hex> LockedPath => lockedView;
         public int WaypointCount => history.Count;
         public int Remaining => usedMinimum ? 0 : allowance - spent;

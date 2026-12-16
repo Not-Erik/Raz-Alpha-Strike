@@ -5,7 +5,7 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed class BattlefieldUnits
     {
-        private readonly UnitDefinition atlas = new UnitDefinition("atlas", "Atlas", groundMove: 12);
+        private readonly UnitDefinition atlas = PrototypeUnitData.Load();
         private readonly Mesh[] atlasMeshes = new Mesh[4];
         private readonly Mesh baseMesh;
         private readonly Material allied, enemy, body, front, selection;
@@ -87,15 +87,6 @@ namespace AlphaStrike.Battlefield
             if (selected != null) selected.SetSelected(false);
             selected = unit;
             if (selected != null) selected.SetSelected(true);
-        }
-
-        internal string Describe()
-        {
-            if (selected == null) return null;
-            var state = selected.State;
-            var (column, row) = state.Position.ToOffset();
-            string model = HasModels ? "" : "\nPrivate model missing";
-            return $"{state.Definition.DisplayName}  /  {state.Team}\nHex ({column}, {row})  /  {state.Facing}{model}";
         }
 
         internal MovementPlan BeginMovement() => roster.BeginMovement(selected != null ? selected.State : null);

@@ -24,3 +24,7 @@ The fixed 48 x 17 map uses one framing, four counts, 1.5 seconds of warm-up and 
 ## Phase 1C checks
 
 The Edit Mode filter exercises table costs and water/elevation combinations, minimum movement and slope limits, deterministic cheapest paths, occupancy, backtracking, allowance restoration, cancellation, stationary facing, stale plans and confirmation. The Play Mode filter loads the Battlefield and checks the reachable mesh, dashed preview geometry, translucent ghost, waypoint bar, undo and cancel buttons, facing snap, and deferred scene/roster updates. Regressions compare the 8- and 12-inch starting footprints and check the reachable marks, hold dead zone, mismatched release, UI release and capture cancellation. The development guide lists both Pipeline commands and how to retrieve the asynchronous Play Mode result.
+
+## Phase 1D checks
+
+Use the Phase 1D development guide commands for the full Edit and Play Mode suites. Added checks for bidirectional level-two steps, two successive climbs/descents, woods/rough/water costs, returning to origin, last-edge default facing, and confirmation without a drag. UI checks cover binding and selection, roster focus, actual move logging, pointer blocking, 48-unit controls, armor/structure capacities of 20, 40 and 96 or higher, shutdown display and open-ended versus terminal critical counters.

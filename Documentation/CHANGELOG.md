@@ -18,3 +18,7 @@ Added deterministic ground BattleMech pathfinding, movement costs, occupancy and
 ### Phase 1C playtest corrections
 
 Raised the test allowance to 12 inches with existing terrain rules intact. Added center pluses, 15% fill and brighter shared unlit ink. A board press on the last waypoint captures facing and release commits. UI, lost capture and cancellation cannot commit a move. Added reachability and input regressions.
+
+## Phase 1D tactical UI
+
+Added the data-bound Graphite & Amber tactical HUD, adjustable UI scale, unit card, icon and tag explanations, roster, objectives, event log and context controls. Added automatic last-segment movement facing, preserving press-and-hold override. Verified elevation, water, critical and heat references and added regression coverage.

@@ -170,6 +170,69 @@ namespace AlphaStrike.Battlefield
             Assert.That(counts["raised"], Is.EqualTo(raised));
         }
 
+        [Test]
+        public void SuccessiveLevelTwoClimbsAndDescentsUseTheFullAllowance()
+        {
+            var start = Hex.FromOffset(3, 3);
+            var middle = start.Neighbor(HexDirection.North);
+            var end = middle.Neighbor(HexDirection.North);
+            var map = BattlefieldMap.Create(MapSize.Small, hex => hex.Equals(start) ? new Tile("clear", 0) :
+                hex.Equals(middle) ? new Tile("clear", 2) : hex.Equals(end) ? new Tile("clear", 4) : new Tile("unmapped", 0));
+            foreach (bool ascending in new[] { true, false })
+            {
+                var roster = new UnitRoster(map);
+                var unit = Place(roster, ascending ? start : end, 12);
+                var plan = roster.BeginMovement(unit);
+                Assert.That(plan.LockWaypoint(middle), Is.True);
+                Assert.That(plan.Remaining, Is.EqualTo(6));
+                Assert.That(plan.LockWaypoint(ascending ? end : start), Is.True);
+                Assert.That(plan.Remaining, Is.Zero);
+                Assert.That(plan.ArrivalFacing(), Is.EqualTo(ascending ? HexDirection.North : HexDirection.South));
+            }
+        }
+
+        [Test]
+        public void WoodsRoughAndWaterEdgesStackTerrainAndElevationCosts()
+        {
+            var woods = new Tile("woods", 0);
+            var rough = new Tile("rough", 2);
+            var shore = new Tile("clear", 0);
+            var water = new Tile("water", -1);
+            Assert.That(GroundMovement.TryCost(woods, rough, out int ascend), Is.True);
+            Assert.That(ascend, Is.EqualTo(8));
+            Assert.That(GroundMovement.TryCost(rough, woods, out int descend), Is.True);
+            Assert.That(descend, Is.EqualTo(8));
+            Assert.That(GroundMovement.TryCost(rough, water, out _), Is.False);
+            Assert.That(GroundMovement.TryCost(shore, water, out int enter), Is.True);
+            Assert.That(GroundMovement.TryCost(water, shore, out int exit), Is.True);
+            Assert.That(enter, Is.EqualTo(6));
+            Assert.That(exit, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void ArrivalFacingUsesPreviewThenLockedSegmentIncludingReturnToOrigin()
+        {
+            var roster = new UnitRoster(ClearMap());
+            var start = new Hex(2, 2);
+            var unit = Place(roster, start, 12);
+            var plan = roster.BeginMovement(unit);
+            Assert.That(plan.ArrivalFacing(), Is.EqualTo(unit.Facing));
+            var waypoint = start.Neighbor(HexDirection.South);
+            var preview = new List<Hex>();
+            Assert.That(plan.Preview(waypoint, preview), Is.True);
+            Assert.That(plan.ArrivalFacing(preview), Is.EqualTo(HexDirection.South));
+            Assert.That(plan.LockWaypoint(waypoint), Is.True);
+            Assert.That(plan.Preview(start, preview), Is.True);
+            Assert.That(plan.ArrivalFacing(preview), Is.EqualTo(HexDirection.North));
+            Assert.That(plan.LockWaypoint(start), Is.True);
+            Assert.That(plan.ArrivalFacing(), Is.EqualTo(HexDirection.North));
+            Assert.That(plan.Remaining, Is.EqualTo(8));
+            Assert.That(plan.LockDestination(), Is.True);
+            Assert.That(plan.Confirm(HexDirection.South), Is.True);
+            Assert.That(unit.Position, Is.EqualTo(start));
+            Assert.That(unit.Facing, Is.EqualTo(HexDirection.South));
+        }
+
         private static BattlefieldMap ClearMap() => BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0));
 
         private static UnitState Place(UnitRoster roster, Hex hex, int allowance, Team team = Team.Allied)

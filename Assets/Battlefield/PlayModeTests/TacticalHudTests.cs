@@ -1,0 +1,99 @@
+using System.Collections;
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+
+namespace AlphaStrike.Battlefield
+{
+    public sealed class TacticalHudTests
+    {
+        [UnityTest]
+        public IEnumerator RosterSelectionInfoAndLogBindToTheActualUnit()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            Assert.That(GameObject.Find("Selected unit"), Is.Null);
+            Click("Roster");
+            Click("Focus Allied");
+            Assert.That(Camera.main.orthographicSize, Is.EqualTo(3));
+            Assert.That(TextAt("Unit identity"), Does.Contain("Atlas").And.Contain("PROTOTYPE"));
+            Assert.That(TextAt("Unit statistics"), Does.Contain("MV 12″").And.Contain("S/M/L"));
+            Assert.That(TextAt("Armor counter"), Does.Contain("20/20"));
+            Assert.That(TextAt("Structure counter"), Does.Contain("12/12"));
+            Assert.That(GameObject.Find("IF1"), Is.Not.Null);
+            Click("Information");
+            Assert.That(TextAt("Entry"), Does.Contain("Prototype values").And.Contain("Indirect Fire"));
+            Click("Close drawer");
+
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            var piece = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
+            var start = piece.State.Position;
+            var next = start.Neighbor(HexDirection.SouthWest);
+            var movement = view.Movement;
+
+            // Test the pointer block and control size on a real HUD button.
+            var menu = (RectTransform)GameObject.Find("Menu").transform;
+            Canvas.ForceUpdateCanvases();
+            var menuCenter = RectTransformUtility.WorldToScreenPoint(null, menu.TransformPoint(menu.rect.center));
+            Assert.That(view.Hud.Contains(menuCenter), Is.True);
+            Assert.That(menu.rect.height * menu.GetComponentInParent<Canvas>().scaleFactor, Is.GreaterThanOrEqualTo(47.99));
+            Assert.That(movement.Press(next, menuCenter, 1, view.Hud.Contains(menuCenter)), Is.False);
+            Click("Log");
+            Assert.That(TextAt("Entry"), Does.Contain("No movement events yet."));
+            Click("Close drawer");
+            movement.Press(next, Vector2.zero, 1, false);
+            movement.Press(next, Vector2.zero, 1, false);
+            movement.Release(1, false);
+            Assert.That(piece.State.Position, Is.EqualTo(next));
+            Click("Log");
+            var (column, row) = next.ToOffset();
+            Assert.That(TextAt("Entry"), Does.Contain($"({column},{row})").And.Contain("SouthWest"));
+            view.Hud.ShowUnit(null);
+            Assert.That(GameObject.Find("Selected unit"), Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator LargeDamagedSnapshotWrapsHealthAndShowsShutdownAndCriticalCounts()
+        {
+            var obj = new GameObject("Readout test", typeof(Canvas));
+            var card = new TacticalUnitCard(obj.transform, () => { }, _ => { }, _ => { });
+            var tags = new[] { new AbilityTag("IF1", "Test ability"), new AbilityTag("TEST-LONG", "Wrap fixture"),
+                new AbilityTag("TEST-LONGER", "Wrap fixture") };
+            foreach (int capacity in new[] { 20, 40, 96 })
+            {
+                var profile = new UnitProfile("UI fixture", UnitKind.BattleMech, true, 50, 4, 4, 2,
+                    "5", "3", "1", 1, capacity, capacity + 12, tags, tags);
+                var roster = new UnitRoster(BattlefieldMap.CreateFixture(MapSize.Small));
+                var snapshot = new UnitReadout(profile, capacity - 3, capacity - 5, HeatStage.Shutdown,
+                    engine: 1, fireControl: 7);
+                roster.TryPlace(new UnitDefinition("fixture", "Fixture", 12, profile), Team.Allied,
+                    new Hex(0, 0), HexDirection.North, out var unit, snapshot);
+                card.Bind(unit);
+                card.Layout(280, 390, 48);
+                var armor = obj.transform.Find("Selected unit/Unit stats scroll/Viewport/Content/Armor segments")
+                    .GetComponent<SegmentTrack>();
+                Assert.That(armor.Capacity, Is.EqualTo(capacity));
+                Assert.That(armor.Current, Is.EqualTo(capacity - 3));
+                Assert.That(armor.RowCount, Is.EqualTo(capacity == 20 ? 1 : capacity == 40 ? 2 : 4));
+                var body = armor.transform.parent;
+                Assert.That(body.Find("Heat counter").GetComponent<Text>().text, Does.Contain("SHUTDOWN"));
+                var engine = body.Find("Engine").GetComponentInChildren<Text>();
+                var control = body.Find("FireControl").GetComponentInChildren<Text>();
+                Assert.That(engine.text, Is.EqualTo("1/2"));
+                Assert.That(control.text, Is.EqualTo("7/—"));
+                Assert.That(engine.color, Is.EqualTo(HudWidgets.Damage));
+                Assert.That(body.Find("Weapon").GetComponentInChildren<Text>().color, Is.EqualTo(HudWidgets.Secondary));
+                var tagContent = card.Root.Find("Ability tags/Viewport/Content");
+                Assert.That(tagContent.Cast<RectTransform>().Where(r => r.gameObject.activeSelf && r.GetComponent<Button>() != null)
+                    .Select(r => r.anchoredPosition.y).Distinct().Count(), Is.GreaterThan(1));
+            }
+            Object.Destroy(obj);
+            yield return null;
+        }
+
+        private static void Click(string name) => GameObject.Find(name).GetComponent<Button>().onClick.Invoke();
+        private static string TextAt(string name) => GameObject.Find(name).GetComponent<Text>().text;
+    }
+}

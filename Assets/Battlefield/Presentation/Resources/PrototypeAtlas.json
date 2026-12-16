@@ -1,0 +1,20 @@
+{
+  "id": "atlas",
+  "name": "Atlas",
+  "variant": "Test configuration",
+  "groundMove": 12,
+  "pv": 36,
+  "skill": 4,
+  "size": 4,
+  "tmm": 2,
+  "shortDamage": "4",
+  "mediumDamage": "3",
+  "longDamage": "2",
+  "overheat": 1,
+  "armor": 20,
+  "structure": 12,
+  "sua": [
+    { "code": "IF1", "explanation": "Indirect Fire. The rating gives damage for an indirect attack. Indirect attacks are outside this prototype." }
+  ],
+  "spa": []
+}

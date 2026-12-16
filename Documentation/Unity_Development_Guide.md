@@ -167,3 +167,17 @@ unity command test status --id 'REPLACE_WITH_TEST_ID'
 unity command build run --target StandaloneWindows64 --output-path D:/UnityDev/AlphaStrike-Artifacts/Phase1C/AlphaStrike.exe --confirm true
 unity command build status --id 'REPLACE_WITH_BUILD_ID'
 ```
+
+## Phase 1D tactical HUD
+
+Click or tap a unit for its card. Info opens the full readout. Hover or tap a critical icon or ability tag for its explanation. The Roster drawer selects a unit or selects and focuses it. Log records confirmed movement. Menu contains the test-map buttons and persistent UI scale controls. The top bar displays the fixed prototype turn, Movement phase and objectives drawer. Abilities and combat statistics in the Atlas test configuration are explicitly marked prototype.
+
+After previewing or locking waypoints, the ghost faces the final travel segment. A route with no steps keeps its starting facing. Tap or click the last waypoint and release to accept that facing. Hold and drag to override, then release on the board. Existing cancel, undo, amber overlays and camera controls remain available.
+
+```powershell
+unity command test run --mode editor --filter AlphaStrike.Battlefield
+unity command test run --mode playmode --async-tests true --filter AlphaStrike.Battlefield
+unity command test status --id 'REPLACE_WITH_TEST_ID'
+unity command build run --target StandaloneWindows64 --output-path D:/UnityDev/AlphaStrike-Artifacts/Phase1D/AlphaStrike.exe --confirm true
+unity command build status --id 'REPLACE_WITH_BUILD_ID'
+```

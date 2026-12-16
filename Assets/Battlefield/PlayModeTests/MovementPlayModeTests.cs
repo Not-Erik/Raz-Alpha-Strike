@@ -61,6 +61,29 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
+        public IEnumerator PreviewAndNoDragReleaseUseTheLastWaypointSegment()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            var piece = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
+            view.SelectUnit(piece, Time.unscaledTime);
+            var movement = view.Movement;
+            var first = piece.State.Position.Neighbor(HexDirection.South);
+            var last = first.Neighbor(HexDirection.SouthWest);
+            movement.Hover(first, Vector2.zero, false);
+            var ghost = GameObject.Find("Destination preview");
+            Assert.That(Mathf.DeltaAngle(180, ghost.transform.eulerAngles.y), Is.EqualTo(0).Within(0.01));
+            movement.Press(first, Vector2.zero, 1, false);
+            movement.Hover(last, Vector2.zero, false);
+            Assert.That(Mathf.DeltaAngle(240, ghost.transform.eulerAngles.y), Is.EqualTo(0).Within(0.01));
+            movement.Press(last, Vector2.zero, 1, false);
+            Assert.That(movement.Press(last, Vector2.zero, 1, false), Is.True);
+            movement.Release(1, false);
+            Assert.That(piece.State.Position, Is.EqualTo(last));
+            Assert.That(piece.State.Facing, Is.EqualTo(HexDirection.SouthWest));
+        }
+
+        [UnityTest]
         public IEnumerator CancelButtonDiscardsRouteAndSelectionCanResume()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");

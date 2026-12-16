@@ -54,7 +54,8 @@ namespace AlphaStrike.Battlefield
                 materials.Add(entry.id, CreateMaterial(new Color(entry.color[0], entry.color[1], entry.color[2])));
             }
             highlight = CreateMaterial(PrototypeHud.Amber);
-            hud = PrototypeHud.Create(transform, ShowMap);
+            hud = PrototypeHud.Create(transform, ShowMap,
+                piece => SelectUnit(piece, Time.unscaledTime), FocusUnit);
             units = new BattlefieldUnits(mesh, terrainShader);
             movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep);
             ShowMap(MapSize.Small);
@@ -123,6 +124,7 @@ namespace AlphaStrike.Battlefield
                 else bounds.Encapsulate(renderer.bounds);
             }
             units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer);
+            hud.SetRoster(units.Visuals);
             lastUnitClick = float.NegativeInfinity;
             hud.ShowUnit(null);
             FocusMap();
@@ -140,6 +142,7 @@ namespace AlphaStrike.Battlefield
 
         private void Update()
         {
+            hud.UpdateLayout();
             Vector2 pan = Vector2.zero;
             float orbit = 0, pitch = 0, scroll = 0;
             var keys = Keyboard.current;
@@ -243,15 +246,19 @@ namespace AlphaStrike.Battlefield
         private void OnDisable() => AbortFacingGesture();
 
         internal MovementInteraction Movement => movement;
+        internal PrototypeHud Hud => hud;
 
         internal void SelectUnit(UnitPiece piece, float clickTime)
         {
             if (piece == units.Selected && clickTime - lastUnitClick <= 0.35f) FocusUnit(piece);
+            movement.Cancel();
             SelectTerrain(null, null);
             units.Select(piece);
             lastUnitClick = clickTime;
-            hud.ShowUnit(units.Describe());
+            hud.ShowUnit(piece.State);
             movement.Begin(map);
+            if (!movement.Active) hud.ShowAction(piece.State.HasActed ? "Activation spent" :
+                piece.State.Readout.Heat == HeatStage.Shutdown ? "Shutdown" : "Inspect unit");
         }
 
         private void FocusUnit(UnitPiece piece)
