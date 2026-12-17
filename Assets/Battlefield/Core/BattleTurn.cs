@@ -181,7 +181,9 @@ namespace AlphaStrike.Battlefield
             unit.Team == ActiveTeam && !unit.IsDestroyed && roster.Owns(unit) && !declared.Contains(unit) &&
             unit.CanAttack && unit.Movement != MovementMode.Sprint;
 
-        public AttackPreview PreviewAttack(UnitState attacker, UnitState target)
+        public AttackPreview PreviewAttack(UnitState attacker, UnitState target) => PreviewAttack(attacker, target, 0);
+
+        private AttackPreview WeaponPreview(UnitState attacker, UnitState target)
         {
             if (!IsCombatAttacker(attacker) || target == null || !roster.Owns(target))
                 return AttackPreview.Unavailable("Attacker is outside its combat activation.");
@@ -192,8 +194,8 @@ namespace AlphaStrike.Battlefield
             preview.Legal && attacker != null && (preview.Range is WeaponRange.Short or WeaponRange.Medium ||
                 (preview.Range == WeaponRange.Long && CombatGeometry.HasAbility(attacker.Definition.Profile, "OVL"))) ? attacker.Overheat : 0;
 
-        public AttackPreview PreviewAttack(UnitState attacker, UnitState target, int overheat) =>
-            PreviewWithOverheat(attacker, PreviewAttack(attacker, target), overheat);
+        public AttackPreview PreviewAttack(UnitState attacker, UnitState target, int overheat, int? flakRolls = null) =>
+            PreviewWithOverheat(attacker, WeaponPreview(attacker, target), overheat).WithAllocation(Method, flakRolls);
 
         public AttackPreview PreviewBuilding(UnitState attacker, Hex target, int overheat) =>
             PreviewWithOverheat(attacker, PreviewBuilding(attacker, target), overheat);
@@ -205,9 +207,9 @@ namespace AlphaStrike.Battlefield
                 ? preview.WithOverheat(overheat) : AttackPreview.Unavailable("Overheat is unavailable for this attack.");
         }
 
-        public bool DeclareAttack(UnitState attacker, UnitState target, int overheat = 0)
+        public bool DeclareAttack(UnitState attacker, UnitState target, int overheat = 0, int? flakRolls = null)
         {
-            var preview = PreviewAttack(attacker, target, overheat);
+            var preview = PreviewAttack(attacker, target, overheat, flakRolls);
             if (!preview.Legal) return false;
             declared.Add(attacker);
             attacks.Add(new AttackDeclaration(attacker, target, weapon: preview, overheat: overheat));
@@ -216,18 +218,31 @@ namespace AlphaStrike.Battlefield
         }
 
         public bool DeclareSplitAttack(UnitState attacker, UnitState primary, int primaryPoints,
-            UnitState secondary, int secondaryPoints)
+            UnitState secondary, int secondaryPoints, int? primaryFlak = null, int? secondaryFlak = null)
         {
             if (Method != AttackMethod.MultipleAttackRolls || primary == secondary || primaryPoints < 1 || secondaryPoints < 1)
                 return false;
-            var first = PreviewAttack(attacker, primary);
-            var second = PreviewAttack(attacker, secondary);
-            if (!first.Legal || !second.Legal || primaryPoints > first.Damage.Points ||
-                secondaryPoints > second.Damage.Points - primaryPoints) return false;
+            var first = WeaponPreview(attacker, primary);
+            var second = WeaponPreview(attacker, secondary);
+            if (primaryPoints > first.Damage.Points || secondaryPoints > second.Damage.Points - primaryPoints) return false;
+
+            first = first.Allocate(primaryPoints, 0);
             second = second.Allocate(secondaryPoints, 1);
-            if (!second.Legal) return false;
+            int firstRating = first.FlakRating.Points, secondRating = second.FlakRating.Points;
+            int firstOffer = first.HasCompetingDesignation || first.Number > 14 ? 0 : first.FlakRollLimit(firstRating);
+            int secondOffer = second.HasCompetingDesignation || second.Number > 14 ? 0 : second.FlakRollLimit(secondRating);
+            // A scarce shared budget has no automatic preference between targets.
+            if (!primaryFlak.HasValue && !secondaryFlak.HasValue && firstOffer > 0 && secondOffer > 0 &&
+                firstOffer > secondRating - secondOffer)
+                firstOffer = secondOffer = 0;
+            int firstCount = primaryFlak ?? (secondaryFlak is > 0
+                ? Math.Min(firstOffer, Math.Max(0, secondRating - secondaryFlak.Value)) : firstOffer);
+            int remainingFlak = Math.Max(0, secondRating - Math.Max(0, firstCount));
+            first = first.WithAllocation(Method, firstCount, firstRating);
+            second = second.WithAllocation(Method, secondaryFlak ?? Math.Min(secondOffer, remainingFlak), remainingFlak);
+            if (!first.Legal || !second.Legal) return false;
             declared.Add(attacker);
-            attacks.Add(new AttackDeclaration(attacker, primary, weapon: first.Allocate(primaryPoints, 0)));
+            attacks.Add(new AttackDeclaration(attacker, primary, weapon: first));
             attacks.Add(new AttackDeclaration(attacker, secondary, weapon: second));
             Logged?.Invoke($"{attacker.Team} {attacker.Definition.DisplayName} splits fire ({primaryPoints}/{secondaryPoints}).");
             return true;
@@ -400,8 +415,14 @@ namespace AlphaStrike.Battlefield
             string kind = attack.Physical?.Kind.ToString() ?? result.Method.ToString();
             var dice = new List<string>();
             foreach (var roll in result.Rolls)
-                dice.Add($"{roll.First}+{roll.Second} {(roll.Hit ? "hit" : "miss")}");
+            {
+                string outcome = roll.FlakNearMiss ? "near miss" : roll.Hit ? "hit" : "miss";
+                if (roll.Designation == WeaponRollKind.Flak || roll.FlakNearMiss) outcome = "FLK " + outcome;
+                dice.Add($"{roll.First}+{roll.Second} {outcome}");
+            }
             string minimal = result.MinimalDie.HasValue ? $" | 0* die {result.MinimalDie}" : "";
+            string flak = result.FlakMinimalDie.HasValue ? $" | FLK 0* die {result.FlakMinimalDie}" : "";
+            if (result.FlakDamage > 0) flak += $" | FLK near-miss damage {result.FlakDamage}";
             string cover = result.CoverBuildingDamage > 0
                 ? $" | cover building {attack.Weapon.CoverBuilding?.ToOffset()} damage {result.CoverBuildingDamage}" : "";
             string hull = result.HullSave is { } save ? $" | hull save {save.First}+{save.Second}" : "";
@@ -409,7 +430,7 @@ namespace AlphaStrike.Battlefield
             if (result.SelfHullSave is { } selfSave) selfChecks += $" | self hull save {selfSave.First}+{selfSave.Second}";
             string shared = result.SharedPilotDie.HasValue ? $" | pilot die {result.SharedPilotDie}" : "";
             Logged?.Invoke($"{attack.Attacker.Team} {attack.Attacker.Definition.DisplayName} → {target} ({kind}, TN {result.TargetNumber}){shared}\n" +
-                $"{string.Join(", ", dice)}{minimal}{hull} | damage {result.TargetDamage}, self {result.SelfDamage} | checks {result.Checks}{selfChecks}{cover}");
+                $"{string.Join(", ", dice)}{minimal}{flak}{hull} | damage {result.TargetDamage}, self {result.SelfDamage} | checks {result.Checks}{selfChecks}{cover}");
         }
 
         private int CombatD6()

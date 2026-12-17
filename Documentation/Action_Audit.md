@@ -96,6 +96,6 @@ Ground, optional Sprint and Hold use the shared planner for tracked, wheeled and
 | ARS | AS:CE pp. 50–51, 77. Subtract 1 from the vehicle motive check. | Implemented. A VTOL uses +2 before ARS. |
 | AFC / BFC | AS:CE pp. 76–77 and replacement attack modifiers p. 200. Support vehicle fire-control quality. | Existing modifiers reused for VTOL support profiles. |
 | MEL | AS:CE pp. 45–46, 68; v7.02 pp. 8–9. Vehicle requires MEL and may not have used VTOL movement this turn. | Existing physical declaration, with airborne and flight-use gates. |
-| FLK | AS:CE p. 78; v7.02 pp. 15, 26–27. Narrow misses against airborne units or units that used VTOL, WiGE or thrust this turn. MAR requires point designation. | Deferred to weapon-SUA declaration and resolution. Dual-Factor applicability needs a separate decision. |
+| FLK | AS:CE p. 78; v7.02 pp. 15, 26–27. Narrow misses against airborne units or units that used VTOL, WiGE or thrust this turn. MAR requires point designation. | Implemented for Standard and MAR, with the approved Dual-Factor adaptation. Automatic when unambiguous. The allocation model preserves exclusive roll reservations for future manual HT and ammunition choices. |
 | BOMB / VTOL strafing | AS:CE pp. 173–174 and v7.02 p. 26. Optional flight-path declarations and special attack resolution. | Deferred with alternate attack profiles and area effects. |
 | Transport, spotting and electronic warfare | AS:CE pp. 38–41, 75–91; applicable errata. Depend on later subsystem eligibility. | Deferred. |

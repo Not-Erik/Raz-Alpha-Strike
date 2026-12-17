@@ -44,6 +44,27 @@ namespace AlphaStrike.Battlefield
             return false;
         }
 
+        internal DamagePotential RangeAbility(string code, WeaponRange range)
+        {
+            if (range == WeaponRange.Outside) return default;
+            foreach (var tag in Sua)
+            {
+                if (tag.Code == null || !tag.Code.StartsWith(code, StringComparison.Ordinal)) continue;
+                var values = tag.Code.AsSpan(code.Length).Trim();
+                if (!values.IsEmpty && values[0] == '(' && values[^1] == ')') values = values[1..^1];
+                if (values.IsEmpty || (!char.IsDigit(values[0]) && values[0] is not ('-' or '–' or '—'))) continue;
+                for (int index = 0; index < (int)range; index++)
+                {
+                    int slash = values.IndexOf('/');
+                    if (slash < 0) return default;
+                    values = values[(slash + 1)..];
+                }
+                int end = values.IndexOf('/');
+                return DamagePotential.Parse(end < 0 ? values : values[..end]);
+            }
+            return default;
+        }
+
         public bool AllowsPhysical(PhysicalAttackIntent intent) => intent switch
         {
             PhysicalAttackIntent.Charge => SupportsGroundBattle && !IsVtol,

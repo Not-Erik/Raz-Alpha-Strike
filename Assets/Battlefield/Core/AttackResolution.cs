@@ -13,18 +13,69 @@ namespace AlphaStrike.Battlefield
         public readonly int Points;
         public readonly bool Minimal;
         internal DamagePotential(int points, bool minimal = false) { Points = points; Minimal = minimal; }
-        internal static DamagePotential Parse(string value) =>
-            value == "0*" ? new DamagePotential(0, true) :
+        internal static DamagePotential Parse(ReadOnlySpan<char> value) =>
+            value.Trim().SequenceEqual("0*") ? new DamagePotential(0, true) :
             new DamagePotential(int.TryParse(value, out int points) ? Math.Max(0, points) : 0);
         public override string ToString() => Minimal ? "0*" : Points.ToString();
+    }
+
+    public enum WeaponRollKind { Standard, Flak, Heat, SpecialAmmunition }
+
+    public readonly struct WeaponRollAllocation
+    {
+        public int Flak { get; }
+        public int Heat { get; }
+        public int SpecialAmmunition { get; }
+
+        private WeaponRollAllocation(int flak, int heat, int ammunition)
+        { Flak = flak; Heat = heat; SpecialAmmunition = ammunition; }
+
+        // Each roll is assigned one designation. Future callers supply the approved
+        // heat and ammunition reservations before allocating what remains.
+        public static bool TryCreate(int rolls, int flakLimit, int flak, int heat, int ammunition, out WeaponRollAllocation result)
+        {
+            result = default;
+            if (flak < 0 || heat < 0 || ammunition < 0 || flak > flakLimit ||
+                (long)flak + heat + ammunition > rolls) return false;
+            result = new WeaponRollAllocation(flak, heat, ammunition);
+            return true;
+        }
+
+        internal WeaponRollKind KindAt(int index, int rolls)
+        {
+            int fromEnd = rolls - 1 - index;
+            if (fromEnd < Flak) return WeaponRollKind.Flak;
+            if (fromEnd < Flak + Heat) return WeaponRollKind.Heat;
+            return fromEnd < Flak + Heat + SpecialAmmunition ? WeaponRollKind.SpecialAmmunition : WeaponRollKind.Standard;
+        }
+    }
+
+    public readonly struct AttackOdds
+    {
+        public double DamageChance { get; }
+        public double ExpectedDamage { get; }
+        public int MinimumDamage { get; }
+        public int MaximumDamage { get; }
+
+        internal AttackOdds(double damageChance, double expected, int minimum, int maximum)
+        { DamageChance = damageChance; ExpectedDamage = expected; MinimumDamage = minimum; MaximumDamage = maximum; }
     }
 
     public readonly struct AttackDice
     {
         public readonly int First, Second;
         public readonly bool Hit;
-        internal AttackDice(int first, int second, int number)
-        { First = first; Second = second; Hit = first + second >= number; }
+        public WeaponRollKind Designation { get; }
+        public bool FlakNearMiss { get; }
+        internal AttackDice(int first, int second, int number, WeaponRollKind designation = WeaponRollKind.Standard, bool standardFlak = false)
+        {
+            First = first;
+            Second = second;
+            int margin = number - first - second;
+            Hit = margin <= 0;
+            Designation = designation;
+            FlakNearMiss = (standardFlak || designation == WeaponRollKind.Flak) && margin is 1 or 2;
+        }
     }
 
     public sealed class AttackResult
@@ -35,6 +86,8 @@ namespace AlphaStrike.Battlefield
         public IReadOnlyList<AttackDice> Rolls { get; }
         public int Hits { get; }
         public int? MinimalDie { get; }
+        public int? FlakMinimalDie { get; }
+        public int FlakDamage { get; }
         public (int First, int Second)? HullSave { get; }
         public int? SharedPilotDie => Method == AttackMethod.DualFactor ? Rolls[0].First : null;
         public int TargetDamage { get; }
@@ -46,7 +99,7 @@ namespace AlphaStrike.Battlefield
 
         internal AttackResult(AttackDeclaration declaration, AttackMethod method, int number, AttackDice[] rolls,
             int hits, int? minimalDie, int damage, int self, int coverDamage, CriticalTrigger checks, (int, int)? hullSave,
-            CriticalTrigger selfChecks, (int, int)? selfHullSave)
+            CriticalTrigger selfChecks, (int, int)? selfHullSave, int flakDamage = 0, int? flakMinimalDie = null)
         {
             Declaration = declaration;
             Method = method;
@@ -54,6 +107,8 @@ namespace AlphaStrike.Battlefield
             Rolls = Array.AsReadOnly(rolls);
             Hits = hits;
             MinimalDie = minimalDie;
+            FlakDamage = flakDamage;
+            FlakMinimalDie = flakMinimalDie;
             TargetDamage = damage;
             SelfDamage = self;
             CoverBuildingDamage = coverDamage;
@@ -94,16 +149,19 @@ namespace AlphaStrike.Battlefield
             int number = physical?.Number ?? weapon.Number;
             int count = weapon.RollCount(method);
             var rolls = new AttackDice[count];
-            int hits = 0, coverDamage = 0;
+            int hits = 0, coverDamage = 0, flakDamage = 0;
             bool minimalToCover = false, naturalTwelve = false;
             int? pilot = method == AttackMethod.DualFactor ? die() : null;
             for (int i = 0; i < rolls.Length; i++)
             {
-                var roll = new AttackDice(pilot ?? die(), die(), number);
+                var designation = method == AttackMethod.Standard ? WeaponRollKind.Standard : weapon.Allocation.KindAt(i, count);
+                var roll = new AttackDice(pilot ?? die(), die(), number, designation,
+                    !physical.HasValue && method == AttackMethod.Standard && weapon.FlakAvailable);
                 rolls[i] = roll;
                 if (!roll.Hit)
                 {
-                    if (!physical.HasValue && weapon.CoverBuilding.HasValue && number - roll.First - roll.Second <= 2)
+                    if (roll.FlakNearMiss && method != AttackMethod.Standard) flakDamage++;
+                    if (!roll.FlakNearMiss && !physical.HasValue && weapon.CoverBuilding.HasValue && number - roll.First - roll.Second <= 2)
                     {
                         if (weapon.Damage.Minimal && i == 0) minimalToCover = true;
                         else coverDamage += method == AttackMethod.Standard ? weapon.Damage.Points : 1;
@@ -114,7 +172,8 @@ namespace AlphaStrike.Battlefield
                 naturalTwelve |= roll.First == 6 && roll.Second == 6;
             }
 
-            int? minimal = !physical.HasValue && weapon.Damage.Minimal && (rolls[0].Hit || minimalToCover) ? die() : null;
+            bool normalMinimal = !physical.HasValue && weapon.Damage.Minimal && rolls[0].Designation != WeaponRollKind.Flak;
+            int? minimal = normalMinimal && (rolls[0].Hit || minimalToCover) ? die() : null;
             int minimalDamage = minimal >= 4 ? 1 : 0;
             if (minimalToCover) coverDamage += minimalDamage;
             int damage = 0;
@@ -124,11 +183,19 @@ namespace AlphaStrike.Battlefield
                 else if (method == AttackMethod.Standard)
                     damage = weapon.Damage.Minimal ? weapon.ModifyDamage(minimalDamage + weapon.BonusDamage) : weapon.MaximumDamage;
                 else
-                    damage = hits - (weapon.Damage.Minimal && rolls[0].Hit ? 1 - minimalDamage : 0);
+                    damage = hits - (normalMinimal && rolls[0].Hit ? 1 - minimalDamage : 0);
             }
+            int? flakMinimal = null;
+            if (method == AttackMethod.Standard && rolls[0].FlakNearMiss)
+            {
+                if (weapon.FlakRating.Minimal) flakMinimal = die();
+                flakDamage = weapon.ModifyDamage(weapon.FlakRating.Minimal ? flakMinimal >= 4 ? 1 : 0 : weapon.FlakRating.Points);
+            }
+            damage += flakDamage;
+
             int self = (hits > 0 ? physical?.SelfOnHit : physical?.SelfOnMiss) ?? 0;
             int depth = physical?.TargetWaterDepth ?? (weapon.PartiallySubmerged ? 1 : weapon.SubmergedTarget ? 2 : 0);
-            var checks = DamageChecks(attack.Target, damage, depth, hits > 0 && weapon.Damage.Minimal, die, out var hullSave);
+            var checks = DamageChecks(attack.Target, damage, depth, normalMinimal && rolls[0].Hit, die, out var hullSave);
             if (attack.Target != null)
             {
                 if (damage > 0 && naturalTwelve) checks |= CriticalTrigger.NaturalTwelve;
@@ -136,7 +203,7 @@ namespace AlphaStrike.Battlefield
             }
             var selfChecks = DamageChecks(attack.Attacker, self, physical?.AttackerWaterDepth ?? 0, false, die, out var selfSave);
             return new AttackResult(attack, method, number, rolls, hits, minimal, damage, self,
-                coverDamage, checks, hullSave, selfChecks, selfSave);
+                coverDamage, checks, hullSave, selfChecks, selfSave, flakDamage, flakMinimal);
         }
 
         private static CriticalTrigger DamageChecks(UnitState unit, int damage, int depth, bool minimalHit, Func<int> die,

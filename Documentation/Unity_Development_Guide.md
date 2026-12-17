@@ -290,3 +290,7 @@ With the main Editor open, run the existing Pipeline recompile and Edit/Play Mod
 Open Menu > Mixed ground scenario. Select the allied VTOL scout or the enemy amphibious VTOL on its activation. Use −/+ to set an absolute altitude, or tap the center readout to toggle landing. Amber cells are legal destinations. Red outlines and the crash label mark deliberate unsafe landings. Click a destination to lock the route, then Space or the normal press-and-release facing gesture to confirm. Hold preserves position and altitude. Select an airborne model in Combat or cycle targets to verify the LOS endpoint and airborne modifier.
 
 Run the same Pipeline recompile and Edit/Play Mode suites with the `AlphaStrike.Battlefield` filter, then build `StandaloneWindows64` to `D:/UnityDev/AlphaStrike-Artifacts/Phase2E2/AlphaStrike.exe`.
+
+### FLK testing
+
+In the mixed ground scenario, select the Allied tracked tank in Combat and target an opposing airborne or newly landed VTOL. The detailed shot panel shows the range-specific FLK damage or assigned point rolls, damage chance and average damage. The log identifies FLK near misses separately. Change the next battle's attack method in Menu, then start a new mixed battle to compare Standard, MAR and Dual-Factor.

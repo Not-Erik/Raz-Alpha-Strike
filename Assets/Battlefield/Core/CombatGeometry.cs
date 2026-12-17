@@ -8,7 +8,9 @@ namespace AlphaStrike.Battlefield
     public readonly struct AttackPreview
     {
         public bool Legal => Reason == null;
-        public string Reason { get; }
+        private readonly string reason;
+        private readonly AttackMethod method;
+        public string Reason => reason ?? (Number > 12 && (Number > 14 || !FlakAvailable) ? "Target number exceeds 12." : null);
         public int Distance { get; }
         public WeaponRange Range { get; }
         public int Skill { get; }
@@ -20,6 +22,12 @@ namespace AlphaStrike.Battlefield
         public int Water { get; }
         public int Secondary { get; }
         public DamagePotential Damage { get; }
+        public DamagePotential FlakRating { get; }
+        public WeaponRollAllocation Allocation { get; }
+        private readonly int heatRollLimit;
+        public bool HasCompetingDesignation => heatRollLimit > 0 && FlakRating.Points > 0 &&
+            (long)FlakRating.Points + heatRollLimit > RollCount(AttackMethod.MultipleAttackRolls);
+        public bool FlakAvailable => method == AttackMethod.Standard ? FlakRating.Points > 0 || FlakRating.Minimal : Allocation.Flak > 0;
         public bool AirborneTarget { get; }
         public bool SubmergedTarget { get; }
         public bool PartiallySubmerged { get; }
@@ -31,10 +39,15 @@ namespace AlphaStrike.Battlefield
 
         internal AttackPreview(string reason, int distance, WeaponRange range, int skill, int attacker, int target,
             int rangeModifier, int woods, int cover, int water, DamagePotential damage = default,
-            bool submergedTarget = false, int rearBonus = 0, bool halveDamage = false, int secondary = 0, bool partiallySubmerged = false, Hex? coverBuilding = null, int minimalBonus = 0, bool airborneTarget = false)
+            bool submergedTarget = false, int rearBonus = 0, bool halveDamage = false, int secondary = 0, bool partiallySubmerged = false, Hex? coverBuilding = null, int minimalBonus = 0, bool airborneTarget = false, DamagePotential flak = default, int heatRollLimit = 0,
+            AttackMethod method = AttackMethod.Standard, WeaponRollAllocation allocation = default)
         {
             this.minimalBonus = minimalBonus;
-            Reason = reason;
+            this.reason = reason;
+            this.method = method;
+            FlakRating = flak;
+            this.heatRollLimit = heatRollLimit;
+            Allocation = allocation;
             Distance = distance;
             Range = range;
             Skill = skill;
@@ -55,14 +68,37 @@ namespace AlphaStrike.Battlefield
         }
 
         internal AttackPreview Allocate(int points, int secondary) =>
-            new AttackPreview(Number + secondary > 12 ? "Target number exceeds 12." : Reason,
+            new AttackPreview(reason,
                 Distance, Range, Skill, Attacker, Target, DistanceModifier, Woods, Cover, Water,
-                new DamagePotential(points), SubmergedTarget, RearBonus, HalveDamage, secondary, PartiallySubmerged, CoverBuilding, airborneTarget: AirborneTarget);
+                new DamagePotential(points), SubmergedTarget, RearBonus, HalveDamage, secondary, PartiallySubmerged, CoverBuilding,
+                airborneTarget: AirborneTarget, flak: FlakRating, heatRollLimit: heatRollLimit, method: method);
 
         internal AttackPreview WithOverheat(int points) =>
-            new AttackPreview(Reason, Distance, Range, Skill, Attacker, Target, DistanceModifier, Woods, Cover, Water,
+            new AttackPreview(reason, Distance, Range, Skill, Attacker, Target, DistanceModifier, Woods, Cover, Water,
                 Damage.Minimal ? Damage : new DamagePotential(Damage.Points + points), SubmergedTarget,
-                RearBonus, HalveDamage, Secondary, PartiallySubmerged, CoverBuilding, Damage.Minimal ? points : 0, AirborneTarget);
+                RearBonus, HalveDamage, Secondary, PartiallySubmerged, CoverBuilding, Damage.Minimal ? points : 0, AirborneTarget,
+                FlakRating, heatRollLimit, method);
+
+        internal int FlakRollLimit(int availableRating) => Math.Min(availableRating, RollCount(AttackMethod.MultipleAttackRolls));
+
+        internal AttackPreview WithAllocation(AttackMethod attackMethod, int? flakRolls = null, int? availableRating = null)
+        {
+            var allocation = default(WeaponRollAllocation);
+            if (attackMethod == AttackMethod.Standard)
+            {
+                if (flakRolls is not (null or 0)) return Unavailable("FLK roll designation requires a point-roll method.");
+            }
+            else
+            {
+                int limit = Math.Min(FlakRating.Points, availableRating ?? FlakRating.Points);
+                int assigned = flakRolls ?? (HasCompetingDesignation ? 0 : FlakRollLimit(limit));
+                if (!WeaponRollAllocation.TryCreate(RollCount(attackMethod), limit, assigned, 0, 0, out allocation))
+                    return Unavailable("FLK designation exceeds the available rating or rolls.");
+            }
+            return new AttackPreview(reason, Distance, Range, Skill, Attacker, Target, DistanceModifier, Woods, Cover, Water,
+                Damage, SubmergedTarget, RearBonus, HalveDamage, Secondary, PartiallySubmerged, CoverBuilding,
+                minimalBonus, AirborneTarget, FlakRating, heatRollLimit, attackMethod, allocation);
+        }
 
         private readonly int minimalBonus;
         internal int BonusDamage => RearBonus + minimalBonus;
@@ -77,29 +113,52 @@ namespace AlphaStrike.Battlefield
 
         public double PointHitChance => Hits / 36.0;
 
-        public double DamageChance(AttackMethod method)
+        public double DamageChance(AttackMethod method) => Outcome(method).DamageChance;
+        public int MinimumDamage(AttackMethod method) => Outcome(method).MinimumDamage;
+
+        public double FlakPointChance => Legal && Allocation.Flak > 0
+            ? CombatGeometry.SuccessfulRolls(Number - 2) / 36.0 : 0;
+
+        public AttackOdds Outcome(AttackMethod method)
         {
-            if (!Legal) return 0;
-            if (!Damage.Minimal) return HitChance(method);
-            if (method == AttackMethod.Standard) return PointHitChance * (BonusDamage > 0 ? 1 : 0.5);
-            int otherPoints = RollCount(method) - 1;
-            if (method == AttackMethod.MultipleAttackRolls)
-                return 1 - (1 - PointHitChance / 2) * Math.Pow(1 - PointHitChance, otherPoints);
-            double chance = 0;
-            for (int pilot = 1; pilot <= 6; pilot++)
+            if (!Legal) return default;
+            double hit = PointHitChance;
+            double flak = CombatGeometry.SuccessfulRolls(Number - 2) / 36.0;
+            if (method == AttackMethod.Standard)
             {
-                double hit = Math.Clamp(7.0 + pilot - Number, 0, 6) / 6;
-                chance += 1 - (1 - hit / 2) * Math.Pow(1 - hit, otherPoints);
+                double near = FlakAvailable ? flak - hit : 0;
+                int maxOnFlak = ModifyDamage(FlakRating.Minimal ? 1 : FlakRating.Points);
+                int minOnFlak = FlakRating.Minimal ? 0 : maxOnFlak;
+                double chance = hit * PositiveChance(MinimumDamageOnHit, MaximumDamage) +
+                    near * PositiveChance(minOnFlak, maxOnFlak);
+                double expected = hit * (MinimumDamageOnHit + MaximumDamage) / 2 +
+                    near * (minOnFlak + maxOnFlak) / 2;
+                int min = 1 - hit - near > 1e-10 ? 0 :
+                    hit == 0 ? minOnFlak : near == 0 ? MinimumDamageOnHit : Math.Min(MinimumDamageOnHit, minOnFlak);
+                int max = Math.Max(hit > 0 ? MaximumDamage : 0, near > 0 ? maxOnFlak : 0);
+                return new AttackOdds(chance, expected, min, max);
             }
-            return chance / 6;
+
+            int flakRolls = Allocation.Flak;
+            int normalRolls = RollCount(method) - flakRolls;
+            int minimal = Damage.Minimal && normalRolls > 0 ? 1 : 0;
+            normalRolls -= minimal;
+            double noDamage = NoPointDamage(hit, flak, normalRolls, flakRolls, minimal);
+            if (method == AttackMethod.DualFactor)
+            {
+                noDamage = 0;
+                for (int pilot = 1; pilot <= 6; pilot++)
+                    noDamage += NoPointDamage(Math.Clamp(7.0 + pilot - Number, 0, 6) / 6,
+                        Math.Clamp(9.0 + pilot - Number, 0, 6) / 6, normalRolls, flakRolls, minimal) / 6;
+            }
+            return new AttackOdds(1 - noDamage, hit * (normalRolls + 0.5 * minimal) + flak * flakRolls,
+                (hit == 1 ? normalRolls : 0) + (flak == 1 ? flakRolls : 0),
+                (hit > 0 ? normalRolls + minimal : 0) + (flak > 0 ? flakRolls : 0));
         }
 
-        public int MinimumDamage(AttackMethod method)
-        {
-            if (!Legal || Number > 2) return 0;
-            if (!Damage.Minimal) return MaximumDamage;
-            return method == AttackMethod.Standard ? ModifyDamage(BonusDamage) : RollCount(method) - 1;
-        }
+        private static double PositiveChance(int min, int max) => min > 0 ? 1 : max > 0 ? 0.5 : 0;
+        private static double NoPointDamage(double hit, double flak, int normalRolls, int flakRolls, int minimal) =>
+            Math.Pow(1 - hit, normalRolls) * Math.Pow(1 - flak, flakRolls) * (1 - hit * minimal / 2);
 
         internal static AttackPreview Unavailable(string reason) =>
             new AttackPreview(reason, 0, WeaponRange.Outside, 0, 0, 0, 0, 0, 0, 0);
@@ -188,13 +247,14 @@ namespace AlphaStrike.Battlefield
             int rear = building ? 0 : RearBonus(unit, attacker.Position);
             var range = RangeOf(distance, sight.Underwater);
             var potential = attacker.WeaponDamage(range);
+            var flak = unit?.QualifiesForFlak == true ? attacker.AbilityDamage("FLK", range) : default;
+            var heat = attacker.AbilityDamage("HT", range);
             int attackModifier = attacker.Movement == MovementMode.Jump ? 2 :
                 attacker.Movement == MovementMode.Standstill || !attacker.CanMove ? -1 : 0;
             attackModifier += attacker.WeaponAttackPenalty + profile.FireControlPenalty;
             int targetModifier = building ? -4 : TargetModifier(unit);
             int rangeModifier = range == WeaponRange.Medium ? 2 : range == WeaponRange.Long ? 4 : 0;
             int woods = sight.Woods ? 1 : 0, cover = sight.Cover ? 1 : 0, water = sight.Underwater ? 1 : 0;
-            int number = profile.Skill + attackModifier + targetModifier + rangeModifier + woods + cover + water;
             string reason = sight.BlockedBy;
             if (reason == null)
             {
@@ -202,11 +262,10 @@ namespace AlphaStrike.Battlefield
                 else if (range == WeaponRange.Outside) reason = "Beyond weapon range.";
                 else if (potential.Points == 0 && !potential.Minimal)
                     reason = "No weapon damage at this range.";
-                else if (number > 12) reason = "Target number exceeds 12.";
             }
             return new AttackPreview(reason, distance, range, profile.Skill, attackModifier, targetModifier,
                 rangeModifier, woods, cover, water, potential, submerged, rear, halve,
-                partiallySubmerged: depth > 0 && !submerged, coverBuilding: sight.CoverBuilding, airborneTarget: unit?.Airborne == true);
+                partiallySubmerged: depth > 0 && !submerged, coverBuilding: sight.CoverBuilding, airborneTarget: unit?.Airborne == true, flak: flak, heatRollLimit: heat.Minimal ? 1 : heat.Points);
         }
 
         internal static bool HasAbility(UnitProfile profile, string code) => profile?.HasAbility(code) == true;

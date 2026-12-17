@@ -4,6 +4,7 @@ using System.Collections.Generic;
 namespace AlphaStrike.Battlefield
 {
     public enum Team { Allied, Enemy }
+    public enum AirMovement { None, Vtol, WiGe, Thrust }
     public enum PhysicalAttackIntent { None, Charge, Dfa, Standard, Mel }
     public enum MovementMode { None, Standstill, Ground, Minimum, Immobile, Sprint, Jump }
 
@@ -45,7 +46,9 @@ namespace AlphaStrike.Battlefield
         public HexDirection Facing { get; private set; }
         public int? Altitude { get; private set; }
         public bool Airborne => Altitude.HasValue;
-        public bool UsedVtolMovement { get; private set; }
+        public AirMovement AirMovementThisTurn { get; private set; }
+        public bool UsedVtolMovement => AirMovementThisTurn == AirMovement.Vtol;
+        public bool QualifiesForFlak => Airborne || AirMovementThisTurn is AirMovement.Vtol or AirMovement.WiGe or AirMovement.Thrust;
         internal int LevelOn(Tile tile) => Altitude ?? GroundMovement.Level(tile, Definition.Profile);
         internal void Crash() { Altitude = null; PermanentGroundMove = 0; JumpTmm = 0; }
         public bool HasActed { get; private set; }
@@ -92,7 +95,7 @@ namespace AlphaStrike.Battlefield
             HasActed = false;
             Movement = MovementMode.None;
             MovementAttackIntent = PhysicalAttackIntent.None;
-            UsedVtolMovement = false;
+            AirMovementThisTurn = AirMovement.None;
         }
 
         internal void ApplyMove(Hex hex, HexDirection facing, MovementMode mode, PhysicalAttackIntent intent = PhysicalAttackIntent.None,
@@ -106,7 +109,8 @@ namespace AlphaStrike.Battlefield
             if (flight.HasValue)
             {
                 Altitude = flight.Value.Altitude;
-                UsedVtolMovement = mode is MovementMode.Ground or MovementMode.Sprint or MovementMode.Minimum;
+                if (mode is MovementMode.Ground or MovementMode.Sprint or MovementMode.Minimum)
+                    AirMovementThisTurn = AirMovement.Vtol;
             }
         }
 
@@ -151,9 +155,13 @@ namespace AlphaStrike.Battlefield
         private static DamagePotential ReduceDamage(DamagePotential value, int hits) => hits == 0
             ? value : new DamagePotential(Math.Max(0, value.Points - hits), value.Points == hits);
 
-        public DamagePotential WeaponDamage(WeaponRange range)
+        public DamagePotential WeaponDamage(WeaponRange range) => EffectiveWeaponDamage(Definition.PrintedWeaponDamage(range));
+
+        public DamagePotential AbilityDamage(string code, WeaponRange range) =>
+            EffectiveWeaponDamage(Definition.Profile?.RangeAbility(code, range) ?? default);
+
+        private DamagePotential EffectiveWeaponDamage(DamagePotential printed)
         {
-            var printed = Definition.PrintedWeaponDamage(range);
             int hits = Readout.Received(CriticalKind.Weapon);
             if (Definition.Profile?.IsVehicle != true || Readout.Received(CriticalKind.Engine) == 0)
                 return ReduceDamage(printed, hits);

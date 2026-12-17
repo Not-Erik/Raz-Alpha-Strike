@@ -111,3 +111,7 @@ Added IndustrialMechs and tracked, wheeled and hover combat/support vehicles to 
 ## 2026-12-17 - Phase 2E.2 VTOL vehicles
 
 Added altitude-aware VTOL routes, takeoff and landing, crash effects and vehicle motive integration. Mixed-unit testing now includes two VTOL profiles with ground-level team bases, flight playback, altitude controls and altitude-aware targeting. The VTOL SUA matrix records AMP, ARS, fire control, MEL restrictions and deferred weapon/transport abilities.
+
+### Phase 2E.2 FLK completion
+
+Added FLK damage for Standard and exclusive FLK roll designations for MAR and the approved Dual-Factor adaptation. Air-movement history, split-fire budgets, exact damage odds, expected damage and combat logs share the authoritative attack preview. The mixed fixture's tracked tank carries test FLK.

@@ -13,5 +13,8 @@
   "mediumDamage": "2",
   "longDamage": "1",
   "armor": 5,
-  "structure": 3
+  "structure": 3,
+  "sua": [
+    { "code": "FLK2/1/0", "explanation": "Flak. Against eligible air targets, a miss by one or two can still deal damage." }
+  ]
 }

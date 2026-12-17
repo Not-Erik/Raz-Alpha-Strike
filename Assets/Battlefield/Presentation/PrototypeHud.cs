@@ -281,15 +281,25 @@ namespace AlphaStrike.Battlefield
             if (!preview.HasValue) return;
             var p = preview.Value;
             declareShot.interactable = p.Legal;
+            var outcome = p.Outcome(turn.Method);
             string odds = turn.Method == AttackMethod.Standard ? $"{p.HitChance(turn.Method):P1} hit" :
-                $"{p.DamageChance(turn.Method):P1} deal damage · {p.PointHitChance:P1} per point";
+                $"{outcome.DamageChance:P1} deal damage · {p.PointHitChance:P1} per point";
             string damage = turn.Method == AttackMethod.Standard
                 ? p.Damage.Minimal ? $"{p.MinimumDamageOnHit}–{p.MaximumDamage} (0*)" : p.MaximumDamage.ToString()
-                : $"{p.MinimumDamage(turn.Method)}–{p.MaximumDamage}";
+                : $"{outcome.MinimumDamage}–{outcome.MaximumDamage}";
+            string flak = "";
+            if (p.Legal && p.FlakAvailable)
+            {
+                damage = DamageRange(outcome.MinimumDamage, outcome.MaximumDamage);
+                flak = turn.Method == AttackMethod.Standard
+                    ? $"\nFLK {p.FlakRating} on near miss · {outcome.DamageChance:P1} deal damage"
+                    : $"\nFLK {p.Allocation.Flak} rolls · {p.FlakPointChance:P1} per FLK point";
+                flak += $" · Avg {outcome.ExpectedDamage:0.00}";
+            }
             SetShotText($"{target} - {p.Distance} hex{(p.Distance == 1 ? "" : "es")} - {p.Range.ToString().ToLowerInvariant()}\n" +
                 $"SK {p.Skill}  Att {p.Attacker:+0;-0;0}  Tgt {p.Target:+0;-0;0}{(p.AirborneTarget ? " (Airborne +1)" : "")}  Rng +{p.DistanceModifier}\n" +
                 $"Woods +{p.Woods}  Cover +{p.Cover}  Water +{p.Water}\n" +
-                $"TN {p.Number}  •  {odds}  •  Damage {damage}" +
+                $"TN {p.Number}  •  {odds}  •  Damage {damage}" + flak +
                 (p.Legal ? "" : $"\n{p.Reason}"));
         }
 
@@ -444,13 +454,16 @@ namespace AlphaStrike.Battlefield
         internal string AttackTip(AttackPreview attack)
         {
             if (!attack.Legal) return "0.0% · 0 DMG";
-            bool standard = turn.Method == AttackMethod.Standard;
-            return CompactAttack(standard ? attack.HitChance(turn.Method) : attack.DamageChance(turn.Method),
-                standard ? attack.MinimumDamageOnHit : attack.MinimumDamage(turn.Method), attack.MaximumDamage);
+            var outcome = attack.Outcome(turn.Method);
+            if (turn.Method == AttackMethod.Standard && !attack.FlakAvailable)
+                return CompactAttack(attack.HitChance(turn.Method), attack.MinimumDamageOnHit, attack.MaximumDamage);
+            return CompactAttack(outcome.DamageChance, outcome.MinimumDamage, outcome.MaximumDamage);
         }
 
         internal static string CompactAttack(double odds, int min, int max) =>
-            $"{odds * 100:F1}% · {(min == max ? max.ToString() : $"{min}–{max}")} DMG";
+            $"{odds * 100:F1}% · {DamageRange(min, max)} DMG";
+
+        private static string DamageRange(int min, int max) => min == max ? max.ToString() : $"{min}–{max}";
 
         internal void ShowFloatingAttack(Vector3 screen, string value, float clearancePixels = 28)
         {

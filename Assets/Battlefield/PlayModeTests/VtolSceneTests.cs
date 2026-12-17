@@ -79,6 +79,26 @@ namespace AlphaStrike.Battlefield
             Assert.That(line.GetPosition(1).y, Is.EqualTo(4 * BattlefieldView.ElevationStep + UnitPiece.BaseHeight).Within(0.001f));
         }
 
+        [UnityTest]
+        public IEnumerator TrackedFixtureShowsFlakOddsAndExpectedDamageAgainstAirborneVtol()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            Click("Menu");
+            Click("Mixed ground scenario");
+            yield return null;
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
+            for (int slot = 0; slot < 8; slot++) Assert.That(view.CombatShortcut(true), Is.True);
+            var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
+            view.SelectUnit(pieces.Single(piece => piece.State.Definition.Id == "ground-tracked"), 5);
+            var utility = pieces.Single(piece => piece.State.Definition.Id == "vtol-support-test");
+            var collider = utility.transform.Find("Model pivot").GetComponent<BoxCollider>();
+            Vector2 screen = Camera.main.WorldToScreenPoint(collider.transform.TransformPoint(collider.center));
+            view.PressBoard(screen, 12, 6);
+            string shot = GameObject.Find("Shot details").GetComponent<Text>().text;
+            Assert.That(shot, Does.Contain("VTL-AMP").And.Contain("FLK 1 on near miss").And.Contain("Avg"));
+        }
+
         private static void Click(string name) => GameObject.Find(name).GetComponent<Button>().onClick.Invoke();
     }
 }
