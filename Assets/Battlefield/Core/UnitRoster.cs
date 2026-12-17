@@ -16,6 +16,7 @@ namespace AlphaStrike.Battlefield
         public int JumpMove { get; }
         public UnitProfile Profile { get; }
         public TransportCapacity Transport { get; }
+        public SpecialMunitions Munitions { get; }
 
         public DamagePotential PrintedWeaponDamage(WeaponRange range) => DamagePotential.Parse(range switch
         {
@@ -25,7 +26,8 @@ namespace AlphaStrike.Battlefield
             _ => null
         });
 
-        public UnitDefinition(string id, string displayName, int groundMove = 0, UnitProfile profile = null, int jumpMove = 0, decimal cargoConvertedToInfantry = 0)
+        public UnitDefinition(string id, string displayName, int groundMove = 0, UnitProfile profile = null, int jumpMove = 0, decimal cargoConvertedToInfantry = 0,
+            SpecialMunitions munitions = SpecialMunitions.None)
         {
             if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(displayName))
                 throw new ArgumentException("Unit definitions require an ID and display name.");
@@ -35,6 +37,7 @@ namespace AlphaStrike.Battlefield
             JumpMove = profile == null || profile.IsMech || profile.IsInfantry ? jumpMove : 0;
             Profile = profile;
             Transport = new TransportCapacity(profile, cargoConvertedToInfantry);
+            Munitions = munitions;
             Id = id;
             DisplayName = displayName;
         }
@@ -110,7 +113,9 @@ namespace AlphaStrike.Battlefield
         public int Overheat { get; }
         public int MaxArmor { get; }
         public int MaxStructure { get; }
-        public int GroundMove => Math.Max(0, PermanentGroundMove - 2 * (int)Readout.Heat - TransportMovePenalty);
+        public int GroundMove => Math.Max(0, PermanentGroundMove - 2 * (int)Readout.Heat - TransportMovePenalty + TsmMoveBonus);
+        private int TsmMoveBonus => Readout.Heat != HeatStage.Cool && Definition.Profile?.HasAbility("TSM") == true
+            ? Readout.Heat == HeatStage.One ? 4 : 2 : 0;
         internal int PermanentGroundMove { get; private set; }
         private int permanentJumpMove;
         public int JumpMove => Math.Max(0, permanentJumpMove - TransportMovePenalty);
@@ -124,6 +129,8 @@ namespace AlphaStrike.Battlefield
         public int WeaponAttackPenalty => (int)Readout.Heat + 2 * Readout.Received(CriticalKind.FireControl);
         public string PilotName { get; }
         public bool IsDestroyed { get; private set; }
+        public bool ArmorAbilitiesActive { get; internal set; }
+        public bool ArmoredComponentsSpent { get; internal set; }
         internal bool Lethal => MaxStructure > 0 && Readout.Structure == 0;
         internal void Destroy() { IsDestroyed = true; UpdateReadout(0, 0); }
         internal bool CanMove => CanAttack && (GroundMove > 0 || JumpMove > 0);
@@ -186,6 +193,7 @@ namespace AlphaStrike.Battlefield
                     snapshot.Value.Received(CriticalKind.Engine), snapshot.Value.Received(CriticalKind.FireControl),
                     snapshot.Value.Received(CriticalKind.Movement), snapshot.Value.Received(CriticalKind.Weapon), MaxArmor, MaxStructure)
                 : new UnitReadout(profile, MaxArmor, MaxStructure, maxArmor: MaxArmor, maxStructure: MaxStructure);
+            ArmorAbilitiesActive = Readout.Armor > 0;
             PermanentGroundMove = definition.GroundMove;
             permanentJumpMove = definition.JumpMove;
             JumpTmm = profile?.Tmm ?? 0;

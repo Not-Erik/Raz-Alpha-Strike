@@ -3,6 +3,7 @@
   "name": "Test Bay Carrier",
   "variant": "TRN-TST",
   "kind": 3,
+  "munitions": 2,
   "motive": 1,
   "groundMove": 12,
   "pv": 0,
@@ -16,6 +17,8 @@
   "structure": 3,
   "cargoConvertedToInfantry": 2,
   "sua": [
+    { "code": "IF2", "explanation": "May attack indirectly with a friendly spotter." },
+    { "code": "LRM1/1/1", "explanation": "May use the long-range missile weapon profile." },
     {
       "code": "IT2",
       "explanation": "Two printed infantry capacity points. The prebattle CT conversion adds one."

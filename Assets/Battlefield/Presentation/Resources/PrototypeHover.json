@@ -3,6 +3,7 @@
   "name": "Hover Test Scout",
   "variant": "HVR-TST",
   "kind": 2,
+  "munitions": 3,
   "motive": 3,
   "groundMove": 14,
   "pv": 0,
@@ -15,6 +16,8 @@
   "armor": 4,
   "structure": 2,
   "sua": [
+    { "code": "RCA", "explanation": "Halves damage from FLK near misses while its reactive armor remains." },
+    { "code": "SRM1/1", "explanation": "May use the short-range missile weapon profile." },
     {
       "code": "ARS",
       "explanation": "Armored motive system. Subtract 1 from the motive damage roll."

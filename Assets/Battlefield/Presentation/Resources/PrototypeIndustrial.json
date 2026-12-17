@@ -17,6 +17,8 @@
   "armor": 4,
   "structure": 4,
   "sua": [
+    { "code": "HT1/1/1", "explanation": "At Long range, fire an HT-only attack." },
+    { "code": "I-TSM", "explanation": "Adds one Standard or MEL damage and +2 physical TN." },
     {
       "code": "MEL",
       "explanation": "Melee equipment. Uses Size +1 damage for a melee attack."

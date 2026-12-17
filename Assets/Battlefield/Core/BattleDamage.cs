@@ -34,12 +34,13 @@ namespace AlphaStrike.Battlefield
                     if (remaining == 0) checks &= result.TargetHeat > 0 ? CriticalTrigger.AntiMech : CriticalTrigger.None;
                 }
             }
-            Allocate(target, remaining, checks, targetDepth);
+            Allocate(target, remaining, checks, targetDepth, !result.Declaration.Physical.HasValue &&
+                result.Declaration.Weapon.Defense.PiercingEnergy);
             Allocate(result.Declaration.Attacker, result.SelfDamage, result.SelfChecks,
                 result.Declaration.Physical?.AttackerWaterDepth ?? 0);
         }
 
-        private void Allocate(UnitState unit, int damage, CriticalTrigger checks, int depth = 0)
+        private void Allocate(UnitState unit, int damage, CriticalTrigger checks, int depth = 0, bool reengineered = false)
         {
             if (unit?.Definition.Profile == null || unit.IsDestroyed || unit.Lethal) return;
             var before = unit.Readout;
@@ -54,16 +55,22 @@ namespace AlphaStrike.Battlefield
             else if (structure > 0 && !unit.Lethal) checks |= CriticalTrigger.Structure;
             foreach (var trigger in new[] { CriticalTrigger.NaturalTwelve, CriticalTrigger.Structure,
                 CriticalTrigger.BarrierArmor, CriticalTrigger.HullBreach, CriticalTrigger.DeathFromAbove, CriticalTrigger.AntiMech })
-                if ((checks & trigger) != 0) QueueCritical(unit, trigger.ToString());
+                if ((checks & trigger) != 0) QueueCritical(unit, trigger.ToString(), reengineered);
             if (damage > 0 && !unit.Lethal && unit.Definition.Profile.IsVehicle) QueueMotive(unit);
             if (unit.Lethal || (depth >= 2 && damage > 0 && unit.Readout.Armor == 0))
                 pending.Add((unit, Effect.Destroy));
         }
 
-        private void QueueCritical(UnitState unit, string trigger)
+        private void QueueCritical(UnitState unit, string trigger, bool reengineered)
         {
-            pending.Add((unit, Roll(unit, trigger)));
-            if (unit.Definition.Profile.Kind == UnitKind.IndustrialMech) pending.Add((unit, Roll(unit, trigger)));
+            if (!unit.ArmoredComponentsSpent && unit.Definition.Profile.HasAbility("ARM"))
+            {
+                unit.ArmoredComponentsSpent = true;
+                log($"{Name(unit)} ARM absorbs the {trigger} critical check.");
+                return;
+            }
+            pending.Add((unit, Roll(unit, trigger, reengineered)));
+            if (unit.Definition.Profile.Kind == UnitKind.IndustrialMech) pending.Add((unit, Roll(unit, trigger, reengineered)));
         }
 
         private void QueueMotive(UnitState unit)
@@ -83,10 +90,12 @@ namespace AlphaStrike.Battlefield
             pending.Add((unit, effect));
         }
 
-        private Effect Roll(UnitState unit, string trigger)
+        private Effect Roll(UnitState unit, string trigger, bool reengineered = false)
         {
             int first = die(), second = die();
-            int total = first + second;
+            int modifier = (unit.HasArmorAbility("IRA") ? 1 : 0) -
+                (unit.Definition.Profile.HasAbility("CR") ? reengineered ? 1 : 2 : 0);
+            int total = first + second + modifier;
             var effect = unit.Definition.Profile.IsVehicle ? total switch
             {
                 2 => Effect.Ammo, 3 => Effect.CrewStunned, 4 or 5 => Effect.FireControl,
@@ -96,12 +105,14 @@ namespace AlphaStrike.Battlefield
                 2 => Effect.Ammo, 3 or 11 => Effect.Engine, 4 or 10 => Effect.FireControl,
                 6 or 8 => Effect.Weapon, 7 => Effect.Movement, 12 => Effect.Destroy, _ => Effect.None
             };
-            log($"{Name(unit)} critical ({trigger}): {first}+{second} → {effect}.");
+            if (total > 12) effect = Effect.Engine;
+            log($"{Name(unit)} critical ({trigger}, {modifier:+0;-0;0}): {first}+{second} → {effect}.");
             return effect;
         }
 
         internal void Apply(UnitRoster roster, Action<UnitState> removed, Action<UnitState> crashed, Action<UnitState> passengerChanged)
         {
+            RestoreHarJel(roster);
             foreach (var entry in pending)
             {
                 var unit = entry.Unit;
@@ -127,6 +138,22 @@ namespace AlphaStrike.Battlefield
             foreach (var unit in roster.AllUnits)
                 if (unit.IsDestroyed) destroyed.Add(unit);
             foreach (var unit in destroyed) Remove(roster, unit, removed, passengerChanged);
+            foreach (var unit in roster.AllUnits) unit.ArmorAbilitiesActive = unit.Readout.Armor > 0;
+        }
+
+        private void RestoreHarJel(UnitRoster roster)
+        {
+            foreach (var unit in roster.AllUnits)
+            {
+                var profile = unit.Definition.Profile;
+                int armor = unit.Readout.Armor;
+                int repair = profile?.HasAbility("BHJ3") == true ? 2 : profile?.HasAbility("BHJ2") == true ? 1 : 0;
+                if (armor > 0 && repair > 0 && armor < unit.MaxArmor)
+                {
+                    unit.UpdateReadout(Math.Min(unit.MaxArmor, armor + repair), unit.Readout.Structure);
+                    log($"{Name(unit)} HarJel restores {unit.Readout.Armor - armor} armor.");
+                }
+            }
         }
 
         internal void Crash(UnitState unit)

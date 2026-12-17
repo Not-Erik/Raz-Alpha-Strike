@@ -46,6 +46,29 @@ namespace AlphaStrike.Battlefield
             return false;
         }
 
+        public bool HasRatedAbility(string code) =>
+            RangeAbility(code, WeaponRange.Short).Present || RangeAbility(code, WeaponRange.Medium).Present ||
+            RangeAbility(code, WeaponRange.Long).Present;
+
+        internal bool HasTurretAbility(string code)
+        {
+            foreach (var tag in Sua)
+            {
+                if (tag.Code?.StartsWith("TUR(", StringComparison.Ordinal) != true || !tag.Code.EndsWith(")", StringComparison.Ordinal))
+                    continue;
+                var contents = tag.Code.AsSpan(4, tag.Code.Length - 5);
+                while (!contents.IsEmpty)
+                {
+                    int comma = contents.IndexOf(',');
+                    var entry = (comma < 0 ? contents : contents[..comma]).Trim();
+                    if (entry.SequenceEqual(code)) return true;
+                    if (comma < 0) break;
+                    contents = contents[(comma + 1)..];
+                }
+            }
+            return false;
+        }
+
         internal DamagePotential RangeAbility(string code, WeaponRange range)
         {
             if (range == WeaponRange.Outside) return default;
@@ -54,6 +77,9 @@ namespace AlphaStrike.Battlefield
                 if (tag.Code == null || !tag.Code.StartsWith(code, StringComparison.Ordinal)) continue;
                 var values = tag.Code.AsSpan(code.Length).Trim();
                 if (!values.IsEmpty && values[0] == '(' && values[^1] == ')') values = values[1..^1];
+                if (code == "IF") return DamagePotential.Parse(values);
+                int extra = values.IndexOf(',');
+                if (extra >= 0) values = values[..extra];
                 if (values.IsEmpty || (!char.IsDigit(values[0]) && values[0] is not ('-' or '–' or '—'))) continue;
                 for (int index = 0; index < (int)range; index++)
                 {

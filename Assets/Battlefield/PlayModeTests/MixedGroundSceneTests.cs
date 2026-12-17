@@ -132,6 +132,30 @@ namespace AlphaStrike.Battlefield
             Assert.That(carrier.State.Passengers, Is.Empty);
         }
 
+        [UnityTest]
+        public IEnumerator MixedFixtureWeaponSelectorRefreshesAndDeclaresSpecialAttack()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            Click("Menu");
+            Click("Mixed ground scenario");
+            yield return null;
+
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            var phase = GameObject.Find("Turn and phase").GetComponent<Text>();
+            for (int i = 0; i < 12 && phase.text.Contains("Movement"); i++)
+                Assert.That(view.CombatShortcut(true), Is.True);
+            Assert.That(phase.text, Does.Contain("Combat"));
+            var tank = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None)
+                .Single(piece => piece.State.Definition.Id == "ground-tracked");
+            view.SelectUnit(tank, 3);
+            Assert.That(view.Hud.PressAction(1), Is.True);
+            Assert.That(GameObject.Find("Cycle weapon"), Is.Not.Null);
+            Click("Cycle weapon");
+            Assert.That(GameObject.Find("Shot details").GetComponent<Text>().text, Does.Contain("AC").And.Contain("TN "));
+            Assert.That(view.CombatShortcut(false), Is.True);
+            Assert.That(GameObject.Find("Cycle weapon"), Is.Null);
+        }
+
         private static void Click(string name) => GameObject.Find(name).GetComponent<Button>().onClick.Invoke();
     }
 }

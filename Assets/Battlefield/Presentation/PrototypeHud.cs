@@ -20,7 +20,8 @@ namespace AlphaStrike.Battlefield
         private readonly RectTransform canvasRect, top, terrain, drawer, drawerScroll, drawerContent, hint;
         private readonly Text turnText, inspection, drawerTitle, hintText, shotText;
         private readonly RectTransform shot;
-        private RectTransform overheatRow, battleEnd;
+        private RectTransform overheatRow, battleEnd, weaponRow;
+        private Button weaponChoice, heatChoice, flakChoice;
         private Text overheatLabel, battleEndLabel;
         private Button overheatMinus, overheatPlus;
         private readonly Button[] topButtons;
@@ -49,6 +50,7 @@ namespace AlphaStrike.Battlefield
         private Button flightDown, flightUp;
         private Text flightCaption;
         private Button undoButton;
+        private static readonly string[] EffectiveWeaponCodes = { "REAR", "FLK", "LRM", "SRM", "TUR", "TOR", "HT", "IF", "AC" };
         private const string ScaleSetting = "AlphaStrike.TacticalUiScale";
 
         private PrototypeHud(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select, Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn, Action<bool> combatAction, Action cancelTarget)
@@ -284,6 +286,7 @@ namespace AlphaStrike.Battlefield
         {
             shot.gameObject.SetActive(preview.HasValue);
             if (!preview.HasValue && overheatRow != null) overheatRow.gameObject.SetActive(false);
+            if (!preview.HasValue && weaponRow != null) weaponRow.gameObject.SetActive(false);
             if (!preview.HasValue) return;
             var p = preview.Value;
             declareShot.interactable = p.Legal;
@@ -302,10 +305,15 @@ namespace AlphaStrike.Battlefield
                     : $"\nFLK {p.Allocation.Flak} rolls · {p.FlakPointChance:P1} per FLK point";
                 flak += $" · Avg {outcome.ExpectedDamage:0.00}";
             }
+            string special = p.Mode != WeaponMode.Direct ? $"\n{WeaponLabel(p.Mode)}" : "";
+            if (p.Spotter != null) special += $" via {p.Spotter.Definition.Profile.Variant} ({p.IndirectModifier:+0;-0;0} TN)";
+            if (p.AmmunitionTolerance > 0) special += $"\nMiss by {p.AmmunitionTolerance} still hits";
+            if (p.MaximumHeat > 0) special += $"\nHT up to {p.MaximumHeat}";
+            if (p.DefensiveEffects is { Length: > 0 } defenses) special += $"\nDefense {defenses}";
             SetShotText($"{target} - {p.Distance} hex{(p.Distance == 1 ? "" : "es")} - {p.Range.ToString().ToLowerInvariant()}\n" +
                 $"SK {p.Skill}  Att {p.Attacker:+0;-0;0}  Tgt {p.Target:+0;-0;0}{(p.AirborneTarget ? " (Airborne +1)" : "")}  Rng +{p.DistanceModifier}{(p.Stealth > 0 ? $"  (STL +{p.Stealth} in target)" : "")}\n" +
                 $"Woods +{p.Woods}  Cover +{p.Cover}  Water +{p.Water}\n" +
-                $"TN {p.Number}  •  {odds}  •  Damage {damage}" + flak +
+                $"TN {p.Number}  •  {odds}  •  Damage {damage}" + flak + special +
                 (p.Legal ? "" : $"\n{p.Reason}"));
         }
 
@@ -369,6 +377,48 @@ namespace AlphaStrike.Battlefield
             return button;
         }
 
+        internal void ConfigureWeaponChoices(Action cycle, Action heat, Action flak)
+        {
+            weaponRow = HudWidgets.Rect(shot, "Weapon choices");
+            weaponRow.SetSiblingIndex(1);
+            weaponRow.gameObject.AddComponent<HorizontalLayoutGroup>().spacing = 3;
+            weaponRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 26;
+            weaponChoice = HudWidgets.Button(weaponRow, "Cycle weapon", "", cycle);
+            heatChoice = HudWidgets.Button(weaponRow, "Assign heat rolls", "", heat);
+            flakChoice = HudWidgets.Button(weaponRow, "Assign flak rolls", "", flak);
+            weaponRow.gameObject.SetActive(false);
+        }
+
+        internal void ShowWeaponChoices(bool selected, bool alternate, AttackPreview preview)
+        {
+            if (weaponRow == null) return;
+            bool points = selected && turn.Method != AttackMethod.Standard;
+            bool heat = points && (preview.HeatRating.Points > 0 || preview.HeatRating.Minimal) && !preview.HeatOnly;
+            bool flak = points && preview.FlakRating.Points > 0;
+            weaponChoice.gameObject.SetActive(selected && alternate);
+            heatChoice.gameObject.SetActive(heat);
+            flakChoice.gameObject.SetActive(flak);
+            if (selected && alternate) weaponChoice.GetComponentInChildren<Text>().text = WeaponLabel(preview.Mode);
+            if (heat) heatChoice.GetComponentInChildren<Text>().text = $"HT {preview.Allocation.Heat}";
+            if (flak) flakChoice.GetComponentInChildren<Text>().text = $"FLK {preview.Allocation.Flak}";
+            bool show = selected && (alternate || heat || flak);
+            bool changed = weaponRow.gameObject.activeSelf != show;
+            weaponRow.gameObject.SetActive(show);
+            if (changed || show) LayoutShot();
+        }
+
+        private static string WeaponLabel(WeaponMode mode) => mode switch
+        {
+            WeaponMode.Indirect => "Indirect fire",
+            WeaponMode.Autocannon => "AC",
+            WeaponMode.LongRangeMissiles => "LRM",
+            WeaponMode.ShortRangeMissiles => "SRM",
+            WeaponMode.Precision => "Precision AC",
+            WeaponMode.LrmHeatSeeker => "Heat-seeker LRM",
+            WeaponMode.SrmHeatSeeker => "Heat-seeker SRM",
+            _ => mode.ToString()
+        };
+
         internal void ConfigureOverheat(Action<int> change)
         {
             overheatRow = HudWidgets.Rect(shot, "Overheat");
@@ -421,6 +471,7 @@ namespace AlphaStrike.Battlefield
         {
             shot.gameObject.SetActive(true);
             ShowOverheat(0, 0);
+            ShowWeaponChoices(false, false, default);
             declareShot.interactable = confirm;
             string kind = attack.Kind == PhysicalAttackIntent.AntiMech ? "Anti-Mech" : attack.Kind.ToString();
             string heat = attack.HeatOnHit > 0 ? $" · Heat {attack.HeatOnHit}" : "";
@@ -433,6 +484,7 @@ namespace AlphaStrike.Battlefield
         {
             shot.gameObject.SetActive(true);
             ShowOverheat(0, 0);
+            ShowWeaponChoices(false, false, default);
             declareShot.interactable = false;
             SetShotText($"{target}\nOutside physical range or arc.");
         }
@@ -466,9 +518,11 @@ namespace AlphaStrike.Battlefield
             if (!attack.Legal) return "0.0% · 0 DMG";
             var outcome = attack.Outcome(turn.Method);
             if (turn.Method == AttackMethod.Standard && !attack.FlakAvailable)
-                return CompactAttack(attack.HitChance(turn.Method), attack.MinimumDamageOnHit, attack.MaximumDamage);
-            return CompactAttack(outcome.DamageChance, outcome.MinimumDamage, outcome.MaximumDamage);
+                return CompactAttack(attack.HitChance(turn.Method), attack.MinimumDamageOnHit, attack.MaximumDamage) + HeatTip(attack);
+            return CompactAttack(outcome.DamageChance, outcome.MinimumDamage, outcome.MaximumDamage) + HeatTip(attack);
         }
+
+        private static string HeatTip(AttackPreview preview) => preview.MaximumHeat > 0 ? $" · {preview.MaximumHeat} HT" : "";
 
         internal static string CompactAttack(double odds, int min, int max) =>
             $"{odds * 100:F1}% · {DamageRange(min, max)} DMG";
@@ -718,6 +772,7 @@ namespace AlphaStrike.Battlefield
             text.AppendLine((state.MaxArmor > 0 ? $"Armor {state.Readout.Armor}/{state.MaxArmor} · " : "") +
                 $"Structure {state.Readout.Structure}/{state.MaxStructure}");
             text.AppendLine($"Skill {profile.Skill} · Size {profile.Size} · {TacticalUnitCard.MovementStats(state, " hex")} · {TacticalUnitCard.TmmStats(state, includeJump: true)}");
+            if (definition.Munitions != SpecialMunitions.None) text.AppendLine($"Equipped ammo: {definition.Munitions}");
             text.AppendLine(TacticalUnitCard.DamageStats(state) + (state.TracksHeat ? $" · Overheat {state.Overheat}" : ""));
             if (profile.IsVehicle) text.AppendLine($"Motive hits {state.MotiveHits}" + (state.CrewStunned ? " · Crew stunned" : ""));
             if (state.WeaponAttackPenalty > 0)
@@ -731,7 +786,25 @@ namespace AlphaStrike.Battlefield
             if (transport.CargoTons > 0) text.AppendLine($"Cargo {transport.CargoTons} t");
             foreach (var passenger in state.Passengers) text.AppendLine($"{passenger.Definition.DisplayName} · {passenger.Bay}");
             text.AppendLine();
-            foreach (var tag in profile.Sua) text.AppendLine($"SUA {tag.Code} — {tag.Explanation}");
+            foreach (var tag in profile.Sua)
+            {
+                string status = tag.Code switch
+                {
+                    "ARM" when state.ArmoredComponentsSpent => " (spent)",
+                    "BRA" or "RCA" or "RFA" or "IRA" when !state.ArmorAbilitiesActive => " (armor lost)",
+                    _ => ""
+                };
+                foreach (string code in EffectiveWeaponCodes)
+                {
+                    if (tag.Code?.StartsWith(code, StringComparison.Ordinal) != true || !profile.HasRatedAbility(code)) continue;
+                    var s = state.AbilityDamage(code, WeaponRange.Short);
+                    var m = state.AbilityDamage(code, WeaponRange.Medium);
+                    var l = state.AbilityDamage(code, WeaponRange.Long);
+                    status = code == "IF" ? $" (effective {s})" : $" (effective {s}/{m}/{l})";
+                    break;
+                }
+                text.AppendLine($"SUA {tag.Code}{status} — {tag.Explanation}");
+            }
             foreach (var tag in profile.Spa) text.AppendLine($"SPA {tag.Code} — {tag.Explanation}");
             return text.ToString();
         }

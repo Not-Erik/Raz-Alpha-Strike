@@ -18,6 +18,7 @@ namespace AlphaStrike.Battlefield
         [SerializeField] private float cargoConvertedToInfantry;
         [SerializeField] private UnitKind kind;
         [SerializeField] private GroundMotive motive;
+        [SerializeField] private SpecialMunitions munitions;
         [SerializeField] private Tag[] sua, spa;
 
         internal static UnitDefinition Load(string resource = "PrototypeAtlas")
@@ -29,7 +30,7 @@ namespace AlphaStrike.Battlefield
                 data.shortDamage, data.mediumDamage, data.longDamage, data.overheat, data.armor, data.structure,
                 Convert(data.sua), Convert(data.spa), data.motive);
             return new UnitDefinition(data.id, data.name, data.groundMove, profile, jumpMove: data.jumpCapable ? data.groundMove : data.jumpMove,
-                cargoConvertedToInfantry: (decimal)data.cargoConvertedToInfantry);
+                cargoConvertedToInfantry: (decimal)data.cargoConvertedToInfantry, munitions: data.munitions);
         }
 
         private static AbilityTag[] Convert(Tag[] tags) =>

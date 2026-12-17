@@ -16,6 +16,7 @@ namespace AlphaStrike.Battlefield
         internal static DamagePotential Parse(ReadOnlySpan<char> value) =>
             value.Trim().SequenceEqual("0*") ? new DamagePotential(0, true) :
             new DamagePotential(int.TryParse(value, out int points) ? Math.Max(0, points) : 0);
+        internal bool Present => Points > 0 || Minimal;
         public override string ToString() => Minimal ? "0*" : Points.ToString();
     }
 
@@ -67,12 +68,14 @@ namespace AlphaStrike.Battlefield
         public readonly bool Hit;
         public WeaponRollKind Designation { get; }
         public bool FlakNearMiss { get; }
-        internal AttackDice(int first, int second, int number, WeaponRollKind designation = WeaponRollKind.Standard, bool standardFlak = false)
+        public bool AmmunitionNearHit { get; }
+        internal AttackDice(int first, int second, int number, WeaponRollKind designation = WeaponRollKind.Standard, bool standardFlak = false, int ammunitionTolerance = 0)
         {
             First = first;
             Second = second;
             int margin = number - first - second;
-            Hit = margin <= 0;
+            AmmunitionNearHit = margin > 0 && margin <= ammunitionTolerance;
+            Hit = margin <= 0 || AmmunitionNearHit;
             Designation = designation;
             FlakNearMiss = (standardFlak || designation == WeaponRollKind.Flak) && margin is 1 or 2;
         }
@@ -155,24 +158,29 @@ namespace AlphaStrike.Battlefield
             var rolls = new AttackDice[count];
             int hits = 0, coverDamage = 0, flakDamage = 0;
             bool minimalToCover = false, naturalTwelve = false;
+            int heatHits = 0, flakHits = 0;
             int? pilot = method == AttackMethod.DualFactor ? die() : null;
             for (int i = 0; i < rolls.Length; i++)
             {
                 var designation = method == AttackMethod.Standard ? WeaponRollKind.Standard : weapon.Allocation.KindAt(i, count);
                 var roll = new AttackDice(pilot ?? die(), die(), number, designation,
-                    !physical.HasValue && method == AttackMethod.Standard && weapon.FlakAvailable);
+                    !physical.HasValue && method == AttackMethod.Standard && weapon.FlakAvailable,
+                    method == AttackMethod.Standard || designation == WeaponRollKind.SpecialAmmunition ? weapon.AmmunitionTolerance : 0);
                 rolls[i] = roll;
                 if (!roll.Hit)
                 {
                     if (roll.FlakNearMiss && method != AttackMethod.Standard) flakDamage++;
                     if (!roll.FlakNearMiss && !physical.HasValue && weapon.CoverBuilding.HasValue && number - roll.First - roll.Second <= 2)
                     {
+                        if (weapon.HeatOnly) continue;
                         if (weapon.Damage.Minimal && i == 0) minimalToCover = true;
                         else coverDamage += method == AttackMethod.Standard ? weapon.Damage.Points : 1;
                     }
                     continue;
                 }
                 hits++;
+                if (designation == WeaponRollKind.Heat) heatHits++;
+                if (designation == WeaponRollKind.Flak) flakHits++;
                 naturalTwelve |= roll.First == 6 && roll.Second == 6;
             }
 
@@ -183,9 +191,9 @@ namespace AlphaStrike.Battlefield
             int damage = 0;
             if (hits > 0)
             {
-                if (physical.HasValue) damage = physical.Value.MinimumDamageOnHit + minimalDamage;
+                if (physical.HasValue) damage = minimalDamage > 0 ? physical.Value.TargetDamage : physical.Value.MinimumDamageOnHit;
                 else if (method == AttackMethod.Standard)
-                    damage = weapon.Damage.Minimal ? weapon.ModifyDamage(minimalDamage + weapon.BonusDamage) : weapon.MaximumDamage;
+                    damage = weapon.Damage.Minimal ? weapon.ModifyDamage(minimalDamage + weapon.BonusDamage) : weapon.RawMaximumDamage;
                 else
                     damage = hits - (normalMinimal && rolls[0].Hit ? 1 - minimalDamage : 0);
             }
@@ -195,11 +203,18 @@ namespace AlphaStrike.Battlefield
                 if (weapon.FlakRating.Minimal) flakMinimal = die();
                 flakDamage = weapon.ModifyDamage(weapon.FlakRating.Minimal ? flakMinimal >= 4 ? 1 : 0 : weapon.FlakRating.Points);
             }
-            damage += flakDamage;
-
             int self = (hits > 0 ? physical?.SelfOnHit : physical?.SelfOnMiss) ?? 0;
             int depth = physical?.TargetWaterDepth ?? (weapon.PartiallySubmerged ? 1 : weapon.SubmergedTarget ? 2 : 0);
             int heat = hits > 0 ? physical?.HeatOnHit ?? 0 : 0;
+            if (!physical.HasValue)
+            {
+                if (method == AttackMethod.Standard && hits > 0)
+                    heat = weapon.HeatRating.Minimal ? (die() >= 4 ? 1 : 0) : weapon.HeatRating.Points;
+                else if (method != AttackMethod.Standard)
+                    heat = weapon.HeatRating.Minimal && heatHits > 0 ? (die() >= 4 ? 1 : 0) : heatHits;
+                if (weapon.HeatOnly) damage = 0;
+                (damage, heat) = weapon.Defense.Resolve(damage - flakHits, flakDamage + flakHits, heat);
+            }
             var checks = DamageChecks(attack.Target, damage, depth, normalMinimal && rolls[0].Hit, die, out var hullSave);
             if (attack.Target != null && attack.Target.Definition.Profile?.IsInfantry != true)
             {
@@ -219,11 +234,11 @@ namespace AlphaStrike.Battlefield
             if (unit == null || unit.Definition.Profile?.IsInfantry == true || (damage == 0 && !minimalHit)) return CriticalTrigger.None;
             var profile = unit.Definition.Profile;
             var checks = damage > 0 && CombatGeometry.HasAbility(profile, "BAR") ? CriticalTrigger.BarrierArmor : CriticalTrigger.None;
-            if (depth == 0) return checks;
+            if (depth == 0 || profile.HasAbility("BHJ") || profile.HasAbility("BHJ2") || profile.HasAbility("BHJ3")) return checks;
             if (depth == 1)
             {
                 hullSave = (die(), die());
-                if (hullSave.Value.First + hullSave.Value.Second >= profile.Skill + 2) return checks;
+                if (hullSave.Value.First + hullSave.Value.Second + (unit.HasArmorAbility("IRA") ? 1 : 0) >= profile.Skill + 2) return checks;
             }
             return checks | CriticalTrigger.HullBreach;
         }

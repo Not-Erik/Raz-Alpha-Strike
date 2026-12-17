@@ -15,7 +15,7 @@ Reviewed local AS:CE corrected third printing and v7.02 errata. References use p
 | Choose OV with weapon attack | Eligible heat-tracking unit with OV; use supported range, OVL where applicable. No physical or SUA damage augmentation | pp. 52–53 and OVL. Damage and heat | Later Phase 2 heat |
 | Deliberate overheating | BattleMech declares in End. Increases heat after other adjustments without improving attack damage | p. 53 and applicable p. 52 errata. Heat and TSM | Later Phase 2 heat |
 | Shutdown and restart | Heat reaching S causes automatic shutdown; cooling rules restart a unit that began the End phase shut down | pp. 52–53. Heat, effects and eligibility | Later Phase 2 heat |
-| Spot and indirect fire | Eligible friendly spotter with LOS and qualifying timing; IF attack uses profile and spotting rules. Sprint cannot spot | p. 41, IF p. 78 and v7.02 IF/Sprint. LOS and attack actions | Later Phase 2 SUA |
+| Spot and indirect fire | Eligible friendly spotter with LOS and qualifying timing; IF attack uses profile and spotting rules. Sprint cannot spot | p. 41, IF p. 78 and v7.02 IF/Sprint. LOS and attack actions | 2E.5 ground spotters and IF |
 | Active attack SUAs | Select alternate profiles/targets where permitted, including TUR, REAR, HT, TAG, NARC, TOR, AC/LRM/SRM and artillery | pp. 40–47 and 75–91, v7.02 relevant entries. Ability data and attack resolution | Later Phase 2 SUA |
 | Mount, dismount and carry | Eligible unit and transport capacity, legal stacking, timing and deployment. Sprinting transports cannot embark/disembark | pp. 38–39, IT and MEC entries, errata p. 4 and seventh-printing transport entries | Phase 2E.4 ground transport; see matrix below. |
 | VTOL movement and altitude | Eligible v unit. Select the desired absolute level or landing, lock waypoints and confirm facing. Landing on prohibited woods or non-AMP water risks a crash. | pp. 35–38, 68–70 and v7.02 pp. 2–4. Separate altitude and voluntary or motive-system crash state | 2E.2 |
@@ -106,11 +106,11 @@ Ground, optional Sprint and Hold use the shared planner for tracked, wheeled and
 |---|---|---|
 | AM | AS:CE pp. 45–46, 49, 68, 76; v7.02 p. 8 | Implemented via the physical action, including contact, target eligibility and critical trigger. |
 | STL | AS:CE p. 79 and replacement attack table p. 200 | Passive battle armor weapon defense implemented. |
-| HT / FR | AS:CE pp. 46, 49, 52–53, 78 | Short HT and target immunity apply to AM. Regular HT weapon declarations remain dependent on the weapon-SUA allocator. |
+| HT / FR | AS:CE pp. 46, 49, 52–53, 78 | Short HT and target immunity apply to AM. Regular HT declarations and assignments are implemented in 2E.5. |
 | JMPS / JMPW | AS:CE pp. 38, 78; v7.02 p. 15 | Existing Jump TMM adjustments apply to eligible infantry profiles. |
 | UMU / SUBS / SUBW | AS:CE pp. 35–36, 79–80 | Pending submersible movement and depth state. Submerged terrain remains outside the infantry fixture. |
 | CAR / IT / MEC / XMEC | AS:CE pp. 38–39, 77–78 and applicable errata | Implemented in 2E.4. See transport matrix below. |
-| IF, ECM and remaining weapon/equipment SUAs | AS:CE pp. 41, 76–91 and applicable errata | Existing later dependencies. |
+| IF, ECM and remaining weapon/equipment SUAs | AS:CE pp. 41, 76–91 and applicable errata | IF implemented in 2E.5. ECM and electronic equipment remain deferred. |
 
 ## Phase 2E.4 transport
 
@@ -124,3 +124,18 @@ Ground, optional Sprint and Hold use the shared planner for tracked, wheeled and
 | Load / Unload / Finish unloading | Movement, AS:CE pp. 38–39; v7.02 pp. 4–6 | Keys 7/8/9. Repeat Load to cycle compatible bays. Repeat Unload to cycle deployable passengers. Ending the unload window returns control to normal activation order. |
 
 See [Rules Reference](Rules_Reference.md#phase-2e4-ground-transport) for the hex adapter and damage grouping.
+
+## Phase 2E.5 offensive and defensive SUA matrix
+
+| Ability | Local reference | Implementation and dependency |
+|---|---|---|
+| HT / FR / FLK | AS:CE pp. 48–49, 52–53, 78, 175; v7.02 pp. 15, 26–27 | HT on hits, HT-only at unsupported damage ranges, FR immunity, heat-to-damage and FLK near hits. Exclusive MAR allocations and the approved Dual-Factor adaptations. |
+| IF / spotting | AS:CE pp. 41, 68, 78; v7.02 pp. 6–7 | Per-target spotter registration, 21-hex limit, source and spotter modifiers, deferred spotter firing modifier at resolution. Automated best legal spotter in the panel and explicit spotter in simulation. |
+| AC / LRM / SRM | AS:CE pp. 83, 86, 90, 143–150; v7.02 pp. 23–24, 27 | Selectable weapon profiles. Fixture loadouts provide Precision, heat-seeker and Inferno in Standard/MAR. Other optional rounds and ammunition inventory remain separate. |
+| REAR / TUR / TOR | AS:CE pp. 41, 79, 175; v7.02 pp. 16, 27 | Separate attack profiles. Linked forward/REAR and forward/TUR split declarations in simulation. No mixed-profile editor, embedded turret weapon selection or combined TOR attack in this HUD. |
+| AMS / SHLD | AS:CE pp. 44, 76–77 and replacement p. 200 | Directional AMS and turret exception. Shield damage/attack TN modifiers. PNT/RAMS require a defender allocation/reaction window and are deferred. |
+| BRA / RCA / RFA / IRA / REL | AS:CE pp. 83, 86, 88; v7.02 pp. 16–17, 32 | Specialized armor, armor loss at End, missile/flak/energy/physical effects and laser bypass. |
+| ARM / BHJ / BHJ2 / BHJ3 / CR | AS:CE pp. 76–77, 83–84, 88 | First critical prevention, hull sealing, armor regeneration and critical roll modifiers. |
+| STL / TSM / I-TSM | AS:CE pp. 78–79 | Passive range and type modifiers, heated TSM movement and melee, industrial physical attack changes. Network state and active STL toggle remain deferred. |
+
+The detailed shot panel cycles legal weapons and edits available HT/FLK point assignments. Manual target selection starts in Direct, including when only an indirect shot is legal. The eligible-target shortcut can select a legal alternate. Confirm with the existing check or Space.

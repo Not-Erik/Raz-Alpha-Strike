@@ -3,6 +3,7 @@
   "name": "Tracked Test Tank",
   "variant": "TRK-TST",
   "kind": 2,
+  "munitions": 1,
   "motive": 1,
   "groundMove": 12,
   "pv": 0,
@@ -15,6 +16,8 @@
   "armor": 5,
   "structure": 3,
   "sua": [
+    { "code": "AC2/1/0", "explanation": "May fire its autocannons as a separate weapon profile." },
+    { "code": "HT1/1/0", "explanation": "Successful hits apply heat or equivalent damage. Allocate HT rolls in point-roll games." },
     { "code": "FLK2/1/0", "explanation": "Flak. Against eligible air targets, a miss by one or two can still deal damage." }
   ]
 }

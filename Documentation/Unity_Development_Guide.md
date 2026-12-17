@@ -304,3 +304,9 @@ Open Menu > Mixed ground scenario. The Allied rifle platoon can move through woo
 Open Menu > Mixed ground scenario. Select the Allied rifle platoon, then Load (7) and click the adjacent Test Bay Carrier. If approaching from farther away, lock a waypoint in contact and reserve 2 inches before loading. The carrier can move afterward but cannot unload until a later turn. After the carrier moves next turn, choose a highlighted legal dismount hex. Unload (8) cycles available passengers and Finish (9) closes the window. A landed passenger can use its available half movement or Shift+Space to stay on the deployment hex. The opposing battle armor can use the Omni carrier's IT or exterior mount. Repeat Load to cycle available bays. The roster and carrier details show embarked units.
 
 With the main Editor open, run Pipeline recompile and the Edit/Play Mode tests filtered to AlphaStrike.Battlefield. Build StandaloneWindows64 to D:/UnityDev/AlphaStrike-Artifacts/Phase2E4/AlphaStrike.exe.
+
+## Phase 2E.5 weapon and armor testing
+
+Open Menu > Mixed ground scenario and finish Movement. Select the tracked tank, industrial Mech, hover scout or Bay Carrier and click a target. Use the weapon button in the existing attack panel to cycle legal profiles. Check the spotter label and line for Indirect Fire. The tracked tank has HT and FLK, and the Omni proxy has AMS and BRA. Change the next battle's attack method in Menu, start a new mixed scenario and use HT/FLK buttons to change the point allocation on an eligible shot. Space or the check confirms and the existing Log records resolution. Optional ammunition is pre-equipped on fixtures and available in Standard/MAR.
+
+Run Pipeline recompile and Edit/Play Mode tests filtered to AlphaStrike.Battlefield. Build StandaloneWindows64 to D:/UnityDev/AlphaStrike-Artifacts/Phase2E5/AlphaStrike.exe.

@@ -15,7 +15,7 @@
   "armor": 20,
   "structure": 12,
   "sua": [
-    { "code": "IF1", "explanation": "Indirect Fire. The rating gives damage for an indirect attack. Indirect attacks are outside this prototype." }
+    { "code": "IF1", "explanation": "Indirect Fire. A friendly spotter enables a one-point indirect attack." }
   ],
   "spa": []
 }

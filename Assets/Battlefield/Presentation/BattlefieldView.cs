@@ -57,6 +57,9 @@ namespace AlphaStrike.Battlefield
         private Hex? shotBuilding;
         private AttackPreview? buildingPreview;
         private int overheat;
+        private WeaponMode weaponMode;
+        private int? heatRolls, flakRolls;
+        private bool alternateWeapons;
         private Material explosionInk;
         private CombatFeedback combatFeedback;
         private UnitPiece tipTarget;
@@ -92,6 +95,7 @@ namespace AlphaStrike.Battlefield
                 piece => SelectUnit(piece, Time.unscaledTime), FocusUnit,
                 level => ShowMap(currentSize, 0, level), AdvanceTurnControl, skip => CombatShortcut(skip), CancelTarget);
             hud.ConfigureOverheat(ChangeOverheat);
+            hud.ConfigureWeaponChoices(CycleWeaponMode, () => CycleDesignation(true), () => CycleDesignation(false));
             hud.ConfigureBattleEnd(() => ShowMap(currentSize, 0, mixed: mixedScenario));
             hud.ConfigureGroundFixture(ShowGroundFixture);
             units = new BattlefieldUnits(mesh, terrainShader);
@@ -601,7 +605,7 @@ namespace AlphaStrike.Battlefield
             movement.Begin(map, units.MovementReason(MovementMode.Ground) != null && unit.JumpMove > 0
                 ? MovementMode.Jump : MovementMode.Ground);
 
-        private void SelectTarget(UnitPiece piece)
+        private void SelectTarget(UnitPiece piece, bool preferLegalWeapon = false)
         {
             bool changed = shotTarget != piece;
             ClearShot(keepTargetCamera: true);
@@ -615,8 +619,16 @@ namespace AlphaStrike.Battlefield
                 else hud.ShowUnavailablePhysicalShot(ModelDesignation(piece.State));
                 return;
             }
-            PreviewShot(piece.State.Position, ModelDesignation(piece.State),
-                units.Turn.PreviewAttack(units.Selected.State, piece.State), false);
+            var attacker = units.Selected.State;
+            if (preferLegalWeapon) units.Turn.TryWeaponMode(attacker, piece.State, out weaponMode);
+            alternateWeapons = weaponMode != WeaponMode.Direct;
+            for (var mode = WeaponMode.Direct; mode <= WeaponMode.Inferno; mode++)
+                if (mode != weaponMode && units.Turn.PreviewAttack(attacker, piece.State, 0, mode: mode).Legal)
+                {
+                    alternateWeapons = true;
+                    break;
+                }
+            RefreshSelectedWeapon();
         }
 
         internal bool HandleTab() => units.Turn.IsCombatAttacker(units.Selected?.State)
@@ -637,8 +649,8 @@ namespace AlphaStrike.Battlefield
                 if (candidate.State.Team == units.Selected.State.Team || candidate.State.IsDestroyed || candidate.State.Carrier != null) continue;
                 if (eligibleOnly && !(physicalSelected
                     ? units.Turn.PreviewMelee(units.Selected.State, candidate.State, out _)
-                    : units.Turn.PreviewAttack(units.Selected.State, candidate.State).Legal)) continue;
-                SelectTarget(candidate);
+                    : units.Turn.TryWeaponMode(units.Selected.State, candidate.State, out _))) continue;
+                SelectTarget(candidate, preferLegalWeapon: eligibleOnly && !physicalSelected);
                 return true;
             }
             return false;
@@ -668,7 +680,7 @@ namespace AlphaStrike.Battlefield
             if (!turn.IsCombatAttacker(selected.State)) return false;
             bool accepted = skip ? turn.SkipAttack(selected.State) : physicalSelected
                 ? turn.DeclareMelee(selected.State, shotTarget?.State) : shotTarget != null
-                ? turn.DeclareAttack(selected.State, shotTarget.State, overheat)
+                ? turn.DeclareAttack(selected.State, shotTarget.State, overheat, flakRolls, weaponMode, heatRolls)
                 : shotBuilding.HasValue && turn.DeclareBuildingAttack(selected.State, shotBuilding.Value, overheat);
             if (!accepted) return false;
             ClearShot();
@@ -819,8 +831,8 @@ namespace AlphaStrike.Battlefield
                     if (shotLegal) return CombatShortcut(false);
                     foreach (var piece in units.Visuals)
                     {
-                        if (!units.Turn.PreviewAttack(units.Selected.State, piece.State).Legal) continue;
-                        SelectTarget(piece);
+                        if (!units.Turn.TryWeaponMode(units.Selected.State, piece.State, out _)) continue;
+                        SelectTarget(piece, preferLegalWeapon: true);
                         return true;
                     }
                     for (int row = 0; row < map.Height; row++)
@@ -974,10 +986,12 @@ namespace AlphaStrike.Battlefield
                         }
                         else if (!physicalSelected)
                         {
-                            var preview = units.Turn.PreviewAttack(attacker, target.State, overheat);
+                            bool selected = target == shotTarget;
+                            var preview = selected ? SelectedWeapon() : units.Turn.PreviewAttack(attacker, target.State);
                             hud.ShowShot(ModelDesignation(target.State), preview);
                             hud.ShowOverheat(overheat, target == shotTarget ? units.Turn.MaxOverheat(attacker, preview) : 0);
-                            hud.SetShotConfirm(target == shotTarget && preview.Legal);
+                            hud.SetShotConfirm(selected && preview.Legal);
+                            hud.ShowWeaponChoices(selected, alternateWeapons, preview);
                             tipText = hud.AttackTip(preview);
                         }
                         else tipText = null;
@@ -1007,9 +1021,11 @@ namespace AlphaStrike.Battlefield
         {
             var attacker = units.Selected.State;
             var targetProfile = building ? null : shotTarget?.State.Definition.Profile;
-            Vector3 start = MovementOverlay.FlightPosition(map, new FlightStep(attacker.Position, attacker.Altitude), ElevationStep, attacker.Definition.Profile);
+            var sightOrigin = preview.Spotter ?? attacker;
+            Vector3 start = MovementOverlay.FlightPosition(map, new FlightStep(sightOrigin.Position, sightOrigin.Altitude),
+                ElevationStep, sightOrigin.Definition.Profile);
             Vector3 end = MovementOverlay.FlightPosition(map, new FlightStep(target, building ? null : shotTarget?.State.Altitude), ElevationStep, targetProfile);
-            Vector3 origin = start + Vector3.up * (attacker.Definition.Profile.Height * ElevationStep + UnitPiece.BaseHeight);
+            Vector3 origin = start + Vector3.up * (sightOrigin.Definition.Profile.Height * ElevationStep + UnitPiece.BaseHeight);
             Vector3 destination = end + Vector3.up * (building ? map[target].BuildingHeight * ElevationStep :
                 (targetProfile?.Height ?? 2) * ElevationStep + UnitPiece.BaseHeight);
             sightLine.SetPosition(0, transform.TransformPoint(origin));
@@ -1021,6 +1037,45 @@ namespace AlphaStrike.Battlefield
             shotLegal = preview.Legal;
             hud.ShowShot(label, preview);
             hud.ShowOverheat(overheat, units.Turn.MaxOverheat(units.Selected.State, preview));
+            hud.ShowWeaponChoices(!building && shotTarget != null, alternateWeapons, preview);
+        }
+
+        private AttackPreview SelectedWeapon() => units.Turn.PreviewAttack(units.Selected.State, shotTarget.State,
+            overheat, flakRolls, weaponMode, heatRolls);
+
+        private void RefreshSelectedWeapon()
+        {
+            PreviewShot(shotTarget.State.Position, ModelDesignation(shotTarget.State), SelectedWeapon(), false);
+            tipTarget = null;
+        }
+
+        internal void CycleWeaponMode()
+        {
+            if (shotTarget == null || physicalSelected || !alternateWeapons) return;
+            for (int offset = 1; offset <= (int)WeaponMode.Inferno; offset++)
+            {
+                var next = (WeaponMode)(((int)weaponMode + offset) % ((int)WeaponMode.Inferno + 1));
+                if (next != WeaponMode.Direct && !units.Turn.PreviewAttack(units.Selected.State, shotTarget.State, 0, mode: next).Legal) continue;
+                weaponMode = next;
+                overheat = 0;
+                heatRolls = flakRolls = null;
+                RefreshSelectedWeapon();
+                return;
+            }
+        }
+
+        private void CycleDesignation(bool heat)
+        {
+            if (shotTarget == null || physicalSelected || units.Turn.Method == AttackMethod.Standard) return;
+            var preview = SelectedWeapon();
+            int budget = preview.DesignationRolls;
+            heatRolls = preview.Allocation.Heat;
+            flakRolls = preview.Allocation.Flak;
+            if (heat && !preview.HeatOnly)
+                heatRolls = (heatRolls + 1) % (Math.Min((preview.HeatRating.Minimal ? 1 : preview.HeatRating.Points), budget - flakRolls.Value) + 1);
+            else if (!heat)
+                flakRolls = (flakRolls + 1) % (Math.Min(preview.FlakRating.Points, budget - heatRolls.Value) + 1);
+            RefreshSelectedWeapon();
         }
 
         private void ChangeOverheat(int delta)
@@ -1030,10 +1085,10 @@ namespace AlphaStrike.Battlefield
             if (animation.Busy || physicalSelected || !turn.IsCombatAttacker(attacker)) return;
             if (shotTarget != null)
             {
-                var preview = turn.PreviewAttack(attacker, shotTarget.State);
+                var preview = turn.PreviewAttack(attacker, shotTarget.State, 0, mode: weaponMode);
                 overheat = Mathf.Clamp(overheat + delta, 0, turn.MaxOverheat(attacker, preview));
-                PreviewShot(shotTarget.State.Position, ModelDesignation(shotTarget.State),
-                    turn.PreviewAttack(attacker, shotTarget.State, overheat), false);
+                heatRolls = flakRolls = null;
+                RefreshSelectedWeapon();
             }
             else if (shotBuilding is { } hex)
             {
@@ -1067,6 +1122,9 @@ namespace AlphaStrike.Battlefield
             shotBuilding = null;
             buildingPreview = null;
             overheat = 0;
+            weaponMode = WeaponMode.Direct;
+            heatRolls = flakRolls = null;
+            alternateWeapons = false;
             weaponAvailabilityActor = null;
             tipTarget = null;
             hud?.ShowFloatingAttack(default, null);

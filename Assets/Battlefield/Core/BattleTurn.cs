@@ -31,6 +31,7 @@ namespace AlphaStrike.Battlefield
         public UnitState FollowingDismount { get; private set; }
         private TransportBay dismountedFrom;
         private readonly List<AttackResult> results = new();
+        private readonly Dictionary<UnitState, UnitState> spotted = new();
         private readonly Func<UnitState, bool> eligible;
         private readonly HashSet<UnitState> movers = new();
         private readonly HashSet<UnitState> declared = new();
@@ -288,19 +289,39 @@ namespace AlphaStrike.Battlefield
 
         public AttackPreview PreviewAttack(UnitState attacker, UnitState target) => PreviewAttack(attacker, target, 0);
 
-        private AttackPreview WeaponPreview(UnitState attacker, UnitState target)
+        private AttackPreview WeaponPreview(UnitState attacker, UnitState target,
+            WeaponMode mode = WeaponMode.Direct, UnitState spotter = null)
         {
             if (!IsCombatAttacker(attacker) || target == null || !roster.Owns(target))
                 return AttackPreview.Unavailable("Attacker is outside its combat activation.");
-            return CombatGeometry.Preview(roster.Map, attacker, target);
+            if (mode != WeaponMode.Indirect) return CombatGeometry.Preview(roster.Map, attacker, target, mode);
+            if (attacker.Definition.Profile?.HasRatedAbility("IF") != true)
+                return AttackPreview.Unavailable("No indirect fire ability.");
+            AttackPreview best = AttackPreview.Unavailable("No eligible friendly spotter has line of sight.");
+            foreach (var candidate in roster.Units)
+            {
+                if (candidate.Team != attacker.Team || candidate == attacker || spotter != null && candidate != spotter) continue;
+                bool attacking = attacks.Exists(attack => attack.Attacker == candidate) ||
+                    results.Exists(result => result.Declaration.Attacker == candidate);
+                bool alreadySpotting = spotted.TryGetValue(candidate, out var spottedTarget);
+                if (alreadySpotting ? spottedTarget != target : attacking) continue;
+                var preview = CombatGeometry.Preview(roster.Map, attacker, target, mode, candidate, HasWeaponDeclaration(candidate));
+                if (preview.Spotter != null && (best.Spotter == null || preview.Legal && (!best.Legal || preview.Number < best.Number)))
+                    best = preview;
+            }
+            return best;
         }
 
+        private bool HasWeaponDeclaration(UnitState unit) => attacks.Exists(attack => attack.Attacker == unit && !attack.Physical.HasValue) ||
+            results.Exists(result => result.Declaration.Attacker == unit && !result.Declaration.Physical.HasValue);
+
         public int MaxOverheat(UnitState attacker, AttackPreview preview) =>
-            preview.Legal && attacker != null && (preview.Range is WeaponRange.Short or WeaponRange.Medium ||
+            preview.Legal && !preview.HeatOnly && preview.Mode == WeaponMode.Direct && attacker != null && (preview.Range is WeaponRange.Short or WeaponRange.Medium ||
                 (preview.Range == WeaponRange.Long && CombatGeometry.HasAbility(attacker.Definition.Profile, "OVL"))) ? attacker.Overheat : 0;
 
-        public AttackPreview PreviewAttack(UnitState attacker, UnitState target, int overheat, int? flakRolls = null) =>
-            PreviewWithOverheat(attacker, WeaponPreview(attacker, target), overheat).WithAllocation(Method, flakRolls);
+        public AttackPreview PreviewAttack(UnitState attacker, UnitState target, int overheat, int? flakRolls = null,
+            WeaponMode mode = WeaponMode.Direct, int? heatRolls = null, UnitState spotter = null) =>
+            PreviewWithOverheat(attacker, WeaponPreview(attacker, target, mode, spotter), overheat).WithAllocation(Method, flakRolls, heatRolls: heatRolls);
 
         public AttackPreview PreviewBuilding(UnitState attacker, Hex target, int overheat) =>
             PreviewWithOverheat(attacker, PreviewBuilding(attacker, target), overheat);
@@ -312,24 +333,32 @@ namespace AlphaStrike.Battlefield
                 ? preview.WithOverheat(overheat) : AttackPreview.Unavailable("Overheat is unavailable for this attack.");
         }
 
-        public bool DeclareAttack(UnitState attacker, UnitState target, int overheat = 0, int? flakRolls = null)
+        public bool DeclareAttack(UnitState attacker, UnitState target, int overheat = 0, int? flakRolls = null,
+            WeaponMode mode = WeaponMode.Direct, int? heatRolls = null, UnitState spotter = null)
         {
-            var preview = PreviewAttack(attacker, target, overheat, flakRolls);
+            var preview = PreviewAttack(attacker, target, overheat, flakRolls, mode, heatRolls, spotter);
             if (!preview.Legal) return false;
             declared.Add(attacker);
             attacks.Add(new AttackDeclaration(attacker, target, weapon: preview, overheat: overheat));
-            Logged?.Invoke($"{attacker.Team} {attacker.Definition.DisplayName} declares against {target.Team} {target.Definition.DisplayName} {target.Position.ToOffset()}.");
+            if (preview.Spotter != null) spotted[preview.Spotter] = target;
+            string spotting = preview.Spotter != null ? $" via {preview.Spotter.Definition.DisplayName}" : "";
+            Logged?.Invoke($"{attacker.Team} {attacker.Definition.DisplayName} declares {mode} against {target.Team} {target.Definition.DisplayName}{spotting}.");
             return true;
         }
 
         public bool DeclareSplitAttack(UnitState attacker, UnitState primary, int primaryPoints,
-            UnitState secondary, int secondaryPoints, int? primaryFlak = null, int? secondaryFlak = null)
+            UnitState secondary, int secondaryPoints, int? primaryFlak = null, int? secondaryFlak = null, int? primaryHeat = null, int? secondaryHeat = null,
+            WeaponMode primaryMode = WeaponMode.Direct, WeaponMode secondaryMode = WeaponMode.Direct)
         {
             if (Method != AttackMethod.MultipleAttackRolls || primary == secondary || primaryPoints < 1 || secondaryPoints < 1)
                 return false;
-            var first = WeaponPreview(attacker, primary);
-            var second = WeaponPreview(attacker, secondary);
-            if (primaryPoints > first.Damage.Points || secondaryPoints > second.Damage.Points - primaryPoints) return false;
+            if (primaryMode is not (WeaponMode.Direct or WeaponMode.Turret) ||
+                secondaryMode is not (WeaponMode.Direct or WeaponMode.Turret) ||
+                primaryMode == WeaponMode.Turret && secondaryMode == WeaponMode.Turret) return false;
+            var first = WeaponPreview(attacker, primary, primaryMode);
+            var second = WeaponPreview(attacker, secondary, secondaryMode);
+            if (primaryPoints > first.Damage.Points || primaryPoints > attacker.WeaponDamage(first.Range).Points ||
+                secondaryPoints > Math.Min(second.Damage.Points, attacker.WeaponDamage(second.Range).Points - primaryPoints)) return false;
 
             first = first.Allocate(primaryPoints, 0);
             second = second.Allocate(secondaryPoints, 1);
@@ -343,13 +372,43 @@ namespace AlphaStrike.Battlefield
             int firstCount = primaryFlak ?? (secondaryFlak is > 0
                 ? Math.Min(firstOffer, Math.Max(0, secondRating - secondaryFlak.Value)) : firstOffer);
             int remainingFlak = Math.Max(0, secondRating - Math.Max(0, firstCount));
-            first = first.WithAllocation(Method, firstCount, firstRating);
-            second = second.WithAllocation(Method, secondaryFlak ?? Math.Min(secondOffer, remainingFlak), remainingFlak);
+            int secondCount = secondaryFlak ?? Math.Min(secondOffer, remainingFlak);
+            int firstHeatLimit = first.heatRollLimit, secondHeatLimit = second.heatRollLimit;
+            int firstHeatOffer = first.HasCompetingDesignation || first.Number > 12 ? 0 :
+                Math.Min(firstHeatLimit, Math.Max(0, first.RollCount(Method) - firstCount));
+            int secondHeatOffer = second.HasCompetingDesignation || second.Number > 12 ? 0 :
+                Math.Min(secondHeatLimit, Math.Max(0, second.RollCount(Method) - secondCount));
+            if (!primaryHeat.HasValue && !secondaryHeat.HasValue && firstHeatOffer > 0 && secondHeatOffer > 0 &&
+                firstHeatOffer > secondHeatLimit - secondHeatOffer)
+                firstHeatOffer = secondHeatOffer = 0;
+            int firstHeat = primaryHeat ?? Math.Min(firstHeatOffer, Math.Max(0, secondHeatLimit - (secondaryHeat ?? 0)));
+            int remainingHeat = Math.Max(0, secondHeatLimit - Math.Max(0, firstHeat));
+            first = first.WithAllocation(Method, firstCount, firstRating, firstHeat, firstHeatLimit);
+            second = second.WithAllocation(Method, secondCount, remainingFlak,
+                secondaryHeat ?? Math.Min(secondHeatOffer, remainingHeat), remainingHeat);
             if (!first.Legal || !second.Legal) return false;
             declared.Add(attacker);
             attacks.Add(new AttackDeclaration(attacker, primary, weapon: first));
             attacks.Add(new AttackDeclaration(attacker, secondary, weapon: second));
             Logged?.Invoke($"{attacker.Team} {attacker.Definition.DisplayName} splits fire ({primaryPoints}/{secondaryPoints}).");
+            return true;
+        }
+
+        public bool DeclareRearAndForward(UnitState attacker, UnitState rearTarget, UnitState forwardTarget,
+            int overheat = 0, int? flakRolls = null, int? heatRolls = null)
+        {
+            if (rearTarget == forwardTarget) return false;
+            var rear = PreviewAttack(attacker, rearTarget, 0, mode: WeaponMode.Rear);
+            var forward = WeaponPreview(attacker, forwardTarget);
+            int remaining = Math.Max(0, forward.Damage.Points - (rear.Damage.Minimal ? 1 : rear.Damage.Points));
+            if (!rear.Legal || !forward.Legal || remaining == 0 && overheat == 0) return false;
+            forward = PreviewWithOverheat(attacker, forward.Allocate(remaining, 0), overheat)
+                .WithAllocation(Method, flakRolls, heatRolls: heatRolls);
+            if (!forward.Legal) return false;
+            declared.Add(attacker);
+            attacks.Add(new AttackDeclaration(attacker, rearTarget, weapon: rear));
+            attacks.Add(new AttackDeclaration(attacker, forwardTarget, weapon: forward, overheat: overheat));
+            Logged?.Invoke($"{BattleDamage.Name(attacker)} declares linked rear and forward shots.");
             return true;
         }
 
@@ -400,13 +459,21 @@ namespace AlphaStrike.Battlefield
         public bool HasLegalWeaponAction(UnitState unit)
         {
             foreach (var target in roster.Units)
-                if (PreviewAttack(unit, target).Legal) return true;
+                if (TryWeaponMode(unit, target, out _)) return true;
             for (int row = 0; row < roster.Map.Height; row++)
             for (int col = 0; col < roster.Map.Width; col++)
             {
                 var hex = Hex.FromOffset(col, row);
                 if (roster.Map[hex].BuildingHeight > 0 && PreviewBuilding(unit, hex).Legal) return true;
             }
+            return false;
+        }
+
+        public bool TryWeaponMode(UnitState attacker, UnitState target, out WeaponMode mode)
+        {
+            for (mode = WeaponMode.Direct; mode <= WeaponMode.Inferno; mode++)
+                if (PreviewAttack(attacker, target, 0, mode: mode).Legal) return true;
+            mode = WeaponMode.Direct;
             return false;
         }
 
@@ -422,8 +489,16 @@ namespace AlphaStrike.Battlefield
                 ActiveTeam = null;
             }
             else ActiveTeam = Winner;
-            foreach (var declaration in batch)
+            for (int i = 0; i < batch.Length; i++)
             {
+                var declaration = batch[i];
+                if (declaration.Weapon.Spotter is { } spotter)
+                {
+                    bool firing = Array.Exists(batch, attack => attack.Attacker == spotter && !attack.Physical.HasValue);
+                    declaration = new AttackDeclaration(declaration.Attacker, declaration.Target,
+                        weapon: declaration.Weapon.WithSpotter(spotter, firing), overheat: declaration.Overheat);
+                    batch[i] = declaration;
+                }
                 var result = AttackResolution.Resolve(declaration, Method, CombatD6);
                 results.Add(result);
                 LogResult(result);
@@ -460,6 +535,7 @@ namespace AlphaStrike.Battlefield
                     Winner = null;
                     AlliedRoll = EnemyRoll = 0;
                     declared.Clear();
+                    spotted.Clear();
                     results.Clear();
                     roster.ResetActivations();
                     Logged?.Invoke($"Turn {Number} begins.");
@@ -525,12 +601,16 @@ namespace AlphaStrike.Battlefield
             var attack = result.Declaration;
             string target = attack.Target == null ? $"building {attack.Building?.ToOffset()}" :
                 $"{attack.Target.Team} {attack.Target.Definition.DisplayName} {attack.Target.Position.ToOffset()}";
-            string kind = attack.Physical?.Kind.ToString() ?? result.Method.ToString();
+            string kind = attack.Physical?.Kind.ToString() ?? (attack.Weapon.Mode == WeaponMode.Direct
+                ? result.Method.ToString() : $"{result.Method}/{attack.Weapon.Mode}");
             var dice = new List<string>();
             foreach (var roll in result.Rolls)
             {
                 string outcome = roll.FlakNearMiss ? "near miss" : roll.Hit ? "hit" : "miss";
                 if (roll.Designation == WeaponRollKind.Flak || roll.FlakNearMiss) outcome = "FLK " + outcome;
+                if (roll.Designation == WeaponRollKind.Heat) outcome = "HT " + outcome;
+                if (roll.AmmunitionNearHit) outcome = "ammunition near hit";
+                else if (roll.Designation == WeaponRollKind.SpecialAmmunition) outcome = "ammunition " + outcome;
                 dice.Add($"{roll.First}+{roll.Second} {outcome}");
             }
             string minimal = result.MinimalDie.HasValue ? $" | 0* die {result.MinimalDie}" : "";

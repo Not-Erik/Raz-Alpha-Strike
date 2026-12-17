@@ -5,12 +5,13 @@ namespace AlphaStrike.Battlefield
 {
     public enum WeaponRange { Short, Medium, Long, Outside }
 
-    public readonly struct AttackPreview
+    public struct AttackPreview
     {
         public bool Legal => Reason == null;
         private readonly string reason;
-        private readonly AttackMethod method;
-        public string Reason => reason ?? (Number > 12 && (Number > 14 || !FlakAvailable) ? "Target number exceeds 12." : null);
+        private AttackMethod method;
+        public string Reason => reason ?? (Number > 12 + Math.Max(AmmunitionTolerance, FlakAvailable ? 2 : 0)
+            ? "Target number exceeds 12." : null);
         public int Distance { get; }
         public WeaponRange Range { get; }
         public int Skill { get; }
@@ -20,11 +21,23 @@ namespace AlphaStrike.Battlefield
         public int Woods { get; }
         public int Cover { get; }
         public int Water { get; }
-        public int Secondary { get; }
-        public DamagePotential Damage { get; }
+        public int Secondary { get; private set; }
+        public DamagePotential Damage { get; private set; }
         public DamagePotential FlakRating { get; }
-        public WeaponRollAllocation Allocation { get; }
-        private readonly int heatRollLimit;
+        public WeaponRollAllocation Allocation { get; private set; }
+        public DamagePotential HeatRating { get; private set; }
+        internal int heatRollLimit => HeatRating.Minimal ? 1 : HeatRating.Points;
+        public WeaponMode Mode { get; private set; }
+        public UnitState Spotter { get; private set; }
+        public int IndirectModifier { get; private set; }
+        internal WeaponDefense Defense { get; private set; }
+        public int AmmunitionTolerance { get; private set; }
+        public string DefensiveEffects => Defense.Labels.TrimStart();
+        internal bool UsesMunitions => Mode >= WeaponMode.Precision;
+        public bool HeatOnly { get; private set; }
+        public int DesignationRolls => RollCount(method);
+        public int MaximumHeat => Math.Min(2, Defense.Resolve(0, 0, method == AttackMethod.Standard ?
+            (HeatRating.Minimal ? 1 : HeatRating.Points) : Allocation.Heat).Heat);
         public bool HasCompetingDesignation => heatRollLimit > 0 && FlakRating.Points > 0 &&
             (long)FlakRating.Points + heatRollLimit > RollCount(AttackMethod.MultipleAttackRolls);
         public bool FlakAvailable => method == AttackMethod.Standard ? FlakRating.Points > 0 || FlakRating.Minimal : Allocation.Flak > 0;
@@ -35,7 +48,7 @@ namespace AlphaStrike.Battlefield
         public Hex? CoverBuilding { get; }
         public int RearBonus { get; }
         public bool HalveDamage { get; }
-        public int Number => Secondary + Skill + Attacker + Target + DistanceModifier + Woods + Cover + Water;
+        public int Number => IndirectModifier + Secondary + Skill + Attacker + Target + DistanceModifier + Woods + Cover + Water;
         public int Hits => Legal ? CombatGeometry.SuccessfulRolls(Number) : 0;
 
         internal AttackPreview(string reason, int distance, WeaponRange range, int skill, int attacker, int target,
@@ -43,11 +56,12 @@ namespace AlphaStrike.Battlefield
             bool submergedTarget = false, int rearBonus = 0, bool halveDamage = false, int secondary = 0, bool partiallySubmerged = false, Hex? coverBuilding = null, int minimalBonus = 0, bool airborneTarget = false, DamagePotential flak = default, int heatRollLimit = 0,
             AttackMethod method = AttackMethod.Standard, WeaponRollAllocation allocation = default, int stealth = 0)
         {
+            this = default;
             this.minimalBonus = minimalBonus;
             this.reason = reason;
             this.method = method;
             FlakRating = flak;
-            this.heatRollLimit = heatRollLimit;
+            HeatRating = new DamagePotential(heatRollLimit);
             Allocation = allocation;
             Stealth = stealth;
             Distance = distance;
@@ -69,51 +83,102 @@ namespace AlphaStrike.Battlefield
             Secondary = secondary;
         }
 
-        internal AttackPreview Allocate(int points, int secondary) =>
-            new AttackPreview(reason,
-                Distance, Range, Skill, Attacker, Target, DistanceModifier, Woods, Cover, Water,
-                new DamagePotential(points), SubmergedTarget, RearBonus, HalveDamage, secondary, PartiallySubmerged, CoverBuilding,
-                airborneTarget: AirborneTarget, flak: FlakRating, heatRollLimit: heatRollLimit, method: method, stealth: Stealth);
+        internal AttackPreview Allocate(int points, int secondary)
+        {
+            var copy = this;
+            copy.Damage = new DamagePotential(points);
+            copy.Secondary = secondary;
+            return copy;
+        }
 
-        internal AttackPreview WithOverheat(int points) =>
-            new AttackPreview(reason, Distance, Range, Skill, Attacker, Target, DistanceModifier, Woods, Cover, Water,
-                Damage.Minimal ? Damage : new DamagePotential(Damage.Points + points), SubmergedTarget,
-                RearBonus, HalveDamage, Secondary, PartiallySubmerged, CoverBuilding, Damage.Minimal ? points : 0, AirborneTarget,
-                FlakRating, heatRollLimit, method, stealth: Stealth);
+        internal AttackPreview WithOverheat(int points)
+        {
+            var copy = this;
+            if (Damage.Minimal) copy.minimalBonus = points;
+            else copy.Damage = new DamagePotential(Damage.Points + points);
+            return copy;
+        }
+
+        internal AttackPreview WithAbilities(WeaponMode mode, DamagePotential heat, bool heatOnly, WeaponDefense defense)
+        {
+            var copy = this;
+            copy.Mode = mode;
+            copy.HeatRating = heat;
+            copy.HeatOnly = heatOnly;
+            copy.Defense = defense;
+            return copy;
+        }
+
+        internal AttackPreview WithAmmunitionTolerance(int tolerance)
+        {
+            var copy = this;
+            copy.AmmunitionTolerance = tolerance;
+            return copy;
+        }
+
+        internal AttackPreview WithSpotter(UnitState spotter, bool firing)
+        {
+            var copy = this;
+            copy.Spotter = spotter;
+            copy.IndirectModifier = 1 + CombatGeometry.AttackerMovementModifier(spotter) + (firing ? 1 : 0);
+            return copy;
+        }
 
         internal int FlakRollLimit(int availableRating) => Math.Min(availableRating, RollCount(AttackMethod.MultipleAttackRolls));
 
-        internal AttackPreview WithAllocation(AttackMethod attackMethod, int? flakRolls = null, int? availableRating = null)
+        internal AttackPreview WithAllocation(AttackMethod attackMethod, int? flakRolls = null, int? availableRating = null, int? heatRolls = null, int? availableHeat = null)
         {
             var allocation = default(WeaponRollAllocation);
+            if (UsesMunitions && attackMethod == AttackMethod.DualFactor)
+                return Unavailable("This optional ammunition uses Standard or MAR.");
             if (attackMethod == AttackMethod.Standard)
             {
-                if (flakRolls is not (null or 0)) return Unavailable("FLK roll designation requires a point-roll method.");
+                if (flakRolls is not (null or 0) || heatRolls is not (null or 0))
+                    return Unavailable("Roll designation requires a point-roll method.");
             }
             else
             {
                 int limit = Math.Min(FlakRating.Points, availableRating ?? FlakRating.Points);
-                int assigned = flakRolls ?? (HasCompetingDesignation ? 0 : FlakRollLimit(limit));
-                if (!WeaponRollAllocation.TryCreate(RollCount(attackMethod), limit, assigned, 0, 0, out allocation))
-                    return Unavailable("FLK designation exceeds the available rating or rolls.");
+                int rolls = RollCount(attackMethod);
+                int heatLimit = Math.Min(heatRollLimit, availableHeat ?? heatRollLimit);
+                int assigned = flakRolls ?? (HasCompetingDesignation && Number <= 12 && !heatRolls.HasValue ? 0 :
+                    Math.Min(limit, Math.Max(0, rolls - (heatRolls ?? 0))));
+                int assignedHeat = heatRolls ?? (HasCompetingDesignation && !flakRolls.HasValue ? 0 :
+                    Math.Min(heatLimit, Math.Max(0, rolls - assigned)));
+                int ammunition = UsesMunitions && !HeatOnly ? Math.Min(rolls, Math.Max(1, Damage.Points)) : 0;
+                if (assignedHeat > heatLimit || HeatOnly && assignedHeat != rolls ||
+                    !WeaponRollAllocation.TryCreate(rolls, limit, assigned, assignedHeat, ammunition, out allocation))
+                    return Unavailable("Designation exceeds the available ratings or rolls.");
             }
-            return new AttackPreview(reason, Distance, Range, Skill, Attacker, Target, DistanceModifier, Woods, Cover, Water,
-                Damage, SubmergedTarget, RearBonus, HalveDamage, Secondary, PartiallySubmerged, CoverBuilding,
-                minimalBonus, AirborneTarget, FlakRating, heatRollLimit, attackMethod, allocation, Stealth);
+            var copy = this;
+            copy.method = attackMethod;
+            copy.Allocation = allocation;
+            return copy;
         }
 
-        private readonly int minimalBonus;
+        private int minimalBonus;
         internal int BonusDamage => RearBonus + minimalBonus;
-        public int MaximumDamage => ModifyDamage((Damage.Minimal ? 1 : Damage.Points) + BonusDamage);
-        public int MinimumDamageOnHit => Damage.Minimal ? ModifyDamage(BonusDamage) : MaximumDamage;
-        internal int RollCount(AttackMethod method) => method == AttackMethod.Standard ? 1 : Math.Max(1, MaximumDamage);
+        internal int RawMaximumDamage => ModifyDamage((Damage.Minimal ? 1 : Damage.Points) + BonusDamage);
+        private int RawMinimumDamage => Damage.Minimal ? ModifyDamage(BonusDamage) : RawMaximumDamage;
+        public int MaximumDamage => Defense.Resolve(RawMaximumDamage, 0, HeatRating.Minimal ? 1 : HeatRating.Points).Damage;
+        public int MinimumDamageOnHit => Defense.Resolve(RawMinimumDamage, 0, HeatRating.Points).Damage;
+        internal int RollCount(AttackMethod method) => method == AttackMethod.Standard ? 1 :
+            HeatOnly ? Math.Max(1, heatRollLimit) : Math.Max(1, RawMaximumDamage);
         internal int ModifyDamage(int points) => HalveDamage && points > 0 ? Math.Max(1, points / 2) : points;
 
-        public double HitChance(AttackMethod method) => Legal
-            ? AttackResolution.HitChance(Number, RollCount(method), method)
-            : 0;
+        public double HitChance(AttackMethod method)
+        {
+            if (!Legal) return 0;
+            if (method != AttackMethod.MultipleAttackRolls || AmmunitionTolerance == 0)
+                return AttackResolution.HitChance(Number - AmmunitionTolerance, RollCount(method), method);
+            double normal = CombatGeometry.SuccessfulRolls(Number) / 36.0;
+            double ammunition = CombatGeometry.SuccessfulRolls(Number - AmmunitionTolerance) / 36.0;
+            return 1 - Math.Pow(1 - normal, RollCount(method) - Allocation.SpecialAmmunition) *
+                Math.Pow(1 - ammunition, Allocation.SpecialAmmunition);
+        }
 
-        public double PointHitChance => Hits / 36.0;
+        public double PointHitChance => Legal
+            ? CombatGeometry.SuccessfulRolls(Number - (method == AttackMethod.Standard ? AmmunitionTolerance : 0)) / 36.0 : 0;
 
         public double DamageChance(AttackMethod method) => Outcome(method).DamageChance;
         public int MinimumDamage(AttackMethod method) => Outcome(method).MinimumDamage;
@@ -124,6 +189,7 @@ namespace AlphaStrike.Battlefield
         public AttackOdds Outcome(AttackMethod method)
         {
             if (!Legal) return default;
+            if (Defense.ChangesDamage || HeatRating.Present || AmmunitionTolerance > 0) return WeaponOdds.Calculate(this, method);
             double hit = PointHitChance;
             double flak = CombatGeometry.SuccessfulRolls(Number - 2) / 36.0;
             if (method == AttackMethod.Standard)
@@ -216,11 +282,12 @@ namespace AlphaStrike.Battlefield
             return (tx - x) * Math.Sin(angle) + (tz - z) * Math.Cos(angle) >= -Apothem - EdgeTolerance;
         }
 
-        public static AttackPreview Preview(BattlefieldMap map, UnitState attacker, UnitState target)
+        public static AttackPreview Preview(BattlefieldMap map, UnitState attacker, UnitState target,
+            WeaponMode mode = WeaponMode.Direct, UnitState spotter = null, bool spotterFiring = false)
         {
             if (target == null || attacker == null || target.Team == attacker.Team || target.Carrier != null || target.IsDestroyed || target.Definition.Profile == null)
                 return AttackPreview.Unavailable("Select an opposing unit.");
-            return Evaluate(map, attacker, target.Position, target, false);
+            return Evaluate(map, attacker, target.Position, target, false, mode, spotter, spotterFiring);
         }
 
         public static AttackPreview PreviewBuilding(BattlefieldMap map, UnitState attacker, Hex target)
@@ -230,7 +297,8 @@ namespace AlphaStrike.Battlefield
             return Evaluate(map, attacker, target, null, true);
         }
 
-        private static AttackPreview Evaluate(BattlefieldMap map, UnitState attacker, Hex target, UnitState unit, bool building)
+        private static AttackPreview Evaluate(BattlefieldMap map, UnitState attacker, Hex target, UnitState unit, bool building,
+            WeaponMode mode = WeaponMode.Direct, UnitState spotter = null, bool spotterFiring = false)
         {
             var profile = attacker?.Definition.Profile;
             if (profile == null || !map.Contains(attacker.Position) || !map.Contains(target))
@@ -240,35 +308,87 @@ namespace AlphaStrike.Battlefield
             if (attacker.Movement == MovementMode.Sprint)
                 return AttackPreview.Unavailable("A sprinting unit cannot attack.");
 
-            int distance = attacker.Position.Distance(target);
+            if ((uint)mode > (uint)WeaponMode.Inferno) return AttackPreview.Unavailable("Unknown weapon mode.");
             var targetProfile = unit?.Definition.Profile;
-            var sight = Trace(map, attacker.Position, target, building, profile, targetProfile, attacker.Altitude, unit?.Altitude);
+            if (mode == WeaponMode.Torpedo && (map[attacker.Position].TerrainId != "water" || map[target].TerrainId != "water" ||
+                attacker.Airborne || unit.Airborne))
+                return AttackPreview.Unavailable("Torpedoes require a water launch and target hex.");
+            if (mode >= WeaponMode.Precision && (profile.IsInfantry || attacker.Definition.Munitions != (mode switch
+                {
+                    WeaponMode.Precision => SpecialMunitions.Precision,
+                    WeaponMode.Inferno => SpecialMunitions.Inferno,
+                    _ => SpecialMunitions.HeatSeeker
+                }))) return AttackPreview.Unavailable("The unit did not equip this ammunition at setup.");
+            string code = WeaponCode(mode);
+            if (code != null && !profile.HasRatedAbility(code)) return AttackPreview.Unavailable("No matching weapon ability.");
+            int distance = attacker.Position.Distance(target);
+            var sight = Trace(map, attacker.Position, target, building, profile, targetProfile, attacker.Altitude, unit?.Altitude,
+                torpedo: mode == WeaponMode.Torpedo);
+            if (mode == WeaponMode.Indirect)
+            {
+                if (spotter == null || spotter == attacker || spotter.Team != attacker.Team || !spotter.CanAttack ||
+                    spotter.Movement == MovementMode.Sprint || spotter.Position.Distance(target) > 21)
+                    return AttackPreview.Unavailable("Indirect fire needs an eligible friendly spotter within 21 hexes.");
+                if (sight.Underwater || GroundMovement.WaterDepth(map[target], targetProfile) >= targetProfile.Height)
+                    return AttackPreview.Unavailable("Indirect fire cannot engage a submerged unit.");
+                sight = Trace(map, spotter.Position, target, attackerProfile: spotter.Definition.Profile, targetProfile: targetProfile,
+                    attackerAltitude: spotter.Altitude, targetAltitude: unit.Altitude);
+            }
             int depth = building || unit.Airborne ? 0 : GroundMovement.WaterDepth(map[target], targetProfile);
             bool submerged = depth > 0 && depth >= targetProfile.Height;
-            bool halve = sight.Underwater && depth > 0 && !profile.HasAbility("ENE");
+            bool torpedo = mode == WeaponMode.Torpedo;
+            bool underwater = sight.Underwater && !torpedo;
+            bool halve = underwater && depth > 0 && !profile.HasAbility("ENE");
             int rear = building ? 0 : RearBonus(unit, attacker.Position);
-            var range = RangeOf(distance, sight.Underwater);
-            var potential = attacker.WeaponDamage(range);
-            var flak = unit?.QualifiesForFlak == true ? attacker.AbilityDamage("FLK", range) : default;
-            var heat = attacker.AbilityDamage("HT", range);
+            var range = RangeOf(distance, underwater);
+            var potential = code == null ? attacker.WeaponDamage(range) : attacker.AbilityDamage(code, range);
+            var flak = mode == WeaponMode.Direct && unit?.QualifiesForFlak == true ? attacker.AbilityDamage("FLK", range) : default;
+            var heat = mode == WeaponMode.Direct && !building ? attacker.AbilityDamage("HT", range) : default;
+            if (mode == WeaponMode.Inferno) { heat = potential; potential = default; }
+            bool heatOnly = !potential.Present && heat.Present && !building;
+            if (heatOnly) { flak = default; rear = 0; }
             int attackModifier = AttackerMovementModifier(attacker);
-            attackModifier += attacker.WeaponAttackPenalty + profile.FireControlPenalty;
+            attackModifier += attacker.WeaponAttackPenalty + profile.FireControlPenalty +
+                (profile.HasAbility("SHLD") ? 1 : 0) + (mode == WeaponMode.Rear ? 1 : 0);
             int stealth = StealthModifier(targetProfile, range);
             int targetModifier = building ? -4 : TargetModifier(unit) + stealth;
             int rangeModifier = range == WeaponRange.Medium ? 2 : range == WeaponRange.Long ? 4 : 0;
-            int woods = sight.Woods ? 1 : 0, cover = sight.Cover ? 1 : 0, water = sight.Underwater ? 1 : 0;
+            int woods = sight.Woods ? 1 : 0, cover = sight.Cover ? 1 : 0, water = underwater ? 1 : 0;
             string reason = sight.BlockedBy;
             if (reason == null)
             {
-                if (profile.HasFacing && !InArc(attacker.Position, attacker.Facing, target)) reason = "Outside firing arc.";
+                bool inArc = !profile.HasFacing || InArc(attacker.Position, attacker.Facing, target);
+                if (mode == WeaponMode.Rear ? inArc : !inArc && mode != WeaponMode.Turret) reason = "Outside firing arc.";
                 else if (range == WeaponRange.Outside) reason = "Beyond weapon range.";
-                else if (potential.Points == 0 && !potential.Minimal)
+                else if (!potential.Present && !heatOnly)
                     reason = "No weapon damage at this range.";
             }
-            return new AttackPreview(reason, distance, range, profile.Skill, attackModifier, targetModifier,
+            var defense = new WeaponDefense(attacker, unit, mode, unit != null &&
+                (!targetProfile.HasFacing || InArc(target, unit.Facing, attacker.Position)), flak.Present);
+            var preview = new AttackPreview(reason, distance, range, profile.Skill, attackModifier, targetModifier,
                 rangeModifier, woods, cover, water, potential, submerged, rear, halve,
-                partiallySubmerged: depth > 0 && !submerged, coverBuilding: sight.CoverBuilding, airborneTarget: unit?.Airborne == true, flak: flak, heatRollLimit: heat.Minimal ? 1 : heat.Points, stealth: stealth);
+                partiallySubmerged: depth > 0 && !submerged, coverBuilding: sight.CoverBuilding, airborneTarget: unit?.Airborne == true, flak: flak, stealth: stealth).WithAbilities(mode, heat, heatOnly, defense);
+            int tolerance = mode switch
+            {
+                WeaponMode.Precision when MovementTargetModifier(unit) >= 2 => 2,
+                WeaponMode.LrmHeatSeeker or WeaponMode.SrmHeatSeeker when unit.Readout.Heat != HeatStage.Cool => 2,
+                _ => 0
+            };
+            if (mode == WeaponMode.Indirect) return preview.WithSpotter(spotter, spotterFiring);
+            return preview.WithAmmunitionTolerance(tolerance);
         }
+
+        private static string WeaponCode(WeaponMode mode) => mode switch
+        {
+            WeaponMode.Indirect => "IF",
+            WeaponMode.Autocannon or WeaponMode.Precision => "AC",
+            WeaponMode.LongRangeMissiles or WeaponMode.LrmHeatSeeker => "LRM",
+            WeaponMode.ShortRangeMissiles or WeaponMode.SrmHeatSeeker or WeaponMode.Inferno => "SRM",
+            WeaponMode.Rear => "REAR",
+            WeaponMode.Turret => "TUR",
+            WeaponMode.Torpedo => "TOR",
+            _ => null
+        };
 
         internal static bool HasAbility(UnitProfile profile, string code) => profile?.HasAbility(code) == true;
 
@@ -291,9 +411,10 @@ namespace AlphaStrike.Battlefield
             (unit.Definition.Profile?.Kind == UnitKind.BattleArmor ? 1 : 0) + (unit.DroppedThisTurn ? 3 : 0);
 
         private static int StealthModifier(UnitProfile profile, WeaponRange range) =>
-            profile?.Kind != UnitKind.BattleArmor || !profile.HasAbility("STL") ? 0 : range switch
+            profile?.HasAbility("STL") != true || profile.Kind == UnitKind.ConventionalInfantry ? 0 : range switch
             {
-                WeaponRange.Short or WeaponRange.Medium => 1,
+                WeaponRange.Short when profile.Kind == UnitKind.BattleArmor => 1,
+                WeaponRange.Medium => 1,
                 WeaponRange.Long => 2,
                 _ => 0
             };
@@ -320,16 +441,22 @@ namespace AlphaStrike.Battlefield
 
         public static Sight Trace(BattlefieldMap map, Hex from, Hex to, bool targetBuilding = false,
             UnitProfile attackerProfile = null, UnitProfile targetProfile = null,
-            int? attackerAltitude = null, int? targetAltitude = null)
+            int? attackerAltitude = null, int? targetAltitude = null, bool torpedo = false)
         {
             if (!map.Contains(from) || !map.Contains(to)) return new Sight("Outside battlefield.");
             Tile a = map[from], b = map[to];
             int targetLevel = targetAltitude ?? GroundMovement.Level(b, targetProfile);
             long aEye = (long)(attackerAltitude ?? GroundMovement.Level(a, attackerProfile)) + (attackerProfile?.Height ?? 2);
             long bEye = (long)targetLevel + (targetBuilding ? b.BuildingHeight : targetProfile?.Height ?? 2);
+            if (torpedo)
+            {
+                aEye = Math.Min(aEye, a.WaterSurface);
+                bEye = Math.Min(bEye, b.WaterSurface);
+            }
             bool submerged = a.TerrainId == "water" && aEye <= a.WaterSurface;
             bool targetUnder = !targetBuilding && b.TerrainId == "water" && bEye <= b.WaterSurface;
-            bool targetWet = !targetBuilding && !targetAltitude.HasValue && GroundMovement.WaterDepth(b, targetProfile) > 0;
+            bool targetWet = !targetBuilding && !targetAltitude.HasValue && (torpedo ? b.TerrainId == "water" :
+                GroundMovement.WaterDepth(b, targetProfile) > 0);
             bool canTakeCover = !targetBuilding && !targetAltitude.HasValue && (targetProfile?.IsMech ?? true);
             if ((targetUnder && !submerged) || (submerged && (!targetWet || a.WaterSurface != b.WaterSurface)))
                 return new Sight("Water surface blocks line of sight.");

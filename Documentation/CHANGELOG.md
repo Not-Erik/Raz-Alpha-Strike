@@ -127,3 +127,7 @@ Added conventional infantry and battle armor with infantry terrain, facing, comb
 ## 2026-12-17 - Phase 2E.4 transport
 
 Added IT/CAR and MT capacity, CT prebattle conversion, and one external MEC/XMEC mount. Movement now supports contact boarding, carrier-timed dismounts, half-MV follow-up and eligible VTOL drops. Combat redirects eligible hits to external riders, removes internal casualties and evacuates surviving riders. The mixed fixture has a bay carrier and Omni proxy. Contextual actions, highlights and manifests reuse the battlefield HUD.
+
+## 2026-12-17 - Phase 2E.5 offensive and defensive SUAs
+
+Added HT and exclusive point assignments, indirect fire and spotter timing, separate profiles and equipped ammunition, and armor, interception, critical and physical modifiers. Updated damage odds, the existing attack panel, readouts, combat log and mixed fixtures. Standard remains the default. The owner approved applying MAR HT designations with the existing shared pilot die in Dual-Factor.
