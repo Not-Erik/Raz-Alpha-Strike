@@ -13,6 +13,7 @@ namespace AlphaStrike.Battlefield
         public int Radius => OuterDamage > 0 ? 2 : 1;
         public bool IsCannon { get; }
         public bool Minimal { get; }
+        public bool SupportsHoming => Code is "ART-AIS" or "ART-AC";
 
         private ArtilleryProfile(string code, int shots, int range, int damage, int outer, bool cannon, bool minimal)
         {
@@ -67,23 +68,34 @@ namespace AlphaStrike.Battlefield
         public UnitState Spotter { get; }
         public DamagePotential Inner { get; }
         public DamagePotential Outer { get; }
+        public int FlightTurns { get; }
+        public bool Homing { get; }
+        internal bool OffBoard => FlightTurns > 0;
         public double HitChance => Legal ? CombatGeometry.SuccessfulRolls(Number) / 36.0 : 0;
 
         internal ArtilleryPreview(string reason, Hex point = default, ArtilleryProfile profile = default,
-            int number = 0, int distance = 0, UnitState spotter = null, DamagePotential inner = default, DamagePotential outer = default)
+            int number = 0, int distance = 0, UnitState spotter = null, DamagePotential inner = default, DamagePotential outer = default, int flightTurns = 0, bool homing = false)
         {
             Reason = reason; Point = point; Profile = profile; Number = number; Distance = distance;
-            Spotter = spotter; Inner = inner; Outer = outer;
+            Spotter = spotter; Inner = inner; Outer = outer; FlightTurns = flightTurns; Homing = homing;
         }
 
-        internal ArtilleryPreview WithNumber(int number) => new(Reason, Point, Profile, number, Distance, Spotter, Inner, Outer);
+        internal ArtilleryPreview WithNumber(int number) => new(Reason, Point, Profile, number, Distance, Spotter, Inner, Outer, FlightTurns, Homing);
+
+        internal static int FlightTime(ArtilleryProfile profile, int distance)
+        {
+            int inches = distance * 2;
+            if (inches <= 42) return 0;
+            if (profile.Code?.StartsWith("ART-CM", StringComparison.Ordinal) == true) return 1 + inches / 170;
+            return inches <= 90 ? 1 : inches <= 170 ? 2 : inches <= 240 ? 3 : inches <= 300 ? 4 : 5;
+        }
 
         internal Hex Scatter(int roll, HexDirection direction)
         {
             var adjacent = Point.Neighbor(direction);
             int miss = Math.Max(0, Number - roll);
             // The hex adapter uses the owner's nearer-hex ruling for odd-inch cannon scatter.
-            int steps = Profile.IsCannon ? miss / 2 : miss;
+            int steps = Profile.IsCannon || OffBoard ? miss / 2 : miss;
             return new Hex(Point.Q + (adjacent.Q - Point.Q) * steps, Point.R + (adjacent.R - Point.R) * steps);
         }
     }

@@ -42,7 +42,7 @@ namespace AlphaStrike.Battlefield
             var expected = new Color32(0x67, 0xEA, 0xFF, 255);
             Assert.That(mesh.colors32, Does.Contain(expected));
             var phase = GameObject.Find("Turn and phase").GetComponent<Text>();
-            for (int i = 0; i < 15 && phase.text.Contains("Movement"); i++)
+            for (int i = 0; i < 21 && phase.text.Contains("Movement"); i++)
                 Assert.That(view.CombatShortcut(true), Is.True);
             for (int i = 0; i < 2 && phase.text.Contains("Combat"); i++) Click("Phase action");
             Click("Phase action");

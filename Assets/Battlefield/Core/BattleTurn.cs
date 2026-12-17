@@ -461,7 +461,8 @@ namespace AlphaStrike.Battlefield
                     else SkipAttack(unit);
                 }
                 if (available) break;
-                changed |= FinishCombatSide(ActiveTeam.Value);
+                if (!FinishCombatSide(ActiveTeam.Value)) break;
+                changed = true;
             }
             return changed;
         }
@@ -497,6 +498,11 @@ namespace AlphaStrike.Battlefield
         public bool FinishCombatSide(Team side)
         {
             if (Conclusion != BattleConclusion.Ongoing || Phase != TurnPhase.Combat || ActiveTeam != side) return false;
+            if (HasUnguidedChoice(side))
+            {
+                Logged?.Invoke("Choose a TAG-designated target for each arriving Arrow IV homing round.");
+                return false;
+            }
             var batch = attacks.FindAll(entry => entry.Attacker.Team == side).ToArray();
             attacks.RemoveAll(entry => entry.Attacker.Team == side);
             if (side == Winner)

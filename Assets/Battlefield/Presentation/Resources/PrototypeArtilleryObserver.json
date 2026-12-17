@@ -1,0 +1,27 @@
+{
+  "id": "art-observer",
+  "name": "Forward TAG Observer",
+  "variant": "ART-OBS",
+  "kind": 2,
+  "motive": 1,
+  "groundMove": 8,
+  "pv": 0,
+  "skill": 2,
+  "size": 2,
+  "tmm": 1,
+  "shortDamage": "1",
+  "mediumDamage": "0",
+  "longDamage": "0",
+  "armor": 10,
+  "structure": 5,
+  "sua": [
+    {
+      "code": "TAG",
+      "explanation": "Laser designation for homing rounds."
+    },
+    {
+      "code": "PRB",
+      "explanation": "Spotting probe."
+    }
+  ]
+}

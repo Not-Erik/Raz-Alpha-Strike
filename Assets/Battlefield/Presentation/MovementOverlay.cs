@@ -77,7 +77,7 @@ namespace AlphaStrike.Battlefield
         }
 
         internal void DrawAura(BattlefieldMap map, Hex center, int radius, float step) =>
-            DrawBoundary(aura, map, center, radius, step, new Color32(0x67, 0xEA, 0xFF, 255));
+            DrawBoundary(aura, map, center, radius > 0 ? radius : -1, step, new Color32(0x67, 0xEA, 0xFF, 255));
 
         internal void DrawBlast(BattlefieldMap map, Hex center, int radius, float step) =>
             DrawBoundary(blast, map, center, radius, step, Ink);
@@ -85,7 +85,7 @@ namespace AlphaStrike.Battlefield
         private void DrawBoundary(Mesh mesh, BattlefieldMap map, Hex center, int radius, float step, Color32 color)
         {
             Reset();
-            if (radius > 0)
+            if (radius >= 0)
                 for (int row = 0; row < map.Height; row++)
                 for (int col = 0; col < map.Width; col++)
                 {

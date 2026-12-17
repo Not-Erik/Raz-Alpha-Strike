@@ -139,7 +139,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool HasPrivateModels => units.HasModels;
 
-        internal void ShowGroundFixture() => ShowMap(MapSize.Small, 0, mixed: true);
+        internal void ShowGroundFixture() => ShowMap(MapSize.Standard, 0, mixed: true);
 
         internal void ShowBenchmark(int count) => ShowMap(MapSize.Large, count);
 
@@ -172,7 +172,12 @@ namespace AlphaStrike.Battlefield
             hud.Inspect(null, null);
             terrainRoot = new GameObject("Terrain");
             terrainRoot.transform.SetParent(transform, false);
-            const float baseHeight = -1.1f;
+            int lowestElevation = 0;
+            for (int row = 0; row < map.Height; row++)
+            for (int column = 0; column < map.Width; column++)
+                lowestElevation = Mathf.Min(lowestElevation, map[Hex.FromOffset(column, row)].Elevation);
+            // The shared mesh extends down one local unit. Positive scaling preserves its face winding.
+            float baseHeight = lowestElevation * ElevationStep - 1.1f;
             for (int row = 0; row < map.Height; row++)
             for (int column = 0; column < map.Width; column++)
             {
@@ -535,7 +540,7 @@ namespace AlphaStrike.Battlefield
         internal PrototypeHud Hud => hud;
 
         private bool Eligible(UnitPiece piece) => piece != null &&
-            (units.Turn.CanMove(piece.State) || units.Turn.IsCombatAttacker(piece.State) || units.Turn.HasSupportAction(piece.State));
+            (units.Turn.CanMove(piece.State) || units.Turn.IsCombatAttacker(piece.State) || units.Turn.HasSupportAction(piece.State) || units.Turn.CanGuideHoming(piece.State));
 
         private void EnsureActingSelection()
         {

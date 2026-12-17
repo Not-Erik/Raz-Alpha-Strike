@@ -24,7 +24,7 @@ namespace AlphaStrike.Battlefield
         private readonly RectTransform shot;
         private RectTransform support;
         private Text supportText;
-        private Button supportTag, supportNarc, supportArtillery, supportProbe, supportSkip, modeEcm, modeEccm, modeSplit;
+        private Button supportTag, supportNarc, supportArtillery, supportProbe, supportSkip, supportHoming, supportGuide, modeEcm, modeEccm, modeSplit;
         private RectTransform overheatRow, battleEnd, weaponRow;
         private Button weaponChoice, heatChoice, flakChoice;
         private Text overheatLabel, battleEndLabel;
@@ -446,7 +446,7 @@ namespace AlphaStrike.Battlefield
             _ => mode.ToString()
         };
 
-        internal void ConfigureSupport(Action tag, Action artillery, Action probe, Action narc, Action skip, Action<ElectronicMode> mode)
+        internal void ConfigureSupport(Action tag, Action artillery, Action probe, Action narc, Action skip, Action homing, Action guide, Action<ElectronicMode> mode)
         {
             support = Panel("Electronic and artillery controls");
             supportText = HudWidgets.Label(support, "Electronic readout", "", 14);
@@ -455,13 +455,15 @@ namespace AlphaStrike.Battlefield
             supportArtillery = HudWidgets.Button(support, "Aim artillery", "Artillery", artillery);
             supportProbe = HudWidgets.Button(support, "Scan with probe", "Probe", probe);
             supportSkip = HudWidgets.Button(support, "Skip additional actions", "Skip", skip);
+            supportHoming = HudWidgets.Button(support, "Aim Arrow IV homing", "Homing", homing);
+            supportGuide = HudWidgets.Button(support, "Guide Arrow IV", "Guide", guide);
             modeEcm = HudWidgets.Button(support, "Select ECM", "ECM", () => mode(ElectronicMode.Ecm));
             modeEccm = HudWidgets.Button(support, "Select ECCM", "ECCM", () => mode(ElectronicMode.Eccm));
             modeSplit = HudWidgets.Button(support, "Split angel ECM", "Split", () => mode(ElectronicMode.Split));
             support.gameObject.SetActive(false);
         }
 
-        internal void ShowSupport(string status, string details, bool tag, bool narc, bool artillery, bool probe, ElectronicMode? mode, bool angel, bool skip)
+        internal void ShowSupport(string status, string details, bool tag, bool narc, bool artillery, bool probe, ElectronicMode? mode, bool angel, bool skip, bool homing, bool guide)
         {
             if (support == null) return;
             var message = status == null ? details ?? "" : details == null ? status : status + "\n" + details;
@@ -472,6 +474,8 @@ namespace AlphaStrike.Battlefield
             SetSupportButton(supportArtillery, artillery, ref changed);
             SetSupportButton(supportProbe, probe, ref changed);
             SetSupportButton(supportSkip, skip, ref changed);
+            SetSupportButton(supportHoming, homing, ref changed);
+            SetSupportButton(supportGuide, guide, ref changed);
             SetSupportButton(modeEcm, mode.HasValue && mode != ElectronicMode.Ecm, ref changed);
             SetSupportButton(modeEccm, mode.HasValue && mode != ElectronicMode.Eccm, ref changed);
             SetSupportButton(modeSplit, angel && mode.HasValue && mode != ElectronicMode.Split, ref changed);
@@ -497,7 +501,7 @@ namespace AlphaStrike.Battlefield
                 HudWidgets.Place(supportText.rectTransform, 6, 3, panelWidth - 12, rowY);
             }
             float x = 4;
-            foreach (var button in new[] { supportTag, supportNarc, supportArtillery, supportProbe, supportSkip, modeEcm, modeEccm, modeSplit })
+            foreach (var button in new[] { supportTag, supportNarc, supportArtillery, supportProbe, supportSkip, supportHoming, supportGuide, modeEcm, modeEccm, modeSplit })
             {
                 if (!button.gameObject.activeSelf) continue;
                 if (x > panelWidth - 94) { x = 4; rowY += touch + 3; }

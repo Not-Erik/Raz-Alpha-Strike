@@ -153,6 +153,40 @@ namespace AlphaStrike.Battlefield
                 line.Contains(new Hex(Target.Q, Target.R + distance).ToOffset().ToString())), Is.True);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DistantArtilleryArrivesNextTurnAndHomingUsesArrivalTurnTag(bool homing)
+        {
+            var roster = new UnitRoster(BattlefieldMap.Create(MapSize.Standard, _ => new Tile("clear", 0)));
+            var gun = Place(roster, Team.Allied, new Hex(4, 0), homing ? "ART-AIS1" : "ART-LT1");
+            var observer = Place(roster, Team.Allied, new Hex(24, 0), "TAG", "PRB");
+            var target = Place(roster, Team.Enemy, new Hex(27, 0));
+            var neighbor = Place(roster, Team.Enemy, new Hex(27, 1));
+            int rolls = 0, initiative = 0;
+            var turn = new BattleTurn(roster, () => initiative++ % 4 < 2 ? 1 : 6,
+                combatDie: () => { rolls++; return 6; }, criticalDie: () => 3);
+            var log = new List<string>();
+            turn.Logged += log.Add;
+
+            Combat(turn, gun, observer, target, neighbor);
+            var preview = turn.PreviewArtillery(gun, 0, target.Position, homing: homing);
+            Assert.That(preview.FlightTurns, Is.EqualTo(1));
+            Assert.That(turn.DeclareArtillery(gun, 0, target.Position, homing: homing), Is.True);
+            Assert.That(turn.DeclareArtillery(gun, 0, target.Position, homing: homing), Is.False);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(rolls, Is.Zero, "A distant round must not roll on its launch turn.");
+            Assert.That(target.Readout.Armor, Is.EqualTo(8));
+            Assert.That(turn.FinishCombatSide(Team.Enemy), Is.True);
+            for (int step = 0; step < 3; step++) Assert.That(turn.AdvanceEnd(), Is.True);
+
+            Combat(turn, gun, observer, target, neighbor);
+            if (homing) Assert.That(turn.DeclareTag(observer, target), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(target.Readout.Armor, Is.EqualTo(homing ? 6 : 5));
+            Assert.That(neighbor.Readout.Armor, Is.EqualTo(homing ? 8 : 5));
+            Assert.That(log.Exists(line => line.Contains("turn 2") && line.Contains("TN")), Is.True);
+        }
+
         private static UnitRoster Roster() => new(BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0)));
 
         private static UnitState Place(UnitRoster roster, Team team, Hex hex, params string[] abilities) =>

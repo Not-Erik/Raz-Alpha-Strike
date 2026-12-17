@@ -61,7 +61,7 @@ namespace AlphaStrike.Battlefield
             return map;
         }
 
-        public static BattlefieldMap CreateGroundFixture() => Create(MapSize.Small, hex =>
+        public static BattlefieldMap CreateGroundFixture() => Create(MapSize.Standard, hex =>
         {
             var (column, row) = hex.ToOffset();
             if (column is >= 6 and <= 9 && row is >= 4 and <= 6)

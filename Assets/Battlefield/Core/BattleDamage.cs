@@ -40,15 +40,30 @@ namespace AlphaStrike.Battlefield
                 result.Declaration.Physical?.AttackerWaterDepth ?? 0);
         }
 
-        internal void RecordArtillery(UnitState target, int points, bool natural)
+        internal void RecordArtillery(UnitState target, int points, bool natural, bool area = true, Func<int> combatDie = null)
         {
             if (points <= 0) return;
             if (target.HasArmorAbility("RCA")) points = (points + 1) / 2;
             if (target.HasArmorAbility("RFA")) points *= 2;
             var trigger = natural ? CriticalTrigger.NaturalTwelve : CriticalTrigger.None;
             if (target.Definition.Profile.HasAbility("BAR")) trigger |= CriticalTrigger.BarrierArmor;
+            if (target.ExternalPassenger is { } rider)
+            {
+                if (area) Allocate(rider, points, CriticalTrigger.None);
+                else if (!rider.Lethal && combatDie != null)
+                {
+                    int redirect = combatDie();
+                    log($"{Name(target)} mechanized passenger check: {redirect}.");
+                    if (redirect >= 5)
+                    {
+                        int redirected = Math.Min(points, rider.Readout.Armor + rider.Readout.Structure);
+                        Allocate(rider, redirected, CriticalTrigger.None);
+                        points -= redirected;
+                        if (points == 0) trigger = CriticalTrigger.None;
+                    }
+                }
+            }
             Allocate(target, points, trigger);
-            if (target.ExternalPassenger is { } rider) Allocate(rider, points, CriticalTrigger.None);
         }
 
         private void Allocate(UnitState unit, int damage, CriticalTrigger checks, int depth = 0, bool reengineered = false)

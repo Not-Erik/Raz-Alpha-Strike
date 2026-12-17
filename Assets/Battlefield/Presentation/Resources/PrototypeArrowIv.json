@@ -1,0 +1,23 @@
+{
+  "id": "art-arrow",
+  "name": "Arrow IV Artillery Test",
+  "variant": "ART-AIV",
+  "kind": 2,
+  "motive": 1,
+  "groundMove": 8,
+  "pv": 0,
+  "skill": 4,
+  "size": 2,
+  "tmm": 1,
+  "shortDamage": "1",
+  "mediumDamage": "0",
+  "longDamage": "0",
+  "armor": 10,
+  "structure": 5,
+  "sua": [
+    {
+      "code": "ART-AIS1",
+      "explanation": "Training artillery profile."
+    }
+  ]
+}

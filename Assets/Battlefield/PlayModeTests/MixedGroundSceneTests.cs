@@ -20,9 +20,8 @@ namespace AlphaStrike.Battlefield
             yield return null;
 
             var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
-            Assert.That(pieces.Length, Is.EqualTo(15));
-            var tank = pieces.First(piece => piece.State.Definition.Profile.Motive == GroundMotive.Tracked &&
-                piece.State.Definition.Transport.Infantry == 0);
+            Assert.That(pieces.Length, Is.EqualTo(21));
+            var tank = pieces.Single(piece => piece.State.Definition.Id == "ground-tracked");
             var hover = pieces.Single(piece => piece.State.Definition.Profile.Motive == GroundMotive.Hover);
             var industrial = pieces.Single(piece => piece.State.Definition.Profile.Kind == UnitKind.IndustrialMech);
             Assert.That(tank.transform.Find("Model pivot/Hull"), Is.Not.Null);
@@ -142,7 +141,7 @@ namespace AlphaStrike.Battlefield
 
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             var phase = GameObject.Find("Turn and phase").GetComponent<Text>();
-            for (int i = 0; i < 15 && phase.text.Contains("Movement"); i++)
+            for (int i = 0; i < 21 && phase.text.Contains("Movement"); i++)
                 Assert.That(view.CombatShortcut(true), Is.True);
             Assert.That(phase.text, Does.Contain("Combat"));
             var tank = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None)

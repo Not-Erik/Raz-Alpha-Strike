@@ -326,3 +326,9 @@ Roll the mouse wheel over the recent combat log or Menu > Log to browse entries.
 Open Menu > Mixed ground scenario. Select the Allied IndustrialMech or the opposing wheeled support vehicle to inspect the cyan perimeter, then select its mode in the final End step. The Allied scout has a probe, TAG and C3 slave. The Bay Carrier has Sniper artillery and semi-guided ammunition. In Combat, choose a support action, then click a hex or opposing unit to preview. Click again or use Space to confirm. For artillery, a click on terrain chooses a point of impact. Read the spotter and damage information before confirming. Check the combat log for the actual impact and scatter.
 
 Run Pipeline recompile and both AlphaStrike.Battlefield suites. Build StandaloneWindows64 to D:/UnityDev/AlphaStrike-Artifacts/Phase2E6/AlphaStrike.exe.
+
+### Phase 2E.6 artillery range and terrain check
+
+Open Menu > Mixed ground scenario. The 32×17 board includes the Long Tom Artillery Test, Arrow IV Artillery Test, Forward TAG Observer and three Artillery Range Targets. In Combat, select a gun and choose Aim artillery. Aim at or near (16,12) to test the blast rings against targets at (16,12) and (17,13). Confirm with Space or a second click. The log records the dice, final impact or scatter and affected units.
+
+Aim at (27,12) to test a delayed shot. The preview shows its impact turn. For Arrow IV Homing, choose Aim Arrow IV homing and use the Forward TAG Observer to paint a target near the reference point during the impact turn. If several eligible targets are painted, choose one with Guide Arrow IV. Check the launch, TAG and impact entries in the log. The water at (8,5) and (8,6) provides a depth −2 visual check beside the shallow bank.
