@@ -41,8 +41,8 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Information"), Is.Null);
             Assert.That(GameObject.Find("SPA"), Is.Null);
             Assert.That(TextAt("Unit statistics"), Does.Contain($"MV 6{HexMovementText.HexSlot}j").And.Contain("S/M/L"));
-            Assert.That(TextAt("Armor counter"), Does.Contain("20/20"));
-            Assert.That(TextAt("Structure counter"), Does.Contain("12/12"));
+            Assert.That(TextAt("Armor counter"), Does.Contain("4/4"));
+            Assert.That(TextAt("Structure counter"), Does.Contain("4/4"));
             Assert.That(GameObject.Find("IF1"), Is.Not.Null);
             Assert.That(TextAt("Heat counter"), Is.EqualTo("0/4"));
             yield return null;
@@ -75,7 +75,8 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Action Jump"), Is.Null);
             Assert.That(GameObject.Find("Action Dfa"), Is.Null);
             Assert.That(view.Hud.PressAction(6), Is.False);
-            Assert.That(GameObject.Find("Action Charge").transform.Find("Hotkey").GetComponent<Text>().text, Is.EqualTo("5"));
+            Assert.That(GameObject.Find("Battle actions"), Is.Null);
+            Assert.That(GameObject.Find("Action Charge"), Is.Null);
             view.Hud.ShowUnit(piece.State);
             var start = piece.State.Position;
             var next = start.Neighbor(HexDirection.SouthWest);

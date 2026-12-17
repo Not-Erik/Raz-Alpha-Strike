@@ -84,13 +84,11 @@ namespace AlphaStrike.Battlefield
                 plan.Preview(attack.Destination, path);
                 facing = attack.Facing;
                 ShowGhost(attack.Destination);
-                hud.ShowAction(ContactSummary(attack, ContactTarget == null ? "Click target" : "Click destination"));
             }
             else
             {
                 path.Clear();
                 HideGhost();
-                hud.ShowAction(ContactTarget == null ? "Choose a reachable enemy that has moved" : "Choose a yellow destination");
             }
             overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0);
         }
@@ -117,12 +115,8 @@ namespace AlphaStrike.Battlefield
             facing = attack.Facing;
             ContactPreview = attack;
             ShowGhost(attack.Destination);
-            hud.ShowAction(ContactSummary(attack, "Click again or Space"));
             return true;
         }
-
-        internal static string ContactSummary(PhysicalAttackPreview attack, string instruction) =>
-            $"TN {attack.Number}  {attack.Hits / 36.0:P1}  ·  Damage {attack.TargetDamage}\nSelf {attack.SelfOnHit}/{attack.SelfOnMiss} hit/miss\n{instruction}";
 
         internal void PositionBar()
         {
@@ -216,7 +210,6 @@ namespace AlphaStrike.Battlefield
             hud.RecordMovement(plan.Unit, from, edges);
             hud.ShowTurn(units.Turn);
             Cancel();
-            hud.ShowAction("Activation spent");
             onCommitted();
             return true;
         }
@@ -261,7 +254,6 @@ namespace AlphaStrike.Battlefield
             }
             overlay.Clear();
             hud.HideMovementBar();
-            hud.ShowAction(null);
         }
 
         internal void Dispose() => overlay.Dispose();
@@ -274,12 +266,6 @@ namespace AlphaStrike.Battlefield
             ContactPreview = null;
             facing = plan.ArrivalFacing();
             lastPointer = plan.ChoosingFacing ? facingPress : null;
-            hud.ShowAction(AttackIntent != PhysicalAttackIntent.None ?
-                (ContactTarget == null ? "Choose a reachable enemy that has moved" : "Choose a yellow destination") :
-                plan.ChoosingFacing ? "Facing  /  Release to confirm" :
-                plan.Mode == MovementMode.Jump ? (plan.WaypointCount > 0 ? "Jump  /  Hold landing hex" : "Jump  /  Choose landing") :
-                plan.WaypointCount > 0 ? $"{plan.Remaining}″ left  /  Hold last waypoint" :
-                $"{plan.Remaining}″ left  /  Choose waypoint");
             overlay.DrawPlan(map, plan, elevationStep);
             if (ContactTarget != null)
             {

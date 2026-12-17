@@ -19,8 +19,8 @@ namespace AlphaStrike.Battlefield
         internal BattlefieldUnits(Mesh baseMesh, Shader shader)
         {
             this.baseMesh = baseMesh;
-            allied = Paint(shader, new Color32(0x52, 0x89, 0xCB, 255));
-            enemy = Paint(shader, new Color32(0xC9, 0x52, 0x52, 255));
+            allied = Paint(shader, new Color32(0x30, 0x5B, 0x91, 255));
+            enemy = Paint(shader, new Color32(0x80, 0x2E, 0x35, 255));
             body = Paint(shader, new Color32(0x8C, 0x96, 0x9F, 255));
             front = Paint(shader, new Color32(0xEB, 0xE9, 0xE4, 255));
             selection = Paint(shader, PrototypeHud.Amber);
@@ -142,7 +142,7 @@ namespace AlphaStrike.Battlefield
             Team team = index % 2 == 0 ? Team.Allied : Team.Enemy;
             string pilot = index switch { 0 => "Vale", 2 => "Reed", 3 => "Kestrel", 5 => "Quinn", _ => "Pilot" };
             if (!roster.TryPlace(atlas, team, hex, facing ?? (HexDirection)(index % 6),
-                out var state, pilotName: pilot, overheatOverride: fixtureOverheat))
+                out var state, pilotName: pilot, overheatOverride: fixtureOverheat, durabilityOverride: (4, 4)))
                 throw new System.InvalidOperationException($"Could not place test unit at {column},{row}.");
             var piece = new GameObject(index == 0 || index == 3 ? $"{team} Atlas" : $"{team} Atlas {index}").AddComponent<UnitPiece>();
             piece.gameObject.layer = pickingLayerForUnits;

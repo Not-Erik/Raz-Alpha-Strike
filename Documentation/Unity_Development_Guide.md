@@ -261,3 +261,9 @@ Phase 2C.1 responsive HUD: Unity text measurement sets the minimum detail width 
 ## Phase 2D damage, critical hits and heat
 
 Select a legal Short or Medium weapon target. Use the attack panel minus/plus controls to declare OV before confirming. The four fixture units have OV 2. View the recorded armor/structure damage and critical dice in Log. Continue through Effects and Heat to apply critical penalties, remove destroyed units and update heat. An elimination result offers Return to inspect the battlefield or Restart. Destruction playback follows the existing animation speed, including Instant. Use the verified Pipeline commands above with the Phase2D artifact directory.
+
+## Phase 2D.1 selection and battlefield HUD
+
+The four Atlas fixtures use 4 armor, 4 structure and OV 2 as placement overrides. The canonical profile stays intact. In Combat an eligible unit starts in Attack mode. Tab cycles legal targets for Attack, Melee, Charge or DFA. Outside those modes it cycles acting units. Ctrl+Tab retains the broader combat target inspection cycle. Alt+click or use Roster to inspect a unit while targeting. Inspection and clearing selection hide the action bar. Valid waypoint clicks still plan movement and an invalid second waypoint leaves the locked route intact.
+
+Ground and Jump use board overlays without a movement instruction window. Charge and DFA share the detailed check/X panel and floating odds preview, with self-damage displayed in the detailed panel. Blue bases use #305B91 and red bases use #802E35. Ghosts inherit the same team colors. Amber selection and bright red target outlines remain.

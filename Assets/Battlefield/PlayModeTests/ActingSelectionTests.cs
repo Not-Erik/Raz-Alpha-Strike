@@ -148,7 +148,15 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.Movement.Plan.PreviewAttack(allied.State, out var preview), Is.True);
             view.Movement.HoverContact(allied.State, allied.State.Position);
             Assert.That(view.CombatShortcut(false), Is.False, "Hover cannot confirm contact.");
-            Assert.That(GameObject.Find("Action hint").GetComponent<Text>().text, Does.Contain("TN").And.Contain("Self"));
+            Assert.That(view.Movement.ContactPreview.HasValue, Is.True);
+            Assert.That(GameObject.Find("Action hint"), Is.Null);
+            view.Hud.ShowPhysicalShot(allied.State.Definition.Profile.Variant, view.Movement.ContactPreview.Value, false);
+            view.Hud.ShowFloatingAttack(new Vector3(Screen.width - 55, 45, 1), "83.3% · 4 DMG");
+            var detail = (RectTransform)GameObject.Find("Attack preview").transform;
+            var floating = (RectTransform)GameObject.Find("Floating attack preview").transform;
+            var floatingCenter = RectTransformUtility.WorldToScreenPoint(null, floating.TransformPoint(floating.rect.center));
+            Assert.That(RectTransformUtility.RectangleContainsScreenPoint(detail, floatingCenter), Is.False);
+            view.Hud.ShowFloatingAttack(default, null);
             Vector2 click = Camera.main.WorldToScreenPoint(allied.transform.position + Vector3.up * 0.4f);
             view.PressBoard(click, 1, 5);
             Assert.That(view.Movement.ContactTarget, Is.EqualTo(allied.State));
@@ -172,7 +180,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(enemy.State.Position, Is.EqualTo(preview.Destination));
             Assert.That(enemy.State.Facing, Is.EqualTo(preview.Facing));
             Assert.That(enemy.State.MovementAttackIntent, Is.EqualTo(PhysicalAttackIntent.Dfa));
-            Assert.That(allied.State.Readout.Armor, Is.EqualTo(20));
+            Assert.That(allied.State.Readout.Armor, Is.EqualTo(4));
             Assert.That(view.CombatShortcut(true), Is.True);
             Assert.That(view.CombatShortcut(true), Is.True);
             Assert.That(view.PhysicalShortcut(), Is.True);
@@ -190,6 +198,11 @@ namespace AlphaStrike.Battlefield
         private static void AssertTeamTint(UnitPiece piece, float alpha)
         {
             var visible = BasePaint(piece.gameObject);
+            Color expected = piece.State.Team == Team.Allied ? new Color32(0x30, 0x5B, 0x91, 255) :
+                new Color32(0x80, 0x2E, 0x35, 255);
+            Assert.That(visible.r, Is.EqualTo(expected.r).Within(0.001f));
+            Assert.That(visible.g, Is.EqualTo(expected.g).Within(0.001f));
+            Assert.That(visible.b, Is.EqualTo(expected.b).Within(0.001f));
             var ghost = BasePaint(GameObject.Find("Destination preview"));
             Assert.That(ghost.r, Is.EqualTo(visible.r).Within(0.001f));
             Assert.That(ghost.g, Is.EqualTo(visible.g).Within(0.001f));

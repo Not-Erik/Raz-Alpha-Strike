@@ -88,10 +88,10 @@ namespace AlphaStrike.Battlefield
 
         // A display snapshot, with no damage, turn or heat-resolution logic.
         public UnitReadout(UnitProfile profile, int armor, int structure, HeatStage heat = HeatStage.Cool,
-            int engine = 0, int fireControl = 0, int movement = 0, int weapon = 0)
+            int engine = 0, int fireControl = 0, int movement = 0, int weapon = 0, int? maxArmor = null, int? maxStructure = null)
         {
             if (profile == null) throw new ArgumentNullException(nameof(profile));
-            if (armor < 0 || armor > profile.Armor || structure < 0 || structure > profile.Structure)
+            if (armor < 0 || armor > (maxArmor ?? profile.Armor) || structure < 0 || structure > (maxStructure ?? profile.Structure))
                 throw new ArgumentOutOfRangeException(nameof(armor));
             if ((uint)heat > (uint)HeatStage.Shutdown) throw new ArgumentOutOfRangeException(nameof(heat));
             ValidateCritical(profile, CriticalKind.Engine, engine);

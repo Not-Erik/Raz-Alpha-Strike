@@ -94,8 +94,8 @@ namespace AlphaStrike.Battlefield
             stats.text = profile == null ? mv : $"SK {profile.Skill}   TMM {state.GroundTmm}   {mv}" +
                 $"\nS/M/L {state.WeaponDamage(WeaponRange.Short)}/{state.WeaponDamage(WeaponRange.Medium)}/{state.WeaponDamage(WeaponRange.Long)}   OV {state.Overheat}";
 
-            BindReadout(armor, profile?.Armor ?? 0, data.Armor, HudWidgets.Secondary);
-            BindReadout(structure, profile?.Structure ?? 0, data.Structure, HudWidgets.Amber);
+            BindReadout(armor, state.MaxArmor, data.Armor, HudWidgets.Secondary);
+            BindReadout(structure, state.MaxStructure, data.Structure, HudWidgets.Amber);
             BindReadout(heat, 4, (int)data.Heat, heatColors[0], heatColors);
             heat.Label.text = data.Heat == HeatStage.Shutdown ? "Shutdown" : "Heat";
             heat.Label.color = data.Heat == HeatStage.Shutdown ? HudWidgets.Damage : HudWidgets.Ink;
@@ -248,9 +248,9 @@ namespace AlphaStrike.Battlefield
         internal static string Explanation(CriticalKind kind) => kind switch
         {
             CriticalKind.Engine => "Engine. A BattleMech generates heat when it fires after an engine hit. The second hit destroys it.",
-            CriticalKind.FireControl => "Fire control. Each hit increases the attack target number. There is no fixed hit cap.",
-            CriticalKind.Movement => "Movement. Hits reduce MV and TMM, with a floor of zero. There is no fixed hit cap.",
-            CriticalKind.Weapon => "Weapons. Hits reduce damage, including applicable special damage, down to zero. There is no fixed hit cap.",
+            CriticalKind.FireControl => "Fire control. Each hit adds +2 to weapon attack TN. There is no fixed hit cap.",
+            CriticalKind.Movement => "Movement. Halve each MV and TMM, rounding down. Minimum loss is 2 inches of MV and 1 TMM, down to zero.",
+            CriticalKind.Weapon => "Weapons. Each hit steps damage down, including 1 to 0* to 0. An inapplicable critical deals 1 damage without another critical check.",
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
     }

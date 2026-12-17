@@ -20,7 +20,7 @@ namespace AlphaStrike.Battlefield
             Vector2 shelf = ScreenAt(view, 10, 7, BattlefieldView.ElevationStep);
             Vector2 ridge = ScreenAt(view, 11, 7, 2 * BattlefieldView.ElevationStep);
             Assert.That(view.PressBoard(shelf, 1, 4), Is.False, "First press locks the waypoint.");
-            Assert.That(GameObject.Find("Action hint").GetComponent<Text>().text, Does.Contain("0″ left"));
+            Assert.That(view.Movement.Plan.Remaining, Is.Zero);
             Assert.That(view.PressBoard(ridge, 1, 5), Is.False);
             Assert.That(view.PressBoard(shelf, 1, 6), Is.True, "The second climb must leave the locked shelf unchanged.");
             view.ReleaseBoard(shelf, 1);
@@ -50,7 +50,7 @@ namespace AlphaStrike.Battlefield
                 Vector2 target = ScreenAt(view, destination, 7, destinationLevel * BattlefieldView.ElevationStep);
                 Assert.That(view.Hud.Contains(target), Is.False);
                 Assert.That(view.PressBoard(target, 1, 4), Is.False);
-                Assert.That(GameObject.Find("Action hint").GetComponent<Text>().text, Does.Contain("6″ left"));
+                Assert.That(view.Movement.Plan.Remaining, Is.EqualTo(6));
                 Assert.That(view.PressBoard(target, 1, 5), Is.True);
                 Assert.That(unit.State.Position, Is.EqualTo(Hex.FromOffset(from, 7)));
                 view.ReleaseBoard(target, 1);
@@ -74,7 +74,7 @@ namespace AlphaStrike.Battlefield
             PickUnit(view, unit);
             Vector2 target = ScreenAt(view, 12, 6, 2 * BattlefieldView.ElevationStep);
             Assert.That(view.PressBoard(target, 1, 4), Is.False);
-            Assert.That(GameObject.Find("Action hint").GetComponent<Text>().text, Does.Contain("0″ left"));
+            Assert.That(view.Movement.Plan.Remaining, Is.Zero);
             Assert.That(view.PressBoard(target, 1, 5), Is.True);
             view.ReleaseBoard(target, 1);
             Assert.That(unit.State.Position, Is.EqualTo(Hex.FromOffset(12, 6)));

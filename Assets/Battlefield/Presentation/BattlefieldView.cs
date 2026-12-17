@@ -219,7 +219,7 @@ namespace AlphaStrike.Battlefield
                     if (keys.tabKey.wasPressedThisFrame && !keys.shiftKey.isPressed)
                     {
                         if (keys.ctrlKey.isPressed) CycleTarget();
-                        else CycleActingUnit();
+                        else HandleTab();
                     }
                     if (!keys.ctrlKey.isPressed)
                     {
@@ -305,11 +305,16 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        internal bool PressBoard(Vector2 position, int pointerId, float time)
+        internal bool PressBoard(Vector2 position, int pointerId, float time, bool inspect = false)
         {
             if (animation.Busy || hud.Contains(position)) return false;
             var piece = PickUnit(position);
             var hex = Pick(position, out var renderer);
+            if (piece != null && (inspect || Keyboard.current?.altKey.isPressed == true))
+            {
+                SelectUnit(piece, time);
+                return false;
+            }
             if (movement.Active)
             {
                 if (piece != null && piece != units.Selected && Eligible(piece))
@@ -337,11 +342,25 @@ namespace AlphaStrike.Battlefield
                     if (piece != null && !movement.Plan.ChoosingFacing && piece.State != movement.ContactTarget)
                     {
                         if (movement.SelectContact(piece.State)) FocusTarget(piece.transform.position);
+                        else SelectUnit(piece, time);
                     }
-                    else if (piece == null && hex.HasValue) movement.PressContact(hex.Value);
+                    else if (piece == null && (!hex.HasValue || !movement.PressContact(hex.Value)))
+                    {
+                        ClearSelection();
+                        SelectTerrain(hex, renderer);
+                    }
                     return false;
                 }
-                return movement.Press(piece != null ? piece.State.Position : hex, position, pointerId, false);
+                if (piece == units.Selected || (piece == null && hex.HasValue &&
+                    (movement.Plan.WaypointCount > 0 || movement.Plan.IsReachable(hex.Value))))
+                    return movement.Press(piece != null ? piece.State.Position : hex, position, pointerId, false);
+                if (piece != null) SelectUnit(piece, time);
+                else
+                {
+                    ClearSelection();
+                    SelectTerrain(hex, renderer);
+                }
+                return false;
             }
             if (units.Selected != null && units.Turn.IsCombatAttacker(units.Selected.State))
             {
@@ -431,7 +450,7 @@ namespace AlphaStrike.Battlefield
             {
                 physicalSelected = false;
                 if (units.Turn.Phase == TurnPhase.Movement && !movement.Active) movement.Begin(map);
-                else if (units.Turn.Phase == TurnPhase.Combat) hud.ShowAction("Choose opposing target");
+                hud.RefreshActions();
                 return;
             }
             if (!CycleActingUnit()) ClearSelection();
@@ -468,13 +487,7 @@ namespace AlphaStrike.Battlefield
             originNeedsClick = float.IsNegativeInfinity(clickTime);
             hud.ShowUnit(piece.State);
             movement.Begin(map);
-            if (!movement.Active)
-            {
-                bool actingSide = units.Turn.Phase == TurnPhase.Combat && units.Turn.ActiveTeam == piece.State.Team;
-                hud.ShowAction(piece.State.Readout.Heat == HeatStage.Shutdown ? "Shutdown" : actingSide
-                    ? units.Turn.IsCombatAttacker(piece.State) ? "Choose opposing target" : "Attack spent"
-                    : piece.State.HasActed ? "Movement spent" : "Inspect unit");
-            }
+
         }
 
         private void SelectTarget(UnitPiece piece)
@@ -495,7 +508,13 @@ namespace AlphaStrike.Battlefield
                 units.Turn.PreviewAttack(units.Selected.State, piece.State), false);
         }
 
-        internal bool CycleTarget()
+        internal bool HandleTab() => movement.AttackIntent != PhysicalAttackIntent.None ||
+            units.Turn.IsCombatAttacker(units.Selected?.State)
+            ? CycleTarget(eligibleOnly: true) : CycleActingUnit();
+
+        internal bool CycleTarget() => CycleTarget(eligibleOnly: false);
+
+        private bool CycleTarget(bool eligibleOnly)
         {
             bool contact = movement.AttackIntent != PhysicalAttackIntent.None;
             if (animation.Busy || movement.IsAiming || units.Selected == null ||
@@ -519,6 +538,9 @@ namespace AlphaStrike.Battlefield
                     }
                     continue;
                 }
+                if (eligibleOnly && !(physicalSelected
+                    ? units.Turn.PreviewMelee(units.Selected.State, candidate.State, out _)
+                    : units.Turn.PreviewAttack(units.Selected.State, candidate.State).Legal)) continue;
                 SelectTarget(candidate);
                 return true;
             }
@@ -551,7 +573,6 @@ namespace AlphaStrike.Battlefield
                 : shotBuilding.HasValue && turn.DeclareBuildingAttack(selected.State, shotBuilding.Value, overheat);
             if (!accepted) return false;
             ClearShot();
-            hud.ShowAction(skip ? "Attack skipped" : "Attack declared");
             hud.ShowTurn(turn);
             EnsureActingSelection();
             return true;
@@ -616,7 +637,6 @@ namespace AlphaStrike.Battlefield
                 }
                 physicalSelected = false;
                 if (shotTarget != null) SelectTarget(shotTarget);
-                hud.ShowAction("Weapon attack selected");
                 hud.RefreshActions();
                 return true;
             }
@@ -692,7 +712,7 @@ namespace AlphaStrike.Battlefield
             BattleAction.Charge => movement.AttackIntent == PhysicalAttackIntent.Charge,
             BattleAction.Dfa => movement.AttackIntent == PhysicalAttackIntent.Dfa,
             BattleAction.Physical => physicalSelected,
-            BattleAction.Attack => !physicalSelected && (shotTarget != null || shotBuilding.HasValue),
+            BattleAction.Attack => !physicalSelected && units.Turn.IsCombatAttacker(units.Selected?.State),
             _ => false
         };
 

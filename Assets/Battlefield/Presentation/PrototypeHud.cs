@@ -17,8 +17,8 @@ namespace AlphaStrike.Battlefield
         private readonly List<string> events = new();
         private readonly Text recentLog, floatingAttack;
         private readonly List<RectTransform> drawerRows = new();
-        private readonly RectTransform canvasRect, top, terrain, action, drawer, drawerScroll, drawerContent, hint;
-        private readonly Text turnText, inspection, actionText, drawerTitle, hintText, shotText;
+        private readonly RectTransform canvasRect, top, terrain, drawer, drawerScroll, drawerContent, hint;
+        private readonly Text turnText, inspection, drawerTitle, hintText, shotText;
         private readonly RectTransform shot;
         private RectTransform overheatRow, battleEnd;
         private Text overheatLabel, battleEndLabel;
@@ -79,11 +79,6 @@ namespace AlphaStrike.Battlefield
             inspection = HudWidgets.Label(terrain, "Terrain readout", "", 14);
             HudWidgets.Fill(inspection.rectTransform, 6);
             terrain.gameObject.SetActive(false);
-            action = Panel("Context");
-            HudWidgets.Anchor(action, 1, 0);
-            actionText = HudWidgets.Label(action, "Action hint", "", 14);
-            action.gameObject.SetActive(false);
-
             shot = Panel("Attack preview");
             HudWidgets.Anchor(shot, 1, 0);
             var stack = shot.gameObject.AddComponent<VerticalLayoutGroup>();
@@ -156,9 +151,6 @@ namespace AlphaStrike.Battlefield
                 HudWidgets.Place(rect, -4 - (topButtons.Length - 1 - i) * (buttonWidth + 3), 4, buttonWidth, touch);
             }
             HudWidgets.Place(terrain, 10, topHeight + 13, Mathf.Min(300, width * 0.42f), 30);
-            float actionWidth = Mathf.Min(284, width * 0.36f);
-            HudWidgets.Place(action, -10, -10, actionWidth, touch + 6);
-            HudWidgets.Place(actionText.rectTransform, 6, 0, actionWidth - 12, touch + 6);
             shot.anchoredPosition = new Vector2(-10, 10);
             LayoutShot();
             HudWidgets.Place(hint, 0, topHeight + 14, Mathf.Min(440, width * 0.64f), 54);
@@ -201,7 +193,6 @@ namespace AlphaStrike.Battlefield
             LayoutCard();
             if (state == null && open == Drawer.Information) SetDrawer(Drawer.None);
             else if (open == Drawer.Information || open == Drawer.Roster) DrawDrawer();
-            if (state == null) ShowAction(null);
         }
 
         internal void RecordEvent(string message)
@@ -242,7 +233,11 @@ namespace AlphaStrike.Battlefield
             _ => "Standard"
         };
 
-        internal void RefreshActions() { if (turn != null) actions?.Refresh(turn.Phase, card.State?.Definition.JumpMove > 0); }
+        internal void RefreshActions()
+        {
+            if (turn != null) actions?.Refresh(turn.Phase, card.State?.JumpMove > 0,
+                turn.CanMove(card.State) || turn.IsCombatAttacker(card.State));
+        }
         internal bool PressAction(int number) => actions?.Press(number) == true;
 
         private void UpdatePhaseControl()
@@ -287,12 +282,6 @@ namespace AlphaStrike.Battlefield
                 $"Woods +{p.Woods}  Cover +{p.Cover}  Water +{p.Water}\n" +
                 $"TN {p.Number}  •  {odds}  •  Damage {damage}" +
                 (p.Legal ? "" : $"\n{p.Reason}"));
-        }
-
-        internal void ShowAction(string value)
-        {
-            action.gameObject.SetActive(turn?.Phase == TurnPhase.Movement && (value != null || card.State != null));
-            actionText.text = value ?? "Unit selected";
         }
 
         internal void Inspect(string hover, string selection)
@@ -666,7 +655,7 @@ namespace AlphaStrike.Battlefield
             text.AppendLine($"{profile.Kind} · {state.Team} · PV {profile.Pv}");
             if (profile.IsPrototype) text.AppendLine("Prototype values. No official variant statistics are claimed.");
             text.AppendLine($"Hex ({column},{row}) · {state.Facing}");
-            text.AppendLine($"Armor {state.Readout.Armor}/{profile.Armor} · Structure {state.Readout.Structure}/{profile.Structure}");
+            text.AppendLine($"Armor {state.Readout.Armor}/{state.MaxArmor} · Structure {state.Readout.Structure}/{state.MaxStructure}");
             text.AppendLine($"Skill {profile.Skill} · Size {profile.Size} · Move {state.GroundMove / 2.0:0.#} hex{(state.JumpMove > 0 ? $" / {state.JumpMove / 2.0:0.#} hex jump" : "")} · TMM {state.GroundTmm}");
             text.AppendLine($"Damage {state.WeaponDamage(WeaponRange.Short)}/{state.WeaponDamage(WeaponRange.Medium)}/{state.WeaponDamage(WeaponRange.Long)} · Overheat {state.Overheat}");
             text.AppendLine($"Heat {state.Readout.Heat} · {(state.HasActed ? "Activation spent" : "Activation available")}");

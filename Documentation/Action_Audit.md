@@ -74,3 +74,7 @@ Choose the moved enemy first, then choose among legal unoccupied adjacent hexes.
 ### Phase 2D damage and heat
 
 BattleMech damage, critical checks/effects, self-damage, OV and heat now resolve using the Phase 2D [rules notes](Rules_Reference.md#phase-2d-damage-critical-hits-and-heat). End removal is independent of particle playback. The attack panel exposes legal weapon OV only. HT, deliberate overheating, building CF and active SUA declaration controls retain their later dependencies.
+
+### Phase 2D.1 critical readouts
+
+AS:CE pp. 49–50 and v7.02 pp. 10–11 confirm that the second BattleMech engine hit destroys the unit. Only the engine counter has a fixed limit of two. Fire control, movement and weapon counters have no fixed limit. Movement modifiers reach a floor, and weapon damage steps through 1, 0* and 0. An inapplicable critical converts to one point of damage without generating another critical check. The readout keeps those effect floors separate from critical hit limits.

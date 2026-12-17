@@ -37,7 +37,7 @@ namespace AlphaStrike.Battlefield
         private readonly Func<BattleAction, string> reason;
         private readonly Func<BattleAction, bool> execute;
         private readonly Func<BattleAction, bool> selectedAction;
-        private bool jumpVisible;
+        private bool jumpVisible, actingUnitSelected;
         private readonly RectTransform root;
         private readonly Action<string> explain;
         private TurnPhase phase;
@@ -114,9 +114,15 @@ namespace AlphaStrike.Battlefield
             root.gameObject.SetActive(count > 0);
         }
 
-        internal void Refresh(TurnPhase value, bool canJump)
+        internal void Refresh(TurnPhase value, bool canJump, bool show)
         {
-            if (phase != value || jumpVisible != canJump) { phase = value; jumpVisible = canJump; Layout(); }
+            if (phase != value || jumpVisible != canJump || actingUnitSelected != show)
+            {
+                phase = value;
+                jumpVisible = canJump;
+                actingUnitSelected = show;
+                Layout();
+            }
             for (int i = 0; i < definitions.Length; i++)
             {
                 var item = definitions[i];
@@ -137,7 +143,7 @@ namespace AlphaStrike.Battlefield
             return false;
         }
 
-        private bool Visible(Definition item) => item.Phase == phase &&
+        private bool Visible(Definition item) => actingUnitSelected && item.Phase == phase &&
             (jumpVisible || (item.Id != BattleAction.Jump && item.Id != BattleAction.Dfa));
 
         private bool Activate(Definition item, bool showReason)

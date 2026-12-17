@@ -84,3 +84,7 @@ Phase 2C.1 responsive HUD: Replaced fixed attack detail sizing with measured Uni
 ## 2026-12-16 - Phase 2D damage, critical hits, heat and destruction
 
 Added immediate damage allocation with simultaneous return fire, deferred critical effects and board removal, BattleMech criticals, overheat previews and declarations, End-phase heat and shutdown, live effective stats, native destruction particles and elimination results.
+
+## 2026-12-16 - Phase 2D.1 HUD refinements
+
+Added fixture-only 4/4 durability and OV 2, darker team bases, contextual legal target cycling and inspection-only HUD state. Removed the movement prompt and consolidated Charge/DFA into existing attack previews. Verified BattleMech critical counters and updated tooltips.

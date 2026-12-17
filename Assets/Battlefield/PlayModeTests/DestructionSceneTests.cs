@@ -1,12 +1,29 @@
-﻿using System.Collections;
+using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
     public sealed class DestructionSceneTests
     {
+        [UnityTest]
+        public IEnumerator OutcomePanelShowsVictoryDefeatAndDraw()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var hud = Object.FindAnyObjectByType<BattlefieldView>().Hud;
+            foreach (var outcome in new[] { (BattleConclusion.AlliedVictory, "Victory"),
+                (BattleConclusion.EnemyVictory, "Defeat"), (BattleConclusion.Draw, "Draw") })
+            {
+                hud.ShowBattleEnd(outcome.Item1);
+                Assert.That(GameObject.Find("Battle outcome").GetComponent<Text>().text, Is.EqualTo(outcome.Item2));
+                GameObject.Find("Return to battlefield").GetComponent<Button>().onClick.Invoke();
+                Assert.That(GameObject.Find("Battle result"), Is.Null);
+            }
+        }
+
         [UnityTest]
         public IEnumerator DestructionHidesPiecesImmediatelyAndCleansUpParticles()
         {

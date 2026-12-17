@@ -42,7 +42,13 @@ namespace AlphaStrike.Battlefield
             view.SelectUnit(blocked, 4);
             Assert.That(view.CombatShortcut(true), Is.True);
 
+            view.SelectUnit(enemy, 5);
+            Assert.That(GameObject.Find("Battle actions"), Is.Null);
+            Assert.That(GameObject.Find("Attack preview"), Is.Null);
             view.SelectUnit(allied, 5);
+            Assert.That(GameObject.Find("Action Attack").transform.Find("Icon").GetComponent<Graphic>().color, Is.EqualTo(PrototypeHud.Amber));
+            Assert.That(view.HandleTab(), Is.True, "Tab chooses a legal target before any manual selection.");
+            Assert.That(GameObject.Find("Declare shot").GetComponent<Button>().interactable, Is.True);
             var screen = Camera.main.WorldToScreenPoint(enemy.transform.position + Vector3.up * 0.52f);
             view.PressBoard(screen, 1, 6);
             var line = GameObject.Find("Combat sight line").GetComponent<LineRenderer>();
