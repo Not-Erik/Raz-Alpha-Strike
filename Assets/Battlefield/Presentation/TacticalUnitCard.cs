@@ -54,7 +54,7 @@ namespace AlphaStrike.Battlefield
             silhouette.Icon = BattleAction.Pilot;
             silhouette.color = HudWidgets.Graphite;
             body = HudWidgets.Scroll(root, "Unit stats scroll", out content);
-            stats = HudWidgets.Label(content, "Unit statistics", "", 13);
+            stats = HudWidgets.Label<MovementGlyphText>(content, "Unit statistics", "", 13);
             damageStats = HudWidgets.Label(content, "Unit damage statistics", "", 13);
             armor = Readout("Armor", HudWidgets.Ink);
             structure = Readout("Structure", HudWidgets.Amber);
@@ -195,7 +195,7 @@ namespace AlphaStrike.Battlefield
         private static string Changed<T>(T value, bool changed) =>
             changed ? $"<color=#F08080>{value}</color>" : value.ToString();
 
-        internal const string MovementSymbol = "\u25A0";
+        internal const string MovementSymbol = MovementGlyphText.Symbol;
 
         internal static string MovementStats(UnitState state, bool compact = false)
         {

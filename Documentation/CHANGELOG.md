@@ -139,3 +139,7 @@ VTOL Hold now confirms an unchanged hover or landed hold in place and consistent
 ### Phase 2E.5 elevated transport and log
 
 Validated boarding, takeoff and unloading on a raised airlift fixture. A surface-level setup is landed, marked carrier hexes accept boarding clicks and Sprint cannot fund boarding. The recent and full combat logs now scroll vertically and keep their position while reading history. Movement readouts use a square glyph with the same numeric scale.
+
+### Phase 2E.5 hollow movement glyph
+
+Restored U+2B21 in the compact unit sheet and expanded information. The LegacyRuntime atlas reports a zero-advance entry at HUD text sizes, so the labels draw an inline hollow hexagon with a reserved glyph advance. Movement values and suffixes retain their existing formatting.

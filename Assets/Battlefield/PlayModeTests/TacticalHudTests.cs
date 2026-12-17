@@ -92,7 +92,7 @@ namespace AlphaStrike.Battlefield
             AssertUiHit(GameObject.Find("Engine"));
             Click("Unit identity");
             Assert.That(TextAt("Entry"), Does.Contain("PV 36").And.Contain("Size 4").And.Contain("Allied")
-                .And.Contain("Prototype values").And.Contain("Indirect Fire").And.Contain("MV 6■/6j"));
+                .And.Contain("Prototype values").And.Contain("Indirect Fire").And.Contain("MV 6⬡/6j"));
             Click("Close drawer");
 
             var view = Object.FindAnyObjectByType<BattlefieldView>();

@@ -710,7 +710,7 @@ namespace AlphaStrike.Battlefield
                     drawerCursor += touch + 4;
                     break;
                 case Drawer.Information:
-                    Paragraph(Details(card.State));
+                    Paragraph(Details(card.State), movementGlyph: true);
                     break;
                 case Drawer.Explanation:
                     Paragraph(explanation);
@@ -761,14 +761,15 @@ namespace AlphaStrike.Battlefield
             return button;
         }
 
-        private void Paragraph(string value)
+        private void Paragraph(string value, bool movementGlyph = false)
         {
-            var label = HudWidgets.Label(drawerContent, "Entry", value, 15);
+            var label = movementGlyph ? HudWidgets.Label<MovementGlyphText>(drawerContent, "Entry", value, 15) :
+                HudWidgets.Label(drawerContent, "Entry", value, 15);
             label.alignment = TextAnchor.UpperLeft;
             label.verticalOverflow = VerticalWrapMode.Overflow;
             var inner = drawerWidth - 20;
-            var paramsForText = label.GetGenerationSettings(new Vector2(inner, 0));
-            float lines = label.cachedTextGeneratorForLayout.GetPreferredHeight(value, paramsForText) / label.pixelsPerUnit;
+            HudWidgets.Place(label.rectTransform, 2, drawerCursor + 3, inner, 0);
+            float lines = label.preferredHeight;
             float rowHeight = Mathf.Max(30, lines + 14);
             HudWidgets.Place(label.rectTransform, 2, drawerCursor + 3, inner, rowHeight);
             drawerRows.Add(label.rectTransform);
