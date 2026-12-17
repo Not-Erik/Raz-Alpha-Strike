@@ -98,3 +98,7 @@ Phase 2D.1 feedback refinement: Increased impact scale and lifetime, corrected r
 Choose a yellow legal approach, then click one eligible enemy in contact after movement playback. The attack is declared during Movement with no extra confirmation panel. The movement reservation preserves the ordinary budget and keeps the unit pending until the declaration.
 
 Phase 2D.1 heat visibility: Added model-centered, shadow-free heat lighting. Confirmed from gameplay-camera renders in the Windows player that Heat 2 lights the nearby ground and cooling restores the cold render.
+
+## 2026-12-17 - Phase 2D.1 effective stats and targeting camera
+
+Restored a dedicated S/M/L row, highlighted modified effective ratings, centered the responsive attack panel and added smooth, non-cumulative target focus with zoom restoration.

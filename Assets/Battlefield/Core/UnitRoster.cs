@@ -15,6 +15,14 @@ namespace AlphaStrike.Battlefield
         public int JumpMove { get; }
         public UnitProfile Profile { get; }
 
+        public DamagePotential PrintedWeaponDamage(WeaponRange range) => DamagePotential.Parse(range switch
+        {
+            WeaponRange.Short => Profile?.ShortDamage,
+            WeaponRange.Medium => Profile?.MediumDamage,
+            WeaponRange.Long => Profile?.LongDamage,
+            _ => null
+        });
+
         public UnitDefinition(string id, string displayName, int groundMove = 0, UnitProfile profile = null, int jumpMove = 0)
         {
             if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(displayName))
@@ -45,6 +53,7 @@ namespace AlphaStrike.Battlefield
         public int JumpMove => Reduced(Definition.JumpMove, 2);
         public int GroundTmm => Math.Max(0, Reduced(Definition.Profile?.Tmm ?? 0, 1) - ((int)Readout.Heat >= 2 ? 1 : 0));
         public int JumpTmm => Reduced(Definition.Profile?.Tmm ?? 0, 1);
+        public int WeaponAttackPenalty => (int)Readout.Heat + 2 * Readout.Received(CriticalKind.FireControl);
         public string PilotName { get; }
         public bool IsDestroyed { get; private set; }
         internal bool Lethal => MaxStructure > 0 && Readout.Structure == 0;
@@ -96,14 +105,7 @@ namespace AlphaStrike.Battlefield
 
         public DamagePotential WeaponDamage(WeaponRange range)
         {
-            var profile = Definition.Profile;
-            var printed = DamagePotential.Parse(range switch
-            {
-                WeaponRange.Short => profile?.ShortDamage,
-                WeaponRange.Medium => profile?.MediumDamage,
-                WeaponRange.Long => profile?.LongDamage,
-                _ => null
-            });
+            var printed = Definition.PrintedWeaponDamage(range);
             int hits = Readout.Received(CriticalKind.Weapon);
             return hits == 0 ? printed : new DamagePotential(Math.Max(0, printed.Points - hits), printed.Points == hits);
         }

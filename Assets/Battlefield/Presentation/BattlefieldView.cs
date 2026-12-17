@@ -61,6 +61,11 @@ namespace AlphaStrike.Battlefield
         private Bounds bounds;
         private Vector3 focus;
         private float yaw, tilt = 55f, zoom;
+        private float? targetingZoom, zoomGoal;
+        private Vector3? focusGoal;
+        private float zoomStart, zoomElapsed, focusElapsed;
+        private Vector3 focusStart;
+        private const float TargetCameraSeconds = 0.28f;
         private Hex? selected;
         private MeshRenderer selectedRenderer;
         internal const float ElevationStep = 0.775f;
@@ -193,6 +198,9 @@ namespace AlphaStrike.Battlefield
         {
             focus = bounds.center;
             zoom = FitSize();
+            focusGoal = null;
+            zoomGoal = null;
+            targetingZoom = null;
         }
 
         private float FitSize() => bounds.extents.magnitude * 1.08f / Mathf.Min(viewCamera.aspect, 1f);
@@ -380,7 +388,7 @@ namespace AlphaStrike.Battlefield
                 if (!physicalSelected && hex.HasValue && map[hex.Value].BuildingHeight > 0 && piece == null)
                 {
                     bool changed = !Nullable.Equals(shotBuilding, hex);
-                    ClearShot();
+                    ClearShot(keepTargetCamera: true);
                     if (changed) FocusTarget(transform.TransformPoint(MovementOverlay.Position(map, hex.Value, ElevationStep)));
                     shotBuilding = hex.Value;
                     buildingPreview = units.Turn.PreviewBuilding(units.Selected.State, hex.Value);
@@ -496,7 +504,7 @@ namespace AlphaStrike.Battlefield
         private void SelectTarget(UnitPiece piece)
         {
             bool changed = shotTarget != piece;
-            ClearShot();
+            ClearShot(keepTargetCamera: true);
             shotTarget = piece;
             units.MarkTarget(piece, true);
             if (changed) FocusTarget(piece.transform.position);
@@ -831,8 +839,14 @@ namespace AlphaStrike.Battlefield
             hud.RefreshActions();
         }
 
-        private void ClearShot()
+        private void ClearShot(bool keepTargetCamera = false)
         {
+            if (!keepTargetCamera && targetingZoom is { } previousZoom)
+            {
+                targetingZoom = null;
+                focusGoal = null;
+                EaseZoom(previousZoom);
+            }
             if (shotTarget != null) units.MarkTarget(shotTarget, false);
             shotTarget = null;
             clickedMeleeTarget = null;
@@ -851,7 +865,34 @@ namespace AlphaStrike.Battlefield
 
         private void FocusTarget(Vector3 position)
         {
-            focus = position;
+            targetingZoom ??= zoomGoal ?? zoom;
+            focusStart = focus;
+            focusGoal = position;
+            focusElapsed = 0;
+            EaseZoom(Mathf.Max(3, targetingZoom.Value / 1.15f));
+        }
+
+        private void EaseZoom(float destination)
+        {
+            zoomStart = zoom;
+            zoomGoal = destination;
+            zoomElapsed = 0;
+        }
+
+        internal void TickTargetCamera(float delta)
+        {
+            if (focusGoal is { } position)
+            {
+                focusElapsed = Mathf.Min(TargetCameraSeconds, focusElapsed + delta);
+                focus = Vector3.Lerp(focusStart, position, Mathf.SmoothStep(0, 1, focusElapsed / TargetCameraSeconds));
+                if (focusElapsed >= TargetCameraSeconds) focusGoal = null;
+            }
+            if (zoomGoal is { } destination)
+            {
+                zoomElapsed = Mathf.Min(TargetCameraSeconds, zoomElapsed + delta);
+                zoom = Mathf.SmoothStep(zoomStart, destination, zoomElapsed / TargetCameraSeconds);
+                if (zoomElapsed >= TargetCameraSeconds) zoomGoal = null;
+            }
             UpdateCamera();
         }
 
@@ -860,6 +901,9 @@ namespace AlphaStrike.Battlefield
             if (animation.Busy) return;
             focus = piece.transform.position;
             zoom = 3f;
+            targetingZoom = null;
+            zoomGoal = null;
+            focusGoal = null;
             UpdateCamera();
         }
 
@@ -897,11 +941,13 @@ namespace AlphaStrike.Battlefield
         {
             yaw = Mathf.Repeat(yaw + orbit, 360);
             tilt = Mathf.Clamp(tilt + pitch, 25, 85);
+            if (pan != Vector2.zero) focusGoal = null;
+            if (scroll != 0) zoomGoal = null;
             zoom = Mathf.Clamp(zoom * Mathf.Exp(-scroll * 0.08f), 3f, FitSize() * 1.3f);
             focus += Quaternion.Euler(0, yaw, 0) * new Vector3(pan.x, 0, pan.y) * (zoom * Time.unscaledDeltaTime);
             focus.x = Mathf.Clamp(focus.x, bounds.min.x, bounds.max.x);
             focus.z = Mathf.Clamp(focus.z, bounds.min.z, bounds.max.z);
-            UpdateCamera();
+            TickTargetCamera(Time.unscaledDeltaTime);
         }
 
         private void UpdateCamera()

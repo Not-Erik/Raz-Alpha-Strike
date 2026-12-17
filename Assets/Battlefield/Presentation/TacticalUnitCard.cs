@@ -11,7 +11,7 @@ namespace AlphaStrike.Battlefield
         private readonly Button identity;
         private readonly UnitNameHover nameHover;
         private readonly RectTransform portrait;
-        private readonly Text title, pilot, stats;
+        private readonly Text title, pilot, stats, damageStats;
         private readonly (Text Label, Text Counter, SegmentTrack Track) armor, structure, heat;
         private readonly Button[] criticalButtons = new Button[4];
         private readonly CriticalIcon[] criticalIcons = new CriticalIcon[4];
@@ -55,6 +55,7 @@ namespace AlphaStrike.Battlefield
             silhouette.color = HudWidgets.Graphite;
             body = HudWidgets.Scroll(root, "Unit stats scroll", out content);
             stats = HudWidgets.Label<HexMovementText>(content, "Unit statistics", "", 13);
+            damageStats = HudWidgets.Label(content, "Unit damage statistics", "", 13);
             armor = Readout("Armor", HudWidgets.Ink);
             structure = Readout("Structure", HudWidgets.Amber);
             heat = Readout("Heat", HudWidgets.Ink);
@@ -93,9 +94,10 @@ namespace AlphaStrike.Battlefield
             pilot.text = state.PilotName;
             portrait.gameObject.SetActive(!string.IsNullOrEmpty(state.PilotName));
             nameHover.Refresh();
-            string mv = $"MV {state.GroundMove / 2.0:0.#}{HexMovementText.HexSlot}{(state.JumpMove > 0 ? "j" : "")}";
-            stats.text = profile == null ? mv : $"SK {profile.Skill}   TMM {state.GroundTmm}   {mv}" +
-                $"\nS/M/L {state.WeaponDamage(WeaponRange.Short)}/{state.WeaponDamage(WeaponRange.Medium)}/{state.WeaponDamage(WeaponRange.Long)}   OV {state.Overheat}";
+            string move = MovementStats(state, HexMovementText.HexSlot.ToString(), compact: true);
+            stats.text = profile == null ? move : $"SK {profile.Skill}  {TmmStats(state)}  {move}";
+            damageStats.text = profile == null ? "" : $"{DamageStats(state)}  OV {state.Overheat}" +
+                (state.WeaponAttackPenalty > 0 ? $"  TN {Changed($"+{state.WeaponAttackPenalty}", true)}" : "");
 
             BindReadout(armor, state.MaxArmor, data.Armor, HudWidgets.Secondary);
             BindReadout(structure, state.MaxStructure, data.Structure, HudWidgets.Amber);
@@ -120,11 +122,17 @@ namespace AlphaStrike.Battlefield
         {
             if (State == null) return;
             const float padding = 5, portraitMargin = 3, nameHeight = 22, pilotHeight = 16, statRowHeight = 14;
-            const float header = portraitMargin + nameHeight + pilotHeight, statsHeight = 2 * statRowHeight;
+            const float header = portraitMargin + nameHeight + pilotHeight;
             const float portraitSize = nameHeight + pilotHeight + statRowHeight;
             float inner = width - 2 * padding;
-            float cursor = statsHeight;
-            HudWidgets.Place(stats.rectTransform, 0, 0, inner, statsHeight);
+            HudWidgets.Place(stats.rectTransform, 0, 0, inner - portraitSize + padding, statRowHeight);
+            // The damage row starts below the portrait and follows the measured movement row.
+            float firstRowHeight = Mathf.Max(statRowHeight, Mathf.Ceil(stats.preferredHeight));
+            stats.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, firstRowHeight);
+            HudWidgets.Place(damageStats.rectTransform, 0, firstRowHeight, inner, statRowHeight);
+            float damageHeight = Mathf.Max(statRowHeight, Mathf.Ceil(damageStats.preferredHeight));
+            damageStats.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, damageHeight);
+            float cursor = firstRowHeight + damageHeight;
 
             cursor = LayoutReadout(armor, inner, cursor);
             cursor = LayoutReadout(structure, inner, cursor);
@@ -160,6 +168,39 @@ namespace AlphaStrike.Battlefield
             nameHover.Refresh();
             HudWidgets.Place(body, padding, header, inner, bodyViewport);
             HudWidgets.Place(abilities, padding, header + bodyViewport + footerGap, inner, tagViewport);
+        }
+
+        private static string Changed<T>(T value, bool changed) =>
+            changed ? $"<color=#F08080>{value}</color>" : value.ToString();
+
+        internal static string MovementStats(UnitState state, string symbol, bool compact = false)
+        {
+            var definition = state.Definition;
+            string ground = Changed($"{state.GroundMove / 2.0:0.#}", state.GroundMove != definition.GroundMove);
+            if (definition.JumpMove == 0) return $"MV {ground}{symbol}";
+            if (compact && state.JumpMove == state.GroundMove && definition.JumpMove == definition.GroundMove)
+                return $"MV {ground}{symbol}j";
+            string jump = Changed($"{state.JumpMove / 2.0:0.#}", state.JumpMove != definition.JumpMove);
+            return $"MV {ground}{symbol}/{jump}j";
+        }
+
+        internal static string TmmStats(UnitState state, bool includeJump = false)
+        {
+            int printed = state.Definition.Profile.Tmm;
+            string ground = Changed(state.GroundTmm, state.GroundTmm != printed);
+            return includeJump && state.Definition.JumpMove > 0
+                ? $"TMM {ground}/{Changed(state.JumpTmm, state.JumpTmm != printed)}j" : $"TMM {ground}";
+        }
+
+        internal static string DamageStats(UnitState state)
+        {
+            string At(WeaponRange range)
+            {
+                var value = state.WeaponDamage(range);
+                var printed = state.Definition.PrintedWeaponDamage(range);
+                return Changed(value, value.Points != printed.Points || value.Minimal != printed.Minimal);
+            }
+            return $"S/M/L {At(WeaponRange.Short)}/{At(WeaponRange.Medium)}/{At(WeaponRange.Long)}";
         }
 
         private void BuildTags(UnitProfile profile)

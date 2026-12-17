@@ -12,9 +12,19 @@ namespace AlphaStrike.Battlefield
         {
             base.OnPopulateMesh(mesh);
             int slot = text.IndexOf(HexSlot);
-            if (slot < 0 || mesh.currentVertCount < (slot + 1) * 4) return;
+            if (slot < 0) return;
 
-            int index = slot * 4;
+            int visibleSlot = slot;
+            for (int i = 0; i < slot; i++)
+            {
+                if (text[i] != '<') continue;
+                int end = text.IndexOf('>', i);
+                if (end < 0 || end >= slot) break;
+                visibleSlot -= end - i + 1;
+                i = end;
+            }
+            if (mesh.currentVertCount < (visibleSlot + 1) * 4) return;
+            int index = visibleSlot * 4;
             UIVertex topLeft = default, bottomRight = default;
             mesh.PopulateUIVertex(ref topLeft, index);
             mesh.PopulateUIVertex(ref bottomRight, index + 2);

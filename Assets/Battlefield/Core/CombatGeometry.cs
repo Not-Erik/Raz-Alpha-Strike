@@ -187,7 +187,7 @@ namespace AlphaStrike.Battlefield
             var potential = attacker.WeaponDamage(range);
             int attackModifier = attacker.Movement == MovementMode.Jump ? 2 :
                 attacker.Movement == MovementMode.Standstill || !attacker.CanMove ? -1 : 0;
-            attackModifier += (int)attacker.Readout.Heat + 2 * attacker.Readout.Received(CriticalKind.FireControl);
+            attackModifier += attacker.WeaponAttackPenalty;
             int targetModifier = building ? -4 : TargetModifier(unit);
             int rangeModifier = range == WeaponRange.Medium ? 2 : range == WeaponRange.Long ? 4 : 0;
             int woods = sight.Woods ? 1 : 0, cover = sight.Cover ? 1 : 0, water = sight.Underwater ? 1 : 0;

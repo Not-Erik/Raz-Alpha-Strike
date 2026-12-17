@@ -47,7 +47,12 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Attack preview"), Is.Null);
             view.SelectUnit(allied, 5);
             Assert.That(GameObject.Find("Action Attack").transform.Find("Icon").GetComponent<Graphic>().color, Is.EqualTo(PrototypeHud.Amber));
+            float previousZoom = Camera.main.orthographicSize;
             Assert.That(view.HandleTab(), Is.True, "Tab chooses a legal target before any manual selection.");
+            Assert.That(Camera.main.orthographicSize, Is.EqualTo(previousZoom), "Selection starts a transition.");
+            view.TickTargetCamera(0.14f);
+            Assert.That(Camera.main.orthographicSize, Is.LessThan(previousZoom).And.GreaterThan(previousZoom / 1.15f));
+            view.TickTargetCamera(1);
             Assert.That(GameObject.Find("Declare shot").GetComponent<Button>().interactable, Is.True);
             var screen = Camera.main.WorldToScreenPoint(enemy.transform.position + Vector3.up * 0.52f);
             view.PressBoard(screen, 1, 6);
@@ -58,6 +63,8 @@ namespace AlphaStrike.Battlefield
             Assert.That(centered.y, Is.EqualTo(0.5f).Within(0.01f));
             Assert.That(line.startColor, Is.EqualTo((Color)new Color32(0x79, 0xB7, 0x80, 255)));
             Assert.That(view.CycleTarget(), Is.True);
+            view.TickTargetCamera(1);
+            Assert.That(Camera.main.orthographicSize, Is.EqualTo(previousZoom / 1.15f).Within(0.001f));
             Assert.That(line.sharedMaterial.GetFloat("_DashRepeat"), Is.GreaterThan(0));
             Assert.That(line.startColor, Is.EqualTo((Color)new Color32(0xAA, 0xAB, 0xB0, 255)));
             Assert.That(GameObject.Find("Declare shot").GetComponent<Button>().interactable, Is.False);
@@ -70,6 +77,9 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.CycleTarget(), Is.True);
             var text = GameObject.Find("Shot details").GetComponent<Text>().text;
             Assert.That(text.Split('\n')[0], Is.EqualTo("ATLAS-TST-1 - 4 hexes - medium"));
+            var panelCenter = ScreenCenter(GameObject.Find("Attack preview"));
+            Assert.That(panelCenter.x / Screen.width, Is.EqualTo(0.5f).Within(0.01f));
+            Assert.That(panelCenter.y / Screen.height, Is.EqualTo(0.35f).Within(0.01f));
             var details = GameObject.Find("Shot details").GetComponent<Text>();
             Assert.That(details.rectTransform.rect.width, Is.GreaterThanOrEqualTo(details.GetComponent<LayoutElement>().minWidth - 0.01f));
             Assert.That(details.rectTransform.rect.width, Is.GreaterThanOrEqualTo(details.preferredWidth - 0.01f));
@@ -83,6 +93,8 @@ namespace AlphaStrike.Battlefield
             GameObject.Find("Increase overheat").GetComponent<Button>().onClick.Invoke();
             Assert.That(GameObject.Find("Overheat value").GetComponent<Text>().text, Is.EqualTo("OV 1 / 2"));
             GameObject.Find("Cancel target").GetComponent<Button>().onClick.Invoke();
+            view.TickTargetCamera(1);
+            Assert.That(Camera.main.orthographicSize, Is.EqualTo(previousZoom).Within(0.001f));
             Assert.That(line.enabled, Is.False);
             Assert.That(enemy.transform.Find("Selection rim").GetComponent<MeshRenderer>().enabled, Is.False);
             Assert.That(view.CombatShortcut(false), Is.False, "Cancel must clear the target.");
@@ -130,6 +142,19 @@ namespace AlphaStrike.Battlefield
             GameObject.Find("Resolution method").GetComponent<Button>().onClick.Invoke();
             yield return null;
             Assert.That(GameObject.Find("Resolution method").GetComponentInChildren<Text>().text, Does.Contain("Dual-Factor"));
+        }
+
+        [TestCase(1280, 720)]
+        [TestCase(1920, 1080)]
+        [TestCase(800, 450)]
+        [TestCase(720, 360)]
+        public void AttackPanelFitsAboveActionBarAtMultipleResolutions(int width, int height)
+        {
+            var viewport = new Vector2(width, height);
+            var panel = new Vector2(360, 144);
+            var scale = PrototypeHud.AttackPanelScale(viewport, panel, 48);
+            Assert.That(panel.x * scale, Is.LessThanOrEqualTo(width - 20));
+            Assert.That(height * 0.35f - panel.y * scale / 2, Is.GreaterThanOrEqualTo(71.99f));
         }
 
         private static Vector2 ScreenCenter(GameObject overlay)

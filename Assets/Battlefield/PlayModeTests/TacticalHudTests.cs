@@ -40,7 +40,8 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Pilot portrait placeholder").GetComponent<Image>().color, Is.EqualTo(Color.white));
             Assert.That(GameObject.Find("Information"), Is.Null);
             Assert.That(GameObject.Find("SPA"), Is.Null);
-            Assert.That(TextAt("Unit statistics"), Does.Contain($"MV 6{HexMovementText.HexSlot}j").And.Contain("S/M/L"));
+            Assert.That(TextAt("Unit statistics"), Does.Contain($"MV 6{HexMovementText.HexSlot}j"));
+            Assert.That(TextAt("Unit damage statistics"), Does.Contain("S/M/L"));
             Assert.That(TextAt("Armor counter"), Does.Contain("4/4"));
             Assert.That(TextAt("Structure counter"), Does.Contain("4/4"));
             Assert.That(GameObject.Find("IF1"), Is.Not.Null);
@@ -55,7 +56,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(portrait.anchoredPosition.y, Is.EqualTo(heading.anchoredPosition.y));
             Assert.That(selectedCard.rect.width - portrait.anchoredPosition.x - portrait.rect.width,
                 Is.EqualTo(-portrait.anchoredPosition.y).Within(0.01f));
-            Assert.That(portrait.rect.height, Is.EqualTo(heading.rect.height + pilot.rectTransform.rect.height + stats.rect.height / 2));
+            Assert.That(portrait.rect.height, Is.EqualTo(heading.rect.height + pilot.rectTransform.rect.height + stats.rect.height));
             AssertUiHit(identity);
             VerifyNameHover(identity);
             AssertUiHit(GameObject.Find("Engine"));
@@ -103,6 +104,33 @@ namespace AlphaStrike.Battlefield
             Assert.That(TextAt("Entry"), Does.Contain($"({column},{row})").And.Contain("SouthWest"));
             view.Hud.ShowUnit(null);
             Assert.That(GameObject.Find("Selected unit"), Is.Null);
+        }
+
+        [Test]
+        public void EffectiveCardStatsColorOnlyChangedValuesAndKeepMinimalDamageNotation()
+        {
+            var root = new GameObject("Critical stats fixture", typeof(Canvas));
+            try
+            {
+                var card = new TacticalUnitCard(root.transform, () => { }, _ => { }, _ => { });
+                var roster = new UnitRoster(BattlefieldMap.CreateFixture(MapSize.Small));
+                var profile = new UnitProfile("UI fixture", UnitKind.BattleMech, true, 0, 4, 2, 2,
+                    "3", "1", "0", 2, 4, 4);
+                var unit = new UnitDefinition("fixture", "Fixture", 12, profile, jumpMove: 10);
+                var hit = new UnitReadout(profile, 4, 4, movement: 1, weapon: 1, fireControl: 1);
+                roster.TryPlace(unit, Team.Allied, new Hex(3, 3), HexDirection.North, out var state, hit);
+                card.Bind(state);
+                card.Layout(250, 390, 48);
+                var statsRoot = card.Root.Find("Unit stats scroll/Viewport/Content");
+                string Stat(string name) => statsRoot.Find(name).GetComponent<Text>().text;
+                Assert.That(Stat("Unit damage statistics"),
+                    Does.Contain("S/M/L <color=#F08080>2</color>/<color=#F08080>0*</color>/0  OV 2"));
+                Assert.That(Stat("Unit damage statistics"), Does.Contain("TN <color=#F08080>+2</color>"));
+                Assert.That(Stat("Unit statistics"), Does.Contain("TMM <color=#F08080>1</color>"));
+                Assert.That(Stat("Unit statistics"), Does.Contain($"MV <color=#F08080>3</color>{HexMovementText.HexSlot}/<color=#F08080>{2.5:0.#}</color>j"));
+                Assert.That(profile.MediumDamage, Is.EqualTo("1"));
+            }
+            finally { Object.DestroyImmediate(root); }
         }
 
         [UnityTest]

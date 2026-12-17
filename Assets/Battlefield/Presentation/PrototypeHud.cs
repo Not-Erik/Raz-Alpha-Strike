@@ -80,7 +80,8 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Fill(inspection.rectTransform, 6);
             terrain.gameObject.SetActive(false);
             shot = Panel("Attack preview");
-            HudWidgets.Anchor(shot, 1, 0);
+            HudWidgets.Anchor(shot, 0.5f, 0.35f);
+            shot.pivot = new Vector2(0.5f, 0.5f);
             var stack = shot.gameObject.AddComponent<VerticalLayoutGroup>();
             stack.padding = new RectOffset(5, 5, 3, 3);
             stack.spacing = 2;
@@ -151,7 +152,6 @@ namespace AlphaStrike.Battlefield
                 HudWidgets.Place(rect, -4 - (topButtons.Length - 1 - i) * (buttonWidth + 3), 4, buttonWidth, touch);
             }
             HudWidgets.Place(terrain, 10, topHeight + 13, Mathf.Min(300, width * 0.42f), 30);
-            shot.anchoredPosition = new Vector2(-10, 10);
             LayoutShot();
             HudWidgets.Place(hint, 0, topHeight + 14, Mathf.Min(440, width * 0.64f), 54);
             LayoutCard();
@@ -207,7 +207,7 @@ namespace AlphaStrike.Battlefield
             turn = value;
             if (card.State != null && !card.State.IsDestroyed) card.Bind(card.State);
             UpdatePhaseControl();
-            if (open == Drawer.Roster) DrawDrawer();
+            if (open == Drawer.Roster || open == Drawer.Information) DrawDrawer();
         }
 
         internal void CreateActions(Func<BattleAction, string> reason, Func<BattleAction, bool> execute,
@@ -417,8 +417,15 @@ namespace AlphaStrike.Battlefield
         {
             if (!shot.gameObject.activeSelf) return;
             if (rebuild) LayoutRebuilder.ForceRebuildLayoutImmediate(shot);
-            float scale = Mathf.Min(1, (width - 20) / Mathf.Max(1, shot.rect.width));
+            float scale = AttackPanelScale(new Vector2(width, height), shot.rect.size, touch);
             shot.localScale = new Vector3(scale, scale, 1);
+        }
+
+        internal static float AttackPanelScale(Vector2 viewport, Vector2 panel, float target)
+        {
+            float maxHeight = 2 * Mathf.Max(1, viewport.y * 0.35f - target - 24);
+            return Mathf.Min(1, Mathf.Max(1, viewport.x - 20) / Mathf.Max(1, panel.x),
+                maxHeight / Mathf.Max(1, panel.y));
         }
 
         internal void SetShotConfirm(bool canConfirm) => declareShot.interactable = canConfirm;
@@ -459,19 +466,22 @@ namespace AlphaStrike.Battlefield
             }
             tipY = Mathf.Clamp(tipY, 4, height - tipHeight - 4);
             tipX = Mathf.Clamp(tipX, 4, width - tipWidth - 4);
-            var candidate = new Rect(tipX, tipY, tipWidth, tipHeight);
+            if (actionBarRect != null && actionBarRect.gameObject.activeSelf)
+            {
+                var bar = new Rect((width - actionBarRect.rect.width) * 0.5f,
+                    height - actionBarRect.anchoredPosition.y - actionBarRect.rect.height,
+                    actionBarRect.rect.width, actionBarRect.rect.height);
+                if (new Rect(tipX, tipY, tipWidth, tipHeight).Overlaps(bar))
+                    tipY = bar.yMin - tipHeight - 5;
+            }
             if (shot.gameObject.activeSelf)
             {
                 float panelWidth = shot.rect.width * shot.localScale.x;
                 float panelHeight = shot.rect.height * shot.localScale.y;
-                var panel = new Rect(width + shot.anchoredPosition.x - panelWidth,
-                    height - shot.anchoredPosition.y - panelHeight, panelWidth, panelHeight);
-                if (candidate.Overlaps(panel))
-                {
-                    tipY = panel.yMin - tipHeight - 5;
-                    if (tipY < 4) tipX = Mathf.Max(4, panel.xMin - tipWidth - 5);
-                    tipY = Mathf.Max(4, tipY);
-                }
+                var panel = new Rect((width - panelWidth) * 0.5f, height * 0.65f - panelHeight * 0.5f,
+                    panelWidth, panelHeight);
+                if (new Rect(tipX, tipY, tipWidth, tipHeight).Overlaps(panel))
+                    tipY = Mathf.Max(4, panel.yMin - tipHeight - 5);
             }
             HudWidgets.Place(rect, tipX, tipY, tipWidth, tipHeight);
         }
@@ -656,8 +666,10 @@ namespace AlphaStrike.Battlefield
             if (profile.IsPrototype) text.AppendLine("Prototype values. No official variant statistics are claimed.");
             text.AppendLine($"Hex ({column},{row}) · {state.Facing}");
             text.AppendLine($"Armor {state.Readout.Armor}/{state.MaxArmor} · Structure {state.Readout.Structure}/{state.MaxStructure}");
-            text.AppendLine($"Skill {profile.Skill} · Size {profile.Size} · Move {state.GroundMove / 2.0:0.#} hex{(state.JumpMove > 0 ? $" / {state.JumpMove / 2.0:0.#} hex jump" : "")} · TMM {state.GroundTmm}");
-            text.AppendLine($"Damage {state.WeaponDamage(WeaponRange.Short)}/{state.WeaponDamage(WeaponRange.Medium)}/{state.WeaponDamage(WeaponRange.Long)} · Overheat {state.Overheat}");
+            text.AppendLine($"Skill {profile.Skill} · Size {profile.Size} · {TacticalUnitCard.MovementStats(state, " hex")} · {TacticalUnitCard.TmmStats(state, includeJump: true)}");
+            text.AppendLine($"{TacticalUnitCard.DamageStats(state)} · Overheat {state.Overheat}");
+            if (state.WeaponAttackPenalty > 0)
+                text.AppendLine($"Weapon TN <color=#F08080>+{state.WeaponAttackPenalty}</color>");
             text.AppendLine($"Heat {state.Readout.Heat} · {(state.HasActed ? "Activation spent" : "Activation available")}");
             text.AppendLine();
             foreach (var tag in profile.Sua) text.AppendLine($"SUA {tag.Code} — {tag.Explanation}");
