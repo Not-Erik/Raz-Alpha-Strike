@@ -21,7 +21,9 @@ namespace AlphaStrike.Battlefield
                 () => BeginSupport(SupportAim.Probe), () => BeginSupport(SupportAim.Narc),
                 () => BeginSupport(SupportAim.Homing), () => BeginSupport(SupportAim.Guide), mode =>
                 {
-                    if (units.Turn.SwitchEcm(units.Selected?.State, mode)) RefreshSupport();
+                    if (!units.Turn.SwitchEcm(units.Selected?.State, mode)) return;
+                    EnsureActingSelection();
+                    RefreshSupport();
                 });
         }
 
@@ -44,7 +46,16 @@ namespace AlphaStrike.Battlefield
             string status = radius == 0 ? null : $"{ModeLabel(unit.ElectronicMode)} · {radius} hexes";
             hud.ShowSupport(status, supportDetails, turn.CanTag(unit), turn.CanNarc(unit), index >= 0, ElectronicRules.ProbeRadius(unit) > 0,
                 canSwitch ? unit.ElectronicMode : null, ElectronicRules.SuiteCount(unit) == 2,
-                NextArtillery(unit, 0, homing: true) >= 0, turn.CanGuideHoming(unit));
+                NextArtillery(unit, 0, homing: true) >= 0, turn.CanGuideHoming(unit), supportAim switch
+                {
+                    SupportAim.Tag => HudIcon.Tag,
+                    SupportAim.Narc => HudIcon.Narc,
+                    SupportAim.Probe => HudIcon.Probe,
+                    SupportAim.Artillery => HudIcon.Artillery,
+                    SupportAim.Homing => HudIcon.Homing,
+                    SupportAim.Guide => HudIcon.Guide,
+                    _ => null
+                });
         }
 
         private static string ModeLabel(ElectronicMode mode) =>
@@ -131,14 +142,14 @@ namespace AlphaStrike.Battlefield
                 string style = shot.Homing ? "Homing · requires TAG on arrival" : shot.FlightTurns > 0 ? "Off-board fire" :
                     shot.Spotter == null ? "Direct fire" : "Indirect fire";
                 supportDetails = shot.Legal
-                    ? $"{shot.Profile.Code} · {style}\n{timing} · TN {shot.Number} · {shot.HitChance:P1} · " +
-                      $"{(shot.Homing ? shot.Inner.ToString() : $"{shot.Inner}/{shot.Outer}")} damage" +
+                    ? $"{shot.Profile.Code} · {style}\n{timing} · {HudIcons.Mark(HudIcon.Dice)} {shot.Number} · {HudIcons.Mark(HudIcon.Hit)} {shot.HitChance:P1} · {HudIcons.Mark(HudIcon.Damage)} " +
+                      $"{(shot.Homing ? shot.Inner.ToString() : $"{shot.Inner}/{shot.Outer}")}" +
                       (supportPoint.HasValue ? " · Space" : "") : shot.Reason;
             }
             else if ((supportAim == SupportAim.Tag || supportAim == SupportAim.Narc) && target != null)
             {
                 var shot = supportAim == SupportAim.Tag ? turn.PreviewTag(unit, target) : turn.PreviewNarc(unit, target);
-                supportDetails = shot.Legal ? $"{(supportAim == SupportAim.Tag ? "TAG" : "Narc")} · TN {shot.Number} · {shot.PointHitChance:P1}" +
+                supportDetails = shot.Legal ? $"{(supportAim == SupportAim.Tag ? "TAG" : "Narc")} · {HudIcons.Mark(HudIcon.Dice)} {shot.Number} · {HudIcons.Mark(HudIcon.Hit)} {shot.PointHitChance:P1}" +
                     (supportPoint.HasValue ? " · Space" : "") : shot.Reason;
             }
             else if (supportAim == SupportAim.Guide && target != null)

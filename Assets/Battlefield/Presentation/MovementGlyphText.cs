@@ -1,9 +1,13 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
-    internal sealed class MovementGlyphText : Text
+    internal sealed class MovementGlyphText : Text, IPointerMoveHandler, IPointerExitHandler
     {
         internal const string Symbol = "\u2B21";
 
@@ -12,13 +16,52 @@ namespace AlphaStrike.Battlefield
         private const string Slot = "\u00A0\u25A0\u00A0";
         private const string MarkedSlot = "\u00A0<color=#01FBB9>\u25A0</color>\u00A0";
         private const float GlyphScale = 1.4f;
+        private readonly List<(Rect Bounds, HudIcon Icon)> icons = new();
+        internal Action<string> ShowHint { get; set; }
+        internal string DefaultHint { get; set; }
+
+        private static string LayoutIcons(string value, bool marked)
+        {
+            int start = value.IndexOfAny(Symbols);
+            if (start < 0) return value;
+            var output = new StringBuilder(value.Length + 40);
+            output.Append(value, 0, start);
+            for (int i = start; i < value.Length; i++)
+            {
+                int icon = value[i] - HudIcons.Start;
+                if (icon < 0 || icon >= (int)HudIcon.Count) output.Append(value[i]);
+                else if (!marked) output.Append("■");
+                else output.Append("<color=#01FB").Append((64 + icon).ToString("X2")).Append(">■</color>");
+            }
+            return output.ToString();
+        }
+
+        private static readonly char[] Symbols = IconCharacters();
+
+        private static char[] IconCharacters()
+        {
+            var characters = new char[(int)HudIcon.Count];
+            for (int i = 0; i < characters.Length; i++) characters[i] = (char)(HudIcons.Start + i);
+            return characters;
+        }
+
+        public void OnPointerMove(PointerEventData eventData)
+        {
+            if (ShowHint == null) return;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, eventData.position, eventData.enterEventCamera, out var local);
+            foreach (var icon in icons)
+                if (icon.Bounds.Contains(local)) { ShowHint(HudIcons.Name(icon.Icon)); return; }
+            ShowHint(DefaultHint);
+        }
+
+        public void OnPointerExit(PointerEventData eventData) => ShowHint?.Invoke(null);
 
         public override float preferredWidth => Measure(Vector2.zero, height: false);
         public override float preferredHeight => Measure(new Vector2(rectTransform.rect.width, 0), height: true);
 
         private float Measure(Vector2 extents, bool height)
         {
-            string layoutText = m_Text.Replace(Symbol, Slot);
+            string layoutText = LayoutIcons(m_Text.Replace(Symbol, Slot), marked: false);
             var settings = GetGenerationSettings(extents);
             return (height ? cachedTextGeneratorForLayout.GetPreferredHeight(layoutText, settings) :
                 cachedTextGeneratorForLayout.GetPreferredWidth(layoutText, settings)) / pixelsPerUnit;
@@ -27,7 +70,8 @@ namespace AlphaStrike.Battlefield
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             string original = m_Text;
-            m_Text = original.Replace(Symbol, MarkedSlot);
+            icons.Clear();
+            m_Text = LayoutIcons(original.Replace(Symbol, MarkedSlot), marked: true);
             try { base.OnPopulateMesh(mesh); }
             finally { m_Text = original; }
 
@@ -36,9 +80,23 @@ namespace AlphaStrike.Battlefield
             {
                 UIVertex upperLeft = default, lowerRight = default;
                 mesh.PopulateUIVertex(ref upperLeft, index);
-                if (upperLeft.color.r != 1 || upperLeft.color.g != 251 || upperLeft.color.b != 185) continue;
+                if (upperLeft.color.r != 1 || upperLeft.color.g != 251) continue;
+                int icon = upperLeft.color.b - 64;
+                bool isMovementSymbol = upperLeft.color.b == 185;
+                if (!isMovementSymbol && (icon < 0 || icon >= (int)HudIcon.Count)) continue;
                 mesh.PopulateUIVertex(ref lowerRight, index + 2);
                 var center = (upperLeft.position + lowerRight.position) / 2;
+                if (!isMovementSymbol)
+                {
+                    float iconSize = Mathf.Min(fontSize + 1, upperLeft.position.y - lowerRight.position.y + 4);
+                    var marker = upperLeft;
+                    marker.uv0 = (upperLeft.uv0 + lowerRight.uv0) / 2;
+                    marker.position = center;
+                    for (int corner = 0; corner < 4; corner++) mesh.SetUIVertex(marker, index + corner);
+                    HudIcons.Draw(mesh, (HudIcon)icon, center, iconSize, marker, color);
+                    icons.Add((new Rect((Vector2)center - Vector2.one * (iconSize * .55f), Vector2.one * (iconSize * 1.1f)), (HudIcon)icon));
+                    continue;
+                }
                 float radiusX = (lowerRight.position.x - upperLeft.position.x) * 0.42f * GlyphScale;
                 float radiusY = (upperLeft.position.y - lowerRight.position.y) * 0.57f * GlyphScale;
                 if (radiusX <= 0 || radiusY <= 0) continue;

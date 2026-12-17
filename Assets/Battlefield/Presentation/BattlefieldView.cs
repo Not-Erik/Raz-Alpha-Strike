@@ -199,7 +199,7 @@ namespace AlphaStrike.Battlefield
             }
             units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart, nextAttackMethod, mixed);
             hud.SetRoster(units.Visuals);
-            units.Turn.Logged += hud.RecordEvent;
+            units.Turn.HistoryLogged += hud.RecordBattleEvent;
             combatFeedback.Clear();
             units.SetHeatPlayback(animation.Speed);
             units.Turn.AttackResolved += result => combatFeedback.Play(result, units.Find(result.Declaration.Target),
@@ -552,12 +552,18 @@ namespace AlphaStrike.Battlefield
                 hud.ShowBattleEnd(units.Turn.Conclusion);
                 return;
             }
-            if (units.Turn.AdvanceExhaustedCombat())
+            if (units.Turn.AdvanceWithoutInput())
             {
                 ClearShot();
                 hud.ShowTurn(units.Turn);
             }
             var turn = units.Turn;
+            if (turn.Conclusion != BattleConclusion.Ongoing)
+            {
+                ClearSelection();
+                hud.ShowBattleEnd(turn.Conclusion);
+                return;
+            }
             if (turn.DismountCarrier != null)
             {
                 var piece = units.Find(turn.FollowingDismount ?? turn.DismountCarrier);
@@ -1014,7 +1020,7 @@ namespace AlphaStrike.Battlefield
                         {
                             hud.ShowPhysicalShot(ModelDesignation(target.State), melee, target == shotTarget);
                             tipText = PrototypeHud.CompactAttack(melee.DamageChance, melee.MinimumDamageOnHit, melee.TargetDamage) +
-                                (melee.HeatOnHit > 0 ? $" · {melee.HeatOnHit} Heat" : "");
+                                (melee.HeatOnHit > 0 ? $" · {HudIcons.Mark(HudIcon.Heat)} {melee.HeatOnHit}" : "");
                         }
                         else if (!physicalSelected)
                         {

@@ -70,8 +70,8 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Pilot portrait placeholder").GetComponent<Image>().color, Is.EqualTo(Color.white));
             Assert.That(GameObject.Find("Information"), Is.Null);
             Assert.That(GameObject.Find("SPA"), Is.Null);
-            Assert.That(TextAt("Unit statistics"), Does.Contain($"MV 6{TacticalUnitCard.MovementSymbol}j"));
-            Assert.That(TextAt("Unit damage statistics"), Does.Contain("S/M/L"));
+            Assert.That(TextAt("Unit statistics"), Does.Contain($"{HudIcons.Mark(HudIcon.Movement)} 6{TacticalUnitCard.MovementSymbol}j"));
+            Assert.That(TextAt("Unit damage statistics"), Does.Contain(HudIcons.Mark(HudIcon.Damage)));
             Assert.That(TextAt("Armor counter"), Does.Contain("4/4"));
             Assert.That(TextAt("Structure counter"), Does.Contain("4/4"));
             Assert.That(GameObject.Find("IF1"), Is.Not.Null);
@@ -91,8 +91,8 @@ namespace AlphaStrike.Battlefield
             VerifyNameHover(identity);
             AssertUiHit(GameObject.Find("Engine"));
             Click("Unit identity");
-            Assert.That(TextAt("Entry"), Does.Contain("PV 36").And.Contain("Size 4").And.Contain("Allied")
-                .And.Contain("Prototype values").And.Contain("Indirect Fire").And.Contain("MV 6⬡/6j"));
+            Assert.That(TextAt("Entry"), Does.Contain($"{HudIcons.Mark(HudIcon.Score)} 36").And.Contain($"{HudIcons.Mark(HudIcon.Size)} 4").And.Contain("Allied")
+                .And.Contain("Prototype values").And.Contain("Indirect Fire").And.Contain($"{HudIcons.Mark(HudIcon.Movement)} 6⬡/6j"));
             Click("Close drawer");
 
             var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -141,7 +141,7 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
-        public IEnumerator BattleStatusAlignsWithUnitCardAndShowsPhaseProgress()
+        public IEnumerator BattleStatusAlignsWithUnitCardAndLogCollapsesIndependently()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -150,24 +150,24 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Tactical top bar"), Is.Null);
             var card = GameObject.Find("Selected unit").GetComponent<RectTransform>();
             var status = GameObject.Find("Battle status").GetComponent<RectTransform>();
-            var column = GameObject.Find("Phase column").GetComponent<RectTransform>();
-            Assert.That(column.rect.height, Is.EqualTo(card.rect.height).Within(0.1));
+            Assert.That(GameObject.Find("Phase column"), Is.Null);
+            Assert.That(GameObject.Find("Menu").GetComponent<RectTransform>().anchorMax, Is.EqualTo(Vector2.one));
             Assert.That(status.rect.height, Is.EqualTo(card.rect.height).Within(0.1));
-            Assert.That(column.anchoredPosition.y, Is.EqualTo(card.anchoredPosition.y));
             Assert.That(status.anchoredPosition.y, Is.EqualTo(card.anchoredPosition.y));
-            var group = GameObject.Find("Phase indicators").transform;
-            Assert.That(group.GetComponentsInChildren<Button>(), Is.Empty);
-            var phases = group.GetComponentsInChildren<Graphic>().Where(item => item.name == "Icon").ToArray();
-            Assert.That(phases.Select(item => item.color), Is.EqualTo(new[] { HudWidgets.Amber, Color.white, Color.white }));
             var pass = GameObject.Find("Phase action").GetComponent<Button>();
-            Assert.That(pass.GetComponent<RectTransform>().rect.height * 3,
-                Is.EqualTo(group.GetComponent<RectTransform>().rect.height).Within(0.1));
+            var phaseIcon = pass.GetComponentInChildren<HudIconGraphic>();
+            Assert.That(phaseIcon.Icon, Is.EqualTo(HudIcon.Movement));
             Assert.That(GameObject.Find("Recent combat log").GetComponentInChildren<Text>().text, Does.Contain("initiative"));
+            Click("Toggle combat log");
+            Assert.That(GameObject.Find("Recent combat log"), Is.Null);
+            Assert.That(turn.gameObject.activeInHierarchy && pass.gameObject.activeInHierarchy, Is.True);
+            Click("Toggle combat log");
+            Assert.That(GameObject.Find("Recent combat log"), Is.Not.Null);
 
             while (turn.text.Contains("Movement"))
                 Assert.That(view.CombatShortcut(true), Is.True);
             Assert.That(pass.interactable, Is.True);
-            Assert.That(phases.Select(item => item.color), Is.EqualTo(new[] { HudWidgets.Secondary, HudWidgets.Amber, Color.white }));
+            Assert.That(phaseIcon.Icon, Is.EqualTo(HudIcon.Combat));
             Assert.That(GameObject.Find("Toggle special actions").GetComponent<Button>().interactable, Is.False);
         }
 
@@ -230,10 +230,10 @@ namespace AlphaStrike.Battlefield
                 var statsRoot = card.Root.Find("Unit stats scroll/Viewport/Content");
                 string Stat(string name) => statsRoot.Find(name).GetComponent<Text>().text;
                 Assert.That(Stat("Unit damage statistics"),
-                    Does.Contain("S/M/L <color=#F08080>2</color>/<color=#F08080>0*</color>/0  OV 2"));
-                Assert.That(Stat("Unit damage statistics"), Does.Contain("TN <color=#F08080>+2</color>"));
-                Assert.That(Stat("Unit statistics"), Does.Contain("TMM <color=#F08080>1</color>"));
-                Assert.That(Stat("Unit statistics"), Does.Contain($"MV <color=#F08080>3</color>{TacticalUnitCard.MovementSymbol}/<color=#F08080>{2.5:0.#}</color>j"));
+                    Does.Contain($"{HudIcons.Mark(HudIcon.Damage)} <color=#F08080>2</color>/<color=#F08080>0*</color>/0  {HudIcons.Mark(HudIcon.Overheat)} 2"));
+                Assert.That(Stat("Unit damage statistics"), Does.Contain($"{HudIcons.Mark(HudIcon.Critical)} <color=#F08080>+2</color>"));
+                Assert.That(Stat("Unit statistics"), Does.Contain($"{HudIcons.Mark(HudIcon.Tmm)} <color=#F08080>1</color>"));
+                Assert.That(Stat("Unit statistics"), Does.Contain($"{HudIcons.Mark(HudIcon.Movement)} <color=#F08080>3</color>{TacticalUnitCard.MovementSymbol}/<color=#F08080>{2.5:0.#}</color>j"));
                 Assert.That(profile.MediumDamage, Is.EqualTo("1"));
             }
             finally { Object.DestroyImmediate(root); }
@@ -261,9 +261,11 @@ namespace AlphaStrike.Battlefield
                     .GetComponent<SegmentTrack>();
                 Assert.That(armor.Capacity, Is.EqualTo(capacity));
                 Assert.That(armor.Current, Is.EqualTo(capacity - 3));
-                Assert.That(armor.RowCount, Is.EqualTo(capacity == 20 ? 1 : capacity == 40 ? 2 : 4));
+                Assert.That(armor.RowCount, Is.EqualTo(capacity == 20 ? 1 : capacity == 40 ? 2 : 3));
                 var body = armor.transform.parent;
-                Assert.That(body.Find("Heat label").GetComponent<Text>().text, Is.EqualTo("Shutdown"));
+                var heatIcon = body.Find("Heat label/Icon").GetComponent<HudIconGraphic>();
+                Assert.That(heatIcon.Icon, Is.EqualTo(HudIcon.Heat));
+                Assert.That(heatIcon.GetComponent<HudHint>().Explanation, Does.Contain("shutdown"));
                 Assert.That(body.Find("Heat counter").GetComponent<Text>().text, Is.EqualTo("4/4"));
                 var heat = body.Find("Heat segments").GetComponent<SegmentTrack>();
                 Assert.That(heat.Capacity, Is.EqualTo(4));

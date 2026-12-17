@@ -82,7 +82,7 @@ namespace AlphaStrike.Battlefield
 
             view.SelectUnit(infantry, 3);
             Assert.That(view.ExecuteAction(BattleAction.Physical), Is.True);
-            Assert.That(GameObject.Find("Shot details").GetComponent<Text>().text, Does.Contain("Anti-Mech").And.Contain("TN "));
+            Assert.That(GameObject.Find("Shot details").GetComponent<Text>().text, Does.Contain("Anti-Mech").And.Contain($"{HudIcons.Mark(HudIcon.Dice)} "));
         }
 
         [UnityTest]
@@ -150,7 +150,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.Hud.PressAction(1), Is.True);
             Assert.That(GameObject.Find("Cycle weapon"), Is.Not.Null);
             Click("Cycle weapon");
-            Assert.That(GameObject.Find("Shot details").GetComponent<Text>().text, Does.Contain("AC").And.Contain("TN "));
+            Assert.That(GameObject.Find("Shot details").GetComponent<Text>().text, Does.Contain("AC").And.Contain($"{HudIcons.Mark(HudIcon.Dice)} "));
             Assert.That(view.CombatShortcut(false), Is.True);
             Assert.That(GameObject.Find("Cycle weapon"), Is.Null);
         }

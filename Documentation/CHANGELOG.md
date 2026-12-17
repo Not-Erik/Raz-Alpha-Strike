@@ -144,6 +144,12 @@ Validated boarding, takeoff and unloading on a raised airlift fixture. A surface
 
 Restored U+2B21 in the compact unit sheet and expanded information. The LegacyRuntime atlas reports a zero-advance entry at HUD text sizes, so the labels draw an inline hollow hexagon with a reserved glyph advance. Movement values and suffixes retain their existing formatting. Enlarged the outline by 40%, strengthened the stroke and added nonbreaking side spacing in both readouts.
 
+## 2026-12-17 - Battlefield HUD icon and flow refinements
+
+- Replace the phase column with a single contextual phase button. Move Menu to the upper right and let the turn header collapse the recent log.
+- Advance input-free phase steps while preserving legal combat, ECM and homing choices.
+- Use hoverable vector icons for common unit stats, attack modifiers, support commands and compact combat records. Keep full chronological history in Menu.
+
 ## 2026-12-17 - Battlefield HUD layout
 
 - Move turn status, recent log and phase controls into an aligned bottom-right dock. Keep terrain inspection upper-left and initiative results in the log.

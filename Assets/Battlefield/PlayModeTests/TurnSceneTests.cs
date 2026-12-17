@@ -28,13 +28,12 @@ namespace AlphaStrike.Battlefield
                 var unit = GameObject.Find(name).GetComponent<UnitPiece>();
                 view.SelectUnit(unit, time++);
                 Assert.That(view.Movement.Active, Is.True);
-                Assert.That(view.CombatShortcut(true), Is.True);
+                Assert.That(button.interactable, Is.True);
+                button.onClick.Invoke();
                 Assert.That(unit.State.HasActed, Is.True);
             }
             Assert.That(GameObject.Find("Turn and phase").GetComponent<Text>().text, Does.Contain("Combat"));
             for (int i = 0; i < 4; i++) Assert.That(view.CombatShortcut(true), Is.True);
-            Assert.That(GameObject.Find("Turn and phase").GetComponent<Text>().text, Does.Contain("End"));
-            for (int i = 0; i < 3; i++) button.onClick.Invoke();
             Assert.That(GameObject.Find("Turn and phase").GetComponent<Text>().text, Does.Contain("Turn 2 / Movement"));
             Assert.That(enemy.State.HasActed || allied.State.HasActed, Is.False);
         }

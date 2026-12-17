@@ -36,7 +36,7 @@ namespace AlphaStrike.Battlefield
                 mode == ElectronicMode.Split && ElectronicRules.SuiteCount(unit) != 2) return false;
             unit.ElectronicMode = mode;
             switchedEcm.Add(unit);
-            Logged?.Invoke($"{BattleDamage.Name(unit)} sets {mode}.");
+            Log($"{BattleDamage.Name(unit)} sets {mode}.");
             return true;
         }
 
@@ -71,7 +71,7 @@ namespace AlphaStrike.Battlefield
             bool hit = first + second >= preview.Number;
             designations.Add(unit, (target, hit));
             spotted[unit] = target;
-            Logged?.Invoke($"{BattleDamage.Name(unit)} TAG {BattleDamage.Name(target)} (TN {preview.Number}): {first}+{second} " +
+            Log($"{BattleDamage.Name(unit)} TAG {BattleDamage.Name(target)} (TN {preview.Number}): {first}+{second} " +
                 (hit ? "designated." : "missed, target still spotted."));
             return true;
         }
@@ -114,7 +114,7 @@ namespace AlphaStrike.Battlefield
             int first = CombatD6(), second = CombatD6();
             bool hit = first + second >= preview.Number;
             if (hit) target.NarcMarkedBy = unit.Team;
-            Logged?.Invoke($"{BattleDamage.Name(unit)} Narc {BattleDamage.Name(target)} (TN {preview.Number}): {first}+{second} " +
+            Log($"{BattleDamage.Name(unit)} Narc {BattleDamage.Name(target)} (TN {preview.Number}): {first}+{second} " +
                 (hit ? "beacon attached." : "missed."));
             return true;
         }
@@ -293,7 +293,7 @@ namespace AlphaStrike.Battlefield
                 PriorShots = priorShots, SpotterModifier = preview.OffBoard ? OffBoardSpotterModifier(preview.Spotter) :
                     preview.Spotter == null ? 0 : IndirectArtilleryModifier(preview.Spotter, point) });
             if (preview.Spotter != null) artillerySpots[preview.Spotter] = point;
-            Logged?.Invoke($"{preview.Profile.Code}{(homing ? " homing" : "")} at {point.ToOffset()}, " +
+            Log($"{preview.Profile.Code}{(homing ? " homing" : "")} at {point.ToOffset()}, " +
                 $"impact turn {Number + preview.FlightTurns} (TN {preview.Number}) — {BattleDamage.Name(unit)}.");
             return true;
         }
@@ -313,7 +313,7 @@ namespace AlphaStrike.Battlefield
                 entry.GuidedTarget == null && EligiblePaint(entry, target));
             if (order == null) return false;
             order.GuidedTarget = target;
-            Logged?.Invoke($"{order.Shot.Profile.Code} homing guided to {BattleDamage.Name(target)}.");
+            Log($"{order.Shot.Profile.Code} homing guided to {BattleDamage.Name(target)}.");
             return true;
         }
 
@@ -344,12 +344,12 @@ namespace AlphaStrike.Battlefield
                     var target = entry.GuidedTarget ?? roster.Units.FirstOrDefault(candidate => EligiblePaint(entry, candidate));
                     if (target == null)
                     {
-                        Logged?.Invoke($"{shot.Profile.Code} homing arrives on turn {Number} without a TAG designation.");
+                        Log($"{shot.Profile.Code} homing arrives on turn {Number} without a TAG designation.");
                         continue;
                     }
                     int homingFirst = CombatD6(), homingSecond = CombatD6();
                     bool homingHit = homingFirst + homingSecond >= 4;
-                    Logged?.Invoke($"{shot.Profile.Code} homing arrives on turn {Number}: {homingFirst}+{homingSecond} vs TN 4, " +
+                    Log($"{shot.Profile.Code} homing arrives on turn {Number}: {homingFirst}+{homingSecond} vs TN 4, " +
                         (homingHit ? $"hit {BattleDamage.Name(target)}." : "missed without scatter."));
                     if (homingHit)
                     {
@@ -369,7 +369,7 @@ namespace AlphaStrike.Battlefield
                 if (hit && shot.OffBoard && rangedIn.TryGetValue(key, out var previous) && previous.Point.Equals(shot.Point))
                     rangedIn[key] = (previous.Point, previous.Count, true);
                 Hex impact = hit ? shot.Point : shot.Scatter(first + second, (HexDirection)(CombatD6() - 1));
-                Logged?.Invoke($"{shot.Profile.Code} impact turn {Number}: " + (locked ? "ranged in" : $"{first}+{second} vs TN {shot.Number}") +
+                Log($"{shot.Profile.Code} impact turn {Number}: " + (locked ? "ranged in" : $"{first}+{second} vs TN {shot.Number}") +
                     $", {(hit ? "hit" : "scatter")} at {impact.ToOffset()}.");
                 if (!roster.Map.Contains(impact)) continue;
                 ArtilleryImpact?.Invoke(impact, shot.Profile.Radius);

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using static AlphaStrike.Battlefield.HudIcons;
 
 namespace AlphaStrike.Battlefield
 {
@@ -12,7 +13,7 @@ namespace AlphaStrike.Battlefield
         private readonly UnitNameHover nameHover;
         private readonly RectTransform portrait;
         private readonly Text title, pilot, stats, damageStats;
-        private readonly (Text Label, Text Counter, SegmentTrack Track) armor, structure, heat;
+        private readonly (HudIconGraphic Label, Text Counter, SegmentTrack Track) armor, structure, heat;
         private readonly Button[] criticalButtons = new Button[4];
         private readonly CriticalIcon[] criticalIcons = new CriticalIcon[4];
         private readonly Text[] criticalCounts = new Text[4];
@@ -40,6 +41,7 @@ namespace AlphaStrike.Battlefield
             identity = HudWidgets.Button(root, "Unit identity", "", openInfo);
             MatchCardHitTarget(identity);
             identity.targetGraphic.color = HudWidgets.Title;
+            HudIcons.Hint(identity.targetGraphic, "Open detailed unit information", showHint);
             title = identity.GetComponentInChildren<Text>();
             title.alignment = TextAnchor.MiddleLeft;
             title.fontSize = 16;
@@ -55,11 +57,11 @@ namespace AlphaStrike.Battlefield
             silhouette.Icon = BattleAction.Pilot;
             silhouette.color = HudWidgets.Graphite;
             body = HudWidgets.Scroll(root, "Unit stats scroll", out content);
-            stats = HudWidgets.Label<MovementGlyphText>(content, "Unit statistics", "", 13);
-            damageStats = HudWidgets.Label(content, "Unit damage statistics", "", 13);
-            armor = Readout("Armor", HudWidgets.Ink);
-            structure = Readout("Structure", HudWidgets.Amber);
-            heat = Readout("Heat", HudWidgets.Ink);
+            stats = StatLine(content, "Unit statistics", "Skill, target movement modifier, and movement allowance");
+            damageStats = StatLine(content, "Unit damage statistics", "Short / medium / long damage and overheat");
+            armor = Readout(HudIcon.Armor);
+            structure = Readout(HudIcon.Structure);
+            heat = Readout(HudIcon.Heat);
 
             for (int index = 0; index < criticalButtons.Length; index++)
             {
@@ -96,9 +98,9 @@ namespace AlphaStrike.Battlefield
             portrait.gameObject.SetActive(!string.IsNullOrEmpty(state.PilotName));
             nameHover.Refresh();
             string move = MovementStats(state, compact: true);
-            stats.text = profile == null ? move : $"SK {profile.Skill}  {TmmStats(state)}  {move}";
-            damageStats.text = profile == null ? "" : DamageStats(state) + (state.TracksHeat ? $"  OV {state.Overheat}" : "") +
-                (state.WeaponAttackPenalty > 0 ? $"  TN {Changed($"+{state.WeaponAttackPenalty}", true)}" : "");
+            stats.text = profile == null ? move : $"{Mark(HudIcon.Skill)} {profile.Skill}  {TmmStats(state)}  {move}";
+            damageStats.text = profile == null ? "" : DamageStats(state) + (state.TracksHeat ? $"  {Mark(HudIcon.Overheat)} {state.Overheat}" : "") +
+                (state.WeaponAttackPenalty > 0 ? $"  {Mark(HudIcon.Critical)} {Changed($"+{state.WeaponAttackPenalty}", true)}" : "");
 
             BindReadout(armor, state.MaxArmor, data.Armor, HudWidgets.Secondary);
             armor.Label.gameObject.SetActive(state.MaxArmor > 0);
@@ -109,7 +111,7 @@ namespace AlphaStrike.Battlefield
             heat.Label.gameObject.SetActive(state.TracksHeat);
             heat.Counter.gameObject.SetActive(state.TracksHeat);
             heat.Track.gameObject.SetActive(state.TracksHeat);
-            heat.Label.text = data.Heat == HeatStage.Shutdown ? "Shutdown" : "Heat";
+            heat.Label.GetComponent<HudHint>().Explanation = data.Heat == HeatStage.Shutdown ? "Heat · shutdown" : "Heat";
             heat.Label.color = data.Heat == HeatStage.Shutdown ? HudWidgets.Damage : HudWidgets.Ink;
             for (int i = 0; i < criticalButtons.Length; i++)
             {
@@ -124,8 +126,8 @@ namespace AlphaStrike.Battlefield
                 criticalCounts[i].color = tint;
                 criticalCounts[i].text = $"{received}/{profile.CriticalLimit(kind)?.ToString() ?? "—"}";
             }
-            if (state.Passengers.Count > 0) damageStats.text += $" · Aboard {state.Passengers.Count}";
-            if (profile?.IsVtol == true) damageStats.text += state.Altitude is { } level ? $" · Level {level}" : " · Landed";
+            if (state.Passengers.Count > 0) damageStats.text += $" · {Mark(HudIcon.Transport)} {state.Passengers.Count}";
+            if (profile?.IsVtol == true) damageStats.text += state.Altitude is { } level ? $" · {Mark(HudIcon.Altitude)} {level}" : " · Landed";
             if (profile?.IsVehicle == true)
             {
                 if (state.CrewStunned) damageStats.text += "  Crew stunned";
@@ -215,12 +217,12 @@ namespace AlphaStrike.Battlefield
                     GroundMotive.Motorized => "m",
                     _ => ""
                 };
-                return $"MV {ground}{symbol}{motive}";
+                return $"{Mark(HudIcon.Movement)} {ground}{symbol}{motive}";
             }
             if (compact && state.JumpMove == state.GroundMove && definition.JumpMove == definition.GroundMove)
-                return $"MV {ground}{symbol}j";
+                return $"{Mark(HudIcon.Movement)} {ground}{symbol}j";
             string jump = Changed($"{state.JumpMove / 2.0:0.#}", state.JumpMove != definition.JumpMove);
-            return definition.GroundMove == 0 ? $"MV {jump}{symbol}j" : $"MV {ground}{symbol}/{jump}j";
+            return definition.GroundMove == 0 ? $"{Mark(HudIcon.Movement)} {jump}{symbol}j" : $"{Mark(HudIcon.Movement)} {ground}{symbol}/{jump}j";
         }
 
         internal static string TmmStats(UnitState state, bool includeJump = false)
@@ -228,7 +230,7 @@ namespace AlphaStrike.Battlefield
             int printed = state.Definition.Profile.Tmm;
             string ground = Changed(state.GroundTmm, state.GroundTmm != printed);
             return includeJump && state.Definition.JumpMove > 0
-                ? $"TMM {ground}/{Changed(state.JumpTmm, state.JumpTmm != printed)}j" : $"TMM {ground}";
+                ? $"{Mark(HudIcon.Tmm)} {ground}/{Changed(state.JumpTmm, state.JumpTmm != printed)}j" : $"{Mark(HudIcon.Tmm)} {ground}";
         }
 
         internal static string DamageStats(UnitState state)
@@ -239,7 +241,7 @@ namespace AlphaStrike.Battlefield
                 var printed = state.Definition.PrintedWeaponDamage(range);
                 return Changed(value, value.Points != printed.Points || value.Minimal != printed.Minimal);
             }
-            return $"S/M/L {At(WeaponRange.Short)}/{At(WeaponRange.Medium)}/{At(WeaponRange.Long)}";
+            return $"{Mark(HudIcon.Damage)} {At(WeaponRange.Short)}/{At(WeaponRange.Medium)}/{At(WeaponRange.Long)}";
         }
 
         private void BuildTags(UnitProfile profile)
@@ -291,30 +293,45 @@ namespace AlphaStrike.Battlefield
             return height;
         }
 
-        private (Text, Text, SegmentTrack) Readout(string name, Color color)
+        private MovementGlyphText StatLine(Transform parent, string name, string explanation)
         {
-            var label = HudWidgets.Label(content, name + " label", name, 12, color);
+            var label = HudWidgets.Label<MovementGlyphText>(parent, name, "", 13);
+            label.raycastTarget = true;
+            label.ShowHint = showHint;
+            label.DefaultHint = explanation;
+            return label;
+        }
+
+        private (HudIconGraphic, Text, SegmentTrack) Readout(HudIcon icon)
+        {
+            string name = icon.ToString();
+            Color color = icon == HudIcon.Structure ? HudWidgets.Amber : HudWidgets.Ink;
+            var slot = HudWidgets.Rect(content, name + " label");
+            var label = HudIconGraphic.Create(slot, icon, 14);
+            label.color = color;
+            HudIcons.Hint(label, name, showHint);
             var counter = HudWidgets.Label(content, name + " counter", "", 12, color);
+            HudIcons.Hint(counter, $"{name} remaining / maximum", showHint);
             counter.alignment = TextAnchor.MiddleRight;
             var track = HudWidgets.Rect(content, name + " segments").gameObject.AddComponent<SegmentTrack>();
             track.raycastTarget = false;
             return (label, counter, track);
         }
 
-        private static void BindReadout((Text Label, Text Counter, SegmentTrack Track) row, int capacity,
+        private static void BindReadout((HudIconGraphic Label, Text Counter, SegmentTrack Track) row, int capacity,
             int current, Color color, Color32[] gradient = null)
         {
             row.Counter.text = $"{current}/{capacity}";
             row.Track.Bind(capacity, current, color, gradient);
         }
 
-        private static float LayoutReadout((Text Label, Text Counter, SegmentTrack Track) row, float width, float y)
+        private static float LayoutReadout((HudIconGraphic Label, Text Counter, SegmentTrack Track) row, float width, float y)
         {
-            const float labelWidth = 57, counterWidth = 40;
+            const float labelWidth = 21, counterWidth = 40;
             float trackWidth = width - labelWidth - counterWidth - 5;
             float trackHeight = SegmentTrack.RequiredHeight(row.Track.Capacity, trackWidth);
             float height = Mathf.Max(15, trackHeight);
-            HudWidgets.Place(row.Label.rectTransform, 0, y, labelWidth, height);
+            HudWidgets.Place((RectTransform)row.Label.transform.parent, 0, y, labelWidth, height);
             HudWidgets.Place(row.Track.rectTransform, labelWidth + 2, y + (height - trackHeight) * 0.5f, trackWidth, trackHeight);
             HudWidgets.Place(row.Counter.rectTransform, width - counterWidth, y, counterWidth, height);
             return y + height;

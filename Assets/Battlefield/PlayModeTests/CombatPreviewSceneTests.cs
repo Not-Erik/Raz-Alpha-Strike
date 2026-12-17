@@ -86,12 +86,12 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Action Physical").transform.Find("Hotkey").GetComponent<Text>().text, Is.EqualTo("3"));
             Assert.That(GameObject.Find("Action Skip").transform.Find("Hotkey").GetComponent<Text>().text, Is.EqualTo("4"));
             Assert.That(GameObject.Find("Focus selected"), Is.Null);
-            Assert.That(text, Does.Contain("4 hex").And.Contain("Cover +1").And.Contain("TN 7").And.Contain("Damage"));
+            Assert.That(text, Does.Contain("4 hex").And.Contain($"{HudIcons.Mark(HudIcon.Cover)} +1").And.Contain($"{HudIcons.Mark(HudIcon.Dice)} 7").And.Contain(HudIcons.Mark(HudIcon.Damage)));
             Assert.That(line.startColor, Is.EqualTo((Color)new Color32(0xBC, 0x8F, 0xD8, 255)));
             Assert.That(enemy.transform.Find("Selection rim").GetComponent<MeshRenderer>().enabled, Is.True);
             Assert.That(flank.State.Overheat, Is.EqualTo(2));
             GameObject.Find("Increase overheat").GetComponent<Button>().onClick.Invoke();
-            Assert.That(GameObject.Find("Overheat value").GetComponent<Text>().text, Is.EqualTo("OV 1 / 2"));
+            Assert.That(GameObject.Find("Overheat value").GetComponent<Text>().text, Is.EqualTo($"{HudIcons.Mark(HudIcon.Overheat)} 1 / 2"));
             GameObject.Find("Cancel target").GetComponent<Button>().onClick.Invoke();
             view.TickTargetCamera(1);
             Assert.That(Camera.main.orthographicSize, Is.EqualTo(previousZoom).Within(0.001f));
@@ -103,7 +103,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Turn and phase").GetComponent<Text>().text, Does.Contain("Combat · Enemy"));
             var recent = GameObject.Find("Recent combat log");
             Assert.That(recent.GetComponent<Image>().raycastTarget, Is.False);
-            Assert.That(recent.GetComponentInChildren<Text>().raycastTarget, Is.False);
+            Assert.That(recent.GetComponentInChildren<Text>().raycastTarget, Is.True);
             Assert.That(view.Hud.Contains(ScreenCenter(recent)), Is.False);
             Assert.That(recent.GetComponentInChildren<Text>().text.Split('\n').Length, Is.EqualTo(5));
             view.Hud.ShowFloatingAttack(new Vector3(Screen.width / 2f, Screen.height / 2f, 1), "TN 7  ·  Hit 58.3%");

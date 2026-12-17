@@ -45,11 +45,17 @@ namespace AlphaStrike.Battlefield
             for (int i = 0; i < 21 && phase.text.Contains("Movement"); i++)
                 Assert.That(view.CombatShortcut(true), Is.True);
             for (int i = 0; i < 2 && phase.text.Contains("Combat"); i++) Click("Phase action");
-            Click("Phase action");
-            Click("Phase action");
+            Assert.That(phase.text, Does.Contain("End"));
             view.SelectUnit(industrial, 2);
             yield return null;
+            var eccm = GameObject.Find("Select ECCM").GetComponent<Button>();
+            Assert.That(eccm.GetComponentInChildren<Text>(), Is.Null);
+            Assert.That(eccm.GetComponentInChildren<HudIconGraphic>().Icon, Is.EqualTo(HudIcon.Eccm));
+            Assert.That(eccm.GetComponent<HudHint>().Explanation, Does.Contain("ECCM"));
             Click("Select ECCM");
+            Assert.That(industrial.State.ElectronicMode, Is.EqualTo(ElectronicMode.Eccm));
+            view.SelectUnit(industrial, 3);
+            yield return null;
             Assert.That(readout.text, Does.Contain("ECCM · 6 hexes"));
             Assert.That(mesh.colors32, Does.Contain(expected));
         }
