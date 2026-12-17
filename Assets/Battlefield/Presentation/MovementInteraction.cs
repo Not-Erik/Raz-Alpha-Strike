@@ -95,7 +95,20 @@ namespace AlphaStrike.Battlefield
 
         internal bool SelectContact(UnitState target)
         {
-            if (!Active || !plan.PreviewAttack(target, out _)) return false;
+            if (!Active || target == null) return false;
+            if (target == ContactTarget) return true;
+            var candidate = plan;
+            if (plan.ChoosingFacing)
+            {
+                candidate = units.BeginMovement(plan.Mode);
+                if (candidate == null || !candidate.SetAttackIntent(plan.AttackIntent)) return false;
+            }
+            if (!candidate.PreviewAttack(target, out _)) return false;
+            if (candidate != plan)
+            {
+                plan.Cancel();
+                plan = candidate;
+            }
             ContactTarget = target;
             Refresh();
             return true;

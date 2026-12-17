@@ -97,6 +97,7 @@ namespace AlphaStrike.Battlefield
             explosionInk = new Material(sightInk);
             combatFeedback = gameObject.AddComponent<CombatFeedback>();
             combatFeedback.Initialize(explosionInk);
+            animation.Feedback = combatFeedback;
             sightLine.sharedMaterial = sightInk;
             sightLine.positionCount = 2;
             sightLine.textureMode = LineTextureMode.Stretch;
@@ -174,6 +175,7 @@ namespace AlphaStrike.Battlefield
             hud.SetRoster(units.Visuals);
             units.Turn.Logged += hud.RecordEvent;
             combatFeedback.Clear();
+            units.SetHeatPlayback(animation.Speed);
             units.Turn.AttackResolved += result => combatFeedback.Play(result, units.Find(result.Declaration.Target),
                 units.Find(result.Declaration.Attacker), animation.Speed);
             units.Turn.UnitDestroyed += state => units.RemoveDestroyed(state, animation.Speed, explosionInk);
@@ -345,10 +347,10 @@ namespace AlphaStrike.Battlefield
                 }
                 if (movement.AttackIntent != PhysicalAttackIntent.None)
                 {
-                    if (piece != null && !movement.Plan.ChoosingFacing && piece.State != movement.ContactTarget)
+                    if (piece != null && piece.State != movement.ContactTarget)
                     {
                         if (movement.SelectContact(piece.State)) FocusTarget(piece.transform.position);
-                        else SelectUnit(piece, time);
+                        else if (movement.ContactTarget == null) SelectUnit(piece, time);
                     }
                     else if (piece == null && (!hex.HasValue || !movement.PressContact(hex.Value)))
                     {
@@ -535,8 +537,8 @@ namespace AlphaStrike.Battlefield
                 if (candidate.State.Team == units.Selected.State.Team || candidate.State.IsDestroyed) continue;
                 if (contact)
                 {
-                    if (movement.Plan.ChoosingFacing) movement.Undo();
                     bool changed = movement.ContactTarget != candidate.State;
+                    if (!changed) continue;
                     if (movement.SelectContact(candidate.State))
                     {
                         if (changed) FocusTarget(candidate.transform.position);
@@ -734,6 +736,7 @@ namespace AlphaStrike.Battlefield
         {
             animation.Speed = (PlaybackSpeed)(((int)animation.Speed + 1) % 4);
             PlayerPrefs.SetInt("AlphaStrike.Animation", (int)animation.Speed);
+            units.SetHeatPlayback(animation.Speed);
         }
 
         private static string SpeedLabel(PlaybackSpeed value) => value switch

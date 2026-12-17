@@ -21,13 +21,16 @@ namespace AlphaStrike.Battlefield
             this.baseMesh = baseMesh;
             allied = Paint(shader, new Color32(0x30, 0x5B, 0x91, 255));
             enemy = Paint(shader, new Color32(0x80, 0x2E, 0x35, 255));
-            body = Paint(shader, new Color32(0x8C, 0x96, 0x9F, 255));
+            // Serialized keyword retains the Lit emission variant in the player.
+            body = new Material(Resources.Load<Material>("UnitBodyHeat"));
+            body.SetColor("_BaseColor", new Color32(0x8C, 0x96, 0x9F, 255));
             front = Paint(shader, new Color32(0xEB, 0xE9, 0xE4, 255));
             selection = Paint(shader, PrototypeHud.Amber);
             targetRim = Paint(shader, HudWidgets.Damage);
             ghostAllied = GhostMaterial(allied);
             ghostEnemy = GhostMaterial(enemy);
             ghostBody = GhostMaterial(body);
+            ghostBody.SetColor("_EmissionColor", Color.black);
             ghostFront = GhostMaterial(front);
             for (int i = 0; i < atlasMeshes.Length; i++)
             {
@@ -151,6 +154,11 @@ namespace AlphaStrike.Battlefield
             piece.transform.localPosition = new Vector3((float)x, map[hex].Elevation * elevationStep, (float)z);
             piece.Initialize(state, atlasMeshes, baseMesh, team == Team.Allied ? allied : enemy, body, front, selection);
             visuals.Add(piece);
+        }
+
+        internal void SetHeatPlayback(PlaybackSpeed speed)
+        {
+            foreach (var piece in visuals) piece.HeatPlayback = speed;
         }
 
         internal UnitPiece Find(UnitState state)

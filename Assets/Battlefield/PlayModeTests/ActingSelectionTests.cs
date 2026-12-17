@@ -163,6 +163,9 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.CombatShortcut(false), Is.False, "Target alone cannot confirm.");
             Assert.That(view.Movement.PressContact(allied.State.Position), Is.False, "Occupied target hex.");
             Assert.That(view.Movement.PressContact(preview.Destination), Is.True);
+            var unmovedAlly = GameObject.Find("Allied Atlas 2").GetComponent<UnitPiece>();
+            Assert.That(view.Movement.SelectContact(unmovedAlly.State), Is.False);
+            Assert.That(view.Movement.Plan.AttackTarget, Is.EqualTo(allied.State), "An ineligible switch preserves the locked approach.");
             Assert.That(view.Hud.PressAction(6), Is.True, "Deselect before confirmation.");
             Assert.That(view.Movement.ContactTarget, Is.Null);
             Assert.That(view.Movement.Plan.Destination, Is.EqualTo(preview.Destination));
@@ -190,6 +193,41 @@ namespace AlphaStrike.Battlefield
             view.PressBoard(meleeClick, 1, 6.1f);
             Assert.That(Pilot(), Is.EqualTo("Reed"), "Second click declares and advances selection.");
             Assert.That(view.CombatShortcut(false), Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator DfaCanSwitchBetweenTwoMovedTargetsAfterAnApproachIsLocked()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
+            var first = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
+            var second = GameObject.Find("Allied Atlas 2").GetComponent<UnitPiece>();
+            var attacker = GameObject.Find("Enemy Atlas 5").GetComponent<UnitPiece>();
+            Assert.That(view.Hud.PressAction(3), Is.True);
+            var landing = Hex.FromOffset(10, 7);
+            Assert.That(view.Movement.Plan.IsReachable(landing), Is.True);
+            view.Movement.Press(landing, default, 1, false);
+            Assert.That(view.CombatShortcut(false), Is.True);
+            Assert.That(view.CombatShortcut(true), Is.True, "First enemy holds.");
+            Assert.That(view.CombatShortcut(true), Is.True, "Second ally holds.");
+            Assert.That(view.Movement.Plan.Unit, Is.EqualTo(attacker.State));
+            Assert.That(view.Hud.PressAction(6), Is.True);
+            Assert.That(view.Movement.SelectContact(first.State), Is.True);
+            Assert.That(view.Movement.Plan.PreviewAttack(first.State, out var firstApproach), Is.True);
+            Assert.That(view.Movement.PressContact(firstApproach.Destination), Is.True);
+
+            Assert.That(view.HandleTab(), Is.True);
+            Assert.That(view.Movement.ContactTarget, Is.EqualTo(second.State));
+            Assert.That(view.Movement.Plan.AttackTarget, Is.Null);
+            Assert.That(view.Movement.Plan.PreviewAttack(second.State, out var secondApproach), Is.True);
+            Assert.That(view.Movement.PressContact(secondApproach.Destination), Is.True);
+
+            var click = Camera.main.WorldToScreenPoint(first.transform.position + Vector3.up * 0.4f);
+            view.PressBoard(click, 1, 5);
+            Assert.That(view.Movement.ContactTarget, Is.EqualTo(first.State));
+            Assert.That(view.Movement.Plan.AttackTarget, Is.Null);
+            Assert.That(attacker.State.HasActed, Is.False);
         }
 
         private static Color BasePaint(GameObject unit) =>

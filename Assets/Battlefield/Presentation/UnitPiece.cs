@@ -12,6 +12,13 @@ namespace AlphaStrike.Battlefield
         private bool selected;
         private Transform model;
         private Bounds modelBounds;
+        private MeshRenderer[] heatRenderers;
+        private MaterialPropertyBlock heatProperties;
+        private Color glow = Color.clear;
+        private bool glowInitialized;
+        private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
+        internal PlaybackSpeed HeatPlayback { get; set; } = PlaybackSpeed.Normal;
+        internal float EffectScale => Mathf.Max(0.15f, modelBounds.size.y / (2 * BattlefieldView.ElevationStep));
         private float wobbleStart, wobbleDuration, wobbleSide;
         internal const float BaseHeight = 0.12f;
 
@@ -59,6 +66,11 @@ namespace AlphaStrike.Battlefield
             }
 
             if (ghost) return;
+            if (body.HasProperty(EmissionColor))
+            {
+                heatRenderers = model.GetComponentsInChildren<MeshRenderer>();
+                heatProperties = new MaterialPropertyBlock();
+            }
             var collider = gameObject.AddComponent<BoxCollider>();
             float pickHeight = BaseHeight + (models != null ? models[0].bounds.size.y : 2 * BattlefieldView.ElevationStep);
             collider.center = Vector3.up * (pickHeight * 0.5f);
@@ -88,8 +100,19 @@ namespace AlphaStrike.Battlefield
             if (wobbleSide == 0) wobbleSide = 1;
         }
 
+        internal void ReactToRolls(int hits, int rolls, float speed)
+        {
+            if (hits < rolls) Wobble(speed);
+            else if (wobbleDuration > 0)
+            {
+                model.localRotation = Quaternion.identity;
+                wobbleDuration = 0;
+            }
+        }
+
         private void LateUpdate()
         {
+            UpdateHeatGlow();
             if (wobbleDuration <= 0) return;
             float t = Mathf.Clamp01((Time.unscaledTime - wobbleStart) / wobbleDuration);
             model.localRotation = Quaternion.Euler(0, 0, 5 * wobbleSide * Mathf.Sin(t * 2 * Mathf.PI) * (1 - t));
@@ -98,6 +121,22 @@ namespace AlphaStrike.Battlefield
                 model.localRotation = Quaternion.identity;
                 wobbleDuration = 0;
             }
+        }
+
+        private void UpdateHeatGlow()
+        {
+            if (heatRenderers == null) return;
+            int stage = (int)State.Readout.Heat;
+            Color target = TacticalUnitCard.HeatColor(State.Readout.Heat) * (stage == 0 ? 0.025f : 0.075f * stage * stage);
+            float rate = HeatPlayback == PlaybackSpeed.Double ? 2 : HeatPlayback == PlaybackSpeed.Quadruple ? 4 : 1;
+            bool settled = (target - glow).maxColorComponent < 0.001f && (glow - target).maxColorComponent < 0.001f;
+            Color next = HeatPlayback == PlaybackSpeed.Instant || settled
+                ? target : Color.Lerp(glow, target, 1 - Mathf.Exp(-9 * rate * Time.unscaledDeltaTime));
+            if (glowInitialized && next == glow) return;
+            glowInitialized = true;
+            glow = next;
+            heatProperties.SetColor(EmissionColor, glow);
+            foreach (var renderer in heatRenderers) renderer.SetPropertyBlock(heatProperties);
         }
 
         internal void Face(HexDirection direction) => transform.localRotation = Quaternion.Euler(0, (int)direction * 60, 0);

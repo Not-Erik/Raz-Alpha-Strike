@@ -17,12 +17,15 @@ namespace AlphaStrike.Battlefield
         private readonly CriticalIcon[] criticalIcons = new CriticalIcon[4];
         private readonly Text[] criticalCounts = new Text[4];
         private readonly List<(RectTransform Rect, float Width, bool Button)> tags = new();
-        private readonly Color32[] heatColors =
+        private static readonly Color32[] heatColors =
         {
             new(0xF0, 0xA4, 0x44, 255), new(0xEC, 0x78, 0x3B, 255),
             new(0xDF, 0x54, 0x37, 255), new(0xC8, 0x32, 0x39, 255)
         };
         private readonly Action<string> showHint, showExplanation;
+
+        internal static Color HeatColor(HeatStage heat) => heat == HeatStage.Cool
+            ? new Color32(0x99, 0x99, 0x99, 255) : heatColors[(int)heat - 1];
 
         internal RectTransform Root => root;
         internal UnitState State { get; private set; }

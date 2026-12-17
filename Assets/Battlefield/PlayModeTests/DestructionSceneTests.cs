@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -33,7 +34,17 @@ namespace AlphaStrike.Battlefield
             var basePiece = piece.transform.Find("Team base");
             var facing = piece.transform.rotation;
             var basePosition = basePiece.position;
-            piece.Wobble(1);
+            var feedback = Object.FindAnyObjectByType<CombatFeedback>();
+            var flash = GameObject.Find("Impact flash").GetComponent<ParticleSystem>();
+            feedback.Play(Resolve(5), piece, null, PlaybackSpeed.Instant);
+            Assert.That(flash.particleCount, Is.Zero);
+            feedback.Play(Resolve(5), piece, null, PlaybackSpeed.Normal);
+            yield return null;
+            Assert.That(flash.particleCount, Is.GreaterThan(0));
+            Assert.That(model.localRotation, Is.EqualTo(Quaternion.identity), "A successful roll must not start evasion.");
+            feedback.Clear();
+            feedback.Play(Resolve(1), piece, null, PlaybackSpeed.Normal);
+            Assert.That(flash.particleCount, Is.Zero);
             var deadline = Time.unscaledTime + 0.2f;
             while (Quaternion.Angle(model.localRotation, Quaternion.identity) < 0.1f && Time.unscaledTime < deadline)
                 yield return null;
@@ -42,6 +53,83 @@ namespace AlphaStrike.Battlefield
             Assert.That(basePiece.position, Is.EqualTo(basePosition));
             yield return new WaitForSecondsRealtime(0.35f);
             Assert.That(model.localRotation, Is.EqualTo(Quaternion.identity));
+        }
+
+        private static AttackResult Resolve(int combatDie)
+        {
+            var roster = new UnitRoster(BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0)));
+            var definition = new UnitDefinition("fixture", "Fixture", 12,
+                new UnitProfile("fixture", UnitKind.BattleMech, true, 0, 5, 2, 1, "2", "2", "2", 0, 4, 4));
+            var origin = new Hex(4, 4);
+            roster.TryPlace(definition, Team.Allied, origin, HexDirection.North, out var attacker);
+            roster.TryPlace(definition, Team.Enemy, origin.Neighbor(HexDirection.North), HexDirection.South, out var target);
+            var initiative = new Queue<int>(new[] { 1, 1, 6, 6 });
+            var turn = new BattleTurn(roster, initiative.Dequeue, combatDie: () => combatDie);
+            AttackResult result = null;
+            turn.AttackResolved += resolved => result = resolved;
+            turn.RollInitiative();
+            turn.Hold(attacker);
+            turn.Hold(target);
+            Assert.That(turn.DeclareAttack(attacker, target), Is.True);
+            turn.FinishCombatSide(Team.Allied);
+            Assert.That(result, Is.Not.Null);
+            Assert.That(result.Hits, Is.EqualTo(combatDie == 5 ? 1 : 0));
+            return result;
+        }
+
+        [UnityTest]
+        public IEnumerator ShutdownGlowKeepsTheBaseColorAndPreventsEvasion()
+        {
+            var roster = new UnitRoster(BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0)));
+            var profile = new UnitProfile("shutdown", UnitKind.BattleMech, true, 0, 4, 2, 1, "2", "2", "2", 0, 4, 4);
+            var definition = new UnitDefinition("fixture", "Fixture", 12, profile);
+            roster.TryPlace(definition, Team.Allied, new Hex(3, 3), HexDirection.North, out var state,
+                new UnitReadout(profile, 4, 4, HeatStage.Shutdown));
+            var mesh = HexGeometry.CreateMesh();
+            var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_BaseColor", Color.blue);
+            var piece = new GameObject("Shutdown fixture").AddComponent<UnitPiece>();
+            piece.Initialize(state, null, mesh, material, material, material, material);
+            piece.HeatPlayback = PlaybackSpeed.Instant;
+            piece.ReactToRolls(0, 1, 1);
+            yield return null;
+            var model = piece.transform.Find("Model pivot");
+            Assert.That(model.localRotation, Is.EqualTo(Quaternion.identity));
+            var properties = new MaterialPropertyBlock();
+            model.GetComponentInChildren<MeshRenderer>().GetPropertyBlock(properties);
+            var emission = properties.GetColor("_EmissionColor");
+            Assert.That(emission.r, Is.GreaterThan(emission.g));
+            Assert.That(piece.transform.Find("Team base").GetComponent<MeshRenderer>().sharedMaterial.GetColor("_BaseColor"),
+                Is.EqualTo(Color.blue));
+            Object.Destroy(piece.gameObject);
+            Object.Destroy(material);
+            Object.Destroy(mesh);
+        }
+
+        [UnityTest]
+        public IEnumerator MovementFeedbackStopsAtLandingAndInstantSkipsIt()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var feedback = Object.FindAnyObjectByType<CombatFeedback>();
+            var dust = GameObject.Find("Movement dust and exhaust").GetComponent<ParticleSystem>();
+            var piece = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
+            var map = BattlefieldMap.CreateFixture(MapSize.Small);
+            var start = piece.State.Position;
+            var path = new[] { start, start.Neighbor(HexDirection.North) };
+            var animation = new MovementAnimation { Feedback = feedback, Speed = PlaybackSpeed.Instant };
+            animation.Start(piece, path, map, BattlefieldView.ElevationStep, MovementMode.Jump);
+            Assert.That(dust.particleCount, Is.Zero);
+            animation.Speed = PlaybackSpeed.Normal;
+            animation.Start(piece, path, map, BattlefieldView.ElevationStep, MovementMode.Jump);
+            animation.Tick(0.1f);
+            int airborne = dust.particleCount;
+            Assert.That(airborne, Is.GreaterThan(0));
+            animation.Tick(1);
+            int landed = dust.particleCount;
+            Assert.That(landed, Is.GreaterThan(airborne));
+            animation.Tick(1);
+            Assert.That(dust.particleCount, Is.EqualTo(landed));
         }
 
         [UnityTest]

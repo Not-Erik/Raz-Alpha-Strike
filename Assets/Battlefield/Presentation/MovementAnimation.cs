@@ -13,6 +13,9 @@ namespace AlphaStrike.Battlefield
         private float elapsed, travel, total, peak;
         private int jumpDistance;
         private bool jump;
+        private MovementMode mode;
+        private float nextTrail;
+        internal CombatFeedback Feedback { get; set; }
 
         internal PlaybackSpeed Speed { get; set; } = PlaybackSpeed.Normal;
         internal bool Busy => piece != null;
@@ -22,6 +25,8 @@ namespace AlphaStrike.Battlefield
             float step, MovementMode mode)
         {
             piece = unit;
+            this.mode = mode;
+            nextTrail = 0;
             points = new Vector3[path.Count];
             for (int i = 0; i < path.Count; i++) points[i] = MovementOverlay.Position(map, path[i], step);
             startFacing = unit.transform.localRotation;
@@ -45,8 +50,15 @@ namespace AlphaStrike.Battlefield
         {
             if (!Busy) return;
             if (Speed == PlaybackSpeed.Instant) { Finish(); return; }
-            elapsed += delta * (Speed == PlaybackSpeed.Quadruple ? 4 : Speed == PlaybackSpeed.Double ? 2 : 1);
-            if (elapsed >= total) { Finish(); return; }
+            float rate = Speed == PlaybackSpeed.Quadruple ? 4 : Speed == PlaybackSpeed.Double ? 2 : 1;
+            elapsed += delta * rate;
+            if (elapsed >= total)
+            {
+                var landed = piece;
+                Finish();
+                if (jump && jumpDistance > 0) Feedback?.Trail(landed, mode, rate, landing: true);
+                return;
+            }
             if (jump)
             {
                 float t = elapsed / travel;
@@ -71,6 +83,11 @@ namespace AlphaStrike.Battlefield
                 var before = edge == 0 ? startFacing : Heading(points[edge - 1], a);
                 piece.transform.SetLocalPositionAndRotation(position,
                     Quaternion.Slerp(before, Heading(a, b), Mathf.SmoothStep(0, 1, Mathf.Min(1, t * 2))));
+            }
+            if (points.Length > 1 && elapsed < travel && elapsed >= nextTrail)
+            {
+                Feedback?.Trail(piece, mode, rate);
+                nextTrail = elapsed + 0.065f;
             }
         }
 
