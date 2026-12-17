@@ -36,6 +36,31 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
+        public void ElevatedVtolBoardsFromHexContactUsingNormalMovementAndSurfaceAltitude()
+        {
+            var (roster, turn) = Battle(hex => new Tile("clear", hex.Equals(Approach) ? 0 : 2));
+            var definition = Profile(UnitKind.CombatVehicle, GroundMotive.Vtol, 10, 0, 4, 4, new[] { "IT3" });
+            Assert.That(roster.TryPlace(definition, Team.Allied, Bay, HexDirection.North, out var carrier, altitude: 2), Is.True);
+            Assert.That(carrier.Airborne, Is.False);
+            var trooper = Place(roster, Infantry(6, "CAR3"), Door);
+            var lookout = Place(roster, Infantry(1, "CAR1"), Exit);
+            turn.RollInitiative();
+            var sprint = roster.BeginMovement(lookout, MovementMode.Sprint);
+            Assert.That(sprint.Remaining, Is.EqualTo(2));
+            Assert.That(turn.CanEmbark(sprint, carrier, TransportBay.Infantry), Is.False);
+            Assert.That(turn.Embark(roster.BeginMovement(trooper), carrier, TransportBay.Infantry), Is.True);
+            Assert.That(carrier.UsedInfantryCapacity, Is.EqualTo(3));
+            var flight = roster.BeginMovement(carrier, verticalOnly: true);
+            Assert.That(flight.SetFlightAltitude(3), Is.True);
+            Assert.That(flight.LockWaypoint(Bay), Is.True);
+            Assert.That(flight.LockedCost, Is.EqualTo(2));
+            Assert.That(flight.LockDestination(), Is.True);
+            Assert.That(flight.Confirm(carrier.Facing), Is.True);
+            Assert.That(carrier.Altitude, Is.EqualTo(3));
+            Assert.That(turn.DismountCarrier, Is.Null);
+        }
+
+        [Test]
         public void BayCapacityChecksCargoConversionMechDoorsAndEligibility()
         {
             var (roster, turn) = Battle();

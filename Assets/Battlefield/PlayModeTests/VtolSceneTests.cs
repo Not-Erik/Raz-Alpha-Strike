@@ -143,7 +143,10 @@ namespace AlphaStrike.Battlefield
             var infantry = pieces.Single(piece => piece.State.Definition.Id == "vtol-infantry-test");
             var armor = pieces.Single(piece => piece.State.Definition.Id == "vtol-armor-test");
             var origin = carrier.State.Position;
-            var aim = Camera.main.WorldToScreenPoint(carrier.transform.position + Vector3.up * 0.4f);
+            var map = BattlefieldMap.CreateGroundFixture();
+            Assert.That(map[origin].Elevation, Is.EqualTo(2));
+            Assert.That(carrier.State.Altitude, Is.Null);
+            var aim = Camera.main.WorldToScreenPoint(MovementOverlay.Position(map, origin, BattlefieldView.ElevationStep));
 
             view.SelectUnit(infantry, 1);
             Assert.That(view.Hud.PressAction(7), Is.True);
@@ -160,11 +163,13 @@ namespace AlphaStrike.Battlefield
 
             view.SelectUnit(carrier, 5);
             var destination = carrier.State.Position.Neighbor(HexDirection.North);
+            Click("Raise altitude");
+            Click("Raise altitude");
             Assert.That(view.Movement.Plan.IsReachable(destination), Is.True);
             view.Movement.Press(destination, Vector2.zero, 1, false);
             Assert.That(view.CombatShortcut(false), Is.True);
             Assert.That(carrier.State.Position, Is.EqualTo(destination));
-            Assert.That(carrier.State.Altitude, Is.EqualTo(1));
+            Assert.That(carrier.State.Altitude, Is.EqualTo(5));
             Assert.That(view.Hud.PressAction(8), Is.False);
 
             NextAlliedMovement(view, pieces.Length, 2);
@@ -173,7 +178,6 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.Hud.PressAction(4), Is.True);
             Assert.That(view.CombatShortcut(false), Is.True);
             Assert.That(view.Hud.PressAction(8), Is.True);
-            var map = BattlefieldMap.CreateGroundFixture();
             var exit = destination.Neighbor(HexDirection.NorthEast);
             var landing = Camera.main.WorldToScreenPoint(MovementOverlay.Position(map, exit, BattlefieldView.ElevationStep));
             view.PressBoard(landing, 1, 7);
@@ -185,7 +189,7 @@ namespace AlphaStrike.Battlefield
             NextAlliedMovement(view, pieces.Length, 3);
             view.SelectUnit(carrier, 8);
             Assert.That(view.Hud.PressAction(4), Is.True);
-            Click("Lower altitude");
+            for (int level = 5; level > 2; level--) Click("Lower altitude");
             Assert.That(view.Hud.PressAction(4), Is.True);
             Assert.That(carrier.State.Altitude, Is.Null);
             Assert.That(carrier.State.Position, Is.EqualTo(destination));

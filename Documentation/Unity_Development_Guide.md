@@ -314,3 +314,9 @@ Run Pipeline recompile and Edit/Play Mode tests filtered to AlphaStrike.Battlefi
 ### Phase 2E.5 VTOL Hold and airlift check
 
 In the mixed scenario, select a VTOL and press 4 for Hold. Adjust altitude with −/+ or leave it unchanged. Press 4 again or Space to confirm in the current hex. For airlift testing, select either passenger beside VTL-LFT and use Load (7) before the carrier moves. Fly, then move or hold the carrier on a later turn. The battle armor can exit from a hover. Land to unload the rifle team. Click a highlighted hex and use Unload (8) to cycle passengers when applicable.
+
+### Phase 2E.5 elevated airlift and log
+
+The VTL-LFT starts landed on level 2. Use Load (7) with the rifle team and battle armor before moving the carrier. Click the highlighted aircraft or its hex. The first compatible bay is internal. When both bays are available, repeat Load to choose the external mount, which prevents flight. Confirm landed unloads at the local surface, regardless of its absolute level. The square movement symbol is a display change.
+
+Roll the mouse wheel over the recent combat log or Menu > Log to browse entries. The wheel stays with the log in those regions. New events follow the bottom if already there and preserve the reading position otherwise.

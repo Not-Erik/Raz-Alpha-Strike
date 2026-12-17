@@ -119,7 +119,7 @@ namespace AlphaStrike.Battlefield
         public bool CanEmbark(MovementPlan plan, UnitState carrier, TransportBay bay)
         {
             if (plan == null || !plan.Active || plan.Dismounting || plan.ApproachStaged || plan.ChoosingFacing ||
-                plan.CommittedMode is MovementMode.Minimum or MovementMode.Sprint || plan.AttackIntent != PhysicalAttackIntent.None ||
+                plan.Mode == MovementMode.Sprint || plan.CommittedMode == MovementMode.Minimum || plan.AttackIntent != PhysicalAttackIntent.None ||
                 plan.Remaining < TransportRules.BoardingCost || carrier == null || !roster.Owns(carrier) ||
                 carrier.HasActed || !CanMove(plan.Unit)) return false;
             return TransportRules.Fits(carrier, plan.Unit, bay) &&
@@ -131,7 +131,8 @@ namespace AlphaStrike.Battlefield
             if (!CanEmbark(plan, carrier, bay)) return false;
             var passenger = plan.Unit;
             roster.Embark(passenger, carrier, bay);
-            Logged?.Invoke($"{BattleDamage.Name(passenger)} boards {carrier.Definition.DisplayName} ({bay}).");
+            Logged?.Invoke($"{BattleDamage.Name(passenger)} boards {carrier.Definition.DisplayName} ({bay}) " +
+                $"for {TransportRules.BoardingCost} inches after {plan.LockedCost} inches of movement.");
             PassengerChanged?.Invoke(passenger);
             CompleteMovementSlot(passenger);
             return true;

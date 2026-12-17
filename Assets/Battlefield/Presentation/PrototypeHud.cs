@@ -16,6 +16,8 @@ namespace AlphaStrike.Battlefield
         private readonly List<RectTransform> blocking = new();
         private readonly List<string> events = new();
         private readonly Text recentLog, floatingAttack;
+        private int recentLogOffset;
+        private const int RecentLogRows = 5;
         private readonly List<RectTransform> drawerRows = new();
         private readonly RectTransform canvasRect, top, terrain, drawer, drawerScroll, drawerContent, hint;
         private readonly Text turnText, inspection, drawerTitle, hintText, shotText;
@@ -168,7 +170,7 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place((RectTransform)closeDrawer.transform, drawerWidth - touch - 18, 4, touch + 12, touch);
             actions?.Layout(touch);
             LayoutFlightControls();
-            if (open != Drawer.None) DrawDrawer();
+            if (open != Drawer.None) DrawDrawer(keepLogScroll: true);
         }
 
         internal bool Contains(Vector2 position)
@@ -186,6 +188,7 @@ namespace AlphaStrike.Battlefield
         {
             pieces = units;
             events.Clear();
+            recentLogOffset = 0;
             UpdateRecentLog();
             if (open == Drawer.Information || open == Drawer.Explanation) SetDrawer(Drawer.None);
             else if (open == Drawer.Roster || open == Drawer.Log) DrawDrawer();
@@ -204,8 +207,9 @@ namespace AlphaStrike.Battlefield
         internal void RecordEvent(string message)
         {
             events.Add(message);
+            if (recentLogOffset > 0) recentLogOffset++;
             UpdateRecentLog();
-            if (open == Drawer.Log) DrawDrawer();
+            if (open == Drawer.Log) DrawDrawer(keepLogScroll: true);
         }
 
         internal void ShowTurn(BattleTurn value)
@@ -345,10 +349,25 @@ namespace AlphaStrike.Battlefield
             return label;
         }
 
+        internal bool ScrollRecentLog(Vector2 pointer, float wheel)
+        {
+            var rect = (RectTransform)recentLog.transform.parent;
+            if (!rect.gameObject.activeInHierarchy || !RectTransformUtility.RectangleContainsScreenPoint(rect, pointer))
+                return false;
+            int offset = Mathf.Clamp(recentLogOffset + (wheel > 0 ? 1 : -1), 0, Mathf.Max(0, events.Count - RecentLogRows));
+            if (offset != recentLogOffset)
+            {
+                recentLogOffset = offset;
+                UpdateRecentLog();
+            }
+            return true;
+        }
+
         private void UpdateRecentLog()
         {
             var entries = new System.Text.StringBuilder();
-            for (int i = Math.Max(0, events.Count - 5); i < events.Count; i++)
+            int end = events.Count - recentLogOffset;
+            for (int i = Math.Max(0, end - RecentLogRows); i < end; i++)
             {
                 string line = events[i].Replace('\n', ' ');
                 if (entries.Length > 0) entries.AppendLine();
@@ -616,8 +635,12 @@ namespace AlphaStrike.Battlefield
             SetDrawer(Drawer.Explanation);
         }
 
-        private void DrawDrawer()
+        private void DrawDrawer(bool keepLogScroll = false)
         {
+            var scroll = drawerScroll.GetComponent<ScrollRect>();
+            float offset = drawerContent.anchoredPosition.y;
+            bool followLog = open == Drawer.Log && (!keepLogScroll ||
+                offset >= drawerContent.rect.height - scroll.viewport.rect.height - 1);
             foreach (var row in drawerRows)
             {
                 row.gameObject.SetActive(false);
@@ -639,7 +662,7 @@ namespace AlphaStrike.Battlefield
                     break;
                 case Drawer.Log:
                     if (events.Count == 0) Paragraph("No movement events yet.");
-                    for (int i = events.Count - 1; i >= 0; i--) Paragraph(events[i]);
+                    foreach (var entry in events) Paragraph(entry);
                     break;
                 case Drawer.Objectives:
                     Paragraph("No objectives assigned to this prototype battlefield.");
@@ -695,7 +718,11 @@ namespace AlphaStrike.Battlefield
             }
             drawerContent.sizeDelta = new Vector2(0, drawerCursor);
             LayoutDrawer();
-            drawerScroll.GetComponent<ScrollRect>().verticalNormalizedPosition = 1;
+            scroll.StopMovement();
+            float bottom = Mathf.Max(0, drawerContent.rect.height - scroll.viewport.rect.height);
+            var position = drawerContent.anchoredPosition;
+            position.y = followLog ? bottom : open == Drawer.Log && keepLogScroll ? Mathf.Clamp(offset, 0, bottom) : 0;
+            drawerContent.anchoredPosition = position;
         }
 
         private void LayoutDrawer()
@@ -771,7 +798,7 @@ namespace AlphaStrike.Battlefield
             if (profile.IsVtol) text.AppendLine(state.Altitude is { } level ? $"Altitude level {level}" : "Landed");
             text.AppendLine((state.MaxArmor > 0 ? $"Armor {state.Readout.Armor}/{state.MaxArmor} · " : "") +
                 $"Structure {state.Readout.Structure}/{state.MaxStructure}");
-            text.AppendLine($"Skill {profile.Skill} · Size {profile.Size} · {TacticalUnitCard.MovementStats(state, " hex")} · {TacticalUnitCard.TmmStats(state, includeJump: true)}");
+            text.AppendLine($"Skill {profile.Skill} · Size {profile.Size} · {TacticalUnitCard.MovementStats(state)} · {TacticalUnitCard.TmmStats(state, includeJump: true)}");
             if (definition.Munitions != SpecialMunitions.None) text.AppendLine($"Equipped ammo: {definition.Munitions}");
             text.AppendLine(TacticalUnitCard.DamageStats(state) + (state.TracksHeat ? $" · Overheat {state.Overheat}" : ""));
             if (profile.IsVehicle) text.AppendLine($"Motive hits {state.MotiveHits}" + (state.CrewStunned ? " · Crew stunned" : ""));

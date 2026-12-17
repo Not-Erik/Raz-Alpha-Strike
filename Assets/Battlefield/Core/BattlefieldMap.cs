@@ -66,6 +66,8 @@ namespace AlphaStrike.Battlefield
             var (column, row) = hex.ToOffset();
             if (column is >= 6 and <= 9 && row is >= 4 and <= 6)
                 return new Tile("water", column == 8 ? -2 : -1);
+            if (column == 3 && row is >= 2 and <= 4 || column == 4 && row is 3 or 5)
+                return new Tile("clear", 2);
             if (column == 11 && row is >= 4 and <= 6) return new Tile("clear", 2);
             if (column == 10 && row is >= 4 and <= 6) return new Tile("rough", 1);
             if (column is >= 6 and <= 8 && row is >= 8 and <= 9) return new Tile("woods", 0);

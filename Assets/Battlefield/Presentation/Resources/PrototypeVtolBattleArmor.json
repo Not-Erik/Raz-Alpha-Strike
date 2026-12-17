@@ -19,6 +19,7 @@
     {
       "code": "CAR4",
       "explanation": "Requires four internal transport points. May dismount airborne using its jump capability."
-    }
+    },
+    { "code": "XMEC", "explanation": "Can also ride externally. A VTOL carrying it externally cannot take off." }
   ]
 }

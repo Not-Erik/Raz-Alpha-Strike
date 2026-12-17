@@ -135,3 +135,7 @@ Added HT and exclusive point assignments, indirect fire and spotter timing, sepa
 ### Phase 2E.5 VTOL Hold and transport validation
 
 VTOL Hold now confirms an unchanged hover or landed hold in place and consistently previews legal vertical endpoints. Added a mixed-scenario IT7 carrier, CAR3 rifle team and CAR4 jump-capable battle armor. Tests exercise boarding, takeoff and flight, airborne drop, landing and ground unloading, as well as capacity, timing, and destruction of internal passengers.
+
+### Phase 2E.5 elevated transport and log
+
+Validated boarding, takeoff and unloading on a raised airlift fixture. A surface-level setup is landed, marked carrier hexes accept boarding clicks and Sprint cannot fund boarding. The recent and full combat logs now scroll vertically and keep their position while reading history. Movement readouts use a square glyph with the same numeric scale.

@@ -288,6 +288,8 @@ namespace AlphaStrike.Battlefield
         public bool TryPlace(UnitDefinition definition, Team team, Hex position, HexDirection facing, out UnitState unit, UnitReadout? snapshot = null, string pilotName = null, int? overheatOverride = null, (int Armor, int Structure)? durabilityOverride = null, int? altitude = null)
         {
             unit = null;
+            if (definition?.Profile?.IsVtol == true && map.Contains(position) && altitude == VtolRoutes.Surface(map[position]))
+                altitude = null;
             if (definition == null || !map.Contains(position) || occupancy.ContainsKey(position) ||
                 (definition.Profile != null && !definition.Profile.SupportsGroundBattle) ||
                 (altitude.HasValue ? definition.Profile?.IsVtol != true || altitude.Value <= VtolRoutes.Clearance(map[position]) :

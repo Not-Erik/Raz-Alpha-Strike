@@ -285,11 +285,11 @@ namespace AlphaStrike.Battlefield
                 orbit += rotation.x * 0.25f;
                 pitch -= rotation.y * 0.2f;
                 if (mouse.middleButton.wasPressedThisFrame) middleStartedOverUi = mouseOverUi;
+                scroll = ReadCameraWheel(cursor, mouse.scroll.y.ReadValue(), mouseOverUi);
                 if (!mouseOverUi)
                 {
                     if (mouse.middleButton.isPressed && !middleStartedOverUi)
                         pan -= delta * (2 * zoom / Mathf.Max(1, Screen.height)) / Mathf.Max(0.001f, zoom * Time.unscaledDeltaTime);
-                    scroll = Mathf.Clamp(mouse.scroll.y.ReadValue(), -3f, 3f);
                 }
             }
             MoveCamera(pan, orbit, pitch, scroll);
@@ -339,7 +339,9 @@ namespace AlphaStrike.Battlefield
             var hex = Pick(position, out var renderer);
             if (loadingBay is { } bay)
             {
-                if (piece != null && units.Turn.Embark(movement.Plan, piece.State, bay)) CompleteTransportChoice();
+                if (piece != null && units.Turn.Embark(movement.Plan, piece.State, bay) ||
+                    hex.HasValue && transportTiles.Contains(hex.Value) && TryBoard(hex.Value, bay))
+                    CompleteTransportChoice();
                 return false;
             }
             if (units.Turn.DismountCarrier != null && units.Turn.FollowingDismount == null)
@@ -687,6 +689,13 @@ namespace AlphaStrike.Battlefield
             hud.ShowTurn(turn);
             EnsureActingSelection();
             return true;
+        }
+
+        private bool TryBoard(Hex hex, TransportBay bay)
+        {
+            foreach (var piece in units.Visuals)
+                if (piece.State.Position.Equals(hex) && units.Turn.Embark(movement.Plan, piece.State, bay)) return true;
+            return false;
         }
 
         private bool HasLoadTargets(TransportBay bay)
@@ -1215,6 +1224,9 @@ namespace AlphaStrike.Battlefield
         }
 
         private static int Axis(bool positive, bool negative) => (positive ? 1 : 0) - (negative ? 1 : 0);
+
+        internal float ReadCameraWheel(Vector2 cursor, float wheel, bool mouseOverUi) =>
+            mouseOverUi || wheel == 0 || hud.ScrollRecentLog(cursor, wheel) ? 0 : Mathf.Clamp(wheel, -3f, 3f);
 
         private void MoveCamera(Vector2 pan, float orbit, float pitch, float scroll)
         {

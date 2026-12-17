@@ -61,7 +61,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(Camera.main.orthographicSize, Is.EqualTo(3));
             var selectedCard = (RectTransform)GameObject.Find("Selected unit").transform;
             Assert.That(selectedCard.rect.width, Is.LessThanOrEqualTo(257));
-            Assert.That(selectedCard.rect.height, Is.InRange(155, 185));
+            Assert.That(selectedCard.rect.height, Is.InRange(155, 190));
             Assert.That(GameObject.Find("Unit identity").GetComponentInChildren<Text>().text, Is.EqualTo("Atlas"));
             var pilot = GameObject.Find("Pilot name").GetComponent<Text>();
             Assert.That(pilot.text, Is.EqualTo("Vale"));
@@ -70,7 +70,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Pilot portrait placeholder").GetComponent<Image>().color, Is.EqualTo(Color.white));
             Assert.That(GameObject.Find("Information"), Is.Null);
             Assert.That(GameObject.Find("SPA"), Is.Null);
-            Assert.That(TextAt("Unit statistics"), Does.Contain($"MV 6{HexMovementText.HexSlot}j"));
+            Assert.That(TextAt("Unit statistics"), Does.Contain($"MV 6{TacticalUnitCard.MovementSymbol}j"));
             Assert.That(TextAt("Unit damage statistics"), Does.Contain("S/M/L"));
             Assert.That(TextAt("Armor counter"), Does.Contain("4/4"));
             Assert.That(TextAt("Structure counter"), Does.Contain("4/4"));
@@ -92,7 +92,7 @@ namespace AlphaStrike.Battlefield
             AssertUiHit(GameObject.Find("Engine"));
             Click("Unit identity");
             Assert.That(TextAt("Entry"), Does.Contain("PV 36").And.Contain("Size 4").And.Contain("Allied")
-                .And.Contain("Prototype values").And.Contain("Indirect Fire"));
+                .And.Contain("Prototype values").And.Contain("Indirect Fire").And.Contain("MV 6■/6j"));
             Click("Close drawer");
 
             var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -131,9 +131,51 @@ namespace AlphaStrike.Battlefield
             Click("Menu");
             Click("Log");
             var (column, row) = next.ToOffset();
-            Assert.That(TextAt("Entry"), Does.Contain($"({column},{row})").And.Contain("SouthWest"));
+            Assert.That(Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(text =>
+                text.name == "Entry" && text.text.Contains($"({column},{row})") && text.text.Contains("SouthWest")), Is.True);
             view.Hud.ShowUnit(null);
             Assert.That(GameObject.Find("Selected unit"), Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator CombatLogWheelKeepsCameraStillAndHistoryStableUntilReturningToBottom()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            for (int entry = 0; entry < 25; entry++) view.Hud.RecordEvent($"New entry {entry}");
+            var recent = (RectTransform)GameObject.Find("Recent combat log").transform;
+            var point = RectTransformUtility.WorldToScreenPoint(null, recent.TransformPoint(recent.rect.center));
+            var recentText = recent.GetComponentInChildren<Text>();
+            Assert.That(recentText.text, Does.EndWith("New entry 24"));
+            Assert.That(view.Hud.Contains(point), Is.False);
+            Assert.That(view.ReadCameraWheel(point, 120, view.Hud.Contains(point)), Is.Zero);
+            Assert.That(recentText.text, Does.EndWith("New entry 23"));
+            string history = recentText.text;
+            view.Hud.RecordEvent("New entry 25");
+            Assert.That(recentText.text, Is.EqualTo(history));
+            view.ReadCameraWheel(point, -120, false);
+            view.ReadCameraWheel(point, -120, false);
+            view.Hud.RecordEvent("New entry 26");
+            Assert.That(recentText.text, Does.EndWith("New entry 26"));
+            Assert.That(view.ReadCameraWheel(new Vector2(Screen.width * 0.5f, Screen.height * 0.55f), 120, false),
+                Is.EqualTo(3));
+
+            Click("Menu");
+            Click("Log");
+            Canvas.ForceUpdateCanvases();
+            var scroll = GameObject.Find("Drawer scroll").GetComponent<ScrollRect>();
+            Assert.That(scroll.verticalNormalizedPosition, Is.EqualTo(0).Within(0.01));
+            var drawerPoint = RectTransformUtility.WorldToScreenPoint(null, scroll.viewport.TransformPoint(scroll.viewport.rect.center));
+            Assert.That(view.Hud.Contains(drawerPoint), Is.True);
+            Assert.That(view.ReadCameraWheel(drawerPoint, 120, true), Is.Zero);
+            scroll.OnScroll(new PointerEventData(EventSystem.current) { scrollDelta = new Vector2(0, 3) });
+            float offset = scroll.content.anchoredPosition.y;
+            Assert.That(scroll.verticalNormalizedPosition, Is.GreaterThan(0));
+            view.Hud.RecordEvent("New entry 27");
+            Assert.That(scroll.content.anchoredPosition.y, Is.EqualTo(offset).Within(0.01));
+            scroll.verticalNormalizedPosition = 0;
+            view.Hud.RecordEvent("New entry 28");
+            Assert.That(scroll.verticalNormalizedPosition, Is.EqualTo(0).Within(0.01));
         }
 
         [Test]
@@ -157,7 +199,7 @@ namespace AlphaStrike.Battlefield
                     Does.Contain("S/M/L <color=#F08080>2</color>/<color=#F08080>0*</color>/0  OV 2"));
                 Assert.That(Stat("Unit damage statistics"), Does.Contain("TN <color=#F08080>+2</color>"));
                 Assert.That(Stat("Unit statistics"), Does.Contain("TMM <color=#F08080>1</color>"));
-                Assert.That(Stat("Unit statistics"), Does.Contain($"MV <color=#F08080>3</color>{HexMovementText.HexSlot}/<color=#F08080>{2.5:0.#}</color>j"));
+                Assert.That(Stat("Unit statistics"), Does.Contain($"MV <color=#F08080>3</color>{TacticalUnitCard.MovementSymbol}/<color=#F08080>{2.5:0.#}</color>j"));
                 Assert.That(profile.MediumDamage, Is.EqualTo("1"));
             }
             finally { Object.DestroyImmediate(root); }

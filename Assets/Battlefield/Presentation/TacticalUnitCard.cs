@@ -54,7 +54,7 @@ namespace AlphaStrike.Battlefield
             silhouette.Icon = BattleAction.Pilot;
             silhouette.color = HudWidgets.Graphite;
             body = HudWidgets.Scroll(root, "Unit stats scroll", out content);
-            stats = HudWidgets.Label<HexMovementText>(content, "Unit statistics", "", 13);
+            stats = HudWidgets.Label(content, "Unit statistics", "", 13);
             damageStats = HudWidgets.Label(content, "Unit damage statistics", "", 13);
             armor = Readout("Armor", HudWidgets.Ink);
             structure = Readout("Structure", HudWidgets.Amber);
@@ -94,7 +94,7 @@ namespace AlphaStrike.Battlefield
             pilot.text = state.PilotName;
             portrait.gameObject.SetActive(!string.IsNullOrEmpty(state.PilotName));
             nameHover.Refresh();
-            string move = MovementStats(state, HexMovementText.HexSlot.ToString(), compact: true);
+            string move = MovementStats(state, compact: true);
             stats.text = profile == null ? move : $"SK {profile.Skill}  {TmmStats(state)}  {move}";
             damageStats.text = profile == null ? "" : DamageStats(state) + (state.TracksHeat ? $"  OV {state.Overheat}" : "") +
                 (state.WeaponAttackPenalty > 0 ? $"  TN {Changed($"+{state.WeaponAttackPenalty}", true)}" : "");
@@ -145,7 +145,8 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(stats.rectTransform, 0, 0, inner - portraitSize + padding, statRowHeight);
             // The damage row starts below the portrait and follows the measured movement row.
             float firstRowHeight = Mathf.Max(statRowHeight, Mathf.Ceil(stats.preferredHeight));
-            stats.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, firstRowHeight);
+            if (hasPilot) portraitSize = nameHeight + pilotHeight + firstRowHeight;
+            HudWidgets.Place(stats.rectTransform, 0, 0, inner - portraitSize + padding, firstRowHeight);
             HudWidgets.Place(damageStats.rectTransform, 0, firstRowHeight, inner, statRowHeight);
             float damageHeight = Mathf.Max(statRowHeight, Mathf.Ceil(damageStats.preferredHeight));
             damageStats.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, damageHeight);
@@ -194,8 +195,11 @@ namespace AlphaStrike.Battlefield
         private static string Changed<T>(T value, bool changed) =>
             changed ? $"<color=#F08080>{value}</color>" : value.ToString();
 
-        internal static string MovementStats(UnitState state, string symbol, bool compact = false)
+        internal const string MovementSymbol = "\u25A0";
+
+        internal static string MovementStats(UnitState state, bool compact = false)
         {
+            const string symbol = MovementSymbol;
             var definition = state.Definition;
             string ground = Changed($"{state.GroundMove / 2.0:0.#}", state.GroundMove != definition.GroundMove);
             if (definition.JumpMove == 0)
