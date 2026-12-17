@@ -19,7 +19,7 @@ namespace AlphaStrike.Battlefield
         {
             hud.ConfigureSupport(() => BeginSupport(SupportAim.Tag), () => BeginSupport(SupportAim.Artillery),
                 () => BeginSupport(SupportAim.Probe), () => BeginSupport(SupportAim.Narc),
-                () => CombatShortcut(true), () => BeginSupport(SupportAim.Homing), () => BeginSupport(SupportAim.Guide), mode =>
+                () => BeginSupport(SupportAim.Homing), () => BeginSupport(SupportAim.Guide), mode =>
                 {
                     if (units.Turn.SwitchEcm(units.Selected?.State, mode)) RefreshSupport();
                 });
@@ -44,7 +44,6 @@ namespace AlphaStrike.Battlefield
             string status = radius == 0 ? null : $"{ModeLabel(unit.ElectronicMode)} · {radius} hexes";
             hud.ShowSupport(status, supportDetails, turn.CanTag(unit), turn.CanNarc(unit), index >= 0, ElectronicRules.ProbeRadius(unit) > 0,
                 canSwitch ? unit.ElectronicMode : null, ElectronicRules.SuiteCount(unit) == 2,
-                !turn.IsCombatAttacker(unit) && (index >= 0 || turn.CanTag(unit) || turn.CanNarc(unit)),
                 NextArtillery(unit, 0, homing: true) >= 0, turn.CanGuideHoming(unit));
         }
 

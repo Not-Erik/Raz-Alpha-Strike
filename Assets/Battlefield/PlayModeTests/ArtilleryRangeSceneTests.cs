@@ -54,6 +54,13 @@ namespace AlphaStrike.Battlefield
 
             view.SelectUnit(longTom, 1);
             yield return null;
+            Click("Toggle special actions");
+            Canvas.ForceUpdateCanvases();
+            var primary = GameObject.Find("Battle actions").GetComponent<RectTransform>();
+            var specials = GameObject.Find("Special combat actions").GetComponent<RectTransform>();
+            Assert.That(specials.anchoredPosition.y, Is.GreaterThanOrEqualTo(primary.anchoredPosition.y + primary.rect.height));
+            Assert.That(specials.anchoredPosition.x, Is.EqualTo(primary.anchoredPosition.x));
+            Assert.That(GameObject.Find("Aim Arrow IV homing"), Is.Null);
             Click("Aim artillery");
             ClickTarget(view, near, 2);
             yield return null;
@@ -63,6 +70,11 @@ namespace AlphaStrike.Battlefield
 
             view.SelectUnit(arrow, 3);
             yield return null;
+            if (GameObject.Find("Aim Arrow IV homing") == null) Click("Toggle special actions");
+            Assert.That(GameObject.Find("Aim Arrow IV homing"), Is.Not.Null);
+            Click("Toggle special actions");
+            Assert.That(GameObject.Find("Aim Arrow IV homing"), Is.Null);
+            Click("Toggle special actions");
             Click("Aim Arrow IV homing");
             ClickTarget(view, far, 4);
             yield return null;

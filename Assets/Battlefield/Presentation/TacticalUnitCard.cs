@@ -37,8 +37,9 @@ namespace AlphaStrike.Battlefield
             root = HudWidgets.Rect(parent, "Selected unit");
             HudWidgets.Anchor(root, 0, 0);
             HudWidgets.Surface(root, HudWidgets.Graphite);
-            identity = HudWidgets.Button(root, "Unit identity", "", openInfo, HudWidgets.Amber);
+            identity = HudWidgets.Button(root, "Unit identity", "", openInfo);
             MatchCardHitTarget(identity);
+            identity.targetGraphic.color = HudWidgets.Title;
             title = identity.GetComponentInChildren<Text>();
             title.alignment = TextAnchor.MiddleLeft;
             title.fontSize = 16;
@@ -134,7 +135,7 @@ namespace AlphaStrike.Battlefield
             if (tagsChanged || tags.Count == 0) BuildTags(profile);
         }
 
-        internal void Layout(float width, float maxHeight, float target)
+        internal void Layout(float width, float maxHeight, float target, float minHeight = 0)
         {
             if (State == null) return;
             const float padding = 5, portraitMargin = 3, nameHeight = 22, pilotHeight = 16, statRowHeight = 14;
@@ -182,7 +183,7 @@ namespace AlphaStrike.Battlefield
             float tagViewport = Mathf.Min(tagHeight, Mathf.Max(24, maxHeight * 0.27f));
             float footerGap = tagViewport > 0 ? 2 : 0;
             float bodyViewport = Mathf.Min(cursor, Mathf.Max(40, maxHeight - header - tagViewport - footerGap - 2 * padding));
-            root.sizeDelta = new Vector2(width, header + bodyViewport + tagViewport + footerGap + 2 * padding);
+            root.sizeDelta = new Vector2(width, Mathf.Max(minHeight, header + bodyViewport + tagViewport + footerGap + 2 * padding));
             root.anchoredPosition = new Vector2(10, 10);
             HudWidgets.Place((RectTransform)identity.transform, padding, portraitMargin, inner - portraitSize - padding, nameHeight);
             HudWidgets.Place(pilot.rectTransform, padding + 2, portraitMargin + nameHeight, inner - portraitSize - padding, pilotHeight);

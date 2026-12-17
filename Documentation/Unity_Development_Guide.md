@@ -319,11 +319,11 @@ In the mixed scenario, select a VTOL and press 4 for Hold. Adjust altitude with 
 
 The VTL-LFT starts landed on level 2. Use Load (7) with the rifle team and battle armor before moving the carrier. Click the highlighted aircraft or its hex. The first compatible bay is internal. When both bays are available, repeat Load to choose the external mount, which prevents flight. Confirm landed unloads at the local surface, regardless of its absolute level. The square movement symbol is a display change.
 
-Roll the mouse wheel over the recent combat log or Menu > Log to browse entries. The wheel stays with the log in those regions. New events follow the bottom if already there and preserve the reading position otherwise.
+Roll the mouse wheel over the bottom-right combat log or Menu > Log to browse entries. The wheel stays with the log in those regions. New events follow the bottom if already there and preserve the reading position otherwise. The turn and acting side appear directly above the log. Initiative rolls appear in the log. Use the skip-forward icon to pass the combat side or advance the End step.
 
 ## Phase 2E.6 electronics and artillery
 
-Open Menu > Mixed ground scenario. Select the Allied IndustrialMech or the opposing wheeled support vehicle to inspect the cyan perimeter, then select its mode in the final End step. The Allied scout has a probe, TAG and C3 slave. The Bay Carrier has Sniper artillery and semi-guided ammunition. In Combat, choose a support action, then click a hex or opposing unit to preview. Click again or use Space to confirm. For artillery, a click on terrain chooses a point of impact. Read the spotter and damage information before confirming. Check the combat log for the actual impact and scatter.
+Open Menu > Mixed ground scenario. Select the Allied IndustrialMech or the opposing wheeled support vehicle to inspect the cyan perimeter, then select its mode in the final End step. The Allied scout has a probe, TAG and C3 slave. The Bay Carrier has Sniper artillery and semi-guided ammunition. In Combat, use the chevron at the end of the combat action bar and choose a support action, then click a hex or opposing unit to preview. Click again or use Space to confirm. For artillery, a click on terrain chooses a point of impact. Read the spotter and damage information before confirming. Check the combat log for the actual impact and scatter.
 
 Run Pipeline recompile and both AlphaStrike.Battlefield suites. Build StandaloneWindows64 to D:/UnityDev/AlphaStrike-Artifacts/Phase2E6/AlphaStrike.exe.
 

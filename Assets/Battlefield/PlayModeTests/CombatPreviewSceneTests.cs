@@ -100,7 +100,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.CombatShortcut(false), Is.False, "Cancel must clear the target.");
             Assert.That(view.CycleTarget(), Is.True, "Cancel must keep the acting unit available.");
             Assert.That(view.Hud.PressAction(4), Is.True);
-            Assert.That(GameObject.Find("Turn and phase").GetComponent<Text>().text, Does.Contain("Combat  •  Enemy"));
+            Assert.That(GameObject.Find("Turn and phase").GetComponent<Text>().text, Does.Contain("Combat · Enemy"));
             var recent = GameObject.Find("Recent combat log");
             Assert.That(recent.GetComponent<Image>().raycastTarget, Is.False);
             Assert.That(recent.GetComponentInChildren<Text>().raycastTarget, Is.False);

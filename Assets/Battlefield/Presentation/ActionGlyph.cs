@@ -12,6 +12,11 @@ namespace AlphaStrike.Battlefield
             mesh.Clear();
             switch (Icon)
             {
+                case BattleAction.Menu:
+                    Line(mesh, -8, 5, 8, 5); Line(mesh, -8, 0, 8, 0); Line(mesh, -8, -5, 8, -5); break;
+                case BattleAction.EndPhase:
+                    Line(mesh, -8, -9, -8, 9); Line(mesh, -8, 8, 8, 8);
+                    Line(mesh, 8, 8, 5, 3); Line(mesh, 5, 3, 8, -1); Line(mesh, 8, -1, -8, -1); break;
                 case BattleAction.Jump:
                     Line(mesh, -11, -5, -6, 3); Line(mesh, -6, 3, 0, 7);
                     Line(mesh, 0, 7, 6, 3); Line(mesh, 6, 3, 11, -5);

@@ -8,6 +8,7 @@ namespace AlphaStrike.Battlefield
     internal static class HudWidgets
     {
         internal static readonly Color Amber = new Color32(0xD4, 0xA3, 0x4F, 255);
+        internal static readonly Color Title = new Color32(0x63, 0x59, 0x3D, 255);
         internal static readonly Color Graphite = new Color32(0x30, 0x32, 0x37, 255);
         internal static readonly Color Background = new Color32(0x20, 0x21, 0x24, 255);
         internal static readonly Color Ink = new Color32(0xEB, 0xE9, 0xE4, 255);
@@ -85,6 +86,17 @@ namespace AlphaStrike.Battlefield
             }
             button.onClick.AddListener(() => action());
             return button;
+        }
+
+        internal static RawImage Lucide(Transform parent, string name)
+        {
+            var rect = Rect(parent, "Icon");
+            Anchor(rect, 0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(22, 22);
+            var image = rect.gameObject.AddComponent<RawImage>();
+            image.texture = Resources.Load<Texture2D>("Lucide/" + name);
+            image.raycastTarget = false;
+            return image;
         }
 
         internal static RectTransform Scroll(RectTransform parent, string name, out RectTransform content)

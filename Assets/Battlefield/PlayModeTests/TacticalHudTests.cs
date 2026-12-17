@@ -61,7 +61,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(Camera.main.orthographicSize, Is.EqualTo(3));
             var selectedCard = (RectTransform)GameObject.Find("Selected unit").transform;
             Assert.That(selectedCard.rect.width, Is.LessThanOrEqualTo(257));
-            Assert.That(selectedCard.rect.height, Is.InRange(155, 190));
+            if (!PrototypeHud.UsesTouchSlots) Assert.That(selectedCard.rect.height, Is.InRange(155, 190));
             Assert.That(GameObject.Find("Unit identity").GetComponentInChildren<Text>().text, Is.EqualTo("Atlas"));
             var pilot = GameObject.Find("Pilot name").GetComponent<Text>();
             Assert.That(pilot.text, Is.EqualTo("Vale"));
@@ -118,7 +118,10 @@ namespace AlphaStrike.Battlefield
             Canvas.ForceUpdateCanvases();
             var menuCenter = RectTransformUtility.WorldToScreenPoint(null, menu.TransformPoint(menu.rect.center));
             Assert.That(view.Hud.Contains(menuCenter), Is.True);
-            Assert.That(menu.rect.height * menu.GetComponentInParent<Canvas>().scaleFactor, Is.GreaterThanOrEqualTo(47.99));
+            float uiScale = menu.GetComponentInParent<Canvas>().scaleFactor;
+            Assert.That(menu.rect.width * uiScale, Is.GreaterThanOrEqualTo(47.99));
+            if (PrototypeHud.UsesTouchSlots)
+                Assert.That(menu.rect.height * uiScale, Is.GreaterThanOrEqualTo(47.99));
             Assert.That(movement.Press(next, menuCenter, 1, view.Hud.Contains(menuCenter)), Is.False);
             Click("Menu");
             Click("Log");
@@ -135,6 +138,37 @@ namespace AlphaStrike.Battlefield
                 text.name == "Entry" && text.text.Contains($"({column},{row})") && text.text.Contains("SouthWest")), Is.True);
             view.Hud.ShowUnit(null);
             Assert.That(GameObject.Find("Selected unit"), Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator BattleStatusAlignsWithUnitCardAndShowsPhaseProgress()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            var turn = GameObject.Find("Turn and phase").GetComponent<Text>();
+            Assert.That(turn.text, Is.EqualTo("Turn 1 / Movement · Allied"));
+            Assert.That(GameObject.Find("Tactical top bar"), Is.Null);
+            var card = GameObject.Find("Selected unit").GetComponent<RectTransform>();
+            var status = GameObject.Find("Battle status").GetComponent<RectTransform>();
+            var column = GameObject.Find("Phase column").GetComponent<RectTransform>();
+            Assert.That(column.rect.height, Is.EqualTo(card.rect.height).Within(0.1));
+            Assert.That(status.rect.height, Is.EqualTo(card.rect.height).Within(0.1));
+            Assert.That(column.anchoredPosition.y, Is.EqualTo(card.anchoredPosition.y));
+            Assert.That(status.anchoredPosition.y, Is.EqualTo(card.anchoredPosition.y));
+            var group = GameObject.Find("Phase indicators").transform;
+            Assert.That(group.GetComponentsInChildren<Button>(), Is.Empty);
+            var phases = group.GetComponentsInChildren<Graphic>().Where(item => item.name == "Icon").ToArray();
+            Assert.That(phases.Select(item => item.color), Is.EqualTo(new[] { HudWidgets.Amber, Color.white, Color.white }));
+            var pass = GameObject.Find("Phase action").GetComponent<Button>();
+            Assert.That(pass.GetComponent<RectTransform>().rect.height * 3,
+                Is.EqualTo(group.GetComponent<RectTransform>().rect.height).Within(0.1));
+            Assert.That(GameObject.Find("Recent combat log").GetComponentInChildren<Text>().text, Does.Contain("initiative"));
+
+            while (turn.text.Contains("Movement"))
+                Assert.That(view.CombatShortcut(true), Is.True);
+            Assert.That(pass.interactable, Is.True);
+            Assert.That(phases.Select(item => item.color), Is.EqualTo(new[] { HudWidgets.Secondary, HudWidgets.Amber, Color.white }));
+            Assert.That(GameObject.Find("Toggle special actions").GetComponent<Button>().interactable, Is.False);
         }
 
         [UnityTest]

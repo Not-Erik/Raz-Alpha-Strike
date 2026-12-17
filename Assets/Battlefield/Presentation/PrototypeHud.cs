@@ -19,18 +19,25 @@ namespace AlphaStrike.Battlefield
         private int recentLogOffset;
         private const int RecentLogRows = 5;
         private readonly List<RectTransform> drawerRows = new();
-        private readonly RectTransform canvasRect, top, terrain, drawer, drawerScroll, drawerContent, hint;
+        private readonly RectTransform canvasRect, turnPanel, phaseColumn, phaseGroup, turnTitle, terrain, drawer, drawerHeader, drawerScroll, drawerContent, hint;
+        private readonly Graphic[] phaseIcons = new Graphic[3];
+        private readonly Graphic passIcon;
+        private readonly HudHint passHint;
         private readonly Text turnText, inspection, drawerTitle, hintText, shotText;
         private readonly RectTransform shot;
         private RectTransform support;
         private Text supportText;
-        private Button supportTag, supportNarc, supportArtillery, supportProbe, supportSkip, supportHoming, supportGuide, modeEcm, modeEccm, modeSplit;
+        private Button supportTag, supportNarc, supportArtillery, supportProbe, supportHoming, supportGuide, modeEcm, modeEccm, modeSplit;
+        private Button[] specialButtons, inspectionButtons;
+        private RectTransform specialRow;
+        private bool specialExpanded;
+        private int specialCount;
+        private UnitState specialOwner;
         private RectTransform overheatRow, battleEnd, weaponRow;
         private Button weaponChoice, heatChoice, flakChoice;
         private Text overheatLabel, battleEndLabel;
         private Button overheatMinus, overheatPlus;
-        private readonly Button[] topButtons;
-        private readonly Button closeDrawer, phaseAction, declareShot, cancelShot;
+        private readonly Button closeDrawer, phaseAction, menuButton, declareShot, cancelShot;
         private BattleTurn turn;
         private BattleActionBar actions;
         private RectTransform actionBarRect;
@@ -78,13 +85,37 @@ namespace AlphaStrike.Battlefield
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
             userScale = Mathf.Clamp(PlayerPrefs.GetFloat(ScaleSetting, 1), 0.8f, 1.3f);
 
-            top = Panel("Tactical top bar");
-            turnText = HudWidgets.Label(top, "Turn and phase", "Turn 1  /  Movement", 17, Amber);
-            phaseAction = HudWidgets.Button(top, "Phase action", "Roll", advanceTurn, Amber);
-            topButtons = new[]
+            turnPanel = HudWidgets.Rect(canvasRect, "Battle status");
+            HudWidgets.Anchor(turnPanel, 1, 0);
+            turnTitle = HudWidgets.Rect(turnPanel, "Turn title");
+            HudWidgets.Surface(turnTitle, HudWidgets.Title);
+            blocking.Add(turnTitle);
+            turnText = HudWidgets.Label(turnTitle, "Turn and phase", "Turn 1 / Movement", 15);
+            turnText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            turnText.resizeTextForBestFit = true;
+            turnText.resizeTextMinSize = 10;
+            turnText.resizeTextMaxSize = 15;
+            HudWidgets.Fill(turnText.rectTransform, 6);
+
+            phaseColumn = Panel("Phase column");
+            HudWidgets.Anchor(phaseColumn, 1, 0);
+            phaseGroup = HudWidgets.Rect(phaseColumn, "Phase indicators");
+            HudWidgets.Surface(phaseGroup, HudWidgets.Graphite).raycastTarget = false;
+            var glyphs = new[] { BattleAction.Ground, BattleAction.Attack, BattleAction.EndPhase };
+            for (int i = 0; i < phaseIcons.Length; i++)
             {
-                TopButton("Menu", Drawer.Menu), phaseAction
-            };
+                var slot = HudWidgets.Rect(phaseGroup, ((TurnPhase)(i + 1)).ToString() + " indicator");
+                phaseIcons[i] = BattleActionBar.CreateIcon(slot, glyphs[i]);
+            }
+            phaseAction = HudWidgets.Button(phaseColumn, "Phase action", "", advanceTurn, label: false);
+            passIcon = HudWidgets.Lucide(phaseAction.transform, "skip-forward");
+            passHint = phaseAction.gameObject.AddComponent<HudHint>();
+            passHint.Show = ShowHint;
+            menuButton = HudWidgets.Button(phaseColumn, "Menu", "", () => Toggle(Drawer.Menu), label: false);
+            BattleActionBar.CreateIcon(menuButton.transform, BattleAction.Menu).color = Color.white;
+            var menuHint = menuButton.gameObject.AddComponent<HudHint>();
+            menuHint.Show = ShowHint;
+            menuHint.Explanation = "Menu";
             terrain = Panel("Terrain inspector");
             inspection = HudWidgets.Label(terrain, "Terrain readout", "", 14);
             HudWidgets.Fill(inspection.rectTransform, 6);
@@ -123,13 +154,18 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Fill(hintText.rectTransform, 7);
             hint.gameObject.SetActive(false);
 
-            recentLog = PassiveOverlay("Recent combat log", 0.66f);
-            HudWidgets.Anchor((RectTransform)recentLog.transform.parent, 1, 1);
+            recentLog = PassiveOverlay("Recent combat log", 0.78f);
+            ((RectTransform)recentLog.transform.parent).SetParent(turnPanel, false);
+            recentLog.alignment = TextAnchor.UpperLeft;
+            recentLog.horizontalOverflow = HorizontalWrapMode.Wrap;
+            recentLog.verticalOverflow = VerticalWrapMode.Truncate;
             floatingAttack = PassiveOverlay("Floating attack preview", 0.93f);
 
             drawer = Panel("Tactical drawer");
             HudWidgets.Anchor(drawer, 1, 1);
-            drawerTitle = HudWidgets.Label(drawer, "Drawer title", "", 17, Amber);
+            drawerHeader = HudWidgets.Rect(drawer, "Drawer title bar");
+            HudWidgets.Surface(drawerHeader, HudWidgets.Title);
+            drawerTitle = HudWidgets.Label(drawerHeader, "Drawer title", "", 17);
             closeDrawer = HudWidgets.Button(drawer, "Close drawer", "Close", () => SetDrawer(Drawer.None));
             drawerScroll = HudWidgets.Scroll(drawer, "Drawer scroll", out drawerContent);
             drawer.gameObject.SetActive(false);
@@ -151,29 +187,19 @@ namespace AlphaStrike.Battlefield
             width = screenWidth / scale;
             height = screenHeight / scale;
             touch = Mathf.Max(48, 48 * Mathf.Max(1, screenDpi / 160f) / scale);
-            float topHeight = touch + 8;
-            float buttonWidth = Mathf.Max(touch, 82);
-            HudWidgets.Place(top, 10, 8, width - 20, topHeight);
-            HudWidgets.Place(turnText.rectTransform, 10, 0, Mathf.Max(20, width - (buttonWidth + 3) * topButtons.Length - 38), topHeight);
-            for (int i = 0; i < topButtons.Length; i++)
-            {
-                var rect = (RectTransform)topButtons[i].transform;
-                HudWidgets.Anchor(rect, 1, 1);
-                HudWidgets.Place(rect, -4 - (topButtons.Length - 1 - i) * (buttonWidth + 3), 4, buttonWidth, touch);
-            }
-            HudWidgets.Place(terrain, 10, topHeight + 13, Mathf.Min(300, width * 0.42f), 30);
-            LayoutShot();
-            HudWidgets.Place(hint, 0, topHeight + 14, Mathf.Min(440, width * 0.64f), 54);
+            HudWidgets.Place(terrain, 10, 8, Mathf.Min(300, width * 0.42f), 30);
+            HudWidgets.Place(hint, 0, 8, Mathf.Min(440, width * 0.54f), 54);
             LayoutCard();
-            HudWidgets.Place((RectTransform)recentLog.transform.parent, -10, topHeight + 13, Mathf.Min(340, width * 0.39f), 112);
 
             drawerWidth = Mathf.Min(390, width * 0.57f);
             LayoutDrawer();
-            HudWidgets.Place(drawerTitle.rectTransform, 10, 0, drawerWidth - touch - 30, topHeight);
+            HudWidgets.Place(drawerHeader, 0, 0, drawerWidth, touch + 8);
+            HudWidgets.Place(drawerTitle.rectTransform, 10, 0, drawerWidth - touch - 30, touch + 8);
             HudWidgets.Place((RectTransform)closeDrawer.transform, drawerWidth - touch - 18, 4, touch + 12, touch);
             actions?.Layout(touch);
-            LayoutFlightControls();
+            PositionActions();
             if (support != null) LayoutSupport();
+            LayoutShot();
             if (open != Drawer.None) DrawDrawer(keepLogScroll: true);
         }
 
@@ -228,8 +254,9 @@ namespace AlphaStrike.Battlefield
             Func<BattleAction, bool> selectedAction, Func<string> speed, Action cycleSpeed)
         {
             actionBarRect = Panel("Battle actions");
-            actions = new BattleActionBar(actionBarRect, reason, execute, selectedAction, ShowHint, ShowExplanation);
+            actions = new BattleActionBar(actionBarRect, reason, execute, selectedAction, ShowHint, ShowExplanation, ToggleSpecialActions);
             actions.Layout(touch);
+            PositionActions();
             speedLabel = speed;
             changeSpeed = cycleSpeed;
         }
@@ -257,26 +284,33 @@ namespace AlphaStrike.Battlefield
             if (turn != null) actions?.Refresh(turn.Phase, jump,
                 unit != null && !unit.Airborne && !unit.UsedVtolMovement &&
                 (antiMech || profile?.AllowsPhysical(PhysicalAttackIntent.Standard) == true || profile?.AllowsPhysical(PhysicalAttackIntent.Mel) == true),
-                turn.CanMove(unit) || turn.IsCombatAttacker(unit) || turn.DismountCarrier == unit && unit != null, ground,
+                turn.CanMove(unit) || turn.IsCombatAttacker(unit) || turn.DismountCarrier == unit && unit != null || HasSpecialActions, ground,
                 profile?.AllowsPhysical(PhysicalAttackIntent.Charge) == true, jump && profile?.AllowsPhysical(PhysicalAttackIntent.Dfa) == true, antiMech);
+            PositionActions();
         }
         internal bool PressAction(int number) => actions?.Press(number) == true;
 
         private void UpdatePhaseControl()
         {
             if (turn == null) return;
-            string initiative = turn.Winner.HasValue ? $"Initiative {turn.Winner}  •  {turn.AlliedRoll}:{turn.EnemyRoll}" : "Roll initiative";
-            string active = turn.ActiveTeam.HasValue ? $"  •  {turn.ActiveTeam}" : "";
-            if (turn.Phase == TurnPhase.Movement) active += $" ×{turn.Remaining}";
-            turnText.text = $"Turn {turn.Number} / {turn.Phase}{active}\n{initiative}";
-            phaseAction.gameObject.SetActive(turn.Phase != TurnPhase.Movement && turn.Conclusion == BattleConclusion.Ongoing);
-            RefreshActions();
-            phaseAction.GetComponentInChildren<Text>().text = turn.Phase switch
+            string active = turn.ActiveTeam is { } side ? $" · {side}" : "";
+            turnText.text = $"Turn {turn.Number} / {turn.Phase}{active}";
+            for (int i = 0; i < phaseIcons.Length; i++)
             {
-                TurnPhase.Initiative => "Roll",
+                var phase = (TurnPhase)(i + 1);
+                phaseIcons[i].color = turn.Phase == phase ? Amber : turn.Phase > phase ? HudWidgets.Secondary : Color.white;
+            }
+            phaseAction.interactable = turn.Conclusion == BattleConclusion.Ongoing && turn.Phase != TurnPhase.Movement;
+            passIcon.color = phaseAction.interactable ? Color.white : new Color(1, 1, 1, 0.38f);
+            passHint.Explanation = turn.Phase switch
+            {
+                TurnPhase.Initiative => "Roll initiative",
+                TurnPhase.Movement => "Use Hold to pass this unit's movement",
                 TurnPhase.Combat => "Pass side",
-                _ => turn.End switch { EndStep.CombatEffects => "Effects", EndStep.Heat => "Heat", _ => "Next turn" }
+                _ => turn.End switch { EndStep.CombatEffects => "Apply combat effects", EndStep.Heat => "Resolve heat", _ => "Next turn" }
             };
+            if (turn.Phase != TurnPhase.Combat) specialExpanded = false;
+            RefreshActions();
         }
 
         internal void RecordMovement(UnitState unit, Hex from, int edges, int? flightCost = null)
@@ -342,7 +376,29 @@ namespace AlphaStrike.Battlefield
             inspection.text = label ?? "";
         }
 
-        private void LayoutCard() => card.Layout(Mathf.Min(257, width * 0.55f), Mathf.Max(135, height * 0.54f), touch);
+        private float dockHeight;
+        internal static bool UsesTouchSlots => Application.isMobilePlatform || UnityEngine.InputSystem.Touchscreen.current != null;
+
+        private void LayoutCard()
+        {
+            // Pointer layouts keep the original compact card. Touch layouts reserve a full target per slot.
+            float minHeight = 5 * (UsesTouchSlots ? touch : 28);
+            card.Layout(Mathf.Min(257, width * 0.28f), Mathf.Max(minHeight, height * 0.54f), touch, minHeight);
+            dockHeight = card.State == null ? Mathf.Max(minHeight, 160) : card.Root.rect.height;
+            float slotHeight = dockHeight / 5;
+            float columnWidth = touch;
+            float logWidth = Mathf.Clamp(width * 0.26f, 166, 320);
+            HudWidgets.Place(phaseColumn, -10, -10, columnWidth, dockHeight);
+            HudWidgets.Place(turnPanel, -14 - columnWidth, -10, logWidth, dockHeight);
+            HudWidgets.Place(phaseGroup, 0, 0, columnWidth, slotHeight * 3);
+            for (int i = 0; i < phaseIcons.Length; i++)
+                HudWidgets.Place((RectTransform)phaseIcons[i].transform.parent, 0, slotHeight * i, columnWidth, slotHeight);
+            HudWidgets.Place((RectTransform)phaseAction.transform, 0, slotHeight * 3, columnWidth, slotHeight);
+            HudWidgets.Place((RectTransform)menuButton.transform, 0, slotHeight * 4, columnWidth, slotHeight);
+            HudWidgets.Place(turnTitle, 0, 0, logWidth, 24);
+            HudWidgets.Place((RectTransform)recentLog.transform.parent, 0, 24, logWidth, dockHeight - 24);
+            PositionActions();
+        }
         private Text PassiveOverlay(string name, float opacity)
         {
             var rect = HudWidgets.Rect(canvasRect, name);
@@ -383,7 +439,7 @@ namespace AlphaStrike.Battlefield
             recentLog.resizeTextForBestFit = true;
             recentLog.resizeTextMinSize = 9;
             recentLog.resizeTextMaxSize = 13;
-            recentLog.transform.parent.gameObject.SetActive(events.Count > 0);
+            recentLog.transform.parent.gameObject.SetActive(true);
         }
 
         private Button ShotButton(RectTransform controls, string name, string icon, Color color, string tooltip, Action click)
@@ -446,40 +502,58 @@ namespace AlphaStrike.Battlefield
             _ => mode.ToString()
         };
 
-        internal void ConfigureSupport(Action tag, Action artillery, Action probe, Action narc, Action skip, Action homing, Action guide, Action<ElectronicMode> mode)
+        internal void ConfigureSupport(Action tag, Action artillery, Action probe, Action narc, Action homing, Action guide, Action<ElectronicMode> mode)
         {
             support = Panel("Electronic and artillery controls");
             supportText = HudWidgets.Label(support, "Electronic readout", "", 14);
-            supportTag = HudWidgets.Button(support, "Designate TAG", "TAG", tag);
-            supportNarc = HudWidgets.Button(support, "Fire Narc", "Narc", narc);
-            supportArtillery = HudWidgets.Button(support, "Aim artillery", "Artillery", artillery);
+            specialRow = Panel("Special combat actions");
+            HudWidgets.Anchor(specialRow, 0.5f, 0);
+            supportTag = HudWidgets.Button(specialRow, "Designate TAG", "TAG", tag);
+            supportNarc = HudWidgets.Button(specialRow, "Fire Narc", "Narc", narc);
+            supportArtillery = HudWidgets.Button(specialRow, "Aim artillery", "Artillery", artillery);
             supportProbe = HudWidgets.Button(support, "Scan with probe", "Probe", probe);
-            supportSkip = HudWidgets.Button(support, "Skip additional actions", "Skip", skip);
-            supportHoming = HudWidgets.Button(support, "Aim Arrow IV homing", "Homing", homing);
-            supportGuide = HudWidgets.Button(support, "Guide Arrow IV", "Guide", guide);
+            supportHoming = HudWidgets.Button(specialRow, "Aim Arrow IV homing", "Homing", homing);
+            supportGuide = HudWidgets.Button(specialRow, "Guide Arrow IV", "Guide", guide);
+            specialButtons = new[] { supportTag, supportNarc, supportArtillery, supportHoming, supportGuide, supportProbe };
+            specialRow.gameObject.SetActive(false);
             modeEcm = HudWidgets.Button(support, "Select ECM", "ECM", () => mode(ElectronicMode.Ecm));
             modeEccm = HudWidgets.Button(support, "Select ECCM", "ECCM", () => mode(ElectronicMode.Eccm));
             modeSplit = HudWidgets.Button(support, "Split angel ECM", "Split", () => mode(ElectronicMode.Split));
+            inspectionButtons = new[] { supportProbe, modeEcm, modeEccm, modeSplit };
             support.gameObject.SetActive(false);
         }
 
-        internal void ShowSupport(string status, string details, bool tag, bool narc, bool artillery, bool probe, ElectronicMode? mode, bool angel, bool skip, bool homing, bool guide)
+        internal void ShowSupport(string status, string details, bool tag, bool narc, bool artillery, bool probe, ElectronicMode? mode, bool angel, bool homing, bool guide)
         {
             if (support == null) return;
             var message = status == null ? details ?? "" : details == null ? status : status + "\n" + details;
-            bool changed = supportText.text != message;
+            bool changed = supportText.text != message || specialOwner != card.State;
+            specialOwner = card.State;
             if (changed) supportText.text = message;
             SetSupportButton(supportTag, tag, ref changed);
             SetSupportButton(supportNarc, narc, ref changed);
             SetSupportButton(supportArtillery, artillery, ref changed);
             SetSupportButton(supportProbe, probe, ref changed);
-            SetSupportButton(supportSkip, skip, ref changed);
             SetSupportButton(supportHoming, homing, ref changed);
             SetSupportButton(supportGuide, guide, ref changed);
             SetSupportButton(modeEcm, mode.HasValue && mode != ElectronicMode.Ecm, ref changed);
             SetSupportButton(modeEccm, mode.HasValue && mode != ElectronicMode.Eccm, ref changed);
             SetSupportButton(modeSplit, angel && mode.HasValue && mode != ElectronicMode.Split, ref changed);
-            if (changed) LayoutSupport();
+            bool combatProbe = probe && turn?.Phase == TurnPhase.Combat && card.State != null &&
+                turn.ActiveTeam == card.State.Team;
+            var probeParent = combatProbe ? specialRow : support;
+            if (supportProbe.transform.parent != probeParent)
+            {
+                supportProbe.transform.SetParent(probeParent, false);
+                changed = true;
+            }
+            if (!changed) return;
+            specialCount = 0;
+            foreach (var button in specialButtons)
+                if (button.gameObject.activeSelf && button.transform.parent == specialRow) specialCount++;
+            if (specialCount == 0) specialExpanded = false;
+            LayoutSupport();
+            RefreshActions();
         }
 
         private static void SetSupportButton(Button button, bool visible, ref bool changed)
@@ -501,15 +575,55 @@ namespace AlphaStrike.Battlefield
                 HudWidgets.Place(supportText.rectTransform, 6, 3, panelWidth - 12, rowY);
             }
             float x = 4;
-            foreach (var button in new[] { supportTag, supportNarc, supportArtillery, supportProbe, supportSkip, supportHoming, supportGuide, modeEcm, modeEccm, modeSplit })
+            foreach (var button in inspectionButtons)
             {
-                if (!button.gameObject.activeSelf) continue;
+                if (!button.gameObject.activeSelf || button.transform.parent != support) continue;
                 if (x > panelWidth - 94) { x = 4; rowY += touch + 3; }
                 HudWidgets.Place((RectTransform)button.transform, x, rowY + 3, 89, touch);
                 x += 92;
             }
             support.gameObject.SetActive(rowY > 0 || x > 4);
-            HudWidgets.Place(support, 10, touch + 58, panelWidth, rowY + (x > 4 ? touch + 6 : 3));
+            HudWidgets.Place(support, 10, 43, panelWidth, rowY + (x > 4 ? touch + 6 : 3));
+        }
+
+        private void ToggleSpecialActions()
+        {
+            specialExpanded = !specialExpanded;
+            PositionActions();
+        }
+
+        private bool HasSpecialActions => turn?.Phase == TurnPhase.Combat && specialOwner == card.State && specialCount > 0;
+
+        private void PositionActions()
+        {
+            if (actions == null) return;
+            bool available = HasSpecialActions;
+            bool expanded = available && specialExpanded && actionBarRect.gameObject.activeSelf;
+            actions.SetSpecialExpanded(expanded, available);
+            if (specialRow.gameObject.activeSelf != expanded) specialRow.gameObject.SetActive(expanded);
+
+            float rowHeight = actionBarRect.rect.height;
+            float specialWidth = expanded ? Mathf.Min(width - 20, 8 + specialCount * (Mathf.Max(82, touch) + 3)) : 0;
+            float barWidth = Mathf.Max(actionBarRect.rect.width, specialWidth);
+            if (flightBar != null && flightBar.gameObject.activeSelf) barWidth = Mathf.Max(barWidth, flightBar.rect.width);
+            float leftEdge = card.Root.gameObject.activeSelf ? 20 + card.Root.rect.width : 10;
+            float rightEdge = width + turnPanel.anchoredPosition.x - turnPanel.rect.width - 10;
+            bool fits = width * 0.5f - barWidth * 0.5f >= leftEdge && width * 0.5f + barWidth * 0.5f <= rightEdge;
+            float bottom = fits ? 10 : dockHeight + 18;
+            float top = bottom + rowHeight;
+            actionBarRect.anchoredPosition = new Vector2(0, bottom);
+            if (expanded)
+            {
+                float buttonWidth = (specialWidth - 8) / specialCount - 3;
+                int column = 0;
+                foreach (var button in specialButtons)
+                    if (button.gameObject.activeSelf && button.transform.parent == specialRow)
+                        HudWidgets.Place((RectTransform)button.transform, 4 + column++ * (buttonWidth + 3), 4, buttonWidth, touch);
+                specialRow.sizeDelta = new Vector2(specialWidth, rowHeight);
+                specialRow.anchoredPosition = new Vector2(0, top + 3);
+            }
+            LayoutFlightControls();
+            LayoutShot(rebuild: false);
         }
 
         internal void ShowProbeScan(UnitState target) =>
@@ -596,9 +710,16 @@ namespace AlphaStrike.Battlefield
         {
             if (!shot.gameObject.activeSelf) return;
             if (rebuild) LayoutRebuilder.ForceRebuildLayoutImmediate(shot);
-            float scale = AttackPanelScale(new Vector2(width, height), shot.rect.size, touch);
+            float barsTop = actionBarRect != null && actionBarRect.gameObject.activeSelf ? PanelTop(actionBarRect) + 6 : 0;
+            if (specialRow != null && specialRow.gameObject.activeSelf) barsTop = PanelTop(specialRow) + 6;
+            float scale = Mathf.Min(AttackPanelScale(new Vector2(width, height), shot.rect.size, touch),
+                Mathf.Max(1, height - barsTop - 6) / Mathf.Max(1, shot.rect.height));
             shot.localScale = new Vector3(scale, scale, 1);
+            float center = Mathf.Max(height * 0.35f, barsTop + shot.rect.height * scale / 2);
+            shot.anchoredPosition = new Vector2(0, center - height * 0.35f);
         }
+
+        private static float PanelTop(RectTransform panel) => panel.anchoredPosition.y + panel.rect.height;
 
         internal static float AttackPanelScale(Vector2 viewport, Vector2 panel, float target)
         {
@@ -650,19 +771,30 @@ namespace AlphaStrike.Battlefield
             }
             tipY = Mathf.Clamp(tipY, 4, height - tipHeight - 4);
             tipX = Mathf.Clamp(tipX, 4, width - tipWidth - 4);
+            float dockTop = height - dockHeight - 10;
+            bool overStatus = tipX + tipWidth > width + turnPanel.anchoredPosition.x - turnPanel.rect.width;
+            bool overCard = card.Root.gameObject.activeSelf && tipX < card.Root.rect.width + 10;
+            if ((overStatus || overCard) && tipY + tipHeight > dockTop) tipY = dockTop - tipHeight - 5;
             if (actionBarRect != null && actionBarRect.gameObject.activeSelf)
             {
                 var bar = new Rect((width - actionBarRect.rect.width) * 0.5f,
-                    height - actionBarRect.anchoredPosition.y - actionBarRect.rect.height,
+                    height - PanelTop(actionBarRect),
                     actionBarRect.rect.width, actionBarRect.rect.height);
                 if (new Rect(tipX, tipY, tipWidth, tipHeight).Overlaps(bar))
                     tipY = bar.yMin - tipHeight - 5;
+            }
+            if (specialRow != null && specialRow.gameObject.activeSelf)
+            {
+                var specials = new Rect((width - specialRow.rect.width) * 0.5f, height - PanelTop(specialRow),
+                    specialRow.rect.width, specialRow.rect.height);
+                if (new Rect(tipX, tipY, tipWidth, tipHeight).Overlaps(specials))
+                    tipY = specials.yMin - tipHeight - 5;
             }
             if (shot.gameObject.activeSelf)
             {
                 float panelWidth = shot.rect.width * shot.localScale.x;
                 float panelHeight = shot.rect.height * shot.localScale.y;
-                var panel = new Rect((width - panelWidth) * 0.5f, height * 0.65f - panelHeight * 0.5f,
+                var panel = new Rect((width - panelWidth) * 0.5f, height * 0.65f - shot.anchoredPosition.y - panelHeight * 0.5f,
                     panelWidth, panelHeight);
                 if (new Rect(tipX, tipY, tipWidth, tipHeight).Overlaps(panel))
                     tipY = Mathf.Max(4, panel.yMin - tipHeight - 5);
@@ -677,9 +809,6 @@ namespace AlphaStrike.Battlefield
             blocking.Add(rect);
             return rect;
         }
-
-        private Button TopButton(string label, Drawer target) =>
-            HudWidgets.Button(top, label, label, () => Toggle(target));
 
         private void Toggle(Drawer target) => SetDrawer(open == target ? Drawer.None : target);
 
@@ -805,9 +934,9 @@ namespace AlphaStrike.Battlefield
         private void LayoutDrawer()
         {
             float header = touch + 8;
-            float maxHeight = Mathf.Clamp(height - header - touch - 32, header + 55, 415);
+            float maxHeight = Mathf.Clamp(height - dockHeight - 28, header + 55, 415);
             float drawerHeight = Mathf.Min(maxHeight, header + Mathf.Max(42, drawerCursor) + 8);
-            HudWidgets.Place(drawer, -10, header + 13, drawerWidth, drawerHeight);
+            HudWidgets.Place(drawer, -10, 8, drawerWidth, drawerHeight);
             HudWidgets.Place(drawerScroll, 8, header, drawerWidth - 16, drawerHeight - header - 8);
         }
 
@@ -952,7 +1081,7 @@ namespace AlphaStrike.Battlefield
             if (flightBar == null) return;
             const float labelWidth = 132;
             flightBar.sizeDelta = new Vector2(2 * touch + labelWidth + 16, touch + 8);
-            flightBar.anchoredPosition = new Vector2(0, 23 + touch);
+            flightBar.anchoredPosition = new Vector2(0, (actionBarRect != null ? PanelTop(actionBarRect) : 66) + 5);
             HudWidgets.Place((RectTransform)flightDown.transform, 4, 4, touch, touch);
             HudWidgets.Place(flightCaption.rectTransform, touch + 8, 4, labelWidth, touch);
             HudWidgets.Place((RectTransform)flightUp.transform, touch + labelWidth + 12, 4, touch, touch);

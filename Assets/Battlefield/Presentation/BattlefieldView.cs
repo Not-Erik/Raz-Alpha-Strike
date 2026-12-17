@@ -811,7 +811,8 @@ namespace AlphaStrike.Battlefield
             var selected = units.Selected;
             if (selected == null) return "Select an attacker.";
             if (selected.State.Movement == MovementMode.Sprint) return "Sprint prohibits attacks and other actions.";
-            if (!units.Turn.IsCombatAttacker(selected.State)) return "Select a ready unit on the acting side.";
+            if (action == BattleAction.Skip && turn.CanUseSupplemental(selected.State)) return null;
+            if (!turn.IsCombatAttacker(selected.State)) return "Select a ready unit on the acting side.";
             if (action == BattleAction.Physical && MeleeTarget() == null) return "No legal physical target.";
             if (action == BattleAction.Attack && !physicalSelected && !shotLegal &&
                 !WeaponAvailable(selected.State)) return "No legal weapon target.";

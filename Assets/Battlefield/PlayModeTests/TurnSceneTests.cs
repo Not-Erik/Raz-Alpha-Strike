@@ -20,7 +20,8 @@ namespace AlphaStrike.Battlefield
             var button = Object.FindObjectsByType<Button>(FindObjectsInactive.Include).Single(b => b.name == "Phase action");
             view.SelectUnit(enemy, 1);
             Assert.That(view.Movement.Active, Is.False);
-            Assert.That(button.gameObject.activeSelf, Is.False);
+            Assert.That(button.gameObject.activeSelf, Is.True);
+            Assert.That(button.interactable, Is.False);
             int time = 2;
             foreach (string name in new[] { "Allied Atlas", "Enemy Atlas", "Allied Atlas 2", "Enemy Atlas 5" })
             {

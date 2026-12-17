@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot, Charge, Dfa, Physical, Load, Unload, FinishTransport }
+    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot, Charge, Dfa, Physical, Load, Unload, FinishTransport, Menu, EndPhase }
 
     internal sealed class BattleActionBar
     {
@@ -43,12 +43,14 @@ namespace AlphaStrike.Battlefield
         private bool jumpVisible, physicalVisible, groundVisible, chargeVisible, dfaVisible, actingUnitSelected;
         private bool loadVisible, unloadVisible, finishVisible;
         private readonly RectTransform root;
+        private readonly Button specialToggle;
+        private readonly RawImage specialChevron;
         private readonly Action<string> explain;
         private TurnPhase phase;
         private float touch = 48;
 
         internal BattleActionBar(RectTransform root, Func<BattleAction, string> reason, Func<BattleAction, bool> execute,
-            Func<BattleAction, bool> selectedAction, Action<string> hint, Action<string> explain)
+            Func<BattleAction, bool> selectedAction, Action<string> hint, Action<string> explain, Action toggleSpecial)
         {
             this.root = root;
             this.reason = reason;
@@ -69,10 +71,23 @@ namespace AlphaStrike.Battlefield
                 hints[i] = button.gameObject.AddComponent<HudHint>();
                 hints[i].Show = hint;
             }
+            specialToggle = HudWidgets.Button(root, "Toggle special actions", "", toggleSpecial, label: false);
+            specialChevron = HudWidgets.Lucide(specialToggle.transform, "chevron-right");
+            specialChevron.rectTransform.localRotation = Quaternion.Euler(0, 0, 90);
+            var specialHint = specialToggle.gameObject.AddComponent<HudHint>();
+            specialHint.Show = hint;
+            specialHint.Explanation = "Toggle special actions";
             Layout();
         }
 
-        private static Graphic CreateIcon(Transform parent, BattleAction action)
+        internal void SetSpecialExpanded(bool expanded, bool available)
+        {
+            specialChevron.rectTransform.localRotation = Quaternion.Euler(0, 0, expanded ? -90 : 90);
+            specialToggle.interactable = available;
+            specialChevron.color = !available ? new Color(1, 1, 1, 0.38f) : expanded ? HudWidgets.Amber : Color.white;
+        }
+
+        internal static Graphic CreateIcon(Transform parent, BattleAction action)
         {
             var rect = HudWidgets.Rect(parent, "Icon");
             string name = action switch
@@ -114,8 +129,11 @@ namespace AlphaStrike.Battlefield
                 if (visible)
                     HudWidgets.Place((RectTransform)buttons[i].transform, 4 + count++ * (touch + 3), 4, touch, touch);
             }
+            bool showToggle = phase == TurnPhase.Combat && actingUnitSelected;
+            specialToggle.gameObject.SetActive(showToggle);
+            if (showToggle)
+                HudWidgets.Place((RectTransform)specialToggle.transform, 4 + count++ * (touch + 3), 4, touch, touch);
             root.sizeDelta = new Vector2(count * (touch + 3) + 5, touch + 8);
-            root.anchoredPosition = new Vector2(0, 10);
             root.gameObject.SetActive(count > 0);
         }
 
