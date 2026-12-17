@@ -1,0 +1,177 @@
+using System;
+using UnityEngine;
+
+namespace AlphaStrike.Battlefield
+{
+    public sealed partial class BattlefieldView
+    {
+        private enum SupportAim { None, Tag, Narc, Artillery, Probe }
+        private SupportAim supportAim;
+        private int artilleryIndex;
+        private Hex? supportPoint;
+        private UnitState supportTarget;
+        private BattlefieldMap auraMap;
+        private Hex auraCenter;
+        private int auraRadius;
+        private string supportDetails;
+
+        private void ConfigureSupport()
+        {
+            hud.ConfigureSupport(() => BeginSupport(SupportAim.Tag), () => BeginSupport(SupportAim.Artillery),
+                () => BeginSupport(SupportAim.Probe), () => BeginSupport(SupportAim.Narc),
+                () => CombatShortcut(true), mode =>
+                {
+                    if (units.Turn.SwitchEcm(units.Selected?.State, mode)) RefreshSupport();
+                });
+        }
+
+        private void RefreshSupport()
+        {
+            var unit = units.Selected?.State;
+            var turn = units.Turn;
+            if (turn == null || map == null) return;
+            int radius = ElectronicRules.CoverageRadius(unit);
+            var center = unit?.Position ?? default;
+            if (auraMap != map || auraCenter.Equals(center) == false || auraRadius != radius)
+            {
+                movement.DrawAura(map, center, radius);
+                auraMap = map;
+                auraCenter = center;
+                auraRadius = radius;
+            }
+            int index = NextArtillery(unit, supportAim == SupportAim.Artillery ? artilleryIndex : 0);
+            bool canSwitch = turn.CanSwitchEcm(unit);
+            string status = radius == 0 ? null : $"{ModeLabel(unit.ElectronicMode)} · {radius} hexes";
+            hud.ShowSupport(status, supportDetails, turn.CanTag(unit), turn.CanNarc(unit), index >= 0, ElectronicRules.ProbeRadius(unit) > 0,
+                canSwitch ? unit.ElectronicMode : null, ElectronicRules.SuiteCount(unit) == 2,
+                !turn.IsCombatAttacker(unit) && (index >= 0 || turn.CanTag(unit) || turn.CanNarc(unit)));
+        }
+
+        private static string ModeLabel(ElectronicMode mode) =>
+            mode == ElectronicMode.Split ? "ECM + ECCM" : mode == ElectronicMode.Eccm ? "ECCM" : "ECM";
+
+        private int NextArtillery(UnitState unit, int first)
+        {
+            if (unit == null) return -1;
+            int count = unit.Definition.Artillery.Count;
+            for (int offset = 0; offset < count; offset++)
+            {
+                int index = (first + offset) % count;
+                if (units.Turn.ArtilleryRemaining(unit, index) > 0) return index;
+            }
+            return -1;
+        }
+
+        private void BeginSupport(SupportAim aim)
+        {
+            if (animation.Busy || movement.IsAiming || movement.ContactPending || loadingBay.HasValue ||
+                units.Turn.DismountCarrier != null) return;
+            var unit = units.Selected?.State;
+            int next = NextArtillery(unit, supportAim == SupportAim.Artillery ? artilleryIndex + 1 : 0);
+            if (aim == SupportAim.Artillery && next < 0 || aim == SupportAim.Tag && !units.Turn.CanTag(unit) ||
+                aim == SupportAim.Narc && !units.Turn.CanNarc(unit) || aim == SupportAim.Probe && ElectronicRules.ProbeRadius(unit) == 0) return;
+            ClearShot();
+            supportAim = aim;
+            artilleryIndex = next;
+            supportDetails = aim switch
+            {
+                SupportAim.Tag => "TAG · choose a target",
+                SupportAim.Narc => "Narc · choose a target",
+                SupportAim.Artillery => $"{unit.Definition.Artillery[next].Code} · choose an impact hex",
+                _ => $"Probe · choose a target within {ElectronicRules.ProbeRadius(unit)} hexes"
+            };
+            RefreshSupport();
+        }
+
+        private bool CancelSupport()
+        {
+            if (supportAim == SupportAim.None) return false;
+            supportAim = SupportAim.None;
+            supportPoint = null;
+            supportTarget = null;
+            supportDetails = null;
+            lastSupportHover = null;
+            lastSupportUnit = null;
+            if (map != null) movement.DrawBlast(map, default, 0);
+            return true;
+        }
+
+        private Hex? lastSupportHover;
+        private UnitState lastSupportUnit;
+
+        private ArtilleryPreview ArtilleryAt(Hex hex, UnitState target)
+        {
+            var turn = units.Turn;
+            var shooter = units.Selected.State;
+            var shot = turn.PreviewArtillery(shooter, artilleryIndex, hex, target);
+            return shot.Legal || target == null ? shot : turn.PreviewArtillery(shooter, artilleryIndex, hex);
+        }
+
+        private void PreviewSupport(Hex? hex, UnitState target)
+        {
+            hex = supportPoint ?? hex;
+            target = supportPoint.HasValue ? supportTarget : target;
+            if (Nullable.Equals(lastSupportHover, hex) && lastSupportUnit == target) return;
+            lastSupportHover = hex;
+            lastSupportUnit = target;
+            if (!hex.HasValue) { movement.DrawBlast(map, default, 0); return; }
+            var turn = units.Turn;
+            var unit = units.Selected.State;
+            if (supportAim == SupportAim.Artillery)
+            {
+                var shot = ArtilleryAt(hex.Value, target);
+                movement.DrawBlast(map, hex.Value, shot.Legal ? shot.Profile.Radius : 0);
+                supportDetails = shot.Legal
+                    ? $"{shot.Profile.Code} · {(shot.Spotter == null ? "Direct" : "Indirect")} · TN {shot.Number} · {shot.HitChance:P1} · " +
+                      $"{shot.Inner}/{shot.Outer} damage" + (supportPoint.HasValue ? " · Space" : "")
+                    : shot.Reason;
+            }
+            else if ((supportAim == SupportAim.Tag || supportAim == SupportAim.Narc) && target != null)
+            {
+                var shot = supportAim == SupportAim.Tag ? turn.PreviewTag(unit, target) : turn.PreviewNarc(unit, target);
+                supportDetails = shot.Legal ? $"{(supportAim == SupportAim.Tag ? "TAG" : "Narc")} · TN {shot.Number} · {shot.PointHitChance:P1}" +
+                    (supportPoint.HasValue ? " · Space" : "") : shot.Reason;
+            }
+            else if (supportAim == SupportAim.Probe && target != null)
+                supportDetails = turn.CanScan(unit, target) ? "Probe contact" : "Outside probe range or jammed";
+        }
+
+        private void PickSupport(Hex? hex, UnitState target)
+        {
+            if (!hex.HasValue) return;
+            if (supportAim == SupportAim.Probe)
+            {
+                if (units.Turn.CanScan(units.Selected.State, target))
+                    hud.ShowProbeScan(target);
+                CancelSupport();
+                return;
+            }
+            if (Nullable.Equals(supportPoint, hex) && supportTarget == target)
+            {
+                ConfirmSupport();
+                return;
+            }
+            supportPoint = hex;
+            supportTarget = target;
+            lastSupportHover = null;
+            PreviewSupport(hex, target);
+        }
+
+        private bool ConfirmSupport()
+        {
+            if (!supportPoint.HasValue || animation.Busy) return false;
+            var unit = units.Selected?.State;
+            var turn = units.Turn;
+            bool accepted = supportAim == SupportAim.Tag ? turn.DeclareTag(unit, supportTarget) :
+                supportAim == SupportAim.Narc ? turn.DeclareNarc(unit, supportTarget) :
+                supportAim == SupportAim.Artillery &&
+                (supportTarget != null && turn.DeclareArtillery(unit, artilleryIndex, supportPoint.Value, supportTarget) ||
+                    turn.DeclareArtillery(unit, artilleryIndex, supportPoint.Value));
+            if (!accepted) return false;
+            CancelSupport();
+            hud.ShowTurn(turn);
+            EnsureActingSelection();
+            return true;
+        }
+    }
+}

@@ -6,6 +6,7 @@
   "motive": 4,
   "groundMove": 16,
   "pv": 0,
+  "network": "mixed-allied",
   "skill": 4,
   "size": 1,
   "tmm": 3,
@@ -15,6 +16,9 @@
   "armor": 4,
   "structure": 2,
   "sua": [
+    { "code": "PRB", "explanation": "Active probe. Scans within nine hexes unless jammed." },
+    { "code": "C3S", "explanation": "Slave of the Allied C3 network." },
+    { "code": "TAG", "explanation": "Additional laser designation in Short and Medium range." },
     {
       "code": "ARS",
       "explanation": "Armored motive system. Subtract 1 from the motive damage roll."

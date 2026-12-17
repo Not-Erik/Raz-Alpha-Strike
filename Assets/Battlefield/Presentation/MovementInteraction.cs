@@ -293,6 +293,10 @@ namespace AlphaStrike.Battlefield
             hud.ShowFlightPlan(null);
         }
 
+        internal void DrawAura(BattlefieldMap battlefield, Hex hex, int radius) => overlay.DrawAura(battlefield, hex, radius, elevationStep);
+
+        internal void DrawBlast(BattlefieldMap battlefield, Hex hex, int radius) => overlay.DrawBlast(battlefield, hex, radius, elevationStep);
+
         internal void Dispose() => overlay.Dispose();
 
         private void Refresh()

@@ -1,6 +1,10 @@
 Shader "AlphaStrike/Movement Ink"
 {
-    Properties { _DashRepeat ("Dash repeat", Float) = 0 }
+    Properties
+    {
+        _DashRepeat ("Dash repeat", Float) = 0
+        _InkGain ("Ink gain", Float) = 1.1
+    }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent" "RenderType"="Transparent" }
@@ -17,6 +21,7 @@ Shader "AlphaStrike/Movement Ink"
 
             CBUFFER_START(UnityPerMaterial)
                 float _DashRepeat;
+                float _InkGain;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; half4 color : COLOR; float2 uv : TEXCOORD0; };
@@ -38,7 +43,7 @@ Shader "AlphaStrike/Movement Ink"
                 input.color.rgb = SRGBToLinear(input.color.rgb);
                 #endif
                 // Keep the palette color in mesh data. Brighten this shared unlit pass only.
-                input.color.rgb = saturate(input.color.rgb * 1.10h);
+                input.color.rgb = saturate(input.color.rgb * _InkGain);
                 return input.color;
             }
             ENDHLSL

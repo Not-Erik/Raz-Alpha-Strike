@@ -40,6 +40,17 @@ namespace AlphaStrike.Battlefield
                 result.Declaration.Physical?.AttackerWaterDepth ?? 0);
         }
 
+        internal void RecordArtillery(UnitState target, int points, bool natural)
+        {
+            if (points <= 0) return;
+            if (target.HasArmorAbility("RCA")) points = (points + 1) / 2;
+            if (target.HasArmorAbility("RFA")) points *= 2;
+            var trigger = natural ? CriticalTrigger.NaturalTwelve : CriticalTrigger.None;
+            if (target.Definition.Profile.HasAbility("BAR")) trigger |= CriticalTrigger.BarrierArmor;
+            Allocate(target, points, trigger);
+            if (target.ExternalPassenger is { } rider) Allocate(rider, points, CriticalTrigger.None);
+        }
+
         private void Allocate(UnitState unit, int damage, CriticalTrigger checks, int depth = 0, bool reengineered = false)
         {
             if (unit?.Definition.Profile == null || unit.IsDestroyed || unit.Lethal) return;

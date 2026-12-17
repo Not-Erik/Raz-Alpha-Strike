@@ -143,3 +143,7 @@ Validated boarding, takeoff and unloading on a raised airlift fixture. A surface
 ### Phase 2E.5 hollow movement glyph
 
 Restored U+2B21 in the compact unit sheet and expanded information. The LegacyRuntime atlas reports a zero-advance entry at HUD text sizes, so the labels draw an inline hollow hexagon with a reserved glyph advance. Movement values and suffixes retain their existing formatting. Enlarged the outline by 40%, strengthened the stroke and added nonbreaking side spacing in both readouts.
+
+## 2026-12-17 - Phase 2E.6 electronics and artillery
+
+Added ECM/ECCM modes and shared cyan coverage outlines, probe inspection, configured C3 networks, additional TAG and Narc attacks, semi-guided profiles and on-board artillery with area damage and seeded scatter. The mixed fixture exercises the new controls. The owner selected the nearer hex for odd-inch cannon scatter.

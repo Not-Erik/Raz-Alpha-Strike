@@ -1,0 +1,274 @@
+using System;
+using System.Collections.Generic;
+
+namespace AlphaStrike.Battlefield
+{
+    public sealed partial class BattleTurn
+    {
+        private readonly Dictionary<UnitState, (UnitState Target, bool Hit)> designations = new();
+        private readonly Dictionary<(UnitState Unit, int Weapon), int> artilleryUsed = new();
+        private readonly List<(UnitState Attacker, ArtilleryPreview Preview, int SpotterModifier)> artillery = new();
+        private readonly Dictionary<(UnitState Unit, string Code), int> narcUsed = new();
+        private readonly HashSet<UnitState> declinedSupport = new();
+        private readonly HashSet<UnitState> switchedEcm = new();
+
+        public bool CanSwitchEcm(UnitState unit) => Phase == TurnPhase.End && End == EndStep.Finish &&
+            Conclusion == BattleConclusion.Ongoing && unit != null && roster.Owns(unit) && !switchedEcm.Contains(unit) &&
+            (unit.Definition.Profile?.HasAnyAbility("ECM", "AECM", "WAT") == true && ElectronicRules.SuiteCount(unit) > 0);
+
+        public bool SwitchEcm(UnitState unit, ElectronicMode mode)
+        {
+            if (!CanSwitchEcm(unit) || mode == unit.ElectronicMode || (uint)mode > (uint)ElectronicMode.Split ||
+                mode == ElectronicMode.Split && ElectronicRules.SuiteCount(unit) != 2) return false;
+            unit.ElectronicMode = mode;
+            switchedEcm.Add(unit);
+            Logged?.Invoke($"{BattleDamage.Name(unit)} sets {mode}.");
+            return true;
+        }
+
+        public bool CanScan(UnitState unit, UnitState target) => target != null && roster.Owns(target) &&
+            unit != null && roster.Owns(unit) && ElectronicRules.CanScan(roster, unit, target);
+
+        public bool CanUseSupplemental(UnitState unit) => Conclusion == BattleConclusion.Ongoing &&
+            Phase == TurnPhase.Combat && unit != null && ActiveTeam == unit.Team && roster.Owns(unit) &&
+            unit.CanAttack && unit.Movement != MovementMode.Sprint && !declinedSupport.Contains(unit);
+
+        private bool HasTag(UnitState unit) => unit.Definition.Profile?.HasAnyAbility("TAG", "LTAG") == true;
+
+        public bool CanTag(UnitState unit) => CanUseSupplemental(unit) && HasTag(unit) && !designations.ContainsKey(unit);
+
+        public AttackPreview PreviewTag(UnitState unit, UnitState target)
+        {
+            if (!CanTag(unit) || target == null || target.Team == unit.Team || !roster.Owns(target))
+                return AttackPreview.Unavailable("Select a legal TAG target.");
+            if (spotted.TryGetValue(unit, out var prior) && prior != target ||
+                artillerySpots.TryGetValue(unit, out var point) && !point.Equals(target.Position))
+                return AttackPreview.Unavailable("Unit already spots another target.");
+            var preview = CombatGeometry.Preview(roster.Map, unit, target, targetingOnly: true);
+            int limit = unit.Definition.Profile.HasAbility("TAG") ? 12 : 3;
+            return preview.Distance <= limit ? preview : AttackPreview.Unavailable("Target is beyond TAG range.");
+        }
+
+        public bool DeclareTag(UnitState unit, UnitState target)
+        {
+            var preview = PreviewTag(unit, target);
+            if (!preview.Legal) return false;
+            int first = CombatD6(), second = CombatD6();
+            bool hit = first + second >= preview.Number;
+            designations.Add(unit, (target, hit));
+            spotted[unit] = target;
+            Logged?.Invoke($"{BattleDamage.Name(unit)} TAG {BattleDamage.Name(target)} (TN {preview.Number}): {first}+{second} " +
+                (hit ? "designated." : "missed, target still spotted."));
+            return true;
+        }
+
+        public bool? TagResult(UnitState unit, UnitState target) =>
+            designations.TryGetValue(unit, out var designation) && designation.Target == target ? designation.Hit : null;
+
+        private static int Beacons(UnitProfile profile, string code) =>
+            profile.HasAbility(code) ? 1 : profile.RangeAbility(code, WeaponRange.Short).Points;
+
+        private static readonly string[] BeaconTypes = { "CNARC", "SNARC", "INARC" };
+
+        private string AvailableBeacon(UnitState unit, int distance)
+        {
+            if (distance > 12) return null;
+            foreach (string code in BeaconTypes)
+                if ((distance <= 3 || code != "CNARC") &&
+                    Beacons(unit.Definition.Profile, code) > narcUsed.GetValueOrDefault((unit, code))) return code;
+            return null;
+        }
+
+        public bool CanNarc(UnitState unit) => CanUseSupplemental(unit) && AvailableBeacon(unit, 0) != null;
+
+        public AttackPreview PreviewNarc(UnitState unit, UnitState target)
+        {
+            if (!CanNarc(unit) || target == null || target.Team == unit.Team || !roster.Owns(target))
+                return AttackPreview.Unavailable("Select a legal Narc target.");
+            var preview = CombatGeometry.Preview(roster.Map, unit, target, targetingOnly: true);
+            if (AvailableBeacon(unit, preview.Distance) == null)
+                return AttackPreview.Unavailable("Target is beyond Narc range.");
+            return preview;
+        }
+
+        public bool DeclareNarc(UnitState unit, UnitState target)
+        {
+            var preview = PreviewNarc(unit, target);
+            if (!preview.Legal) return false;
+            var key = (unit, AvailableBeacon(unit, preview.Distance));
+            narcUsed[key] = narcUsed.GetValueOrDefault(key) + 1;
+            int first = CombatD6(), second = CombatD6();
+            bool hit = first + second >= preview.Number;
+            if (hit) target.NarcMarkedBy = unit.Team;
+            Logged?.Invoke($"{BattleDamage.Name(unit)} Narc {BattleDamage.Name(target)} (TN {preview.Number}): {first}+{second} " +
+                (hit ? "beacon attached." : "missed."));
+            return true;
+        }
+
+        private AttackPreview ApplyDesignation(UnitState attacker, UnitState target, AttackPreview preview)
+        {
+            if (preview.Mode is WeaponMode.SemiGuidedLrm or WeaponMode.SemiGuidedIndirect)
+                foreach (var entry in designations)
+                    if (entry.Key.Team == attacker.Team && entry.Value.Target == target && entry.Value.Hit)
+                        return preview.WithAmmunitionTolerance(2);
+            return preview;
+        }
+
+        private AttackPreview ApplyNarc(UnitState unit, UnitState target, AttackPreview preview)
+        {
+            if (unit == null || target == null || target.NarcMarkedBy != unit.Team || ElectronicRules.Jamming(roster, unit.Team, target.Position, false) > 0)
+                return preview;
+            var profile = unit.Definition.Profile;
+            return preview.Mode is WeaponMode.Indirect or WeaponMode.LongRangeMissiles or WeaponMode.ShortRangeMissiles or
+                WeaponMode.LrmHeatSeeker or WeaponMode.SrmHeatSeeker or WeaponMode.SemiGuidedLrm or WeaponMode.SemiGuidedIndirect ||
+                preview.Mode == WeaponMode.Direct && (profile.HasRatedAbility("IF") || profile.HasRatedAbility("LRM") || profile.HasRatedAbility("SRM"))
+                ? preview.WithNarcBonus() : preview;
+        }
+
+        public int ArtilleryRemaining(UnitState unit, int index)
+        {
+            if (!CanUseSupplemental(unit) || (uint)index >= unit.Definition.Artillery.Count) return 0;
+            var key = (unit, index);
+            var profile = unit.Definition.Artillery[index];
+            return profile.Shots - artilleryUsed.GetValueOrDefault(key);
+        }
+
+        public bool HasSupportAction(UnitState unit)
+        {
+            if (!CanUseSupplemental(unit)) return false;
+            if (CanTag(unit))
+                foreach (var target in roster.Units)
+                    if (target.Team != unit.Team && PreviewTag(unit, target).Legal) return true;
+            if (CanNarc(unit))
+                foreach (var target in roster.Units)
+                    if (target.Team != unit.Team && PreviewNarc(unit, target).Legal) return true;
+            for (int i = 0; i < unit.Definition.Artillery.Count; i++)
+                if (ArtilleryRemaining(unit, i) > 0)
+                    for (int row = 0; row < roster.Map.Height; row++)
+                    for (int col = 0; col < roster.Map.Width; col++)
+                        if (PreviewArtillery(unit, i, Hex.FromOffset(col, row)).Legal) return true;
+            return false;
+        }
+
+        public bool SkipSupport(UnitState unit) => CanUseSupplemental(unit) && declinedSupport.Add(unit);
+
+        public ArtilleryPreview PreviewArtillery(UnitState unit, int index, Hex point, UnitState target = null)
+        {
+            var map = roster.Map;
+            if (ArtilleryRemaining(unit, index) <= 0 || !map.Contains(point))
+                return new ArtilleryPreview("No available artillery at this point.");
+            var profile = unit.Definition.Artillery[index];
+            int distance = unit.Position.Distance(point);
+            var shooter = unit.Definition.Profile;
+            if (distance > profile.MaximumRange || shooter.HasFacing && !CombatGeometry.InArc(unit.Position, unit.Facing, point))
+                return new ArtilleryPreview("Point lies outside the weapon range or firing arc.");
+            if (target != null && (!roster.Owns(target) || target.Team == unit.Team || !target.Position.Equals(point)))
+                return new ArtilleryPreview("Select a legal target.");
+            var sight = CombatGeometry.Trace(map, unit.Position, point, attackerProfile: shooter, targetProfile: target?.Definition.Profile,
+                attackerAltitude: unit.Altitude, targetAltitude: target?.Altitude, targetPoint: target == null);
+            if (sight.Underwater) return new ArtilleryPreview("Artillery cannot fire underwater.");
+            UnitState spotter = null;
+            int indirect = 0;
+            if (sight.BlockedBy != null)
+            {
+                if (target != null) return new ArtilleryPreview("Indirect artillery must target a point.");
+                int best = int.MaxValue;
+                foreach (var other in roster.Units)
+                {
+                    if (other == unit || other.Team != unit.Team || !other.CanAttack || other.Movement == MovementMode.Sprint ||
+                        other.Position.Distance(point) > 21 || !CanSpot(other, point)) continue;
+                    var view = CombatGeometry.Trace(map, other.Position, point, attackerProfile: other.Definition.Profile,
+                        attackerAltitude: other.Altitude, targetPoint: true);
+                    if (view.BlockedBy != null) continue;
+                    int value = IndirectArtilleryModifier(other, point) + (view.Woods ? 1 : 0);
+                    if (value >= best) continue;
+                    best = value;
+                    sight = view;
+                    spotter = other;
+                }
+                if (spotter == null) return new ArtilleryPreview("Indirect artillery needs a friendly spotter.");
+                indirect = IndirectArtilleryModifier(spotter, point);
+            }
+            int bracket = (int)CombatGeometry.RangeOf(distance) * 2;
+            int number = shooter.Skill + unit.WeaponAttackPenalty + shooter.FireControlPenalty +
+                CombatGeometry.AttackerMovementModifier(unit) + (profile.IsCannon ? bracket : Math.Max(4, bracket)) + 1 +
+                (unit.Airborne ? 1 : 0) + (shooter.HasAbility("SHLD") ? 1 : 0) + indirect +
+                (sight.Woods ? 1 : 0) + (sight.Cover ? 1 : 0) + (target == null ? 0 : CombatGeometry.TargetModifier(target));
+            var inner = unit.EffectiveWeaponDamage(new DamagePotential(profile.Damage, profile.Minimal));
+            var outer = unit.EffectiveWeaponDamage(new DamagePotential(profile.OuterDamage));
+            return inner.Present || outer.Present
+                ? new ArtilleryPreview(null, point, profile, number, distance, spotter, inner, outer)
+                : new ArtilleryPreview("Weapon damage has disabled this artillery profile.");
+        }
+
+        private readonly Dictionary<UnitState, Hex> artillerySpots = new();
+
+        private bool CanSpot(UnitState unit, Hex point)
+        {
+            if (spotted.TryGetValue(unit, out var target)) return target.Position.Equals(point);
+            if (artillerySpots.TryGetValue(unit, out var prior)) return prior.Equals(point);
+            return !attacks.Exists(a => a.Attacker == unit) && !results.Exists(r => r.Declaration.Attacker == unit);
+        }
+
+        private int IndirectArtilleryModifier(UnitState spotter, Hex point)
+        {
+            int range = spotter.Definition.Profile.HasAbility("TAG") ? 12 : spotter.Definition.Profile.HasAbility("LTAG") ? 3 : 0;
+            bool? tag = designations.TryGetValue(spotter, out var paint) && paint.Target.Position.Equals(point) ? paint.Hit : null;
+            return 1 + (tag == true ? 0 : CombatGeometry.AttackerMovementModifier(spotter) +
+                (tag == false || HasWeaponDeclaration(spotter) ? 1 : 0)) -
+                (range > 0 && spotter.Position.Distance(point) <= range ? 1 : 0);
+        }
+
+        public bool DeclareArtillery(UnitState unit, int index, Hex point, UnitState target = null)
+        {
+            var preview = PreviewArtillery(unit, index, point, target);
+            if (!preview.Legal) return false;
+            var key = (unit, index);
+            artilleryUsed[key] = artilleryUsed.GetValueOrDefault(key) + 1;
+            artillery.Add((unit, preview, preview.Spotter == null ? 0 : IndirectArtilleryModifier(preview.Spotter, point)));
+            if (preview.Spotter != null) artillerySpots[preview.Spotter] = point;
+            Logged?.Invoke($"{BattleDamage.Name(unit)} declares {preview.Profile.Code} at {point.ToOffset()} (TN {preview.Number}).");
+            return true;
+        }
+
+        private void ResolveArtillery(Team side)
+        {
+            foreach (var entry in artillery)
+            {
+                if (entry.Attacker.Team != side) continue;
+                var shot = entry.Preview;
+                if (shot.Spotter != null)
+                    shot = shot.WithNumber(shot.Number - entry.SpotterModifier + IndirectArtilleryModifier(shot.Spotter, shot.Point));
+                int first = CombatD6(), second = CombatD6();
+                bool hit = first + second >= shot.Number;
+                Hex impact = hit ? shot.Point : shot.Scatter(first + second, (HexDirection)(CombatD6() - 1));
+                Logged?.Invoke($"{shot.Profile.Code}: {first}+{second} vs TN {shot.Number}, {(hit ? "hit" : "scatter")} at {impact.ToOffset()}.");
+                if (!roster.Map.Contains(impact)) continue;
+                ArtilleryImpact?.Invoke(impact, shot.Profile.Radius);
+                int inner = shot.Inner.Minimal ? (CombatD6() >= 4 ? 1 : 0) : shot.Inner.Points;
+                int outer = shot.Outer.Minimal ? (CombatD6() >= 4 ? 1 : 0) : shot.Outer.Points;
+                foreach (var target in roster.Units)
+                {
+                    int distance = target.Position.Distance(impact);
+                    if (distance > shot.Profile.Radius) continue;
+                    damage.RecordArtillery(target, distance < 2 ? inner : outer, hit && first == 6 && second == 6);
+                }
+            }
+            artillery.RemoveAll(entry => entry.Attacker.Team == side);
+        }
+
+        private int SpottingPenalty(UnitState unit) =>
+            (spotted.ContainsKey(unit) || artillerySpots.ContainsKey(unit)) &&
+                !(designations.TryGetValue(unit, out var tag) && tag.Hit) ? 1 : 0;
+
+        private void ResetSpecialActions()
+        {
+            designations.Clear();
+            narcUsed.Clear();
+            artilleryUsed.Clear();
+            artillerySpots.Clear();
+            declinedSupport.Clear();
+            switchedEcm.Clear();
+        }
+    }
+}

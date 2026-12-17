@@ -3,7 +3,7 @@
   "name": "Test Bay Carrier",
   "variant": "TRN-TST",
   "kind": 3,
-  "munitions": 2,
+  "munitions": 4,
   "motive": 1,
   "groundMove": 12,
   "pv": 0,
@@ -17,6 +17,7 @@
   "structure": 3,
   "cargoConvertedToInfantry": 2,
   "sua": [
+    { "code": "ART-S1", "explanation": "One on-board Sniper artillery attack per turn." },
     { "code": "IF2", "explanation": "May attack indirectly with a friendly spotter." },
     { "code": "LRM1/1/1", "explanation": "May use the long-range missile weapon profile." },
     {

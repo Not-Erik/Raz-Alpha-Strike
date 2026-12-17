@@ -34,3 +34,7 @@ The mixed fixture adds a conventional infantry/Mech bay carrier and an Omni prox
 ### Phase 2E.5
 
 Offensive and defensive SUAs use the common declaration, attack result and End Phase paths. The mixed fixture provides legal standard, indirect, special-weapon and optional ammunition shots against passive defenses. Point defense that requires player allocation, ECM/ECCM, electronic spotting, sensors and artillery stay gated. The [action audit](Action_Audit.md#phase-2e5-offensive-and-defensive-sua-matrix) tracks remaining interactions.
+
+### Phase 2E.6
+
+The mixed fixture supports ECM/ECCM, active probe inspections, C3 range sharing, TAG, Narc and on-board artillery. See the [SUA matrix](Action_Audit.md#phase-2e6-electronics-and-artillery-matrix) for advanced scenario and reaction dependencies.

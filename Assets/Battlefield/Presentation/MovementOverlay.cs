@@ -12,7 +12,8 @@ namespace AlphaStrike.Battlefield
         private readonly List<Color32> colors = new();
         private readonly List<int> indices = new();
         private readonly Material reachMaterial, routeMaterial;
-        private readonly Mesh reach, locked, preview;
+        private readonly Mesh reach, locked, preview, aura, blast;
+        private readonly Material boundaryMaterial;
         private readonly Transform parent;
 
         internal MovementOverlay(Transform parent)
@@ -24,6 +25,10 @@ namespace AlphaStrike.Battlefield
             reach = Create("Reachable tiles", reachMaterial);
             locked = Create("Locked route", routeMaterial);
             preview = Create("Preview route", routeMaterial);
+            boundaryMaterial = new Material(shader) { renderQueue = routeMaterial.renderQueue + 1 };
+            boundaryMaterial.SetFloat("_InkGain", 1f);
+            aura = Create("ECM coverage", boundaryMaterial);
+            blast = Create("Artillery impact preview", boundaryMaterial);
             for (int i = 0; i < corners.Length; i++)
             {
                 float angle = i * Mathf.PI / 3;
@@ -71,6 +76,56 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        internal void DrawAura(BattlefieldMap map, Hex center, int radius, float step) =>
+            DrawBoundary(aura, map, center, radius, step, new Color32(0x67, 0xEA, 0xFF, 255));
+
+        internal void DrawBlast(BattlefieldMap map, Hex center, int radius, float step) =>
+            DrawBoundary(blast, map, center, radius, step, Ink);
+
+        private void DrawBoundary(Mesh mesh, BattlefieldMap map, Hex center, int radius, float step, Color32 color)
+        {
+            Reset();
+            if (radius > 0)
+                for (int row = 0; row < map.Height; row++)
+                for (int col = 0; col < map.Width; col++)
+                {
+                    var cell = Hex.FromOffset(col, row);
+                    if (cell.Distance(center) > radius) continue;
+                    var position = Position(map, cell, step);
+                    for (int side = 0; side < 6; side++)
+                    {
+                        var neighbor = cell.Neighbor((HexDirection)side);
+                        if (map.Contains(neighbor) && neighbor.Distance(center) <= radius) continue;
+                        int edge = (7 - side) % 6;
+                        var a = position + corners[edge] / 0.99f;
+                        var b = position + corners[(edge + 1) % 6] / 0.99f;
+                        a.y = BoundaryHeight(map, cell, neighbor, (side + 1) % 6) * step + 0.045f;
+                        b.y = BoundaryHeight(map, cell, neighbor, (side + 5) % 6) * step + 0.045f;
+                        var direction = new Vector3(b.x - a.x, 0, b.z - a.z).normalized;
+                        var wing = Vector3.Cross(Vector3.up, direction);
+                        var glow = new Color32(color.r, color.g, color.b, 56);
+                        BoundaryStrip(a, b, direction, wing, 0.074f, glow);
+                        BoundaryStrip(a, b, direction, wing, 0.035f, color);
+                    }
+                }
+            Upload(mesh);
+        }
+
+        private static int BoundaryHeight(BattlefieldMap map, Hex cell, Hex neighbor, int cornerSide)
+        {
+            int level = map[cell].Elevation;
+            if (map.Contains(neighbor)) level = Mathf.Max(level, map[neighbor].Elevation);
+            var other = cell.Neighbor((HexDirection)cornerSide);
+            return map.Contains(other) ? Mathf.Max(level, map[other].Elevation) : level;
+        }
+
+        private void BoundaryStrip(Vector3 a, Vector3 b, Vector3 direction, Vector3 normal, float width, Color32 color)
+        {
+            var wing = normal * width;
+            var cap = direction * width;
+            Quad(a - cap - wing, a - cap + wing, b + cap + wing, b + cap - wing, color);
+        }
+
         internal void DrawFlightPreview(BattlefieldMap map, IReadOnlyList<FlightStep> path, float step, UnitProfile profile) =>
             DrawFlight(preview, map, path, step, profile, true);
 
@@ -111,9 +166,10 @@ namespace AlphaStrike.Battlefield
 
         internal void Dispose()
         {
-            foreach (var mesh in new[] { reach, locked, preview }) Object.Destroy(mesh);
+            foreach (var mesh in new[] { reach, locked, preview, aura, blast }) Object.Destroy(mesh);
             Object.Destroy(reachMaterial);
             Object.Destroy(routeMaterial);
+            Object.Destroy(boundaryMaterial);
         }
 
         private Mesh Create(string name, Material material)

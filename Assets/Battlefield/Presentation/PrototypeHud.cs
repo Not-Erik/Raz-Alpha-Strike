@@ -22,6 +22,9 @@ namespace AlphaStrike.Battlefield
         private readonly RectTransform canvasRect, top, terrain, drawer, drawerScroll, drawerContent, hint;
         private readonly Text turnText, inspection, drawerTitle, hintText, shotText;
         private readonly RectTransform shot;
+        private RectTransform support;
+        private Text supportText;
+        private Button supportTag, supportNarc, supportArtillery, supportProbe, supportSkip, modeEcm, modeEccm, modeSplit;
         private RectTransform overheatRow, battleEnd, weaponRow;
         private Button weaponChoice, heatChoice, flakChoice;
         private Text overheatLabel, battleEndLabel;
@@ -170,6 +173,7 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place((RectTransform)closeDrawer.transform, drawerWidth - touch - 18, 4, touch + 12, touch);
             actions?.Layout(touch);
             LayoutFlightControls();
+            if (support != null) LayoutSupport();
             if (open != Drawer.None) DrawDrawer(keepLogScroll: true);
         }
 
@@ -309,9 +313,11 @@ namespace AlphaStrike.Battlefield
                     : $"\nFLK {p.Allocation.Flak} rolls · {p.FlakPointChance:P1} per FLK point";
                 flak += $" · Avg {outcome.ExpectedDamage:0.00}";
             }
-            string special = p.Mode != WeaponMode.Direct ? $"\n{WeaponLabel(p.Mode)}" : "";
+            string special = p.NetworkRange is { } network ? $"\nC3 range modifier: {network}" : "";
+            if (p.Mode != WeaponMode.Direct) special += $"\n{WeaponLabel(p.Mode)}";
             if (p.Spotter != null) special += $" via {p.Spotter.Definition.Profile.Variant} ({p.IndirectModifier:+0;-0;0} TN)";
             if (p.AmmunitionTolerance > 0) special += $"\nMiss by {p.AmmunitionTolerance} still hits";
+            if (p.NarcBonus) special += "\nNarc +1 damage";
             if (p.MaximumHeat > 0) special += $"\nHT up to {p.MaximumHeat}";
             if (p.DefensiveEffects is { Length: > 0 } defenses) special += $"\nDefense {defenses}";
             SetShotText($"{target} - {p.Distance} hex{(p.Distance == 1 ? "" : "es")} - {p.Range.ToString().ToLowerInvariant()}\n" +
@@ -435,8 +441,75 @@ namespace AlphaStrike.Battlefield
             WeaponMode.Precision => "Precision AC",
             WeaponMode.LrmHeatSeeker => "Heat-seeker LRM",
             WeaponMode.SrmHeatSeeker => "Heat-seeker SRM",
+            WeaponMode.SemiGuidedLrm => "Semi-guided LRM",
+            WeaponMode.SemiGuidedIndirect => "Semi-guided IF",
             _ => mode.ToString()
         };
+
+        internal void ConfigureSupport(Action tag, Action artillery, Action probe, Action narc, Action skip, Action<ElectronicMode> mode)
+        {
+            support = Panel("Electronic and artillery controls");
+            supportText = HudWidgets.Label(support, "Electronic readout", "", 14);
+            supportTag = HudWidgets.Button(support, "Designate TAG", "TAG", tag);
+            supportNarc = HudWidgets.Button(support, "Fire Narc", "Narc", narc);
+            supportArtillery = HudWidgets.Button(support, "Aim artillery", "Artillery", artillery);
+            supportProbe = HudWidgets.Button(support, "Scan with probe", "Probe", probe);
+            supportSkip = HudWidgets.Button(support, "Skip additional actions", "Skip", skip);
+            modeEcm = HudWidgets.Button(support, "Select ECM", "ECM", () => mode(ElectronicMode.Ecm));
+            modeEccm = HudWidgets.Button(support, "Select ECCM", "ECCM", () => mode(ElectronicMode.Eccm));
+            modeSplit = HudWidgets.Button(support, "Split angel ECM", "Split", () => mode(ElectronicMode.Split));
+            support.gameObject.SetActive(false);
+        }
+
+        internal void ShowSupport(string status, string details, bool tag, bool narc, bool artillery, bool probe, ElectronicMode? mode, bool angel, bool skip)
+        {
+            if (support == null) return;
+            var message = status == null ? details ?? "" : details == null ? status : status + "\n" + details;
+            bool changed = supportText.text != message;
+            if (changed) supportText.text = message;
+            SetSupportButton(supportTag, tag, ref changed);
+            SetSupportButton(supportNarc, narc, ref changed);
+            SetSupportButton(supportArtillery, artillery, ref changed);
+            SetSupportButton(supportProbe, probe, ref changed);
+            SetSupportButton(supportSkip, skip, ref changed);
+            SetSupportButton(modeEcm, mode.HasValue && mode != ElectronicMode.Ecm, ref changed);
+            SetSupportButton(modeEccm, mode.HasValue && mode != ElectronicMode.Eccm, ref changed);
+            SetSupportButton(modeSplit, angel && mode.HasValue && mode != ElectronicMode.Split, ref changed);
+            if (changed) LayoutSupport();
+        }
+
+        private static void SetSupportButton(Button button, bool visible, ref bool changed)
+        {
+            if (button.gameObject.activeSelf == visible) return;
+            button.gameObject.SetActive(visible);
+            changed = true;
+        }
+
+        private void LayoutSupport()
+        {
+            const float panelWidth = 282;
+            float rowY = 0;
+            supportText.gameObject.SetActive(!string.IsNullOrEmpty(supportText.text));
+            if (supportText.gameObject.activeSelf)
+            {
+                HudWidgets.Place(supportText.rectTransform, 6, 3, panelWidth - 12, 0);
+                rowY = Mathf.Max(22, supportText.preferredHeight + 6);
+                HudWidgets.Place(supportText.rectTransform, 6, 3, panelWidth - 12, rowY);
+            }
+            float x = 4;
+            foreach (var button in new[] { supportTag, supportNarc, supportArtillery, supportProbe, supportSkip, modeEcm, modeEccm, modeSplit })
+            {
+                if (!button.gameObject.activeSelf) continue;
+                if (x > panelWidth - 94) { x = 4; rowY += touch + 3; }
+                HudWidgets.Place((RectTransform)button.transform, x, rowY + 3, 89, touch);
+                x += 92;
+            }
+            support.gameObject.SetActive(rowY > 0 || x > 4);
+            HudWidgets.Place(support, 10, touch + 58, panelWidth, rowY + (x > 4 ? touch + 6 : 3));
+        }
+
+        internal void ShowProbeScan(UnitState target) =>
+            ShowExplanation($"Probe contact\n{Details(target)}");
 
         internal void ConfigureOverheat(Action<int> change)
         {
@@ -799,6 +872,11 @@ namespace AlphaStrike.Battlefield
             if (profile.IsVtol) text.AppendLine(state.Altitude is { } level ? $"Altitude level {level}" : "Landed");
             text.AppendLine((state.MaxArmor > 0 ? $"Armor {state.Readout.Armor}/{state.MaxArmor} · " : "") +
                 $"Structure {state.Readout.Structure}/{state.MaxStructure}");
+            if (state.NarcMarkedBy.HasValue) text.AppendLine("Narc beacon attached");
+            if (!string.IsNullOrEmpty(definition.Network)) text.AppendLine($"C3 network {definition.Network}");
+            int radius = ElectronicRules.CoverageRadius(state);
+            if (radius > 0) text.AppendLine($"Electronic mode {state.ElectronicMode} · {radius} hexes");
+            if (ElectronicRules.ProbeRadius(state) is var probe && probe > 0) text.AppendLine($"Probe range {probe} hexes");
             text.AppendLine($"Skill {profile.Skill} · Size {profile.Size} · {TacticalUnitCard.MovementStats(state)} · {TacticalUnitCard.TmmStats(state, includeJump: true)}");
             if (definition.Munitions != SpecialMunitions.None) text.AppendLine($"Equipped ammo: {definition.Munitions}");
             text.AppendLine(TacticalUnitCard.DamageStats(state) + (state.TracksHeat ? $" · Overheat {state.Overheat}" : ""));

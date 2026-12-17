@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 
 namespace AlphaStrike.Battlefield
 {
-    public sealed class BattlefieldView : MonoBehaviour
+    public sealed partial class BattlefieldView : MonoBehaviour
     {
         [SerializeField] private TextAsset terrainCatalog;
         [SerializeField] private Shader terrainShader;
@@ -95,6 +95,7 @@ namespace AlphaStrike.Battlefield
                 piece => SelectUnit(piece, Time.unscaledTime), FocusUnit,
                 level => ShowMap(currentSize, 0, level), AdvanceTurnControl, skip => CombatShortcut(skip), CancelTarget);
             hud.ConfigureOverheat(ChangeOverheat);
+            ConfigureSupport();
             hud.ConfigureWeaponChoices(CycleWeaponMode, () => CycleDesignation(true), () => CycleDesignation(false));
             hud.ConfigureBattleEnd(() => ShowMap(currentSize, 0, mixed: mixedScenario));
             hud.ConfigureGroundFixture(ShowGroundFixture);
@@ -198,6 +199,8 @@ namespace AlphaStrike.Battlefield
             units.SetHeatPlayback(animation.Speed);
             units.Turn.AttackResolved += result => combatFeedback.Play(result, units.Find(result.Declaration.Target),
                 units.Find(result.Declaration.Attacker), animation.Speed);
+            units.Turn.ArtilleryImpact += (hex, radius) => combatFeedback.ArtilleryBurst(
+                transform.TransformPoint(MovementOverlay.Position(map, hex, ElevationStep) + Vector3.up * 0.15f), radius, animation.Speed);
             units.Turn.VtolCrashed += state => units.ShowVtolCrash(state, map, animation.Speed, units.Turn.Phase == TurnPhase.Movement);
             units.Turn.UnitDestroyed += state => units.RemoveDestroyed(state, animation.Speed, explosionInk);
             units.Turn.PassengerChanged += state => units.ShowPassengerChange(state, map);
@@ -228,6 +231,7 @@ namespace AlphaStrike.Battlefield
             animation.Tick(Time.unscaledDeltaTime);
             hud.UpdateLayout();
             hud.RefreshActions();
+            RefreshSupport();
             RefreshContactHighlights();
             if (animation.Busy)
             {
@@ -248,7 +252,7 @@ namespace AlphaStrike.Battlefield
                 pan.y = Axis(keys.wKey.isPressed || keys.upArrowKey.isPressed, keys.sKey.isPressed || keys.downArrowKey.isPressed);
                 orbit = Axis(keys.eKey.isPressed, keys.qKey.isPressed) * 90 * Time.unscaledDeltaTime;
                 if (keys.fKey.wasPressedThisFrame) FocusMap();
-                if (escape && !hud.CloseOpenDrawer()) ClearSelection();
+                if (escape && !hud.CloseOpenDrawer() && !CancelSupport()) ClearSelection();
                 var events = UnityEngine.EventSystems.EventSystem.current;
                 if (!escape && !rightInput && (events == null || events.currentSelectedGameObject == null) &&
                     !keys.altKey.isPressed && !keys.leftMetaKey.isPressed && !keys.rightMetaKey.isPressed)
@@ -306,7 +310,8 @@ namespace AlphaStrike.Battlefield
             bool overUi = hud.Contains(position);
             var hovered = overUi ? null : Pick(position, out _);
             var hoveredUnit = overUi ? null : PickUnit(position);
-            if (loadingBay == null && unloadingPassenger == null && !hud.IsOverShot(position))
+            if (supportAim != SupportAim.None && !overUi) PreviewSupport(hoveredUnit?.State.Position ?? hovered, hoveredUnit?.State);
+            else if (supportAim == SupportAim.None && loadingBay == null && unloadingPassenger == null && !hud.IsOverShot(position))
             {
                 if (movement.AttackIntent != PhysicalAttackIntent.None)
                     movement.HoverContact(hoveredUnit?.State, hovered);
@@ -337,6 +342,11 @@ namespace AlphaStrike.Battlefield
             if (animation.Busy || hud.Contains(position)) return false;
             var piece = PickUnit(position);
             var hex = Pick(position, out var renderer);
+            if (supportAim != SupportAim.None)
+            {
+                PickSupport(piece?.State.Position ?? hex, piece?.State);
+                return false;
+            }
             if (loadingBay is { } bay)
             {
                 if (piece != null && units.Turn.Embark(movement.Plan, piece.State, bay) ||
@@ -495,7 +505,7 @@ namespace AlphaStrike.Battlefield
 
         private void NavigateBack()
         {
-            if (hud.CloseOpenDrawer() || movement.ContactPending) return;
+            if (hud.CloseOpenDrawer() || CancelSupport() || movement.ContactPending) return;
             if (loadingBay.HasValue || unloadingPassenger != null)
             {
                 ResetTransportChoice();
@@ -525,7 +535,7 @@ namespace AlphaStrike.Battlefield
         internal PrototypeHud Hud => hud;
 
         private bool Eligible(UnitPiece piece) => piece != null &&
-            (units.Turn.CanMove(piece.State) || units.Turn.IsCombatAttacker(piece.State));
+            (units.Turn.CanMove(piece.State) || units.Turn.IsCombatAttacker(piece.State) || units.Turn.HasSupportAction(piece.State));
 
         private void EnsureActingSelection()
         {
@@ -624,7 +634,7 @@ namespace AlphaStrike.Battlefield
             var attacker = units.Selected.State;
             if (preferLegalWeapon) units.Turn.TryWeaponMode(attacker, piece.State, out weaponMode);
             alternateWeapons = weaponMode != WeaponMode.Direct;
-            for (var mode = WeaponMode.Direct; mode <= WeaponMode.Inferno; mode++)
+            for (var mode = WeaponMode.Direct; mode <= WeaponMode.SemiGuidedIndirect; mode++)
                 if (mode != weaponMode && units.Turn.PreviewAttack(attacker, piece.State, 0, mode: mode).Legal)
                 {
                     alternateWeapons = true;
@@ -679,7 +689,14 @@ namespace AlphaStrike.Battlefield
                 if (committed) facingPointer = null;
                 return committed;
             }
-            if (!turn.IsCombatAttacker(selected.State)) return false;
+            if (!skip && supportAim != SupportAim.None) return ConfirmSupport();
+            if (!turn.IsCombatAttacker(selected.State))
+            {
+                if (!skip || !turn.SkipSupport(selected.State)) return false;
+                ClearShot();
+                EnsureActingSelection();
+                return true;
+            }
             bool accepted = skip ? turn.SkipAttack(selected.State) : physicalSelected
                 ? turn.DeclareMelee(selected.State, shotTarget?.State) : shotTarget != null
                 ? turn.DeclareAttack(selected.State, shotTarget.State, overheat, flakRolls, weaponMode, heatRolls)
@@ -1061,9 +1078,9 @@ namespace AlphaStrike.Battlefield
         internal void CycleWeaponMode()
         {
             if (shotTarget == null || physicalSelected || !alternateWeapons) return;
-            for (int offset = 1; offset <= (int)WeaponMode.Inferno; offset++)
+            for (int offset = 1; offset <= (int)WeaponMode.SemiGuidedIndirect; offset++)
             {
-                var next = (WeaponMode)(((int)weaponMode + offset) % ((int)WeaponMode.Inferno + 1));
+                var next = (WeaponMode)(((int)weaponMode + offset) % ((int)WeaponMode.SemiGuidedIndirect + 1));
                 if (next != WeaponMode.Direct && !units.Turn.PreviewAttack(units.Selected.State, shotTarget.State, 0, mode: next).Legal) continue;
                 weaponMode = next;
                 overheat = 0;
@@ -1119,6 +1136,7 @@ namespace AlphaStrike.Battlefield
 
         private void ClearShot(bool keepTargetCamera = false)
         {
+            CancelSupport();
             if (!keepTargetCamera && targetingZoom is { } previousZoom)
             {
                 targetingZoom = null;

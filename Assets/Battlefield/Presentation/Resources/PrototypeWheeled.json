@@ -15,6 +15,8 @@
   "armor": 4,
   "structure": 3,
   "sua": [
+    { "code": "AECM", "explanation": "Angel ECM. Two suites can operate together or split modes." },
+    { "code": "LPRB", "explanation": "Light active probe with a six-hex range." },
     {
       "code": "BFC",
       "explanation": "Basic fire control. This support vehicle adds +1 to attack TN."

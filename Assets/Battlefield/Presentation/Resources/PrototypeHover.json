@@ -16,6 +16,7 @@
   "armor": 4,
   "structure": 2,
   "sua": [
+    { "code": "CNARC1", "explanation": "Additional short-range attack that attaches a missile guidance beacon." },
     { "code": "RCA", "explanation": "Halves damage from FLK near misses while its reactive armor remains." },
     { "code": "SRM1/1", "explanation": "May use the short-range missile weapon profile." },
     {

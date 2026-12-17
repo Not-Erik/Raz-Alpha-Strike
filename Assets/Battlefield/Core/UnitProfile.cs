@@ -46,6 +46,13 @@ namespace AlphaStrike.Battlefield
             return false;
         }
 
+        internal bool HasAnyAbility(string a, string b, string c = null, string d = null, string e = null, string f = null)
+        {
+            foreach (var tag in Sua)
+                if (tag.Code is { } code && (code == a || code == b || code == c || code == d || code == e || code == f)) return true;
+            return false;
+        }
+
         public bool HasRatedAbility(string code) =>
             RangeAbility(code, WeaponRange.Short).Present || RangeAbility(code, WeaponRange.Medium).Present ||
             RangeAbility(code, WeaponRange.Long).Present;

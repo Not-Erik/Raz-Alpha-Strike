@@ -17,7 +17,7 @@ namespace AlphaStrike.Battlefield
         { Attacker = attacker; Target = target; Building = building; Physical = physical; Weapon = weapon; Overheat = overheat; }
     }
 
-    public sealed class BattleTurn
+    public sealed partial class BattleTurn
     {
         private readonly UnitRoster roster;
         private readonly Func<int> die, combatDie;
@@ -27,6 +27,7 @@ namespace AlphaStrike.Battlefield
         public event Action<UnitState> VtolCrashed;
         public event Action<AttackResult> AttackResolved;
         public event Action<UnitState> PassengerChanged;
+        public event Action<Hex, int> ArtilleryImpact;
         public UnitState DismountCarrier { get; private set; }
         public UnitState FollowingDismount { get; private set; }
         private TransportBay dismountedFrom;
@@ -295,7 +296,13 @@ namespace AlphaStrike.Battlefield
         {
             if (!IsCombatAttacker(attacker) || target == null || !roster.Owns(target))
                 return AttackPreview.Unavailable("Attacker is outside its combat activation.");
-            if (mode != WeaponMode.Indirect) return CombatGeometry.Preview(roster.Map, attacker, target, mode);
+            if (mode is not (WeaponMode.Indirect or WeaponMode.SemiGuidedIndirect))
+            {
+                var direct = CombatGeometry.Preview(roster.Map, attacker, target, mode);
+                if (direct.Range != WeaponRange.Outside && direct.Water == 0)
+                    direct = direct.WithNetworkRange(ElectronicRules.TargetingRange(roster, attacker, target, direct.Range));
+                return ApplyDesignation(attacker, target, direct).WithSpottingPenalty(SpottingPenalty(attacker));
+            }
             if (attacker.Definition.Profile?.HasRatedAbility("IF") != true)
                 return AttackPreview.Unavailable("No indirect fire ability.");
             AttackPreview best = AttackPreview.Unavailable("No eligible friendly spotter has line of sight.");
@@ -305,12 +312,15 @@ namespace AlphaStrike.Battlefield
                 bool attacking = attacks.Exists(attack => attack.Attacker == candidate) ||
                     results.Exists(result => result.Declaration.Attacker == candidate);
                 bool alreadySpotting = spotted.TryGetValue(candidate, out var spottedTarget);
-                if (alreadySpotting ? spottedTarget != target : attacking) continue;
+                if ((alreadySpotting ? spottedTarget != target : attacking) ||
+                    artillerySpots.TryGetValue(candidate, out var point) && !point.Equals(target.Position)) continue;
                 var preview = CombatGeometry.Preview(roster.Map, attacker, target, mode, candidate, HasWeaponDeclaration(candidate));
+                if (preview.Spotter != null) preview = ApplyDesignation(attacker, target,
+                    preview.WithSpotter(candidate, HasWeaponDeclaration(candidate), TagResult(candidate, target)));
                 if (preview.Spotter != null && (best.Spotter == null || preview.Legal && (!best.Legal || preview.Number < best.Number)))
                     best = preview;
             }
-            return best;
+            return best.WithSpottingPenalty(SpottingPenalty(attacker));
         }
 
         private bool HasWeaponDeclaration(UnitState unit) => attacks.Exists(attack => attack.Attacker == unit && !attack.Physical.HasValue) ||
@@ -322,7 +332,8 @@ namespace AlphaStrike.Battlefield
 
         public AttackPreview PreviewAttack(UnitState attacker, UnitState target, int overheat, int? flakRolls = null,
             WeaponMode mode = WeaponMode.Direct, int? heatRolls = null, UnitState spotter = null) =>
-            PreviewWithOverheat(attacker, WeaponPreview(attacker, target, mode, spotter), overheat).WithAllocation(Method, flakRolls, heatRolls: heatRolls);
+            PreviewWithOverheat(attacker, ApplyNarc(attacker, target, WeaponPreview(attacker, target, mode, spotter)), overheat)
+                .WithAllocation(Method, flakRolls, heatRolls: heatRolls);
 
         public AttackPreview PreviewBuilding(UnitState attacker, Hex target, int overheat) =>
             PreviewWithOverheat(attacker, PreviewBuilding(attacker, target), overheat);
@@ -427,6 +438,7 @@ namespace AlphaStrike.Battlefield
         {
             if (!IsCombatAttacker(unit)) return false;
             declared.Add(unit);
+            SkipSupport(unit);
             Logged?.Invoke($"{unit.Team} {unit.Definition.DisplayName} skips its attack at {unit.Position.ToOffset()}.");
             return true;
         }
@@ -440,8 +452,12 @@ namespace AlphaStrike.Battlefield
                 bool available = false;
                 foreach (var unit in roster.Units)
                 {
-                    if (!IsCombatAttacker(unit)) continue;
-                    if (HasLegalCombatAction(unit)) available = true;
+                    if (!IsCombatAttacker(unit))
+                    {
+                        available |= HasSupportAction(unit);
+                        continue;
+                    }
+                    if (HasSupportAction(unit) || HasLegalCombatAction(unit)) available = true;
                     else SkipAttack(unit);
                 }
                 if (available) break;
@@ -472,7 +488,7 @@ namespace AlphaStrike.Battlefield
 
         public bool TryWeaponMode(UnitState attacker, UnitState target, out WeaponMode mode)
         {
-            for (mode = WeaponMode.Direct; mode <= WeaponMode.Inferno; mode++)
+            for (mode = WeaponMode.Direct; mode <= WeaponMode.SemiGuidedIndirect; mode++)
                 if (PreviewAttack(attacker, target, 0, mode: mode).Legal) return true;
             mode = WeaponMode.Direct;
             return false;
@@ -497,15 +513,21 @@ namespace AlphaStrike.Battlefield
                 {
                     bool firing = Array.Exists(batch, attack => attack.Attacker == spotter && !attack.Physical.HasValue);
                     declaration = new AttackDeclaration(declaration.Attacker, declaration.Target,
-                        weapon: declaration.Weapon.WithSpotter(spotter, firing), overheat: declaration.Overheat);
+                        weapon: declaration.Weapon.WithSpotter(spotter, firing, TagResult(spotter, declaration.Target)), overheat: declaration.Overheat);
                     batch[i] = declaration;
                 }
+                if (!declaration.Physical.HasValue && declaration.Target != null)
+                    declaration = new AttackDeclaration(declaration.Attacker, declaration.Target, weapon:
+                        ApplyDesignation(declaration.Attacker, declaration.Target,
+                            ApplyNarc(declaration.Attacker, declaration.Target, declaration.Weapon))
+                            .WithSpottingPenalty(SpottingPenalty(declaration.Attacker)), overheat: declaration.Overheat);
                 var result = AttackResolution.Resolve(declaration, Method, CombatD6);
                 results.Add(result);
                 LogResult(result);
                 damage.Record(result, CombatD6);
                 AttackResolved?.Invoke(result);
             }
+            ResolveArtillery(side);
             ResolveCombatSide?.Invoke(side, Array.AsReadOnly(batch));
             Logged?.Invoke($"{side} completed combat ({batch.Length} declarations). Effects deferred to End.");
             return true;
@@ -537,6 +559,7 @@ namespace AlphaStrike.Battlefield
                     AlliedRoll = EnemyRoll = 0;
                     declared.Clear();
                     spotted.Clear();
+                    ResetSpecialActions();
                     results.Clear();
                     roster.ResetActivations();
                     Logged?.Invoke($"Turn {Number} begins.");

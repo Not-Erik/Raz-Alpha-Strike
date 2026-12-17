@@ -5,10 +5,10 @@ namespace AlphaStrike.Battlefield
     public enum WeaponMode
     {
         Direct, Indirect, Autocannon, LongRangeMissiles, ShortRangeMissiles, Rear, Turret, Torpedo,
-        Precision, LrmHeatSeeker, SrmHeatSeeker, Inferno
+        Precision, LrmHeatSeeker, SrmHeatSeeker, Inferno, SemiGuidedLrm, SemiGuidedIndirect
     }
 
-    public enum SpecialMunitions { None, Precision, HeatSeeker, Inferno }
+    public enum SpecialMunitions { None, Precision, HeatSeeker, Inferno, SemiGuided }
 
     internal readonly struct WeaponDefense
     {
@@ -19,7 +19,8 @@ namespace AlphaStrike.Battlefield
             var profile = attacker.Definition.Profile;
             var enemy = target?.Definition.Profile;
             bool missiles = mode is WeaponMode.Indirect or WeaponMode.LongRangeMissiles or WeaponMode.ShortRangeMissiles or
-                WeaponMode.LrmHeatSeeker or WeaponMode.SrmHeatSeeker or WeaponMode.Inferno ||
+                WeaponMode.LrmHeatSeeker or WeaponMode.SrmHeatSeeker or WeaponMode.Inferno or
+                WeaponMode.SemiGuidedLrm or WeaponMode.SemiGuidedIndirect ||
                 mode == WeaponMode.Direct && (profile.HasRatedAbility("IF") || profile.HasRatedAbility("LRM") || profile.HasRatedAbility("SRM"));
             bool ballistic = missiles || (mode is WeaponMode.Autocannon or WeaponMode.Precision) || mode == WeaponMode.Direct &&
                 (profile.HasRatedAbility("AC") || profile.HasRatedAbility("FLK") || profile.HasRatedAbility("IATM"));
@@ -28,7 +29,7 @@ namespace AlphaStrike.Battlefield
             Reflective = target.HasArmorAbility("RFA") && !profile.HasAbility("REL");
             Energy = profile.HasAbility("ENE");
             PiercingEnergy = profile.HasAbility("REL");
-            Shield = mode != WeaponMode.Indirect && enemy?.HasAbility("SHLD") == true;
+            Shield = mode is not (WeaponMode.Indirect or WeaponMode.SemiGuidedIndirect) && enemy?.HasAbility("SHLD") == true;
             Missile = missiles && (front && enemy?.HasAbility("AMS") == true || enemy?.HasTurretAbility("AMS") == true);
             FireResistant = enemy?.HasAbility("FR") == true;
             HeatScale = target?.TracksHeat == true;

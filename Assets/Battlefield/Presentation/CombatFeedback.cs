@@ -28,6 +28,20 @@ namespace AlphaStrike.Battlefield
                 StartCoroutine(Impact(attacker, result.SelfDamage, rate));
         }
 
+        internal void ArtilleryBurst(Vector3 position, int radius, PlaybackSpeed playback)
+        {
+            if (playback == PlaybackSpeed.Instant) return;
+            float rate = playback == PlaybackSpeed.Double ? 2 : playback == PlaybackSpeed.Quadruple ? 4 : 1;
+            Emit(flash, position, Vector3.zero, 0.2f / rate, 0.75f + radius * 0.2f, new Color(1, 0.83f, 0.54f));
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * Mathf.PI / 4;
+                Vector3 direction = new(Mathf.Cos(angle), 0.6f, Mathf.Sin(angle));
+                Emit(smoke, position + direction * 0.18f, direction * (0.85f * rate), 0.7f / rate,
+                    0.38f + radius * 0.12f, new Color(0.49f, 0.41f, 0.35f, 0.7f));
+            }
+        }
+
         internal void Clear()
         {
             StopAllCoroutines();

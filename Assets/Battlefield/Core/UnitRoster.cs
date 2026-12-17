@@ -17,6 +17,8 @@ namespace AlphaStrike.Battlefield
         public UnitProfile Profile { get; }
         public TransportCapacity Transport { get; }
         public SpecialMunitions Munitions { get; }
+        public string Network { get; }
+        public IReadOnlyList<ArtilleryProfile> Artillery { get; }
 
         public DamagePotential PrintedWeaponDamage(WeaponRange range) => DamagePotential.Parse(range switch
         {
@@ -27,7 +29,7 @@ namespace AlphaStrike.Battlefield
         });
 
         public UnitDefinition(string id, string displayName, int groundMove = 0, UnitProfile profile = null, int jumpMove = 0, decimal cargoConvertedToInfantry = 0,
-            SpecialMunitions munitions = SpecialMunitions.None)
+            SpecialMunitions munitions = SpecialMunitions.None, string network = null)
         {
             if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(displayName))
                 throw new ArgumentException("Unit definitions require an ID and display name.");
@@ -38,6 +40,8 @@ namespace AlphaStrike.Battlefield
             Profile = profile;
             Transport = new TransportCapacity(profile, cargoConvertedToInfantry);
             Munitions = munitions;
+            Network = network;
+            Artillery = ArtilleryProfile.From(profile);
             Id = id;
             DisplayName = displayName;
         }
@@ -52,6 +56,8 @@ namespace AlphaStrike.Battlefield
         private readonly List<UnitState> passengers = new();
         public IReadOnlyList<UnitState> Passengers { get; }
         public UnitState Carrier { get; private set; }
+        public ElectronicMode ElectronicMode { get; internal set; }
+        public Team? NarcMarkedBy { get; internal set; }
         public TransportBay Bay { get; private set; }
         public bool DroppedThisTurn { get; private set; }
         internal bool LoadedThisTurn { get; private set; }
@@ -227,7 +233,7 @@ namespace AlphaStrike.Battlefield
         public DamagePotential AbilityDamage(string code, WeaponRange range) =>
             EffectiveWeaponDamage(Definition.Profile?.RangeAbility(code, range) ?? default);
 
-        private DamagePotential EffectiveWeaponDamage(DamagePotential printed)
+        internal DamagePotential EffectiveWeaponDamage(DamagePotential printed)
         {
             int hits = Readout.Received(CriticalKind.Weapon);
             if (Definition.Profile?.IsVehicle != true || Readout.Received(CriticalKind.Engine) == 0)

@@ -17,7 +17,8 @@ namespace AlphaStrike.Battlefield
         public int Skill { get; }
         public int Attacker { get; }
         public int Target { get; }
-        public int DistanceModifier { get; }
+        public int DistanceModifier { get; private set; }
+        public WeaponRange? NetworkRange { get; private set; }
         public int Woods { get; }
         public int Cover { get; }
         public int Water { get; }
@@ -30,6 +31,8 @@ namespace AlphaStrike.Battlefield
         public WeaponMode Mode { get; private set; }
         public UnitState Spotter { get; private set; }
         public int IndirectModifier { get; private set; }
+        public int SpottingPenalty { get; private set; }
+        public bool NarcBonus { get; private set; }
         internal WeaponDefense Defense { get; private set; }
         public int AmmunitionTolerance { get; private set; }
         public string DefensiveEffects => Defense.Labels.TrimStart();
@@ -48,7 +51,7 @@ namespace AlphaStrike.Battlefield
         public Hex? CoverBuilding { get; }
         public int RearBonus { get; }
         public bool HalveDamage { get; }
-        public int Number => IndirectModifier + Secondary + Skill + Attacker + Target + DistanceModifier + Woods + Cover + Water;
+        public int Number => SpottingPenalty + IndirectModifier + Secondary + Skill + Attacker + Target + DistanceModifier + Woods + Cover + Water;
         public int Hits => Legal ? CombatGeometry.SuccessfulRolls(Number) : 0;
 
         internal AttackPreview(string reason, int distance, WeaponRange range, int skill, int attacker, int target,
@@ -94,7 +97,7 @@ namespace AlphaStrike.Battlefield
         internal AttackPreview WithOverheat(int points)
         {
             var copy = this;
-            if (Damage.Minimal) copy.minimalBonus = points;
+            if (Damage.Minimal) copy.minimalBonus += points;
             else copy.Damage = new DamagePotential(Damage.Points + points);
             return copy;
         }
@@ -116,11 +119,34 @@ namespace AlphaStrike.Battlefield
             return copy;
         }
 
-        internal AttackPreview WithSpotter(UnitState spotter, bool firing)
+        internal AttackPreview WithSpottingPenalty(int penalty)
+        {
+            var copy = this;
+            copy.SpottingPenalty = penalty;
+            return copy;
+        }
+
+        internal AttackPreview WithNarcBonus()
+        {
+            if (NarcBonus || HeatOnly || !Damage.Present) return this;
+            var copy = WithOverheat(1);
+            copy.NarcBonus = true;
+            return copy;
+        }
+
+        internal AttackPreview WithNetworkRange(WeaponRange range)
+        {
+            var copy = this;
+            if (range < Range) { copy.DistanceModifier = (int)range * 2; copy.NetworkRange = range; }
+            return copy;
+        }
+
+        internal AttackPreview WithSpotter(UnitState spotter, bool firing, bool? tagged = null)
         {
             var copy = this;
             copy.Spotter = spotter;
-            copy.IndirectModifier = 1 + CombatGeometry.AttackerMovementModifier(spotter) + (firing ? 1 : 0);
+            copy.IndirectModifier = 1 + (tagged == true ? 0 : CombatGeometry.AttackerMovementModifier(spotter) +
+                (firing || tagged == false ? 1 : 0));
             return copy;
         }
 
@@ -283,11 +309,11 @@ namespace AlphaStrike.Battlefield
         }
 
         public static AttackPreview Preview(BattlefieldMap map, UnitState attacker, UnitState target,
-            WeaponMode mode = WeaponMode.Direct, UnitState spotter = null, bool spotterFiring = false)
+            WeaponMode mode = WeaponMode.Direct, UnitState spotter = null, bool spotterFiring = false, bool targetingOnly = false)
         {
             if (target == null || attacker == null || target.Team == attacker.Team || target.Carrier != null || target.IsDestroyed || target.Definition.Profile == null)
                 return AttackPreview.Unavailable("Select an opposing unit.");
-            return Evaluate(map, attacker, target.Position, target, false, mode, spotter, spotterFiring);
+            return Evaluate(map, attacker, target.Position, target, false, mode, spotter, spotterFiring, targetingOnly);
         }
 
         public static AttackPreview PreviewBuilding(BattlefieldMap map, UnitState attacker, Hex target)
@@ -298,7 +324,7 @@ namespace AlphaStrike.Battlefield
         }
 
         private static AttackPreview Evaluate(BattlefieldMap map, UnitState attacker, Hex target, UnitState unit, bool building,
-            WeaponMode mode = WeaponMode.Direct, UnitState spotter = null, bool spotterFiring = false)
+            WeaponMode mode = WeaponMode.Direct, UnitState spotter = null, bool spotterFiring = false, bool targetingOnly = false)
         {
             var profile = attacker?.Definition.Profile;
             if (profile == null || !map.Contains(attacker.Position) || !map.Contains(target))
@@ -308,7 +334,7 @@ namespace AlphaStrike.Battlefield
             if (attacker.Movement == MovementMode.Sprint)
                 return AttackPreview.Unavailable("A sprinting unit cannot attack.");
 
-            if ((uint)mode > (uint)WeaponMode.Inferno) return AttackPreview.Unavailable("Unknown weapon mode.");
+            if ((uint)mode > (uint)WeaponMode.SemiGuidedIndirect) return AttackPreview.Unavailable("Unknown weapon mode.");
             var targetProfile = unit?.Definition.Profile;
             if (mode == WeaponMode.Torpedo && (map[attacker.Position].TerrainId != "water" || map[target].TerrainId != "water" ||
                 attacker.Airborne || unit.Airborne))
@@ -317,6 +343,7 @@ namespace AlphaStrike.Battlefield
                 {
                     WeaponMode.Precision => SpecialMunitions.Precision,
                     WeaponMode.Inferno => SpecialMunitions.Inferno,
+                    WeaponMode.SemiGuidedLrm or WeaponMode.SemiGuidedIndirect => SpecialMunitions.SemiGuided,
                     _ => SpecialMunitions.HeatSeeker
                 }))) return AttackPreview.Unavailable("The unit did not equip this ammunition at setup.");
             string code = WeaponCode(mode);
@@ -324,7 +351,8 @@ namespace AlphaStrike.Battlefield
             int distance = attacker.Position.Distance(target);
             var sight = Trace(map, attacker.Position, target, building, profile, targetProfile, attacker.Altitude, unit?.Altitude,
                 torpedo: mode == WeaponMode.Torpedo);
-            if (mode == WeaponMode.Indirect)
+            bool indirect = mode is WeaponMode.Indirect or WeaponMode.SemiGuidedIndirect;
+            if (indirect)
             {
                 if (spotter == null || spotter == attacker || spotter.Team != attacker.Team || !spotter.CanAttack ||
                     spotter.Movement == MovementMode.Sprint || spotter.Position.Distance(target) > 21)
@@ -345,6 +373,11 @@ namespace AlphaStrike.Battlefield
             var flak = mode == WeaponMode.Direct && unit?.QualifiesForFlak == true ? attacker.AbilityDamage("FLK", range) : default;
             var heat = mode == WeaponMode.Direct && !building ? attacker.AbilityDamage("HT", range) : default;
             if (mode == WeaponMode.Inferno) { heat = potential; potential = default; }
+            if (mode == WeaponMode.SemiGuidedIndirect)
+            {
+                var lrm = attacker.AbilityDamage("LRM", WeaponRange.Long);
+                if (lrm.Points < potential.Points || lrm.Points == 0 && potential.Minimal && !lrm.Minimal) potential = lrm;
+            }
             bool heatOnly = !potential.Present && heat.Present && !building;
             if (heatOnly) { flak = default; rear = 0; }
             int attackModifier = AttackerMovementModifier(attacker);
@@ -360,7 +393,7 @@ namespace AlphaStrike.Battlefield
                 bool inArc = !profile.HasFacing || InArc(attacker.Position, attacker.Facing, target);
                 if (mode == WeaponMode.Rear ? inArc : !inArc && mode != WeaponMode.Turret) reason = "Outside firing arc.";
                 else if (range == WeaponRange.Outside) reason = "Beyond weapon range.";
-                else if (!potential.Present && !heatOnly)
+                else if (!targetingOnly && !potential.Present && !heatOnly)
                     reason = "No weapon damage at this range.";
             }
             var defense = new WeaponDefense(attacker, unit, mode, unit != null &&
@@ -374,15 +407,15 @@ namespace AlphaStrike.Battlefield
                 WeaponMode.LrmHeatSeeker or WeaponMode.SrmHeatSeeker when unit.Readout.Heat != HeatStage.Cool => 2,
                 _ => 0
             };
-            if (mode == WeaponMode.Indirect) return preview.WithSpotter(spotter, spotterFiring);
+            if (indirect) return preview.WithSpotter(spotter, spotterFiring);
             return preview.WithAmmunitionTolerance(tolerance);
         }
 
         private static string WeaponCode(WeaponMode mode) => mode switch
         {
-            WeaponMode.Indirect => "IF",
+            WeaponMode.Indirect or WeaponMode.SemiGuidedIndirect => "IF",
             WeaponMode.Autocannon or WeaponMode.Precision => "AC",
-            WeaponMode.LongRangeMissiles or WeaponMode.LrmHeatSeeker => "LRM",
+            WeaponMode.LongRangeMissiles or WeaponMode.LrmHeatSeeker or WeaponMode.SemiGuidedLrm => "LRM",
             WeaponMode.ShortRangeMissiles or WeaponMode.SrmHeatSeeker or WeaponMode.Inferno => "SRM",
             WeaponMode.Rear => "REAR",
             WeaponMode.Turret => "TUR",
@@ -441,23 +474,23 @@ namespace AlphaStrike.Battlefield
 
         public static Sight Trace(BattlefieldMap map, Hex from, Hex to, bool targetBuilding = false,
             UnitProfile attackerProfile = null, UnitProfile targetProfile = null,
-            int? attackerAltitude = null, int? targetAltitude = null, bool torpedo = false)
+            int? attackerAltitude = null, int? targetAltitude = null, bool torpedo = false, bool targetPoint = false)
         {
             if (!map.Contains(from) || !map.Contains(to)) return new Sight("Outside battlefield.");
             Tile a = map[from], b = map[to];
             int targetLevel = targetAltitude ?? GroundMovement.Level(b, targetProfile);
             long aEye = (long)(attackerAltitude ?? GroundMovement.Level(a, attackerProfile)) + (attackerProfile?.Height ?? 2);
-            long bEye = (long)targetLevel + (targetBuilding ? b.BuildingHeight : targetProfile?.Height ?? 2);
+            long bEye = (long)targetLevel + (targetPoint ? 1 : targetBuilding ? b.BuildingHeight : targetProfile?.Height ?? 2);
             if (torpedo)
             {
                 aEye = Math.Min(aEye, a.WaterSurface);
                 bEye = Math.Min(bEye, b.WaterSurface);
             }
             bool submerged = a.TerrainId == "water" && aEye <= a.WaterSurface;
-            bool targetUnder = !targetBuilding && b.TerrainId == "water" && bEye <= b.WaterSurface;
+            bool targetUnder = !targetPoint && !targetBuilding && b.TerrainId == "water" && bEye <= b.WaterSurface;
             bool targetWet = !targetBuilding && !targetAltitude.HasValue && (torpedo ? b.TerrainId == "water" :
                 GroundMovement.WaterDepth(b, targetProfile) > 0);
-            bool canTakeCover = !targetBuilding && !targetAltitude.HasValue && (targetProfile?.IsMech ?? true);
+            bool canTakeCover = !targetPoint && !targetBuilding && !targetAltitude.HasValue && (targetProfile?.IsMech ?? true);
             if ((targetUnder && !submerged) || (submerged && (!targetWet || a.WaterSurface != b.WaterSurface)))
                 return new Sight("Water surface blocks line of sight.");
             if (from.Distance(to) == 1 && a.BuildingHeight > 0 && b.BuildingHeight > 0 &&
@@ -552,6 +585,16 @@ namespace AlphaStrike.Battlefield
             (height >= aEye && height >= bEye) ||
             (cell.Distance(from) == 1 && height >= aEye) ||
             (cell.Distance(to) == 1 && height >= bEye);
+
+        internal static bool AnyOnLine(BattlefieldMap map, Hex from, Hex to, Func<Hex, bool> predicate)
+        {
+            if (predicate(from) || predicate(to)) return true;
+            var (x, z) = from.ToPlane();
+            var (tx, tz) = to.ToPlane();
+            foreach (var cell in Candidates(map, from, to))
+                if (Clip(cell, x, z, tx - x, tz - z, out _, out _, out _) && predicate(cell)) return true;
+            return false;
+        }
 
         private static IEnumerable<Hex> Candidates(BattlefieldMap map, Hex from, Hex to)
         {

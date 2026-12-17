@@ -12,7 +12,7 @@ namespace AlphaStrike.Battlefield
             public string explanation;
         }
 
-        [SerializeField] private string id, name, variant, shortDamage, mediumDamage, longDamage;
+        [SerializeField] private string id, name, variant, shortDamage, mediumDamage, longDamage, network;
         [SerializeField] private int groundMove, jumpMove, pv, skill, size, tmm, overheat, armor, structure;
         [SerializeField] private bool jumpCapable;
         [SerializeField] private float cargoConvertedToInfantry;
@@ -30,7 +30,7 @@ namespace AlphaStrike.Battlefield
                 data.shortDamage, data.mediumDamage, data.longDamage, data.overheat, data.armor, data.structure,
                 Convert(data.sua), Convert(data.spa), data.motive);
             return new UnitDefinition(data.id, data.name, data.groundMove, profile, jumpMove: data.jumpCapable ? data.groundMove : data.jumpMove,
-                cargoConvertedToInfantry: (decimal)data.cargoConvertedToInfantry, munitions: data.munitions);
+                cargoConvertedToInfantry: (decimal)data.cargoConvertedToInfantry, munitions: data.munitions, network: data.network);
         }
 
         private static AbilityTag[] Convert(Tag[] tags) =>
