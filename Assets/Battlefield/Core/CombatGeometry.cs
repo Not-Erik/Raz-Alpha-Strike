@@ -20,6 +20,7 @@ namespace AlphaStrike.Battlefield
         public int Water { get; }
         public int Secondary { get; }
         public DamagePotential Damage { get; }
+        public bool AirborneTarget { get; }
         public bool SubmergedTarget { get; }
         public bool PartiallySubmerged { get; }
         public Hex? CoverBuilding { get; }
@@ -30,7 +31,7 @@ namespace AlphaStrike.Battlefield
 
         internal AttackPreview(string reason, int distance, WeaponRange range, int skill, int attacker, int target,
             int rangeModifier, int woods, int cover, int water, DamagePotential damage = default,
-            bool submergedTarget = false, int rearBonus = 0, bool halveDamage = false, int secondary = 0, bool partiallySubmerged = false, Hex? coverBuilding = null, int minimalBonus = 0)
+            bool submergedTarget = false, int rearBonus = 0, bool halveDamage = false, int secondary = 0, bool partiallySubmerged = false, Hex? coverBuilding = null, int minimalBonus = 0, bool airborneTarget = false)
         {
             this.minimalBonus = minimalBonus;
             Reason = reason;
@@ -44,6 +45,7 @@ namespace AlphaStrike.Battlefield
             Cover = cover;
             Water = water;
             Damage = damage;
+            AirborneTarget = airborneTarget;
             SubmergedTarget = submergedTarget;
             PartiallySubmerged = partiallySubmerged;
             CoverBuilding = coverBuilding;
@@ -55,12 +57,12 @@ namespace AlphaStrike.Battlefield
         internal AttackPreview Allocate(int points, int secondary) =>
             new AttackPreview(Number + secondary > 12 ? "Target number exceeds 12." : Reason,
                 Distance, Range, Skill, Attacker, Target, DistanceModifier, Woods, Cover, Water,
-                new DamagePotential(points), SubmergedTarget, RearBonus, HalveDamage, secondary, PartiallySubmerged, CoverBuilding);
+                new DamagePotential(points), SubmergedTarget, RearBonus, HalveDamage, secondary, PartiallySubmerged, CoverBuilding, airborneTarget: AirborneTarget);
 
         internal AttackPreview WithOverheat(int points) =>
             new AttackPreview(Reason, Distance, Range, Skill, Attacker, Target, DistanceModifier, Woods, Cover, Water,
                 Damage.Minimal ? Damage : new DamagePotential(Damage.Points + points), SubmergedTarget,
-                RearBonus, HalveDamage, Secondary, PartiallySubmerged, CoverBuilding, Damage.Minimal ? points : 0);
+                RearBonus, HalveDamage, Secondary, PartiallySubmerged, CoverBuilding, Damage.Minimal ? points : 0, AirborneTarget);
 
         private readonly int minimalBonus;
         internal int BonusDamage => RearBonus + minimalBonus;
@@ -179,8 +181,8 @@ namespace AlphaStrike.Battlefield
 
             int distance = attacker.Position.Distance(target);
             var targetProfile = unit?.Definition.Profile;
-            var sight = Trace(map, attacker.Position, target, building, profile, targetProfile);
-            int depth = building ? 0 : GroundMovement.WaterDepth(map[target], targetProfile);
+            var sight = Trace(map, attacker.Position, target, building, profile, targetProfile, attacker.Altitude, unit?.Altitude);
+            int depth = building || unit.Airborne ? 0 : GroundMovement.WaterDepth(map[target], targetProfile);
             bool submerged = depth > 0 && depth >= targetProfile.Height;
             bool halve = sight.Underwater && depth > 0 && !profile.HasAbility("ENE");
             int rear = building ? 0 : RearBonus(unit, attacker.Position);
@@ -204,7 +206,7 @@ namespace AlphaStrike.Battlefield
             }
             return new AttackPreview(reason, distance, range, profile.Skill, attackModifier, targetModifier,
                 rangeModifier, woods, cover, water, potential, submerged, rear, halve,
-                partiallySubmerged: depth > 0 && !submerged, coverBuilding: sight.CoverBuilding);
+                partiallySubmerged: depth > 0 && !submerged, coverBuilding: sight.CoverBuilding, airborneTarget: unit?.Airborne == true);
         }
 
         internal static bool HasAbility(UnitProfile profile, string code) => profile?.HasAbility(code) == true;
@@ -220,7 +222,9 @@ namespace AlphaStrike.Battlefield
             return rear > Math.Sqrt(3) * Math.Abs(side) + EdgeTolerance ? 1 : 0;
         }
 
-        internal static int TargetModifier(UnitState unit) => !unit.CanMove ? -4 :
+        internal static int TargetModifier(UnitState unit) => MovementTargetModifier(unit) + (unit.Airborne ? 1 : 0);
+
+        private static int MovementTargetModifier(UnitState unit) => !unit.CanMove ? -4 :
             unit.Movement == MovementMode.Standstill || unit.Movement == MovementMode.Minimum ? 0 :
             unit.Movement == MovementMode.Jump ?
                 unit.JumpTmm + 1 + unit.Definition.Profile.JumpTmmAdjustment : unit.GroundTmm;
@@ -241,17 +245,18 @@ namespace AlphaStrike.Battlefield
         private static long Top(Tile tile) => (long)tile.Elevation + Math.Max(tile.BuildingHeight, tile.TerrainId == "woods" ? 2 : 0);
 
         public static Sight Trace(BattlefieldMap map, Hex from, Hex to, bool targetBuilding = false,
-            UnitProfile attackerProfile = null, UnitProfile targetProfile = null)
+            UnitProfile attackerProfile = null, UnitProfile targetProfile = null,
+            int? attackerAltitude = null, int? targetAltitude = null)
         {
             if (!map.Contains(from) || !map.Contains(to)) return new Sight("Outside battlefield.");
             Tile a = map[from], b = map[to];
-            int targetLevel = GroundMovement.Level(b, targetProfile);
-            long aEye = (long)GroundMovement.Level(a, attackerProfile) + (attackerProfile?.Height ?? 2);
+            int targetLevel = targetAltitude ?? GroundMovement.Level(b, targetProfile);
+            long aEye = (long)(attackerAltitude ?? GroundMovement.Level(a, attackerProfile)) + (attackerProfile?.Height ?? 2);
             long bEye = (long)targetLevel + (targetBuilding ? b.BuildingHeight : targetProfile?.Height ?? 2);
             bool submerged = a.TerrainId == "water" && aEye <= a.WaterSurface;
             bool targetUnder = !targetBuilding && b.TerrainId == "water" && bEye <= b.WaterSurface;
-            bool targetWet = !targetBuilding && GroundMovement.WaterDepth(b, targetProfile) > 0;
-            bool canTakeCover = !targetBuilding && (targetProfile?.IsMech ?? true);
+            bool targetWet = !targetBuilding && !targetAltitude.HasValue && GroundMovement.WaterDepth(b, targetProfile) > 0;
+            bool canTakeCover = !targetBuilding && !targetAltitude.HasValue && (targetProfile?.IsMech ?? true);
             if ((targetUnder && !submerged) || (submerged && (!targetWet || a.WaterSurface != b.WaterSurface)))
                 return new Sight("Water surface blocks line of sight.");
             if (from.Distance(to) == 1 && a.BuildingHeight > 0 && b.BuildingHeight > 0 &&
@@ -275,7 +280,7 @@ namespace AlphaStrike.Battlefield
                 }
             }
 
-            var initial = new Interference { WoodsModifier = b.TerrainId == "woods",
+            var initial = new Interference { WoodsModifier = !targetAltitude.HasValue && b.TerrainId == "woods",
                 Cover = canTakeCover && targetWet && !targetUnder };
             foreach (var cell in crossed)
             {

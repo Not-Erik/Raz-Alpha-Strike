@@ -45,7 +45,9 @@ namespace AlphaStrike.Battlefield
         private float userScale, touch, width, height, drawerWidth, drawerCursor;
         private int screenWidth, screenHeight;
         private float screenDpi;
-        private RectTransform movementBar;
+        private RectTransform movementBar, flightBar;
+        private Button flightDown, flightLand, flightUp;
+        private Text flightCaption;
         private Button undoButton;
         private const string ScaleSetting = "AlphaStrike.TacticalUiScale";
 
@@ -163,6 +165,7 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(drawerTitle.rectTransform, 10, 0, drawerWidth - touch - 30, topHeight);
             HudWidgets.Place((RectTransform)closeDrawer.transform, drawerWidth - touch - 18, 4, touch + 12, touch);
             actions?.Layout(touch);
+            LayoutFlightControls();
             if (open != Drawer.None) DrawDrawer();
         }
 
@@ -238,8 +241,8 @@ namespace AlphaStrike.Battlefield
         {
             var profile = card.State?.Definition.Profile;
             if (turn != null) actions?.Refresh(turn.Phase, card.State?.JumpMove > 0,
-                profile?.AllowsPhysical(PhysicalAttackIntent.Standard) == true ||
-                profile?.AllowsPhysical(PhysicalAttackIntent.Mel) == true,
+                card.State != null && !card.State.Airborne && !card.State.UsedVtolMovement &&
+                (profile?.AllowsPhysical(PhysicalAttackIntent.Standard) == true || profile?.AllowsPhysical(PhysicalAttackIntent.Mel) == true),
                 turn.CanMove(card.State) || turn.IsCombatAttacker(card.State));
         }
         internal bool PressAction(int number) => actions?.Press(number) == true;
@@ -261,12 +264,14 @@ namespace AlphaStrike.Battlefield
             };
         }
 
-        internal void RecordMovement(UnitState unit, Hex from, int edges)
+        internal void RecordMovement(UnitState unit, Hex from, int edges, int? flightCost = null)
         {
             var (fc, fr) = from.ToOffset();
             var (tc, tr) = unit.Position.ToOffset();
-            string movement = edges == 0 ? $"held ({fc},{fr})" : $"({fc},{fr}) → ({tc},{tr})  /  {edges} hex steps";
-            RecordEvent($"{unit.Definition.DisplayName} · {unit.Team}\n{unit.Movement}  /  {movement}  /  {unit.Facing}");
+            string movement = flightCost.HasValue ? $"({fc},{fr}) → ({tc},{tr})  /  {edges} horizontal  /  {flightCost}″" :
+                edges == 0 ? $"held ({fc},{fr})" : $"({fc},{fr}) → ({tc},{tr})  /  {edges} hex steps";
+            string level = unit.Definition.Profile?.IsVtol == true ? unit.Altitude is { } altitude ? $"  /  Level {altitude}" : "  /  Landed" : "";
+            RecordEvent($"{unit.Definition.DisplayName} · {unit.Team}\n{unit.Movement}  /  {movement}  /  {unit.Facing}{level}");
         }
 
         internal void ShowShot(string target, AttackPreview? preview)
@@ -282,7 +287,7 @@ namespace AlphaStrike.Battlefield
                 ? p.Damage.Minimal ? $"{p.MinimumDamageOnHit}–{p.MaximumDamage} (0*)" : p.MaximumDamage.ToString()
                 : $"{p.MinimumDamage(turn.Method)}–{p.MaximumDamage}";
             SetShotText($"{target} - {p.Distance} hex{(p.Distance == 1 ? "" : "es")} - {p.Range.ToString().ToLowerInvariant()}\n" +
-                $"SK {p.Skill}  Att {p.Attacker:+0;-0;0}  Tgt {p.Target:+0;-0;0}  Rng +{p.DistanceModifier}\n" +
+                $"SK {p.Skill}  Att {p.Attacker:+0;-0;0}  Tgt {p.Target:+0;-0;0}{(p.AirborneTarget ? " (Airborne +1)" : "")}  Rng +{p.DistanceModifier}\n" +
                 $"Woods +{p.Woods}  Cover +{p.Cover}  Water +{p.Water}\n" +
                 $"TN {p.Number}  •  {odds}  •  Damage {damage}" +
                 (p.Legal ? "" : $"\n{p.Reason}"));
@@ -676,6 +681,7 @@ namespace AlphaStrike.Battlefield
             text.AppendLine($"{TacticalUnitCard.UnitType(profile)} · {state.Team} · PV {profile.Pv}");
             if (profile.IsPrototype) text.AppendLine("Prototype values. No official variant statistics are claimed.");
             text.AppendLine($"Hex ({column},{row}) · {state.Facing}");
+            if (profile.IsVtol) text.AppendLine(state.Altitude is { } level ? $"Altitude level {level}" : "Landed");
             text.AppendLine($"Armor {state.Readout.Armor}/{state.MaxArmor} · Structure {state.Readout.Structure}/{state.MaxStructure}");
             text.AppendLine($"Skill {profile.Skill} · Size {profile.Size} · {TacticalUnitCard.MovementStats(state, " hex")} · {TacticalUnitCard.TmmStats(state, includeJump: true)}");
             text.AppendLine(TacticalUnitCard.DamageStats(state) + (state.TracksHeat ? $" · Overheat {state.Overheat}" : ""));
@@ -689,6 +695,46 @@ namespace AlphaStrike.Battlefield
             foreach (var tag in profile.Sua) text.AppendLine($"SUA {tag.Code} — {tag.Explanation}");
             foreach (var tag in profile.Spa) text.AppendLine($"SPA {tag.Code} — {tag.Explanation}");
             return text.ToString();
+        }
+
+        internal void CreateFlightControls(Action<int> altitude, Action landing)
+        {
+            flightBar = Panel("VTOL altitude controls");
+            HudWidgets.Anchor(flightBar, 0.5f, 0);
+            flightDown = HudWidgets.Button(flightBar, "Lower altitude", "−", () => altitude(-1));
+            flightLand = HudWidgets.Button(flightBar, "Toggle landing", "", landing, Amber);
+            flightUp = HudWidgets.Button(flightBar, "Raise altitude", "+", () => altitude(1));
+            flightCaption = flightLand.GetComponentInChildren<Text>();
+            flightCaption.fontSize = 13;
+            flightBar.gameObject.SetActive(false);
+            LayoutFlightControls();
+        }
+
+        internal void ShowFlightPlan(MovementPlan plan, Hex? hover = null)
+        {
+            bool visible = plan?.IsFlight == true;
+            flightBar.gameObject.SetActive(visible);
+            if (!visible) return;
+            string mode = plan.FlightAltitude is { } level ? $"Level {level}" : "Land";
+            bool unsafeLanding = hover.HasValue ? plan.IsUnsafeFlightLanding(hover.Value) : plan.CrashLanding;
+            int cost = hover.HasValue ? plan.FlightCost(hover.Value) : plan.LockedCost;
+            flightCaption.text = $"{(unsafeLanding ? "Crash landing" : mode)} · {cost}″";
+            flightCaption.color = unsafeLanding ? HudWidgets.Damage : Amber;
+            flightDown.interactable = plan.CanSetFlightAltitude(plan.FlightLevel - 1);
+            flightUp.interactable = plan.CanSetFlightAltitude(plan.FlightLevel + 1);
+            flightLand.interactable = plan.CanSetFlightAltitude(plan.FlightAltitude.HasValue ? null :
+                plan.FlightDestination.Value.Altitude ?? plan.FlightLevel + 1);
+        }
+
+        private void LayoutFlightControls()
+        {
+            if (flightBar == null) return;
+            const float labelWidth = 132;
+            flightBar.sizeDelta = new Vector2(2 * touch + labelWidth + 16, touch + 8);
+            flightBar.anchoredPosition = new Vector2(0, 23 + touch);
+            HudWidgets.Place((RectTransform)flightDown.transform, 4, 4, touch, touch);
+            HudWidgets.Place((RectTransform)flightLand.transform, touch + 8, 4, labelWidth, touch);
+            HudWidgets.Place((RectTransform)flightUp.transform, touch + labelWidth + 12, 4, touch, touch);
         }
 
         internal void CreateMovementBar(Action undo, Action cancel)
@@ -727,6 +773,8 @@ namespace AlphaStrike.Battlefield
             if (actionBarRect != null && actionBarRect.gameObject.activeSelf &&
                 Mathf.Abs(local.x) < actionBarRect.rect.width / 2 + touch)
                 bottom += actionBarRect.rect.height + 13;
+            if (flightBar != null && flightBar.gameObject.activeSelf && Mathf.Abs(local.x) < flightBar.rect.width / 2 + touch)
+                bottom = Mathf.Max(bottom, bounds.yMin + flightBar.anchoredPosition.y + flightBar.rect.height + touch + 4);
             movementBar.anchoredPosition = new Vector2(Mathf.Clamp(local.x, bounds.xMin + touch, bounds.xMax - touch),
                 Mathf.Clamp(local.y, bottom, bounds.yMax));
             if (undoButton.interactable != canUndo)

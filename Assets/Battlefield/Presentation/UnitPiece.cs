@@ -12,6 +12,8 @@ namespace AlphaStrike.Battlefield
         private bool selected;
         private Transform model;
         private Bounds modelBounds;
+        private float fallFrom, fallTo, fallDuration, fallTime;
+        internal Vector3 FocusPoint => State.Definition.Profile?.IsVtol == true ? model.position : transform.position;
         private MeshRenderer[] heatRenderers;
         private Light heatLight;
         private int litHeatStage = -1;
@@ -45,7 +47,7 @@ namespace AlphaStrike.Battlefield
 
             model = new GameObject("Model pivot").transform;
             model.SetParent(transform, false);
-            if (proxyBox != null && state.Definition.Profile?.Kind is UnitKind.IndustrialMech or UnitKind.CombatVehicle or UnitKind.SupportVehicle)
+            if (proxyBox != null && state.Definition.Profile?.Kind is UnitKind.IndustrialMech or UnitKind.CombatVehicle or UnitKind.SupportVehicle or UnitKind.Vtol)
                 BuildGroundProxy(proxyBox, body);
             else if (models == null)
             {
@@ -76,6 +78,15 @@ namespace AlphaStrike.Battlefield
             float pickHeight = BaseHeight + modelBounds.size.y;
             collider.center = Vector3.up * (pickHeight * 0.5f);
             collider.size = new Vector3(1.15f, pickHeight, 1.15f);
+            if (state.Definition.Profile?.IsVtol == true)
+            {
+                collider.center = Vector3.up * BaseHeight;
+                collider.size = new Vector3(1.08f, 0.19f, 1.08f);
+                model.gameObject.layer = gameObject.layer;
+                var modelCollider = model.gameObject.AddComponent<BoxCollider>();
+                modelCollider.center = modelBounds.center;
+                modelCollider.size = modelBounds.size;
+            }
         }
 
         private void SetupHeat(Material body)
@@ -104,6 +115,22 @@ namespace AlphaStrike.Battlefield
                 AddMesh(label, box, body, new Vector3(x, BaseHeight + height * y, z),
                     new Vector3(width, height * tall, length)).transform.SetParent(model, false);
 
+            if (profile.IsVtol)
+            {
+                Part("Cab", 0, 0.47f, 0.11f, 0.44f, 0.48f, 0.63f);
+                Part("Tail", 0, 0.54f, -0.42f, 0.13f, 0.19f, 0.55f);
+                Part("Rotor mast", 0, 0.75f, 0.07f, 0.10f, 0.20f, 0.10f);
+                Part("Rotor", 0, 0.90f, 0.07f, 1.24f, 0.07f, 0.10f);
+                Part("Left skid", -0.21f, 0.09f, 0.06f, 0.08f, 0.10f, 0.77f);
+                Part("Right skid", 0.21f, 0.09f, 0.06f, 0.08f, 0.10f, 0.77f);
+                if (profile.HasAbility("AMP"))
+                {
+                    Part("Left float", -0.26f, 0.13f, 0.02f, 0.18f, 0.20f, 0.85f);
+                    Part("Right float", 0.26f, 0.13f, 0.02f, 0.18f, 0.20f, 0.85f);
+                }
+                modelBounds = new Bounds(new Vector3(0, BaseHeight + height / 2, 0), new Vector3(1.26f, height, 1.34f));
+                return;
+            }
             if (profile.IsMech)
             {
                 Part("Cab", 0, 0.76f, 0, 0.58f, 0.48f, 0.49f);
@@ -126,6 +153,19 @@ namespace AlphaStrike.Battlefield
                 }
             }
             modelBounds = new Bounds(new Vector3(0, BaseHeight + height / 2, 0), new Vector3(0.88f, height, 1.03f));
+        }
+
+        internal void SetFlightHeight(float localHeight) =>
+            model.localPosition = Vector3.up * (localHeight - transform.localPosition.y);
+
+        internal void FallTo(float height, PlaybackSpeed speed)
+        {
+            fallFrom = transform.localPosition.y + model.localPosition.y;
+            fallTo = height;
+            fallTime = 0;
+            float rate = speed == PlaybackSpeed.Quadruple ? 4 : speed == PlaybackSpeed.Double ? 2 : 1;
+            fallDuration = speed == PlaybackSpeed.Instant ? 0 : 0.28f / rate;
+            if (fallDuration == 0) SetFlightHeight(height);
         }
 
         internal void ShowVisuals(bool visible)
@@ -164,6 +204,12 @@ namespace AlphaStrike.Battlefield
         private void LateUpdate()
         {
             UpdateHeatGlow();
+            if (fallTime < fallDuration)
+            {
+                fallTime = Mathf.Min(fallDuration, fallTime + Time.unscaledDeltaTime);
+                float progress = fallTime / fallDuration;
+                SetFlightHeight(Mathf.Lerp(fallFrom, fallTo, progress * progress));
+            }
             if (wobbleDuration <= 0) return;
             float t = Mathf.Clamp01((Time.unscaledTime - wobbleStart) / wobbleDuration);
             model.localRotation = Quaternion.Euler(0, 0, 5 * wobbleSide * Mathf.Sin(t * 2 * Mathf.PI) * (1 - t));

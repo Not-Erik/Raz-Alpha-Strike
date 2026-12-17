@@ -18,3 +18,7 @@ Attack resolution is implemented and awaits owner acceptance. Phase 2D consumes 
 ### Phase 2E.1
 
 Ground unit architecture adds IndustrialMechs and ordinary single-hex tracked, wheeled and hover combat/support vehicles. The mixed fixture and Atlas regression map are separately selectable. VTOL flight, infantry, battle armor, transport and unit database ingestion remain later milestones.
+
+### Phase 2E.2
+
+VTOL combat/support profiles share the vehicle rules and add altitude, flight routes, landings, LOS and crashes. Mixed ground scenario includes a landed scout and an airborne amphibious support proxy. Infantry, battle armor, transport, advanced VTOL attacks and weapon SUA allocation remain future milestones.

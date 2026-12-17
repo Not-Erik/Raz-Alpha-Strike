@@ -39,11 +39,15 @@ namespace AlphaStrike.Battlefield
                 for (int col = 0; col < map.Width; col++)
                 {
                     var hex = Hex.FromOffset(col, row);
-                    if (!plan.IsReachable(hex)) continue;
-                    HexTile(Position(map, hex, elevationStep, plan.Unit.Definition.Profile) + Vector3.up * 0.012f);
+                    var center = Position(map, hex, elevationStep,
+                        plan.IsFlight ? null : plan.Unit.Definition.Profile) + Vector3.up * 0.012f;
+                    if (plan.IsReachable(hex)) HexTile(center);
+                    else if (plan.IsFlight && plan.IsUnsafeFlightLanding(hex) && plan.CanPreviewFlight(hex))
+                        Outline(center, new Color32(240, 128, 128, 255));
                 }
             Upload(reach);
-            DrawRoute(locked, map, plan.LockedPath, elevationStep, false, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0, plan.Unit.Definition.Profile);
+            if (plan.IsFlight) DrawFlight(locked, map, plan.LockedFlight, elevationStep, plan.Unit.Definition.Profile, false);
+            else DrawRoute(locked, map, plan.LockedPath, elevationStep, false, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0, plan.Unit.Definition.Profile);
         }
 
         internal void DrawContact(BattlefieldMap map, IReadOnlyList<Hex> destinations, float step, UnitProfile profile)
@@ -52,14 +56,47 @@ namespace AlphaStrike.Battlefield
             foreach (var hex in destinations)
             {
                 var center = Position(map, hex, step, profile) + Vector3.up * 0.016f;
-                for (int edge = 0; edge < 6; edge++)
-                {
-                    var a = corners[edge];
-                    var b = corners[(edge + 1) % 6];
-                    Quad(center + a, center + b, center + b * 0.88f, center + a * 0.88f, new Color32(255, 210, 83, 255));
-                }
+                Outline(center, new Color32(255, 210, 83, 255));
             }
             Upload(reach);
+        }
+
+        private void Outline(Vector3 center, Color32 color)
+        {
+            for (int edge = 0; edge < 6; edge++)
+            {
+                var a = corners[edge];
+                var b = corners[(edge + 1) % 6];
+                Quad(center + a, center + b, center + b * 0.88f, center + a * 0.88f, color);
+            }
+        }
+
+        internal void DrawFlightPreview(BattlefieldMap map, IReadOnlyList<FlightStep> path, float step, UnitProfile profile) =>
+            DrawFlight(preview, map, path, step, profile, true);
+
+        private void DrawFlight(Mesh mesh, BattlefieldMap map, IReadOnlyList<FlightStep> path, float step, UnitProfile profile, bool dashed)
+        {
+            Reset();
+            for (int i = 1; i < path.Count; i++)
+            {
+                Vector3 a = FlightPosition(map, path[i - 1], step, profile) + Vector3.up * 0.04f;
+                Vector3 b = FlightPosition(map, path[i], step, profile) + Vector3.up * 0.04f;
+                Vector3 wing = Vector3.Cross(Vector3.up, b - a).normalized * 0.055f;
+                if (wing == Vector3.zero)
+                {
+                    Strip(a, b, Vector3.right * 0.055f, dashed);
+                    wing = Vector3.forward * 0.055f;
+                }
+                Strip(a, b, wing, dashed);
+            }
+            Upload(mesh);
+        }
+
+        internal static Vector3 FlightPosition(BattlefieldMap map, FlightStep point, float step, UnitProfile profile)
+        {
+            var position = Position(map, point.Hex, step, profile);
+            if (point.Altitude.HasValue) position.y = point.Altitude.Value * step;
+            return position;
         }
 
         internal void DrawPreview(BattlefieldMap map, IReadOnlyList<Hex> path, float elevationStep, int jumpMove, UnitProfile profile) =>

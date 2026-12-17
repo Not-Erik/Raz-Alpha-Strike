@@ -24,6 +24,7 @@ namespace AlphaStrike.Battlefield
         private readonly BattleDamage damage;
         public BattleConclusion Conclusion { get; private set; }
         public event Action<UnitState> UnitDestroyed;
+        public event Action<UnitState> VtolCrashed;
         public event Action<AttackResult> AttackResolved;
         private readonly List<AttackResult> results = new();
         private readonly Func<UnitState, bool> eligible;
@@ -92,7 +93,7 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
-        public bool CanMove(UnitState unit) => Phase == TurnPhase.Movement && unit != null &&
+        public bool CanMove(UnitState unit) => Conclusion == BattleConclusion.Ongoing && Phase == TurnPhase.Movement && unit != null &&
             ActiveTeam == unit.Team && Remaining > 0 && !unit.HasActed && movers.Contains(unit);
         public bool IsPending(UnitState unit) => Phase == TurnPhase.Movement && movers.Contains(unit);
         public bool Hold(UnitState unit)
@@ -142,6 +143,15 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
+        internal void CrashDuringMovement(UnitState unit)
+        {
+            damage.Crash(unit);
+            VtolCrashed?.Invoke(unit);
+            if (!unit.IsDestroyed) return;
+            damage.Remove(roster, unit, destroyed => UnitDestroyed?.Invoke(destroyed));
+            CheckConclusion(true);
+        }
+
         internal void RecordMovementAttack(UnitState attacker, UnitState target) =>
             Logged?.Invoke($"{attacker.Team} declares {attacker.MovementAttackIntent} against {target.Team} {target.Definition.DisplayName}.");
 
@@ -167,7 +177,7 @@ namespace AlphaStrike.Battlefield
             ? CombatGeometry.PreviewBuilding(roster.Map, attacker, target)
             : AttackPreview.Unavailable("Attacker is outside its combat activation.");
 
-        public bool IsCombatAttacker(UnitState unit) => Phase == TurnPhase.Combat && unit != null &&
+        public bool IsCombatAttacker(UnitState unit) => Conclusion == BattleConclusion.Ongoing && Phase == TurnPhase.Combat && unit != null &&
             unit.Team == ActiveTeam && !unit.IsDestroyed && roster.Owns(unit) && !declared.Contains(unit) &&
             unit.CanAttack && unit.Movement != MovementMode.Sprint;
 
@@ -282,7 +292,7 @@ namespace AlphaStrike.Battlefield
 
         public bool FinishCombatSide(Team side)
         {
-            if (Phase != TurnPhase.Combat || ActiveTeam != side) return false;
+            if (Conclusion != BattleConclusion.Ongoing || Phase != TurnPhase.Combat || ActiveTeam != side) return false;
             var batch = attacks.FindAll(entry => entry.Attacker.Team == side).ToArray();
             attacks.RemoveAll(entry => entry.Attacker.Team == side);
             if (side == Winner)
@@ -312,7 +322,7 @@ namespace AlphaStrike.Battlefield
             {
                 case EndStep.CombatEffects:
                     End = EndStep.Heat;
-                    damage.Apply(roster, unit => UnitDestroyed?.Invoke(unit));
+                    damage.Apply(roster, unit => UnitDestroyed?.Invoke(unit), unit => VtolCrashed?.Invoke(unit));
                     ApplyCombatEffects?.Invoke();
                     Logged?.Invoke("End • combat effects step complete.");
                     break;
@@ -368,9 +378,8 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        private void CheckConclusion()
+        private void CheckConclusion(bool loss = false)
         {
-            bool loss = false;
             foreach (var result in results)
                 if (result.Declaration.Attacker.IsDestroyed || result.Declaration.Target?.IsDestroyed == true) loss = true;
             if (!loss) return;

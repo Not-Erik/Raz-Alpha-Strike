@@ -36,16 +36,17 @@ namespace AlphaStrike.Battlefield
             var profile = attacker?.Definition.Profile;
             if (profile == null || target?.Definition.Profile == null || attacker.Team == target.Team ||
                 target.IsDestroyed || !attacker.CanAttack || !profile.AllowsPhysical(kind) || attacker.Movement == MovementMode.Sprint ||
+                attacker.Airborne || attacker.UsedVtolMovement || (kind == PhysicalAttackIntent.Dfa && target.Airborne) ||
                 (kind == PhysicalAttackIntent.Dfa && attacker.JumpMove < 2) || !map.Contains(from) || !map.Contains(target.Position) ||
                 from.Distance(target.Position) != 1 || !CombatGeometry.InArc(from, facing, target.Position))
                 return false;
 
             var targetProfile = target.Definition.Profile;
             int height = Math.Abs(GroundMovement.Level(map[from], profile) -
-                GroundMovement.Level(map[target.Position], targetProfile));
+                target.LevelOn(map[target.Position]));
             // Use the hex contact limit for all supported physical attacks.
             if (height > 1) return false;
-            var sight = CombatGeometry.Trace(map, from, target.Position, attackerProfile: profile, targetProfile: targetProfile);
+            var sight = CombatGeometry.Trace(map, from, target.Position, attackerProfile: profile, targetProfile: targetProfile, targetAltitude: target.Altitude);
             if (sight.BlockedBy != null) return false;
 
             bool dfa = kind == PhysicalAttackIntent.Dfa;
@@ -61,7 +62,7 @@ namespace AlphaStrike.Battlefield
             damage += CombatGeometry.RearBonus(target, from);
             int selfHit = dfa ? size : special ? halfTmm + (target.Definition.Profile.Size >= 3 ? 1 : 0) : 0;
             preview = new PhysicalAttackPreview(kind, from, facing, cost, number, damage, selfHit, dfa ? size + 1 : 0,
-                WaterState(map[target.Position], targetProfile), WaterState(map[from], profile));
+                target.Airborne ? 0 : WaterState(map[target.Position], targetProfile), WaterState(map[from], profile));
             return true;
         }
 

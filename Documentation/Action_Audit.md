@@ -18,7 +18,7 @@ Reviewed local AS:CE corrected third printing and v7.02 errata. References use p
 | Spot and indirect fire | Eligible friendly spotter with LOS and qualifying timing; IF attack uses profile and spotting rules. Sprint cannot spot | p. 41, IF p. 78 and v7.02 IF/Sprint. LOS and attack actions | Later Phase 2 SUA |
 | Active attack SUAs | Select alternate profiles/targets where permitted, including TUR, REAR, HT, TAG, NARC, TOR, AC/LRM/SRM and artillery | pp. 40–47 and 75–91, v7.02 relevant entries. Ability data and attack resolution | Later Phase 2 SUA |
 | Mount, dismount and carry | Eligible unit and transport capacity, legal stacking, timing and deployment. Sprinting transports cannot embark/disembark | pp. 38–39, IT and MEC entries, errata p. 4 and seventh-printing transport entries | Later Phase 2 unit/transport rules |
-| VTOL movement and altitude | Eligible v movement type, choose legal height/departure/arrival and movement type. Landing and terrain restrictions apply | pp. 35–37, 69 and seventh-printing VTOL correction. Flight state | Later Phase 2 unit rules |
+| VTOL movement and altitude | Eligible v unit. Select the desired absolute level or landing, lock waypoints and confirm facing. Landing on prohibited woods or non-AMP water risks a crash. | pp. 35–38, 68–70 and v7.02 pp. 2–4. Separate altitude and voluntary or motive-system crash state | 2E.2 |
 | Artillery and fire support | Declare legal unit artillery, point of impact, entry timing or support asset. Delay, scatter, off-board and counter-battery depend on selected rules | pp. 47, 54–56, 151–155 and applicable errata. POI and scenario budget | Later Phase 2 support |
 | Electronic warfare actions | Optional ECM/ECCM mode and active uses such as shutdown/toggle of applicable equipment only when its rule permits it. Project does not add a generic ECM activation | pp. 75–91 and 161–163. Range, network and ability state | Later Phase 2 SUA/optional |
 | Stealth, searchlights, bridge deployment and clearance | STL toggles in End for eligible non-infantry. Apply SRCH timing in visibility rules. BRID deployment takes a turn without movement. Mine clearance requires a qualifying source/profile | STL p. 79, BRID pp. 83–84, SRCH p. 90, minefield rules p. 168 onward. Visibility, terrain and eligibility | Later Phase 2 SUA/optional |
@@ -87,3 +87,15 @@ AS:CE pp. 45–46 and 68, with v7.02 errata pp. 8–9, govern Movement declarati
 ## Phase 2E.1 ground action applicability
 
 Ground, optional Sprint and Hold use the shared planner for tracked, wheeled and hover combat/support vehicles. Vehicles can declare Charge in Movement and can select Melee in Combat only with MEL; they have no Standard physical attack, DFA, Jump or OV. IndustrialMechs use the Mech action set, gated by their own profile. Crew stun blocks both activations for one turn. [Rules Reference](Rules_Reference.md#phase-2e1-ground-units) records the local sources and the implementations of passive AFC/BFC, ARS, ORO and SEAL. Amphibious movement, turret actions, flight, infantry actions, transport, and the active SUA catalog remain future work.
+
+## VTOL SUA implementation matrix
+
+| SUA or mechanic | Source and scope | Phase 2E.2 status |
+|---|---|---|
+| AMP | v7.02 p. 3, AS:CE pp. 36, 76. Permits a VTOL to land on water. | Implemented for VTOL landings. Ground-vehicle amphibious movement remains deferred. |
+| ARS | AS:CE pp. 50–51, 77. Subtract 1 from the vehicle motive check. | Implemented. A VTOL uses +2 before ARS. |
+| AFC / BFC | AS:CE pp. 76–77 and replacement attack modifiers p. 200. Support vehicle fire-control quality. | Existing modifiers reused for VTOL support profiles. |
+| MEL | AS:CE pp. 45–46, 68; v7.02 pp. 8–9. Vehicle requires MEL and may not have used VTOL movement this turn. | Existing physical declaration, with airborne and flight-use gates. |
+| FLK | AS:CE p. 78; v7.02 pp. 15, 26–27. Narrow misses against airborne units or units that used VTOL, WiGE or thrust this turn. MAR requires point designation. | Deferred to weapon-SUA declaration and resolution. Dual-Factor applicability needs a separate decision. |
+| BOMB / VTOL strafing | AS:CE pp. 173–174 and v7.02 p. 26. Optional flight-path declarations and special attack resolution. | Deferred with alternate attack profiles and area effects. |
+| Transport, spotting and electronic warfare | AS:CE pp. 38–41, 75–91; applicable errata. Depend on later subsystem eligibility. | Deferred. |

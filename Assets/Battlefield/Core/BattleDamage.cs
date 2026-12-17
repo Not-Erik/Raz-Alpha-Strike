@@ -52,7 +52,7 @@ namespace AlphaStrike.Battlefield
         private void QueueMotive(UnitState unit)
         {
             var profile = unit.Definition.Profile;
-            int modifier = (profile.Motive is GroundMotive.Wheeled or GroundMotive.Hover ? 1 : 0) -
+            int modifier = (profile.IsVtol ? 2 : profile.Motive is GroundMotive.Wheeled or GroundMotive.Hover ? 1 : 0) -
                 (profile.HasAbility("ARS") ? 1 : 0);
             int first = die(), second = die();
             var effect = (first + second + modifier) switch
@@ -83,7 +83,7 @@ namespace AlphaStrike.Battlefield
             return effect;
         }
 
-        internal void Apply(UnitRoster roster, Action<UnitState> removed)
+        internal void Apply(UnitRoster roster, Action<UnitState> removed, Action<UnitState> crashed)
         {
             foreach (var entry in pending)
             {
@@ -92,9 +92,16 @@ namespace AlphaStrike.Battlefield
                 {
                     bool wasMobile = unit.PermanentGroundMove > 0;
                     unit.ApplyMotiveHit(entry.Effect == Effect.MotiveStop ? 12 : entry.Effect == Effect.MotiveHalf ? 11 : 9);
-                    if (wasMobile && unit.PermanentGroundMove == 0 &&
-                        GroundMovement.WaterDepth(roster.Map[unit.Position], unit.Definition.Profile) >= unit.Definition.Profile.Height)
-                        ExtraDamage(unit, "motive system sinking", true);
+                    if (wasMobile && unit.PermanentGroundMove == 0)
+                    {
+                        if (unit.Airborne)
+                        {
+                            Crash(unit);
+                            crashed(unit);
+                        }
+                        else if (GroundMovement.WaterDepth(roster.Map[unit.Position], unit.Definition.Profile) >= unit.Definition.Profile.Height)
+                            ExtraDamage(unit, "motive system sinking", true);
+                    }
                 }
                 else ApplyEffect(unit, entry.Effect);
             }
@@ -102,12 +109,21 @@ namespace AlphaStrike.Battlefield
             var destroyed = new List<UnitState>();
             foreach (var unit in roster.Units)
                 if (unit.IsDestroyed) destroyed.Add(unit);
-            foreach (var unit in destroyed)
-            {
-                roster.RemoveDestroyed(unit);
-                log($"{Name(unit)} destroyed.");
-                removed(unit);
-            }
+            foreach (var unit in destroyed) Remove(roster, unit, removed);
+        }
+
+        internal void Crash(UnitState unit)
+        {
+            unit.Crash();
+            log($"{Name(unit)} crashes and is immobilized.");
+            ExtraDamage(unit, "VTOL crash", true, barrierCheck: unit.Definition.Profile.HasAbility("BAR"));
+        }
+
+        internal void Remove(UnitRoster roster, UnitState unit, Action<UnitState> removed)
+        {
+            roster.RemoveDestroyed(unit);
+            log($"{Name(unit)} destroyed.");
+            removed(unit);
         }
 
         private void ApplyEffect(UnitState unit, Effect effect)
@@ -161,11 +177,15 @@ namespace AlphaStrike.Battlefield
             return false;
         }
 
-        private void ExtraDamage(UnitState unit, string source, bool checkStructure)
+        private void ExtraDamage(UnitState unit, string source, bool checkStructure, bool barrierCheck = false)
         {
             var hp = unit.Readout;
             log($"{Name(unit)} takes one extra damage ({source}).");
-            if (hp.Armor > 0) unit.UpdateReadout(hp.Armor - 1, hp.Structure);
+            if (hp.Armor > 0)
+            {
+                unit.UpdateReadout(hp.Armor - 1, hp.Structure);
+                if (barrierCheck) ApplyEffect(unit, Roll(unit, "crash BAR"));
+            }
             else if (hp.Structure <= 1) unit.Destroy();
             else
             {
@@ -177,6 +197,8 @@ namespace AlphaStrike.Battlefield
                         Roll(unit, $"{source} structure") : Effect.None;
                     ApplyEffect(unit, first);
                     ApplyEffect(unit, second);
+                    if (barrierCheck && !unit.IsDestroyed)
+                        ApplyEffect(unit, Roll(unit, "crash BAR"));
                 }
             }
         }

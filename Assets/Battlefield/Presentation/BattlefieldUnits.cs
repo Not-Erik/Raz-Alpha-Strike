@@ -72,6 +72,8 @@ namespace AlphaStrike.Battlefield
                 Place(10, 8, 3, map, elevationStep, HexDirection.NorthWest);
                 Place(10, 7, 5, map, elevationStep, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeHover"));
                 Place(10, 10, 7, map, elevationStep, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeWheeled"));
+                Place(5, 4, 6, map, elevationStep, HexDirection.SouthEast, PrototypeUnitData.Load("PrototypeVtol"));
+                Place(10, 3, 9, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeVtolSupport"), altitude: 3);
                 return;
             }
 
@@ -112,7 +114,7 @@ namespace AlphaStrike.Battlefield
                     float rate = speed == PlaybackSpeed.Double ? 2 : speed == PlaybackSpeed.Quadruple ? 4 : 1;
                     var effect = new GameObject("Unit explosion");
                     effect.transform.SetParent(root.transform);
-                    effect.transform.position = piece.transform.position + Vector3.up * 0.6f;
+                    effect.transform.position = piece.FocusPoint + Vector3.up * 0.6f;
                     Burst(effect.transform, ink, new Color(1, 0.95f, 0.7f), 2, 0.13f, 1, 0.4f, rate);
                     Burst(effect.transform, ink, new Color(1, 0.28f, 0.05f), 16, 0.35f, 0.4f, 2.1f, rate);
                     Burst(effect.transform, ink, new Color(1, 0.72f, 0.18f), 24, 0.42f, 0.09f, 4.5f, rate);
@@ -154,7 +156,7 @@ namespace AlphaStrike.Battlefield
             particles.Emit(count);
         }
 
-        private void Place(int column, int row, int index, BattlefieldMap map, float elevationStep, HexDirection? facing = null, UnitDefinition definition = null)
+        private void Place(int column, int row, int index, BattlefieldMap map, float elevationStep, HexDirection? facing = null, UnitDefinition definition = null, int? altitude = null)
         {
             definition ??= atlas;
             var hex = Hex.FromOffset(column, row);
@@ -162,15 +164,29 @@ namespace AlphaStrike.Battlefield
             string pilot = index switch { 0 => "Vale", 2 => "Reed", 3 => "Kestrel", 5 => "Quinn", _ => "Pilot" };
             if (!roster.TryPlace(definition, team, hex, facing ?? (HexDirection)(index % 6),
                 out var state, pilotName: pilot, overheatOverride: definition == atlas ? fixtureOverheat : null,
-                durabilityOverride: definition == atlas ? (4, 4) : null))
+                durabilityOverride: definition == atlas ? (4, 4) : null, altitude: altitude))
                 throw new System.InvalidOperationException($"Could not place test unit at {column},{row}.");
             var piece = new GameObject(index == 0 || index == 3 ? $"{team} Atlas" : $"{team} {definition.DisplayName} {index}").AddComponent<UnitPiece>();
             piece.gameObject.layer = pickingLayerForUnits;
             piece.transform.SetParent(root.transform, false);
             var (x, z) = hex.ToPlane();
-            piece.transform.localPosition = new Vector3((float)x, GroundMovement.Level(map[hex], definition.Profile) * elevationStep, (float)z);
+            piece.transform.localPosition = new Vector3((float)x,
+                (definition.Profile.IsVtol ? map[hex].Elevation : GroundMovement.Level(map[hex], definition.Profile)) * elevationStep, (float)z);
             piece.Initialize(state, definition == atlas ? atlasMeshes : null, baseMesh, team == Team.Allied ? allied : enemy, body, front, selection, proxyBox: proxyBox);
+            if (definition.Profile.IsVtol) piece.SetFlightHeight((altitude ?? GroundMovement.Level(map[hex], definition.Profile)) * elevationStep);
             visuals.Add(piece);
+        }
+
+        internal void ShowVtolCrash(UnitState state, BattlefieldMap map, PlaybackSpeed speed, bool duringMovement)
+        {
+            var piece = Find(state);
+            if (piece == null) return;
+            var tile = map[state.Position];
+            float height = GroundMovement.Level(tile, state.Definition.Profile) * BattlefieldView.ElevationStep;
+            if (duringMovement && !state.IsDestroyed) return; // The locked route already includes the descent.
+            if (state.IsDestroyed)
+                piece.transform.localPosition = MovementOverlay.Position(map, state.Position, BattlefieldView.ElevationStep);
+            piece.FallTo(height, state.IsDestroyed ? PlaybackSpeed.Instant : speed);
         }
 
         internal void SetHeatPlayback(PlaybackSpeed speed)

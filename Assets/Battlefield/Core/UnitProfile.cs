@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace AlphaStrike.Battlefield
 {
     public enum UnitKind { BattleMech, IndustrialMech, CombatVehicle, SupportVehicle, Vtol, ConventionalInfantry, BattleArmor }
-    public enum GroundMotive { Mech, Tracked, Wheeled, Hover }
+    public enum GroundMotive { Mech, Tracked, Wheeled, Hover, Vtol }
     public enum HeatStage { Cool, One, Two, Three, Shutdown }
     public enum CriticalKind { Engine, FireControl, Movement, Weapon }
 
@@ -27,8 +27,9 @@ namespace AlphaStrike.Battlefield
         public GroundMotive Motive { get; }
         public bool IsMech => Kind is UnitKind.BattleMech or UnitKind.IndustrialMech;
         public bool IsVehicle => Kind is UnitKind.CombatVehicle or UnitKind.SupportVehicle or UnitKind.Vtol;
+        public bool IsVtol => Motive == GroundMotive.Vtol;
         public bool TracksHeat => IsMech;
-        public bool SupportsGroundBattle => IsMech || Kind is UnitKind.CombatVehicle or UnitKind.SupportVehicle;
+        public bool SupportsGroundBattle => IsMech || IsVehicle;
         public int Height => IsMech || HasAbility("LG") || HasAbility("VLG") || HasAbility("SLG") ? 2 : 1;
         public int FireControlPenalty => HasAbility("AFC") ? 0 : Kind switch
         {
@@ -45,7 +46,7 @@ namespace AlphaStrike.Battlefield
 
         public bool AllowsPhysical(PhysicalAttackIntent intent) => intent switch
         {
-            PhysicalAttackIntent.Charge => SupportsGroundBattle,
+            PhysicalAttackIntent.Charge => SupportsGroundBattle && !IsVtol,
             PhysicalAttackIntent.Dfa => IsMech,
             PhysicalAttackIntent.Standard => IsMech && !HasAbility("MEL"),
             PhysicalAttackIntent.Mel => SupportsGroundBattle && HasAbility("MEL"),
@@ -76,8 +77,9 @@ namespace AlphaStrike.Battlefield
             if (!Enum.IsDefined(typeof(GroundMotive), motive)) throw new ArgumentOutOfRangeException(nameof(motive));
             Variant = variant;
             Kind = kind;
-            Motive = motive;
-            if (SupportsGroundBattle && IsMech != (motive == GroundMotive.Mech))
+            Motive = kind == UnitKind.Vtol && motive == GroundMotive.Mech ? GroundMotive.Vtol : motive;
+            if (kind == UnitKind.Vtol && !IsVtol) throw new ArgumentException("VTOL requires v movement.", nameof(motive));
+            if (SupportsGroundBattle && IsMech != (Motive == GroundMotive.Mech))
                 throw new ArgumentException("Ground motive must match unit type.", nameof(motive));
             IsPrototype = prototype;
             Pv = pv;

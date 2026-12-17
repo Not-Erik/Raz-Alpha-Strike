@@ -8,7 +8,8 @@ namespace AlphaStrike.Battlefield
     internal sealed class MovementAnimation
     {
         private UnitPiece piece;
-        private Vector3[] points;
+        private Vector3[] points, flightBases;
+        private Quaternion[] flightHeadings;
         private Quaternion startFacing, finishFacing;
         private float elapsed, travel, total, peak;
         private int jumpDistance;
@@ -22,7 +23,7 @@ namespace AlphaStrike.Battlefield
         internal float Duration => total;
 
         internal void Start(UnitPiece unit, IReadOnlyList<Hex> path, BattlefieldMap map,
-            float step, MovementMode mode, HexDirection? arrivalFacing = null)
+            float step, MovementMode mode, HexDirection? arrivalFacing = null, IReadOnlyList<FlightStep> flight = null)
         {
             piece = unit;
             this.mode = mode;
@@ -30,6 +31,19 @@ namespace AlphaStrike.Battlefield
             points = new Vector3[path.Count];
             for (int i = 0; i < path.Count; i++) points[i] = MovementOverlay.Position(map, path[i], step, piece.State.Definition.Profile);
             startFacing = unit.transform.localRotation;
+            flightBases = null;
+            if (flight != null)
+            {
+                flightBases = new Vector3[path.Count];
+                flightHeadings = new Quaternion[path.Count];
+                for (int i = 0; i < path.Count; i++)
+                {
+                    flightBases[i] = MovementOverlay.Position(map, path[i], step);
+                    points[i] = MovementOverlay.FlightPosition(map, flight[i], step, unit.State.Definition.Profile);
+                    flightHeadings[i] = i == 0 ? startFacing :
+                        path[i].Equals(path[i - 1]) ? flightHeadings[i - 1] : Heading(points[i - 1], points[i]);
+                }
+            }
             finishFacing = Quaternion.Euler(0, 60 * (int)(arrivalFacing ?? unit.State.Facing), 0);
             jump = mode == MovementMode.Jump;
             jumpDistance = path[0].Distance(path[path.Count - 1]);
@@ -39,7 +53,7 @@ namespace AlphaStrike.Battlefield
                 (path.Count - 1) * 0.15f / (mode == MovementMode.Sprint ? 1.5f : 1);
             float tail = path.Count == 1
                 ? (Quaternion.Angle(startFacing, finishFacing) > 0.1f ? 0.15f : 0)
-                : !jump && Quaternion.Angle(Heading(points[^2], points[^1]), finishFacing) > 0.1f ? 0.15f : 0;
+                : !jump && Quaternion.Angle(flightBases == null ? Heading(points[^2], points[^1]) : flightHeadings[^1], finishFacing) > 0.1f ? 0.15f : 0;
             float cap = Mathf.Min(1, 2 / Mathf.Max(0.001f, length + tail));
             travel = length * cap;
             total = (length + tail) * cap;
@@ -57,6 +71,11 @@ namespace AlphaStrike.Battlefield
                 var landed = piece;
                 Finish();
                 if (jump && jumpDistance > 0) Feedback?.Trail(landed, mode, rate, landing: true);
+                return;
+            }
+            if (flightBases != null)
+            {
+                AnimateFlight();
                 return;
             }
             if (jump)
@@ -91,9 +110,30 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        private void AnimateFlight()
+        {
+            if (elapsed >= travel || points.Length == 1)
+            {
+                float t = Mathf.SmoothStep(0, 1, (elapsed - travel) / (total - travel));
+                piece.transform.SetLocalPositionAndRotation(flightBases[^1], Quaternion.Slerp(flightHeadings[^1], finishFacing, t));
+                piece.SetFlightHeight(points[^1].y);
+                return;
+            }
+
+            float progress = elapsed / travel * (points.Length - 1);
+            int edge = Mathf.Min(points.Length - 2, (int)progress);
+            float tEdge = progress - edge;
+            var ground = Vector3.Lerp(flightBases[edge], flightBases[edge + 1], tEdge);
+            ground.y = tEdge < 0.5f ? flightBases[edge].y : flightBases[edge + 1].y;
+            piece.transform.SetLocalPositionAndRotation(ground,
+                Quaternion.Slerp(flightHeadings[edge], flightHeadings[edge + 1], Mathf.SmoothStep(0, 1, tEdge)));
+            piece.SetFlightHeight(Mathf.SmoothStep(points[edge].y, points[edge + 1].y, tEdge));
+        }
+
         private void Finish()
         {
-            piece.transform.SetLocalPositionAndRotation(points[^1], finishFacing);
+            piece.transform.SetLocalPositionAndRotation(flightBases == null ? points[^1] : flightBases[^1], finishFacing);
+            if (flightBases != null) piece.SetFlightHeight(points[^1].y);
             piece = null;
             Physics.SyncTransforms();
         }

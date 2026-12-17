@@ -284,3 +284,9 @@ Phase 2D.1 unit sheets and targeting camera: The compact card and expanded infor
 Start the same Battlefield scene and use Menu > Mixed ground scenario. This starts a fresh battle with two Atlas fixtures, an IndustrialMech, a tracked tank, a hover scout and a wheeled support vehicle. Use Menu > 16 × 17 to return to the separate Atlas regression fixture. Compare the pond at columns 6–9, woods at columns 6–8 and rough with one- and two-level approaches at the east bank. End-phase logs report vehicle criticals and motive checks. Select a vehicle to verify the movement suffix and the absence of heat and jump controls.
 
 With the main Editor open, run the existing Pipeline recompile and Edit/Play Mode suite for `AlphaStrike.Battlefield`, then build `StandaloneWindows64` to `D:/UnityDev/AlphaStrike-Artifacts/Phase2E1/AlphaStrike.exe`.
+
+## Phase 2E.2 VTOL testing
+
+Open Menu > Mixed ground scenario. Select the allied VTOL scout or the enemy amphibious VTOL on its activation. Use −/+ to set an absolute altitude, or tap the center readout to toggle landing. Amber cells are legal destinations. Red outlines and the crash label mark deliberate unsafe landings. Click a destination to lock the route, then Space or the normal press-and-release facing gesture to confirm. Hold preserves position and altitude. Select an airborne model in Combat or cycle targets to verify the LOS endpoint and airborne modifier.
+
+Run the same Pipeline recompile and Edit/Play Mode suites with the `AlphaStrike.Battlefield` filter, then build `StandaloneWindows64` to `D:/UnityDev/AlphaStrike-Artifacts/Phase2E2/AlphaStrike.exe`.

@@ -187,6 +187,7 @@ namespace AlphaStrike.Battlefield
             units.SetHeatPlayback(animation.Speed);
             units.Turn.AttackResolved += result => combatFeedback.Play(result, units.Find(result.Declaration.Target),
                 units.Find(result.Declaration.Attacker), animation.Speed);
+            units.Turn.VtolCrashed += state => units.ShowVtolCrash(state, map, animation.Speed, units.Turn.Phase == TurnPhase.Movement);
             units.Turn.UnitDestroyed += state => units.RemoveDestroyed(state, animation.Speed, explosionInk);
             hud.HideBattleEnd();
             units.Turn.RollInitiative();
@@ -368,7 +369,7 @@ namespace AlphaStrike.Battlefield
                     return false;
                 }
                 if (piece == units.Selected || (piece == null && hex.HasValue &&
-                    (movement.Plan.WaypointCount > 0 || movement.Plan.IsReachable(hex.Value))))
+                    (movement.Plan.WaypointCount > 0 || movement.Plan.IsReachable(hex.Value) || movement.Plan.CanPreviewFlight(hex.Value))))
                     return movement.Press(piece != null ? piece.State.Position : hex, position, pointerId, false);
                 if (piece != null) SelectUnit(piece, time);
                 else
@@ -457,6 +458,12 @@ namespace AlphaStrike.Battlefield
         {
             selectionPending = animation.Busy;
             if (selectionPending) return;
+            if (units.Turn.Conclusion != BattleConclusion.Ongoing)
+            {
+                ClearSelection();
+                hud.ShowBattleEnd(units.Turn.Conclusion);
+                return;
+            }
             if (units.Turn.AdvanceExhaustedCombat())
             {
                 ClearShot();
@@ -512,7 +519,7 @@ namespace AlphaStrike.Battlefield
             ClearShot(keepTargetCamera: true);
             shotTarget = piece;
             units.MarkTarget(piece, true);
-            if (changed) FocusTarget(piece.transform.position);
+            if (changed) FocusTarget(piece.FocusPoint);
             if (physicalSelected)
             {
                 if (units.Turn.PreviewMelee(units.Selected.State, piece.State, out var attack))
@@ -751,7 +758,7 @@ namespace AlphaStrike.Battlefield
                 if (movement.ContactPreview is { } contact && movement.HoveredContact != null)
                     ShowTipAt(movement.HoveredContact.Position, PrototypeHud.CompactAttack(contact.Hits / 36.0,
                         contact.TargetDamage, contact.TargetDamage) + $" · Self {contact.SelfOnHit}/{contact.SelfOnMiss}",
-                        movement.HoveredContact.Definition.Profile);
+                        movement.HoveredContact.Definition.Profile, movement.HoveredContact.Altitude);
                 else hud.ShowFloatingAttack(default, null);
                 return;
             }
@@ -780,7 +787,7 @@ namespace AlphaStrike.Battlefield
                         }
                         else tipText = null;
                     }
-                    ShowTipAt(target.State.Position, tipText, target.State.Definition.Profile);
+                    ShowTipAt(target.State.Position, tipText, target.State.Definition.Profile, target.State.Altitude);
                     return;
                 }
                 if (shotBuilding.HasValue && buildingPreview.HasValue)
@@ -794,9 +801,9 @@ namespace AlphaStrike.Battlefield
             hud.ShowFloatingAttack(default, null);
         }
 
-        private void ShowTipAt(Hex hex, string value, UnitProfile profile = null)
+        private void ShowTipAt(Hex hex, string value, UnitProfile profile = null, int? altitude = null)
         {
-            var position = MovementOverlay.Position(map, hex, ElevationStep, profile) + Vector3.up * ElevationStep;
+            var position = MovementOverlay.FlightPosition(map, new FlightStep(hex, altitude), ElevationStep, profile) + Vector3.up * ElevationStep;
             float clearance = Mathf.Max(28, Screen.height * 0.55f / viewCamera.orthographicSize);
             hud.ShowFloatingAttack(viewCamera.WorldToScreenPoint(transform.TransformPoint(position)), value, clearance);
         }
@@ -805,8 +812,8 @@ namespace AlphaStrike.Battlefield
         {
             var attacker = units.Selected.State;
             var targetProfile = building ? null : shotTarget?.State.Definition.Profile;
-            Vector3 start = MovementOverlay.Position(map, attacker.Position, ElevationStep, attacker.Definition.Profile);
-            Vector3 end = MovementOverlay.Position(map, target, ElevationStep, targetProfile);
+            Vector3 start = MovementOverlay.FlightPosition(map, new FlightStep(attacker.Position, attacker.Altitude), ElevationStep, attacker.Definition.Profile);
+            Vector3 end = MovementOverlay.FlightPosition(map, new FlightStep(target, building ? null : shotTarget?.State.Altitude), ElevationStep, targetProfile);
             Vector3 origin = start + Vector3.up * (attacker.Definition.Profile.Height * ElevationStep + UnitPiece.BaseHeight);
             Vector3 destination = end + Vector3.up * (building ? map[target].BuildingHeight * ElevationStep :
                 (targetProfile?.Height ?? 2) * ElevationStep + UnitPiece.BaseHeight);
@@ -911,7 +918,7 @@ namespace AlphaStrike.Battlefield
         private void FocusUnit(UnitPiece piece)
         {
             if (animation.Busy) return;
-            focus = piece.transform.position;
+            focus = piece.FocusPoint;
             zoom = 3f;
             targetingZoom = null;
             zoomGoal = null;
@@ -924,7 +931,7 @@ namespace AlphaStrike.Battlefield
             Ray ray = viewCamera.ScreenPointToRay(position);
             if (!Physics.Raycast(ray, out var unitHit, viewCamera.farClipPlane, 1 << UnitPickingLayer)) return null;
             if (Physics.Raycast(ray, unitHit.distance, 1 << TerrainLayer)) return null;
-            return unitHit.transform.GetComponent<UnitPiece>();
+            return unitHit.transform.GetComponentInParent<UnitPiece>();
         }
 
         private void SelectTerrain(Hex? hex, MeshRenderer renderer)

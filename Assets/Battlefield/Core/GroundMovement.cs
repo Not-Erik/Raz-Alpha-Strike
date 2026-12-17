@@ -8,13 +8,14 @@ namespace AlphaStrike.Battlefield
         public static bool TryCost(Tile from, Tile to, out int inches) => TryCost(from, to, null, out inches);
 
         public static int Level(Tile tile, UnitProfile profile) =>
-            tile.TerrainId == "water" && profile?.Motive == GroundMotive.Hover ? tile.WaterSurface : tile.Elevation;
+            tile.TerrainId == "water" && (profile?.Motive == GroundMotive.Hover || profile?.IsVtol == true) ? tile.WaterSurface : tile.Elevation;
 
         internal static int WaterDepth(Tile tile, UnitProfile profile) => tile.TerrainId == "water"
             ? (int)Math.Clamp((long)tile.WaterSurface - Level(tile, profile), 0, int.MaxValue) : 0;
 
         internal static bool CanOccupy(Tile tile, UnitProfile profile)
         {
+            if (profile?.IsVtol == true) return VtolRoutes.SafeLanding(tile, profile);
             var motive = profile?.Motive ?? GroundMotive.Mech;
             if (tile.TerrainId == "woods" && motive is GroundMotive.Wheeled or GroundMotive.Hover ||
                 tile.TerrainId == "rough" && motive == GroundMotive.Wheeled) return false;
@@ -28,6 +29,7 @@ namespace AlphaStrike.Battlefield
         public static bool TryCost(Tile from, Tile to, UnitProfile profile, out int inches)
         {
             inches = 0;
+            if (profile?.IsVtol == true) return false;
             bool vehicle = profile?.IsVehicle == true;
             long rise = Math.Abs((long)Level(to, profile) - Level(from, profile));
             if (rise > (vehicle ? 1 : 2) || !CanOccupy(to, profile)) return false;

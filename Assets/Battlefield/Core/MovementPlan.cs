@@ -17,6 +17,43 @@ namespace AlphaStrike.Battlefield
         private int spent;
         private bool usedMinimum, cancelled;
         private readonly IReadOnlyList<Hex> lockedView;
+        private readonly VtolRoutes flight;
+        private readonly List<FlightStep> lockedFlight = new(), flightSegment = new();
+        private readonly IReadOnlyList<FlightStep> lockedFlightView;
+        public bool IsFlight => flight != null;
+        public IReadOnlyList<FlightStep> LockedFlight => lockedFlightView;
+        public FlightStep? FlightDestination => IsFlight ? lockedFlight[^1] : null;
+        public int? FlightAltitude { get; private set; }
+        public int FlightLevel => FlightAltitude ?? (FlightDestination is { } step ? VtolRoutes.Surface(map[step.Hex]) : 0);
+        public bool CrashLanding => FlightDestination is { Altitude: null } step && !VtolRoutes.SafeLanding(map[step.Hex], Unit.Definition.Profile);
+
+        private int FlightBudget => Mode == MovementMode.Ground && history.Count == 0 ? Math.Max(2, Remaining) : Remaining;
+
+        public bool CanSetFlightAltitude(int? altitude)
+        {
+            if (!Active || !IsFlight || ChoosingFacing || CrashLanding) return false;
+            var at = lockedFlight[^1];
+            return !altitude.HasValue || Math.Abs((long)altitude.Value -
+                (at.Altitude ?? VtolRoutes.Surface(map[at.Hex]))) <= FlightBudget / 2;
+        }
+
+        public bool SetFlightAltitude(int? altitude)
+        {
+            if (!CanSetFlightAltitude(altitude)) return false;
+            FlightAltitude = altitude;
+            return true;
+        }
+
+        public bool MatchesDestination(Hex hex) => hex.Equals(Destination) && (!IsFlight || FlightAltitude == FlightDestination.Value.Altitude);
+        private FlightStep SelectedFlight(Hex hex) => new FlightStep(hex, FlightAltitude);
+        public bool CanPreviewFlight(Hex hex) => Active && IsFlight && map.Contains(hex) && CanStop(hex) &&
+            (!CrashLanding || MatchesDestination(hex)) && flight.TryCost(SelectedFlight(hex), FlightBudget, out _, out _);
+        public int FlightCost(Hex hex) => IsFlight && flight.TryCost(SelectedFlight(hex), FlightBudget, out _, out int cost)
+            ? spent + cost : spent;
+        public int LockedCost => spent;
+        public bool IsUnsafeFlightLanding(Hex hex) => IsFlight && FlightAltitude == null && map.Contains(hex) &&
+            !VtolRoutes.SafeLanding(map[hex], Unit.Definition.Profile);
+        internal bool CanCommit(Hex destination) => IsFlight ? Destination.Equals(destination) && CanStop(destination) : IsReachable(destination);
 
         public UnitState Unit { get; }
         public MovementMode Mode { get; }
@@ -26,7 +63,11 @@ namespace AlphaStrike.Battlefield
         {
             var route = preview != null && preview.Count > 1 ? preview : lockedView;
             if (route.Count < 2) return Unit.Facing;
-            Hex from = route[route.Count - 2], to = route[route.Count - 1];
+            Hex to = route[^1];
+            int previous = route.Count - 2;
+            while (previous >= 0 && route[previous].Equals(to)) previous--;
+            if (previous < 0) return Unit.Facing;
+            Hex from = route[previous];
             for (int index = 0; index < 6; index++)
                 if (from.Neighbor((HexDirection)index).Equals(to)) return (HexDirection)index;
             if (IsJump)
@@ -59,19 +100,37 @@ namespace AlphaStrike.Battlefield
             visited = new bool[map.Count];
             minimum = new bool[map.Count];
             lockedView = locked.AsReadOnly();
+            lockedFlightView = lockedFlight.AsReadOnly();
             locked.Add(unit.Position);
+            if (unit.Definition.Profile?.IsVtol == true)
+            {
+                FlightAltitude = unit.Altitude ?? VtolRoutes.Surface(map[unit.Position]) + 1;
+                lockedFlight.Add(new FlightStep(unit.Position, unit.Altitude));
+                flight = new VtolRoutes(map, roster, unit);
+            }
             if (!IsJump) Search();
         }
 
         public bool IsReachable(Hex hex) =>
-            Active && map.Contains(hex) && CanStop(hex) && (IsJump ?
+            Active && map.Contains(hex) && CanStop(hex) && (IsFlight ?
+                CanPreviewFlight(hex) && !IsUnsafeFlightLanding(hex) : IsJump ?
                 !hex.Equals(Unit.Position) && 2 * Unit.Position.Distance(hex) <= allowance &&
                 CombatGeometry.CanJump(map, Unit.Position, hex, allowance, Unit.Definition.Profile) : distance[Index(hex)] != int.MaxValue);
 
-        public bool Preview(Hex destination, List<Hex> output)
+        public bool Preview(Hex destination, List<Hex> output, List<FlightStep> flightOutput = null)
         {
             output.Clear();
-            if (ChoosingFacing || ApproachStaged || !IsReachable(destination)) return false;
+            flightOutput?.Clear();
+            if (ChoosingFacing || ApproachStaged) return false;
+            if (IsFlight)
+            {
+                if (!CanPreviewFlight(destination) || (IsUnsafeFlightLanding(destination) && roster.Turn == null)) return false;
+                if (!flight.Preview(SelectedFlight(destination), FlightBudget, flightSegment, out _)) return false;
+                foreach (var step in flightSegment) output.Add(step.Hex);
+                flightOutput?.AddRange(flightSegment);
+                return true;
+            }
+            if (!IsReachable(destination)) return false;
             if (IsJump)
             {
                 output.Add(Unit.Position);
@@ -86,7 +145,21 @@ namespace AlphaStrike.Battlefield
 
         public bool LockWaypoint(Hex target)
         {
-            if (target.Equals(Destination) || !Preview(target, segment)) return false;
+            if (MatchesDestination(target) || !Preview(target, segment)) return false;
+            if (IsFlight)
+            {
+                if (!flight.TryCost(SelectedFlight(target), FlightBudget, out _, out int cost)) return false;
+                history.Push((locked.Count, spent, usedMinimum));
+                spent += cost;
+                usedMinimum = spent > allowance;
+                for (int i = 1; i < flightSegment.Count; i++)
+                {
+                    locked.Add(segment[i]);
+                    lockedFlight.Add(flightSegment[i]);
+                }
+                Search();
+                return true;
+            }
             if (IsJump)
             {
                 if (locked.Count > 1) locked.RemoveAt(1);
@@ -123,6 +196,11 @@ namespace AlphaStrike.Battlefield
             if (history.Count == 0) return false;
             var previous = history.Pop();
             locked.RemoveRange(previous.Count, locked.Count - previous.Count);
+            if (IsFlight)
+            {
+                lockedFlight.RemoveRange(previous.Count, lockedFlight.Count - previous.Count);
+                FlightAltitude = lockedFlight[^1].Altitude;
+            }
             spent = previous.Spent;
             usedMinimum = previous.Minimum;
             if (!IsJump) Search();
@@ -231,6 +309,11 @@ namespace AlphaStrike.Battlefield
 
         private void Search()
         {
+            if (IsFlight)
+            {
+                flight.Search(lockedFlight[^1], FlightBudget);
+                return;
+            }
             Array.Fill(distance, int.MaxValue);
             Array.Fill(parent, -1);
             Array.Clear(visited, 0, visited.Length);
@@ -281,7 +364,8 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        private bool CanTraverse(Hex hex) => !roster.TryGet(hex, out var occupant) || occupant.Team == Unit.Team;
+        private bool CanTraverse(Hex hex) => !roster.TryGet(hex, out var occupant) || occupant.Team == Unit.Team ||
+            occupant.Airborne && occupant.LevelOn(map[hex]) != GroundMovement.Level(map[hex], Unit.Definition.Profile);
         private bool CanStop(Hex hex) => !roster.TryGet(hex, out var occupant) || occupant == Unit;
         private int Index(Hex hex)
         {

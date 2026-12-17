@@ -28,6 +28,7 @@ namespace AlphaStrike.Battlefield
         internal PhysicalAttackPreview? ContactPreview { get; private set; }
         internal bool IsAiming => facingPointerId.HasValue;
         private readonly List<Hex> path = new();
+        private readonly List<FlightStep> flightPath = new();
         private readonly List<Hex> contactDestinations = new(6);
         private MovementPlan plan;
         private UnitPiece ghost;
@@ -51,6 +52,7 @@ namespace AlphaStrike.Battlefield
             this.onCommitted = onCommitted;
             overlay = new MovementOverlay(parent);
             hud.CreateMovementBar(Undo, Cancel);
+            hud.CreateFlightControls(ChangeAltitude, ToggleLanding);
         }
 
         internal bool Active => plan != null && plan.Active;
@@ -64,6 +66,19 @@ namespace AlphaStrike.Battlefield
             facing = plan.Unit.Facing;
             ghost = units.CreateGhost(parent, plan.Unit);
             Refresh();
+        }
+
+        internal void ChangeAltitude(int delta)
+        {
+            if (!Active || !plan.IsFlight || animation.Busy) return;
+            if (plan.SetFlightAltitude(plan.FlightLevel + delta)) Refresh();
+        }
+
+        internal void ToggleLanding()
+        {
+            if (!Active || !plan.IsFlight || animation.Busy) return;
+            if (plan.SetFlightAltitude(plan.FlightAltitude.HasValue ? null :
+                plan.FlightDestination.Value.Altitude ?? plan.FlightLevel + 1)) Refresh();
         }
 
         internal bool PreviewContact(UnitState target) => ContactPending &&
@@ -122,7 +137,9 @@ namespace AlphaStrike.Battlefield
         internal void PositionBar()
         {
             if (!Active || ContactPending || (!plan.ChoosingFacing && plan.WaypointCount == 0)) return;
-            var anchor = camera.WorldToScreenPoint(parent.TransformPoint(Position(plan.Destination)));
+            var point = plan.FlightDestination is { } end ?
+                MovementOverlay.FlightPosition(map, end, elevationStep, plan.Unit.Definition.Profile) : Position(plan.Destination);
+            var anchor = camera.WorldToScreenPoint(parent.TransformPoint(point));
             anchor.y -= 14 + Screen.height * 0.71f / (2 * camera.orthographicSize);
             hud.PlaceMovementBar(anchor, plan.CanUndo);
         }
@@ -136,7 +153,7 @@ namespace AlphaStrike.Battlefield
                 if (overUi || lastPointer == pointer) return;
                 lastPointer = pointer;
                 if ((pointer - facingPress).sqrMagnitude <= FacingDeadZonePixels * FacingDeadZonePixels) return;
-                var plane = new Plane(parent.up, ghost.transform.position);
+                var plane = new Plane(parent.up, ghost.FocusPoint);
                 var ray = camera.ScreenPointToRay(pointer);
                 var startRay = camera.ScreenPointToRay(facingPress);
                 if (!plane.Raycast(ray, out float hit) || !plane.Raycast(startRay, out float startHit)) return;
@@ -149,26 +166,34 @@ namespace AlphaStrike.Battlefield
             if (overUi) hex = null;
             if (Nullable.Equals(lastHover, hex)) return;
             lastHover = hex;
-            if (hex.HasValue && plan.Preview(hex.Value, path))
+            if (hex.HasValue && plan.Preview(hex.Value, path, flightPath))
             {
                 facing = plan.ArrivalFacing(path);
-                ShowGhost(hex.Value);
+                ShowGhost(hex.Value, preview: true);
             }
             else
             {
                 path.Clear();
+                flightPath.Clear();
                 facing = plan.ArrivalFacing();
                 if (plan.WaypointCount > 0) ShowGhost(plan.Destination);
                 else HideGhost();
             }
-            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0, plan.Unit.Definition.Profile);
+            DrawPreview();
+            hud.ShowFlightPlan(plan, path.Count > 0 ? hex : null);
+        }
+
+        private void DrawPreview()
+        {
+            if (plan.IsFlight) overlay.DrawFlightPreview(map, flightPath, elevationStep, plan.Unit.Definition.Profile);
+            else overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0, plan.Unit.Definition.Profile);
         }
 
         // Returns true only when this press captures the facing gesture.
         internal bool Press(Hex? tile, Vector2 position, int pointerId, bool overUi)
         {
             if (!Active || AttackIntent != PhysicalAttackIntent.None || overUi || plan.ChoosingFacing || !tile.HasValue) return false;
-            if (!tile.Value.Equals(plan.Destination))
+            if (!plan.MatchesDestination(tile.Value))
             {
                 if (plan.LockWaypoint(tile.Value)) Refresh();
                 return false;
@@ -205,10 +230,19 @@ namespace AlphaStrike.Battlefield
         {
             Hex from = plan.Unit.Position;
             int edges = plan.Mode == MovementMode.Jump ? from.Distance(plan.Destination) : plan.LockedPath.Count - 1;
+            if (plan.IsFlight)
+            {
+                edges = 0;
+                for (int i = 1; i < plan.LockedPath.Count; i++)
+                    if (!plan.LockedPath[i].Equals(plan.LockedPath[i - 1])) edges++;
+            }
+            var piece = units.Selected;
             if (!plan.Confirm(finalFacing)) return false;
-            animation.Start(units.Selected, plan.LockedPath, map, elevationStep, plan.Unit.Movement);
-            hud.ShowUnit(plan.Unit);
-            hud.RecordMovement(plan.Unit, from, edges);
+            if (!plan.Unit.IsDestroyed)
+                animation.Start(piece, plan.LockedPath, map, elevationStep, plan.Unit.Movement,
+                    flight: plan.IsFlight ? plan.LockedFlight : null);
+            hud.ShowUnit(plan.Unit.IsDestroyed ? null : plan.Unit);
+            hud.RecordMovement(plan.Unit, from, edges, plan.IsFlight ? plan.LockedCost : null);
             hud.ShowTurn(units.Turn);
             Cancel();
             onCommitted();
@@ -241,6 +275,7 @@ namespace AlphaStrike.Battlefield
             }
             overlay.Clear();
             hud.HideMovementBar();
+            hud.ShowFlightPlan(null);
         }
 
         internal void Dispose() => overlay.Dispose();
@@ -248,6 +283,7 @@ namespace AlphaStrike.Battlefield
         private void Refresh()
         {
             path.Clear();
+            flightPath.Clear();
             lastHover = null;
             HoveredContact = null;
             ContactPreview = null;
@@ -259,7 +295,8 @@ namespace AlphaStrike.Battlefield
                 plan.CollectAttackDestinations(contactDestinations);
                 overlay.DrawContact(map, contactDestinations, elevationStep, plan.Unit.Definition.Profile);
             }
-            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0, plan.Unit.Definition.Profile);
+            DrawPreview();
+            hud.ShowFlightPlan(plan);
             if (plan.WaypointCount > 0 || plan.ChoosingFacing) ShowGhost(plan.Destination);
             else
             {
@@ -269,10 +306,15 @@ namespace AlphaStrike.Battlefield
             PositionBar();
         }
 
-        private void ShowGhost(Hex hex)
+        private void ShowGhost(Hex hex, bool preview = false)
         {
             SetStationaryGhost(hex.Equals(plan.Unit.Position));
             ghost.transform.localPosition = Position(hex);
+            if (plan.IsFlight)
+            {
+                var step = preview ? flightPath[^1] : plan.FlightDestination.Value;
+                ghost.SetFlightHeight(MovementOverlay.FlightPosition(map, step, elevationStep, plan.Unit.Definition.Profile).y);
+            }
             ghost.Face(facing);
             ghost.gameObject.SetActive(true);
         }
@@ -290,6 +332,7 @@ namespace AlphaStrike.Battlefield
             if (units.Selected != null) units.Selected.ShowVisuals(!show);
         }
 
-        private Vector3 Position(Hex hex) => MovementOverlay.Position(map, hex, elevationStep, plan.Unit.Definition.Profile);
+        private Vector3 Position(Hex hex) => MovementOverlay.Position(map, hex, elevationStep,
+            plan.IsFlight ? null : plan.Unit.Definition.Profile);
     }
 }

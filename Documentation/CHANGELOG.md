@@ -107,3 +107,7 @@ Restored a dedicated S/M/L row, highlighted modified effective ratings, centered
 ## 2026-12-17 - Phase 2E.1 ground unit architecture
 
 Added IndustrialMechs and tracked, wheeled and hover combat/support vehicles to the shared simulation. Ground profiles now drive terrain, LOS and physical eligibility, unit-specific criticals, motive and crew effects, heat participation and effective HUD stats. Added the separate mixed ground test scenario and movement, combat and HUD regression coverage.
+
+## 2026-12-17 - Phase 2E.2 VTOL vehicles
+
+Added altitude-aware VTOL routes, takeoff and landing, crash effects and vehicle motive integration. Mixed-unit testing now includes two VTOL profiles with ground-level team bases, flight playback, altitude controls and altitude-aware targeting. The VTOL SUA matrix records AMP, ARS, fire control, MEL restrictions and deferred weapon/transport abilities.

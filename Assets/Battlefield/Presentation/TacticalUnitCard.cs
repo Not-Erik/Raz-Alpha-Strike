@@ -120,6 +120,7 @@ namespace AlphaStrike.Battlefield
                 criticalCounts[i].color = tint;
                 criticalCounts[i].text = $"{received}/{profile.CriticalLimit(kind)?.ToString() ?? "—"}";
             }
+            if (profile?.IsVtol == true) damageStats.text += state.Altitude is { } level ? $" · Level {level}" : " · Landed";
             if (profile?.IsVehicle == true)
             {
                 if (state.CrewStunned) damageStats.text += "  Crew stunned";
@@ -199,6 +200,7 @@ namespace AlphaStrike.Battlefield
                     GroundMotive.Tracked => "t",
                     GroundMotive.Wheeled => "w",
                     GroundMotive.Hover => "h",
+                    GroundMotive.Vtol => "v",
                     _ => ""
                 };
                 return $"MV {ground}{symbol}{motive}";
@@ -317,6 +319,7 @@ namespace AlphaStrike.Battlefield
         internal static string UnitType(UnitProfile profile) => profile.Kind switch
         {
             UnitKind.IndustrialMech => "IndustrialMech",
+            UnitKind.Vtol => "VTOL vehicle",
             UnitKind.CombatVehicle => $"{profile.Motive} combat vehicle",
             UnitKind.SupportVehicle => $"{profile.Motive} support vehicle",
             _ => "BattleMech"

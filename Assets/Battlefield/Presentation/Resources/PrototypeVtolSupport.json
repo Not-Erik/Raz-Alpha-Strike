@@ -1,0 +1,27 @@
+{
+  "id": "vtol-support-test",
+  "name": "VTOL Test Utility",
+  "variant": "VTL-AMP",
+  "kind": 3,
+  "motive": 4,
+  "groundMove": 14,
+  "pv": 0,
+  "skill": 4,
+  "size": 2,
+  "tmm": 2,
+  "shortDamage": "2",
+  "mediumDamage": "1",
+  "longDamage": "0",
+  "armor": 4,
+  "structure": 3,
+  "sua": [
+    {
+      "code": "AMP",
+      "explanation": "Amphibious. This VTOL can land on water."
+    },
+    {
+      "code": "AFC",
+      "explanation": "Advanced fire control. This support vehicle has no type-based targeting penalty."
+    }
+  ]
+}

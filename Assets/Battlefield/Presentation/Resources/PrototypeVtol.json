@@ -1,0 +1,23 @@
+{
+  "id": "vtol-test",
+  "name": "VTOL Test Scout",
+  "variant": "VTL-TST",
+  "kind": 2,
+  "motive": 4,
+  "groundMove": 16,
+  "pv": 0,
+  "skill": 4,
+  "size": 1,
+  "tmm": 3,
+  "shortDamage": "2",
+  "mediumDamage": "1",
+  "longDamage": "0*",
+  "armor": 4,
+  "structure": 2,
+  "sua": [
+    {
+      "code": "ARS",
+      "explanation": "Armored motive system. Subtract 1 from the motive damage roll."
+    }
+  ]
+}

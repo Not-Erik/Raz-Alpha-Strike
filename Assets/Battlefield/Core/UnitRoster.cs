@@ -43,6 +43,11 @@ namespace AlphaStrike.Battlefield
         public Team Team { get; }
         public Hex Position { get; private set; }
         public HexDirection Facing { get; private set; }
+        public int? Altitude { get; private set; }
+        public bool Airborne => Altitude.HasValue;
+        public bool UsedVtolMovement { get; private set; }
+        internal int LevelOn(Tile tile) => Altitude ?? GroundMovement.Level(tile, Definition.Profile);
+        internal void Crash() { Altitude = null; PermanentGroundMove = 0; JumpTmm = 0; }
         public bool HasActed { get; private set; }
         public UnitReadout Readout { get; private set; }
         public int Overheat { get; }
@@ -87,18 +92,25 @@ namespace AlphaStrike.Battlefield
             HasActed = false;
             Movement = MovementMode.None;
             MovementAttackIntent = PhysicalAttackIntent.None;
+            UsedVtolMovement = false;
         }
 
-        internal void ApplyMove(Hex hex, HexDirection facing, MovementMode mode, PhysicalAttackIntent intent = PhysicalAttackIntent.None)
+        internal void ApplyMove(Hex hex, HexDirection facing, MovementMode mode, PhysicalAttackIntent intent = PhysicalAttackIntent.None,
+            FlightStep? flight = null)
         {
             Position = hex;
             Facing = facing;
             HasActed = true;
             Movement = mode;
             MovementAttackIntent = intent;
+            if (flight.HasValue)
+            {
+                Altitude = flight.Value.Altitude;
+                UsedVtolMovement = mode is MovementMode.Ground or MovementMode.Sprint or MovementMode.Minimum;
+            }
         }
 
-        internal UnitState(UnitDefinition definition, Team team, Hex position, HexDirection facing, UnitReadout? snapshot, string pilotName, int? overheatOverride, (int Armor, int Structure)? durabilityOverride)
+        internal UnitState(UnitDefinition definition, Team team, Hex position, HexDirection facing, UnitReadout? snapshot, string pilotName, int? overheatOverride, (int Armor, int Structure)? durabilityOverride, int? altitude)
         {
             Definition = definition;
             Overheat = TracksHeat ? overheatOverride ?? definition.Profile.Overheat : 0;
@@ -120,6 +132,7 @@ namespace AlphaStrike.Battlefield
             Team = team;
             Position = position;
             Facing = facing;
+            Altitude = altitude;
         }
         private void HalveMobility()
         {
@@ -195,14 +208,15 @@ namespace AlphaStrike.Battlefield
 
         public UnitRoster(BattlefieldMap map) => this.map = map ?? throw new ArgumentNullException(nameof(map));
 
-        public bool TryPlace(UnitDefinition definition, Team team, Hex position, HexDirection facing, out UnitState unit, UnitReadout? snapshot = null, string pilotName = null, int? overheatOverride = null, (int Armor, int Structure)? durabilityOverride = null)
+        public bool TryPlace(UnitDefinition definition, Team team, Hex position, HexDirection facing, out UnitState unit, UnitReadout? snapshot = null, string pilotName = null, int? overheatOverride = null, (int Armor, int Structure)? durabilityOverride = null, int? altitude = null)
         {
             unit = null;
             if (definition == null || !map.Contains(position) || occupancy.ContainsKey(position) ||
                 (definition.Profile != null && !definition.Profile.SupportsGroundBattle) ||
-                !GroundMovement.CanOccupy(map[position], definition.Profile) ||
+                (altitude.HasValue ? definition.Profile?.IsVtol != true || altitude.Value <= VtolRoutes.Clearance(map[position]) :
+                    !GroundMovement.CanOccupy(map[position], definition.Profile)) ||
                 (uint)facing >= 6 || (uint)team >= 2) return false;
-            unit = new UnitState(definition, team, position, facing, snapshot, pilotName, overheatOverride, durabilityOverride);
+            unit = new UnitState(definition, team, position, facing, snapshot, pilotName, overheatOverride, durabilityOverride, altitude);
             occupancy.Add(position, unit);
             Revision++;
             return true;
@@ -261,15 +275,16 @@ namespace AlphaStrike.Battlefield
         {
             var unit = plan.Unit;
             if ((stagedApproach != null && stagedApproach != plan) ||
-                !CanPlan(unit) || !plan.IsReachable(destination)) return false;
+                !CanPlan(unit) || !plan.CanCommit(destination)) return false;
             if (plan.AttackIntent != PhysicalAttackIntent.None &&
                 (turn == null || !plan.TryLockedAttack(facing, out var attack) ||
                     !turn.QueueMovementAttack(unit, plan.AttackTarget, attack))) return false;
             stagedApproach = null;
             occupancy.Remove(unit.Position);
-            unit.ApplyMove(destination, facing, plan.CommittedMode, plan.CommittedIntent);
+            unit.ApplyMove(destination, facing, plan.CommittedMode, plan.CommittedIntent, plan.FlightDestination);
             occupancy.Add(destination, unit);
             Revision++;
+            if (plan.CrashLanding) turn?.CrashDuringMovement(unit);
             turn?.Moved(unit);
             if (plan.AttackTarget != null) turn.RecordMovementAttack(unit, plan.AttackTarget);
             return true;

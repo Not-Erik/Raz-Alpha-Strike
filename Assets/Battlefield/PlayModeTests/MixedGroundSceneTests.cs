@@ -20,7 +20,7 @@ namespace AlphaStrike.Battlefield
             yield return null;
 
             var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
-            Assert.That(pieces.Length, Is.EqualTo(6));
+            Assert.That(pieces.Length, Is.EqualTo(8));
             var tank = pieces.Single(piece => piece.State.Definition.Profile.Motive == GroundMotive.Tracked);
             var hover = pieces.Single(piece => piece.State.Definition.Profile.Motive == GroundMotive.Hover);
             var industrial = pieces.Single(piece => piece.State.Definition.Profile.Kind == UnitKind.IndustrialMech);
