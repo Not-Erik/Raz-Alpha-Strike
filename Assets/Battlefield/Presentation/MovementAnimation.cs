@@ -22,7 +22,7 @@ namespace AlphaStrike.Battlefield
         internal float Duration => total;
 
         internal void Start(UnitPiece unit, IReadOnlyList<Hex> path, BattlefieldMap map,
-            float step, MovementMode mode)
+            float step, MovementMode mode, HexDirection? arrivalFacing = null)
         {
             piece = unit;
             this.mode = mode;
@@ -30,7 +30,7 @@ namespace AlphaStrike.Battlefield
             points = new Vector3[path.Count];
             for (int i = 0; i < path.Count; i++) points[i] = MovementOverlay.Position(map, path[i], step);
             startFacing = unit.transform.localRotation;
-            finishFacing = Quaternion.Euler(0, 60 * (int)unit.State.Facing, 0);
+            finishFacing = Quaternion.Euler(0, 60 * (int)(arrivalFacing ?? unit.State.Facing), 0);
             jump = mode == MovementMode.Jump;
             jumpDistance = path[0].Distance(path[path.Count - 1]);
             peak = JumpPeak(points[0], points[^1], step, unit.State.JumpMove);

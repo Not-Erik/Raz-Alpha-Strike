@@ -101,19 +101,26 @@ namespace AlphaStrike.Battlefield
             Assert.That(turn.Hold(target), Is.True);
             var plan = roster.BeginMovement(attacker, mode);
             Assert.That(plan.SetAttackIntent(kind), Is.True);
-            Assert.That(plan.PreviewAttack(target, out var preview), Is.True);
+            var destinations = new List<Hex>();
+            plan.CollectAttackDestinations(destinations);
+            PhysicalAttackPreview preview = default;
+            Assert.That(destinations.Exists(hex => plan.PreviewAttack(target, hex, out preview) && preview.Cost == 4), Is.True);
             Assert.That(preview.Destination.Distance(target.Position), Is.EqualTo(1));
             Assert.That(preview.Cost, Is.EqualTo(4));
             Assert.That(preview.TargetDamage, Is.EqualTo(damage));
             Assert.That(preview.SelfOnHit, Is.EqualTo(selfHit));
             Assert.That(preview.SelfOnMiss, Is.EqualTo(selfMiss));
             Assert.That(preview.Number, Is.EqualTo(number));
-            Assert.That(plan.LockAttack(target), Is.True);
-            Assert.That(plan.Undo(), Is.True);
-            Assert.That(plan.AttackTarget, Is.Null);
-            Assert.That(plan.LockAttack(target), Is.True);
-            Assert.That(plan.Confirm((HexDirection)(((int)preview.Facing + 1) % 6)), Is.False);
-            Assert.That(plan.Confirm(preview.Facing), Is.True);
+            Assert.That(plan.StageAttackApproach(target.Position), Is.False);
+            Assert.That(plan.StageAttackApproach(preview.Destination), Is.True);
+            Assert.That(attacker.Position, Is.EqualTo(Start));
+            Assert.That(attacker.HasActed, Is.False);
+            Assert.That(turn.Hold(attacker), Is.False);
+            Assert.That(roster.BeginMovement(attacker, mode), Is.Null);
+            Assert.That(plan.Undo(), Is.False);
+            Assert.That(plan.Confirm(preview.Facing), Is.False);
+            Assert.That(plan.CompleteAttack(target), Is.True);
+            Assert.That(plan.CompleteAttack(target), Is.False);
             Assert.That(attacker.Position, Is.EqualTo(preview.Destination));
             Assert.That(attacker.MovementAttackIntent, Is.EqualTo(kind));
             Assert.That(turn.PreviewMelee(target, attacker, out _), Is.True);
@@ -136,6 +143,49 @@ namespace AlphaStrike.Battlefield
             Assert.That(result.Method, Is.EqualTo(AttackMethod.Standard));
             Assert.That(target.Readout.Armor, Is.EqualTo(hits ? 0 : 3));
             Assert.That(attacker.Readout.Armor, Is.EqualTo(System.Math.Max(0, 3 - turn.CombatResults[0].TargetDamage - result.SelfDamage)));
+        }
+
+        [TestCase(MovementMode.Ground, PhysicalAttackIntent.Charge, 8)]
+        [TestCase(MovementMode.Jump, PhysicalAttackIntent.Dfa, 4)]
+        public void SpecialApproachesUseNormalBudgetAndOfferEveryContact(MovementMode mode,
+            PhysicalAttackIntent kind, int budget)
+        {
+            var from = new Hex(4, 4);
+            var endpoint = new Hex(4, 6);
+            var blocked = new Hex(5, 5);
+            var tooFar = new Hex(3, 7);
+            var map = BattlefieldMap.Create(MapSize.Small, hex => hex.Equals(blocked)
+                ? new Tile("rough", kind == PhysicalAttackIntent.Charge ? 3 : 0, 1) : new Tile("rough", 0));
+            var roster = new UnitRoster(map);
+            var profile = new UnitProfile("fixture", UnitKind.BattleMech, true, 0, 4, 3, 1, "2", "2", "2", 0, 4, 4);
+            var definition = new UnitDefinition("fixture", "Fixture", budget, profile, jumpMove: budget);
+            roster.TryPlace(definition, Team.Allied, from, HexDirection.North, out var attacker);
+            roster.TryPlace(definition, Team.Enemy, new Hex(4, 7), HexDirection.South, out var first);
+            roster.TryPlace(definition, Team.Enemy, new Hex(5, 6), HexDirection.South, out var second);
+            var dice = new Queue<int>(new[] { 6, 6, 1, 1 });
+            var turn = new BattleTurn(roster, dice.Dequeue, sprintingEnabled: true);
+            turn.RollInitiative();
+            Assert.That(turn.Hold(first), Is.True);
+            Assert.That(turn.Hold(second), Is.True);
+            var sprint = roster.BeginMovement(attacker, MovementMode.Sprint);
+            Assert.That(sprint.SetAttackIntent(PhysicalAttackIntent.Charge), Is.False);
+            var plan = roster.BeginMovement(attacker, mode);
+            Assert.That(plan.SetAttackIntent(kind), Is.True);
+            var reachable = new List<Hex>();
+            plan.CollectAttackDestinations(reachable);
+            Assert.That(reachable.Contains(endpoint), Is.True);
+            Assert.That(reachable.Contains(tooFar), Is.False, "An extra hex exceeds normal allowance.");
+            Assert.That(reachable.Contains(blocked), Is.False, "Illegal climb or building landing.");
+            Assert.That(reachable.Contains(first.Position), Is.False);
+            Assert.That(plan.StageAttackApproach(tooFar), Is.False);
+            Assert.That(plan.StageAttackApproach(endpoint), Is.True);
+            Assert.That(plan.Remaining, Is.Zero);
+            Assert.That(turn.Phase, Is.EqualTo(TurnPhase.Movement));
+            Assert.That(plan.PreviewAttack(first, endpoint, out _), Is.True);
+            Assert.That(plan.PreviewAttack(second, endpoint, out var choice), Is.True);
+            Assert.That(plan.CompleteAttack(second), Is.True);
+            Assert.That(attacker.Facing, Is.EqualTo(choice.Facing));
+            Assert.That(turn.Phase, Is.EqualTo(TurnPhase.Combat));
         }
 
         private static (UnitRoster roster, BattleTurn turn, UnitState blue, UnitState red) Setup(BattlefieldMap map, bool sprint, string jumpTag = null)

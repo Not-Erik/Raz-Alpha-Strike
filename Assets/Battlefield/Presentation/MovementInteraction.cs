@@ -19,17 +19,16 @@ namespace AlphaStrike.Battlefield
         internal bool SetAttackIntent(PhysicalAttackIntent intent)
         {
             if (plan?.SetAttackIntent(intent) != true) return false;
-            ContactTarget = null;
             Refresh();
             return true;
         }
         internal MovementPlan Plan => plan;
-        internal UnitState ContactTarget { get; private set; }
+        internal bool ContactPending => plan?.ApproachStaged == true;
+        internal UnitState HoveredContact { get; private set; }
         internal PhysicalAttackPreview? ContactPreview { get; private set; }
         internal bool IsAiming => facingPointerId.HasValue;
         private readonly List<Hex> path = new();
         private readonly List<Hex> contactDestinations = new(6);
-        private UnitState hoveredContact;
         private MovementPlan plan;
         private UnitPiece ghost;
         private BattlefieldMap map;
@@ -67,23 +66,25 @@ namespace AlphaStrike.Battlefield
             Refresh();
         }
 
-        internal bool PreviewContact(UnitState target) => plan != null && plan.PreviewAttack(target, out _);
+        internal bool PreviewContact(UnitState target) => ContactPending &&
+            plan.PreviewAttack(target, plan.Destination, out _);
 
         internal void HoverContact(UnitState target, Hex? hex)
         {
-            if (!Active || plan.ChoosingFacing || Nullable.Equals(lastHover, hex) && hoveredContact == target) return;
-            lastHover = hex;
-            hoveredContact = target;
-            ContactPreview = null;
-            PhysicalAttackPreview attack = default;
-            bool valid = ContactTarget == null ? plan.PreviewAttack(target, out attack) :
-                hex.HasValue && plan.PreviewAttack(ContactTarget, hex.Value, out attack);
-            if (valid)
+            if (!Active || animation.Busy) return;
+            if (ContactPending)
             {
-                ContactPreview = attack;
-                plan.Preview(attack.Destination, path);
-                facing = attack.Facing;
-                ShowGhost(attack.Destination);
+                ContactPreview = plan.PreviewAttack(target, plan.Destination, out var attack) ? attack : null;
+                HoveredContact = ContactPreview.HasValue ? target : null;
+                return;
+            }
+
+            if (Nullable.Equals(lastHover, hex)) return;
+            lastHover = hex;
+            if (hex.HasValue && contactDestinations.Contains(hex.Value) && plan.Preview(hex.Value, path))
+            {
+                facing = plan.ArrivalFacing(path);
+                ShowGhost(hex.Value);
             }
             else
             {
@@ -93,47 +94,34 @@ namespace AlphaStrike.Battlefield
             overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0);
         }
 
-        internal bool SelectContact(UnitState target)
+        internal bool PressContact(Hex tile)
         {
-            if (!Active || target == null) return false;
-            if (target == ContactTarget) return true;
-            var candidate = plan;
-            if (plan.ChoosingFacing)
-            {
-                candidate = units.BeginMovement(plan.Mode);
-                if (candidate == null || !candidate.SetAttackIntent(plan.AttackIntent)) return false;
-            }
-            if (!candidate.PreviewAttack(target, out _)) return false;
-            if (candidate != plan)
-            {
-                plan.Cancel();
-                plan = candidate;
-            }
-            ContactTarget = target;
-            Refresh();
+            if (!Active || !plan.StageAttackApproach(tile)) return false;
+            HideGhost();
+            overlay.Clear();
+            hud.HideMovementBar();
+            animation.Start(units.Selected, plan.LockedPath, map, elevationStep, plan.Mode, plan.ArrivalFacing());
             return true;
         }
 
-        internal bool PressContact(Hex tile)
+        internal bool ConfirmContact(UnitState target)
         {
-            if (!Active || ContactTarget == null) return false;
-            if (plan.ChoosingFacing)
-            {
-                if (tile.Equals(plan.Destination)) return ConfirmPlanned();
-                if (!contactDestinations.Contains(tile)) return false;
-                Undo();
-            }
-            if (!plan.PreviewAttack(ContactTarget, tile, out var attack) || !plan.LockAttack(ContactTarget, tile)) return false;
-            Refresh();
-            facing = attack.Facing;
-            ContactPreview = attack;
-            ShowGhost(attack.Destination);
+            if (!ContactPending || animation.Busy) return false;
+            Hex from = plan.Unit.Position;
+            int edges = plan.Mode == MovementMode.Jump ? from.Distance(plan.Destination) : plan.LockedPath.Count - 1;
+            if (!plan.CompleteAttack(target)) return false;
+            units.Selected.Face(plan.Unit.Facing);
+            hud.ShowUnit(plan.Unit);
+            hud.RecordMovement(plan.Unit, from, edges);
+            hud.ShowTurn(units.Turn);
+            Cancel();
+            onCommitted();
             return true;
         }
 
         internal void PositionBar()
         {
-            if (!Active || (!plan.ChoosingFacing && plan.WaypointCount == 0)) return;
+            if (!Active || ContactPending || (!plan.ChoosingFacing && plan.WaypointCount == 0)) return;
             var anchor = camera.WorldToScreenPoint(parent.TransformPoint(Position(plan.Destination)));
             anchor.y -= 14 + Screen.height * 0.71f / (2 * camera.orthographicSize);
             hud.PlaceMovementBar(anchor, plan.CanUndo);
@@ -205,7 +193,7 @@ namespace AlphaStrike.Battlefield
         {
             // A hover preview alone does not authorize movement.
             if (!Active) return false;
-            if (AttackIntent != PhysicalAttackIntent.None) return plan.AttackTarget != null && Commit(facing);
+            if (AttackIntent != PhysicalAttackIntent.None) return false;
             if (IsAiming) return Commit(facing);
             if (plan.WaypointCount == 0 || !plan.LockDestination()) return false;
             if (Commit(plan.ArrivalFacing())) return true;
@@ -235,21 +223,7 @@ namespace AlphaStrike.Battlefield
         internal void Undo()
         {
             facingPointerId = null;
-            if (!Active) return;
-            if (!plan.Undo())
-            {
-                if (ContactTarget == null) return;
-                ContactTarget = null;
-            }
-            Refresh();
-        }
-
-        internal void ClearContact()
-        {
-            if (!Active || ContactTarget == null) return;
-            if (plan.ChoosingFacing) plan.Undo();
-            ContactTarget = null;
-            Refresh();
+            if (Active && plan.Undo()) Refresh();
         }
 
         internal void Cancel()
@@ -257,7 +231,7 @@ namespace AlphaStrike.Battlefield
             facingPointerId = null;
             plan?.Cancel();
             plan = null;
-            ContactTarget = null;
+            HoveredContact = null;
             ContactPreview = null;
             if (ghost != null)
             {
@@ -275,22 +249,14 @@ namespace AlphaStrike.Battlefield
         {
             path.Clear();
             lastHover = null;
-            hoveredContact = null;
+            HoveredContact = null;
             ContactPreview = null;
             facing = plan.ArrivalFacing();
             lastPointer = plan.ChoosingFacing ? facingPress : null;
-            overlay.DrawPlan(map, plan, elevationStep);
-            if (ContactTarget != null)
+            if (AttackIntent == PhysicalAttackIntent.None) overlay.DrawPlan(map, plan, elevationStep);
+            else
             {
-                if (!plan.ChoosingFacing)
-                {
-                    contactDestinations.Clear();
-                    for (int side = 0; side < 6; side++)
-                    {
-                        var hex = ContactTarget.Position.Neighbor((HexDirection)side);
-                        if (plan.PreviewAttack(ContactTarget, hex, out _)) contactDestinations.Add(hex);
-                    }
-                }
+                plan.CollectAttackDestinations(contactDestinations);
                 overlay.DrawContact(map, contactDestinations, elevationStep);
             }
             overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0);

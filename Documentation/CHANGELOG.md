@@ -92,3 +92,7 @@ Added fixture-only 4/4 durability and OV 2, darker team bases, contextual legal 
 Phase 2D.1 combat feedback: Added pooled per-point impacts and model-only miss wobble from resolved combat results. Respects the existing playback speed and leaves destruction playback intact.
 
 Phase 2D.1 feedback refinement: Increased impact scale and lifetime, corrected residual miss wobble on pure hits, added heat emission and movement trails, and enabled switching between eligible Charge/DFA targets before confirmation.
+
+## 2026-12-16 - Phase 2D.1 destination-first Charge and DFA
+
+Choose a yellow legal approach, then click one eligible enemy in contact after movement playback. The attack is declared during Movement with no extra confirmation panel. The movement reservation preserves the ordinary budget and keeps the unit pending until the declaration.

@@ -71,7 +71,7 @@ namespace AlphaStrike.Battlefield
         public bool Preview(Hex destination, List<Hex> output)
         {
             output.Clear();
-            if (ChoosingFacing || !IsReachable(destination)) return false;
+            if (ChoosingFacing || ApproachStaged || !IsReachable(destination)) return false;
             if (IsJump)
             {
                 output.Add(Unit.Position);
@@ -107,19 +107,18 @@ namespace AlphaStrike.Battlefield
 
         public bool LockDestination()
         {
-            if (!Active || ChoosingFacing || (Mode != MovementMode.Ground && locked.Count == 1)) return false;
+            if (!Active || ChoosingFacing || AttackIntent != PhysicalAttackIntent.None || (Mode != MovementMode.Ground && locked.Count == 1)) return false;
             ChoosingFacing = true;
             return true;
         }
 
         public bool Undo()
         {
-            if (!Active) return false;
+            if (!Active || ApproachStaged) return false;
             if (ChoosingFacing)
             {
                 ChoosingFacing = false;
-                if (AttackTarget == null) return true;
-                AttackTarget = null;
+                return true;
             }
             if (history.Count == 0) return false;
             var previous = history.Pop();
@@ -130,41 +129,44 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
-        public void Cancel() => cancelled = true;
+        public void Cancel()
+        {
+            if (!ApproachStaged) cancelled = true;
+        }
 
         public PhysicalAttackIntent AttackIntent { get; private set; }
         internal PhysicalAttackIntent CommittedIntent => CommittedMode == Mode && !Destination.Equals(Unit.Position)
             ? AttackIntent : PhysicalAttackIntent.None;
 
-        public UnitState AttackTarget { get; private set; }
+        internal UnitState AttackTarget { get; private set; }
+        public bool ApproachStaged { get; private set; }
 
-        public bool PreviewAttack(UnitState target, out PhysicalAttackPreview best)
+        public void CollectAttackDestinations(List<Hex> destinations)
         {
-            best = default;
-            if (!Active || AttackIntent == PhysicalAttackIntent.None || ChoosingFacing ||
-                roster.Turn?.CanTargetWithMovement(Unit, target) != true) return false;
-            bool found = false;
-            for (int side = 0; side < 6; side++)
+            destinations.Clear();
+            if (!Active || AttackIntent == PhysicalAttackIntent.None || ApproachStaged) return;
+            foreach (var target in roster.Units)
             {
-                var endpoint = target.Position.Neighbor((HexDirection)side);
-                if (PreviewAttack(target, endpoint, out var preview) && (!found || preview.Cost < best.Cost))
+                if (roster.Turn?.CanTargetWithMovement(Unit, target) != true) continue;
+                for (int side = 0; side < 6; side++)
                 {
-                    best = preview;
-                    found = true;
+                    var endpoint = target.Position.Neighbor((HexDirection)side);
+                    if (!destinations.Contains(endpoint) && PreviewAttack(target, endpoint, out _))
+                        destinations.Add(endpoint);
                 }
             }
-            return found;
         }
 
         public bool PreviewAttack(UnitState target, Hex endpoint, out PhysicalAttackPreview preview)
         {
             preview = default;
-            if (!Active || AttackIntent == PhysicalAttackIntent.None || ChoosingFacing ||
+            if (!Active || AttackIntent == PhysicalAttackIntent.None ||
                 roster.Turn?.CanTargetWithMovement(Unit, target) != true ||
-                endpoint.Distance(target.Position) != 1 || endpoint.Equals(Unit.Position) ||
+                endpoint.Distance(target.Position) != 1 || endpoint.Equals(Unit.Position)) return false;
+            if (ApproachStaged ? !endpoint.Equals(Destination) :
                 !IsReachable(endpoint) || (!IsJump && minimum[Index(endpoint)])) return false;
 
-            int cost = IsJump ? 2 * Unit.Position.Distance(endpoint) : distance[Index(endpoint)];
+            int cost = ApproachStaged ? spent : IsJump ? 2 * Unit.Position.Distance(endpoint) : spent + distance[Index(endpoint)];
             for (int side = 0; side < 6; side++)
             {
                 var facing = (HexDirection)side;
@@ -174,14 +176,31 @@ namespace AlphaStrike.Battlefield
             return false;
         }
 
-        public bool LockAttack(UnitState target) =>
-            PreviewAttack(target, out var preview) && LockAttack(target, preview.Destination);
-
-        public bool LockAttack(UnitState target, Hex endpoint)
+        public bool StageAttackApproach(Hex endpoint)
         {
-            if (AttackTarget != null || !PreviewAttack(target, endpoint, out _) || !LockWaypoint(endpoint)) return false;
+            if (!Active || AttackIntent == PhysicalAttackIntent.None || ApproachStaged) return false;
+            foreach (var target in roster.Units)
+            {
+                if (!PreviewAttack(target, endpoint, out _)) continue;
+                if (!LockWaypoint(endpoint)) return false;
+                if (!roster.ReserveApproach(this))
+                {
+                    Undo();
+                    return false;
+                }
+                ApproachStaged = true;
+                return true;
+            }
+            return false;
+        }
+
+        public bool CompleteAttack(UnitState target)
+        {
+            if (!ApproachStaged || !PreviewAttack(target, Destination, out var attack)) return false;
             AttackTarget = target;
-            return LockDestination();
+            if (roster.Commit(this, Destination, attack.Facing)) return true;
+            AttackTarget = null;
+            return false;
         }
 
         internal bool TryLockedAttack(HexDirection facing, out PhysicalAttackPreview preview)
@@ -194,12 +213,7 @@ namespace AlphaStrike.Battlefield
 
         public bool SetAttackIntent(PhysicalAttackIntent intent)
         {
-            if (!Active || (ChoosingFacing && AttackTarget == null)) return false;
-            if (intent == PhysicalAttackIntent.None && AttackTarget != null)
-            {
-                AttackTarget = null;
-                ChoosingFacing = false;
-            }
+            if (!Active || ChoosingFacing || ApproachStaged) return false;
             if (intent != PhysicalAttackIntent.None &&
                 (Unit.Definition.Profile?.Kind != UnitKind.BattleMech || !(intent switch
                 {

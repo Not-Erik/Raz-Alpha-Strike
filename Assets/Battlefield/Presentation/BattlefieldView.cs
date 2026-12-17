@@ -42,8 +42,7 @@ namespace AlphaStrike.Battlefield
         private Material sightInk;
         private UnitPiece shotTarget, clickedMeleeTarget;
         private MovementPlan highlightedPlan;
-        private UnitState highlightedContact;
-        private PhysicalAttackIntent highlightedIntent;
+        private bool highlightedContact;
         private readonly System.Collections.Generic.List<UnitPiece> contactHighlights = new();
         private bool physicalSelected, shotLegal, selectionPending, originNeedsClick;
         private readonly MovementAnimation animation = new();
@@ -318,6 +317,11 @@ namespace AlphaStrike.Battlefield
             if (animation.Busy || hud.Contains(position)) return false;
             var piece = PickUnit(position);
             var hex = Pick(position, out var renderer);
+            if (movement.ContactPending)
+            {
+                if (piece != null) movement.ConfirmContact(piece.State);
+                return false;
+            }
             if (piece != null && (inspect || Keyboard.current?.altKey.isPressed == true))
             {
                 SelectUnit(piece, time);
@@ -347,16 +351,7 @@ namespace AlphaStrike.Battlefield
                 }
                 if (movement.AttackIntent != PhysicalAttackIntent.None)
                 {
-                    if (piece != null && piece.State != movement.ContactTarget)
-                    {
-                        if (movement.SelectContact(piece.State)) FocusTarget(piece.transform.position);
-                        else if (movement.ContactTarget == null) SelectUnit(piece, time);
-                    }
-                    else if (piece == null && (!hex.HasValue || !movement.PressContact(hex.Value)))
-                    {
-                        ClearSelection();
-                        SelectTerrain(hex, renderer);
-                    }
+                    if (piece == null && hex.HasValue) movement.PressContact(hex.Value);
                     return false;
                 }
                 if (piece == units.Selected || (piece == null && hex.HasValue &&
@@ -406,7 +401,7 @@ namespace AlphaStrike.Battlefield
 
         private void AdvanceTurnControl()
         {
-            if (animation.Busy || movement.IsAiming) return;
+            if (animation.Busy || movement.IsAiming || movement.ContactPending) return;
             var turn = units.Turn;
             var state = units.Selected != null ? units.Selected.State : null;
             bool accepted = turn.Phase switch
@@ -466,7 +461,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool CycleActingUnit()
         {
-            if (animation.Busy || movement.IsAiming) return false;
+            if (animation.Busy || movement.IsAiming || movement.ContactPending) return false;
             var pieces = units.Visuals;
             int start = -1;
             for (int i = 0; i < pieces.Count; i++)
@@ -483,7 +478,7 @@ namespace AlphaStrike.Battlefield
 
         internal void SelectUnit(UnitPiece piece, float clickTime)
         {
-            if (animation.Busy) return;
+            if (animation.Busy || movement.ContactPending) return;
             if (piece == units.Selected && clickTime - lastUnitClick <= 0.35f) FocusUnit(piece);
             ClearShot();
             movement.Cancel();
@@ -516,36 +511,22 @@ namespace AlphaStrike.Battlefield
                 units.Turn.PreviewAttack(units.Selected.State, piece.State), false);
         }
 
-        internal bool HandleTab() => movement.AttackIntent != PhysicalAttackIntent.None ||
-            units.Turn.IsCombatAttacker(units.Selected?.State)
+        internal bool HandleTab() => units.Turn.IsCombatAttacker(units.Selected?.State)
             ? CycleTarget(eligibleOnly: true) : CycleActingUnit();
 
         internal bool CycleTarget() => CycleTarget(eligibleOnly: false);
 
         private bool CycleTarget(bool eligibleOnly)
         {
-            bool contact = movement.AttackIntent != PhysicalAttackIntent.None;
-            if (animation.Busy || movement.IsAiming || units.Selected == null ||
-                (!contact && !units.Turn.IsCombatAttacker(units.Selected.State))) return false;
+            if (animation.Busy || movement.IsAiming || !units.Turn.IsCombatAttacker(units.Selected?.State)) return false;
             var pieces = units.Visuals;
             int start = -1;
             for (int i = 0; i < pieces.Count; i++)
-                if (contact ? pieces[i].State == movement.ContactTarget : pieces[i] == shotTarget) { start = i; break; }
+                if (pieces[i] == shotTarget) { start = i; break; }
             for (int offset = 1; offset <= pieces.Count; offset++)
             {
                 var candidate = pieces[(start + offset) % pieces.Count];
                 if (candidate.State.Team == units.Selected.State.Team || candidate.State.IsDestroyed) continue;
-                if (contact)
-                {
-                    bool changed = movement.ContactTarget != candidate.State;
-                    if (!changed) continue;
-                    if (movement.SelectContact(candidate.State))
-                    {
-                        if (changed) FocusTarget(candidate.transform.position);
-                        return true;
-                    }
-                    continue;
-                }
                 if (eligibleOnly && !(physicalSelected
                     ? units.Turn.PreviewMelee(units.Selected.State, candidate.State, out _)
                     : units.Turn.PreviewAttack(units.Selected.State, candidate.State).Legal)) continue;
@@ -557,7 +538,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool CombatShortcut(bool skip)
         {
-            if (animation.Busy || (skip && movement.IsAiming)) return false;
+            if (animation.Busy || movement.ContactPending || (skip && movement.IsAiming)) return false;
             var selected = units.Selected;
             var turn = units.Turn;
             if (selected == null) return false;
@@ -588,6 +569,7 @@ namespace AlphaStrike.Battlefield
 
         private string ActionReason(BattleAction action)
         {
+            if (movement.ContactPending) return "Click an eligible enemy in contact to declare the attack.";
             if (animation.Busy) return "Wait for movement playback to finish.";
             if (movement.IsAiming) return "Release or undo the facing gesture first.";
             if (action <= BattleAction.Hold || action == BattleAction.Charge || action == BattleAction.Dfa)
@@ -666,7 +648,7 @@ namespace AlphaStrike.Battlefield
                 ClearShot();
                 return movement.SetAttackIntent(PhysicalAttackIntent.None);
             }
-            if (movement.Mode != mode || movement.ContactTarget != null ||
+            if (movement.Mode != mode ||
                 (movement.AttackIntent != PhysicalAttackIntent.None && action != BattleAction.Charge && action != BattleAction.Dfa) ||
                 (movement.Plan?.WaypointCount > 0 && (action == BattleAction.Charge || action == BattleAction.Dfa)))
             {
@@ -693,17 +675,16 @@ namespace AlphaStrike.Battlefield
 
         private void RefreshContactHighlights()
         {
-            var contact = movement.ContactTarget;
-            if (highlightedPlan == movement.Plan && highlightedIntent == movement.AttackIntent && highlightedContact == contact) return;
+            bool selectingContact = movement.ContactPending && !animation.Busy;
+            if (highlightedPlan == movement.Plan && highlightedContact == selectingContact) return;
             foreach (var piece in contactHighlights) if (piece != null) units.MarkTarget(piece, false);
             contactHighlights.Clear();
             highlightedPlan = movement.Plan;
-            highlightedIntent = movement.AttackIntent;
-            highlightedContact = contact;
-            if (highlightedIntent == PhysicalAttackIntent.None) return;
+            highlightedContact = selectingContact;
+            if (!selectingContact) return;
             foreach (var piece in units.Visuals)
             {
-                if (contact != null ? piece.State != contact : !movement.PreviewContact(piece.State)) continue;
+                if (!movement.PreviewContact(piece.State)) continue;
                 units.MarkTarget(piece, true);
                 contactHighlights.Add(piece);
             }
@@ -748,16 +729,14 @@ namespace AlphaStrike.Battlefield
         {
             var attacker = units.Selected?.State;
             var target = hovered != null && hovered.State.Team != attacker?.Team ? hovered : shotTarget;
-            if (movement.AttackIntent != PhysicalAttackIntent.None && movement.ContactPreview is { } contact)
+            if (movement.AttackIntent != PhysicalAttackIntent.None)
             {
-                var enemy = movement.ContactTarget;
-                if (enemy == null && target != null) enemy = target.State;
-                if (enemy != null)
-                {
-                    hud.ShowPhysicalShot(ModelDesignation(enemy), contact, movement.Plan.ChoosingFacing);
-                    ShowTipAt(enemy.Position, PrototypeHud.CompactAttack(contact.Hits / 36.0, contact.TargetDamage, contact.TargetDamage));
-                    return;
-                }
+                hud.ShowShot(null, null);
+                if (movement.ContactPreview is { } contact && movement.HoveredContact != null)
+                    ShowTipAt(movement.HoveredContact.Position, PrototypeHud.CompactAttack(contact.Hits / 36.0,
+                        contact.TargetDamage, contact.TargetDamage) + $" · Self {contact.SelfOnHit}/{contact.SelfOnMiss}");
+                else hud.ShowFloatingAttack(default, null);
+                return;
             }
             if (units.Turn.IsCombatAttacker(attacker))
             {
@@ -848,7 +827,6 @@ namespace AlphaStrike.Battlefield
         private void CancelTarget()
         {
             if (animation.Busy) return;
-            movement.ClearContact();
             ClearShot();
             hud.RefreshActions();
         }
@@ -904,6 +882,7 @@ namespace AlphaStrike.Battlefield
 
         private void ClearSelection()
         {
+            if (movement.ContactPending) return;
             ClearShot();
             movement.Cancel();
             units.Select(null);

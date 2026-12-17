@@ -124,6 +124,7 @@ namespace AlphaStrike.Battlefield
         public UnitState Selected { get; private set; }
         internal int Revision { get; private set; }
         private BattleTurn turn;
+        private MovementPlan stagedApproach;
         internal IEnumerable<UnitState> Units => occupancy.Values;
         internal bool Owns(UnitState unit) => TryGet(unit.Position, out var occupant) && occupant == unit;
 
@@ -142,7 +143,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool Hold(UnitState unit)
         {
-            if (!CanPlan(unit) || turn == null) return false;
+            if (stagedApproach != null || !CanPlan(unit) || turn == null) return false;
             unit.ApplyMove(unit.Position, unit.Facing, MovementMode.Standstill);
             Revision++;
             turn.Moved(unit);
@@ -195,7 +196,7 @@ namespace AlphaStrike.Battlefield
 
         public MovementPlan BeginMovement(UnitState unit, MovementMode mode = MovementMode.Ground)
         {
-            if (mode == MovementMode.Standstill || MovementReason(unit, mode) != null) return null;
+            if (stagedApproach != null || mode == MovementMode.Standstill || MovementReason(unit, mode) != null) return null;
             int allowance = mode == MovementMode.Jump ? unit.JumpMove : unit.GroundMove;
             if (mode == MovementMode.Sprint) allowance += allowance / 2 + allowance % 2;
             return new MovementPlan(this, map, unit, allowance, mode);
@@ -204,13 +205,22 @@ namespace AlphaStrike.Battlefield
         internal bool CanPlan(UnitState unit) => unit != null && Owns(unit) && !unit.HasActed && unit.CanMove &&
             (turn != null ? turn.CanMove(unit) : unit.Team == Team.Allied);
 
+        internal bool ReserveApproach(MovementPlan plan)
+        {
+            if (stagedApproach != null || !CanPlan(plan.Unit)) return false;
+            stagedApproach = plan;
+            return true;
+        }
+
         internal bool Commit(MovementPlan plan, Hex destination, HexDirection facing)
         {
             var unit = plan.Unit;
-            if (!CanPlan(unit) || !plan.IsReachable(destination)) return false;
+            if ((stagedApproach != null && stagedApproach != plan) ||
+                !CanPlan(unit) || !plan.IsReachable(destination)) return false;
             if (plan.AttackIntent != PhysicalAttackIntent.None &&
                 (turn == null || !plan.TryLockedAttack(facing, out var attack) ||
                     !turn.QueueMovementAttack(unit, plan.AttackTarget, attack))) return false;
+            stagedApproach = null;
             occupancy.Remove(unit.Position);
             unit.ApplyMove(destination, facing, plan.CommittedMode, plan.CommittedIntent);
             occupancy.Add(destination, unit);

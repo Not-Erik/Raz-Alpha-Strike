@@ -78,3 +78,7 @@ BattleMech damage, critical checks/effects, self-damage, OV and heat now resolve
 ### Phase 2D.1 critical readouts
 
 AS:CE pp. 49–50 and v7.02 pp. 10–11 confirm that the second BattleMech engine hit destroys the unit. Only the engine counter has a fixed limit of two. Fire control, movement and weapon counters have no fixed limit. Movement modifiers reach a floor, and weapon damage steps through 1, 0* and 0. An inapplicable critical converts to one point of damage without generating another critical check. The readout keeps those effect floors separate from critical hit limits.
+
+### Phase 2D.1 destination-first Charge and DFA
+
+AS:CE pp. 45–46 and 68, with v7.02 errata pp. 8–9, govern Movement declaration, the target's completed movement, base contact and Charge/DFA eligibility. The presentation stages a legal approach to an unoccupied yellow hex before choosing the enemy. Position, final facing and the attack declaration commit together during Movement on one eligible enemy click. This preserves the existing one-level adjacent contact, facing toward the chosen enemy and one special physical reservation per target. The approach only borrows the normal Ground or Jump planner. Sprint and minimum movement cannot qualify a Charge. Staging does not consume the activation, and protects it against replacement or repeated movement. These controls supersede the earlier target-first workflow.
