@@ -7,7 +7,7 @@ namespace AlphaStrike.Battlefield
 
     internal sealed class BattleDamage
     {
-        private enum Effect { None, Ammo, Engine, FireControl, Movement, Weapon, Destroy }
+        private enum Effect { None, Ammo, Engine, FireControl, Movement, Weapon, CrewStunned, CrewKilled, MotiveLoss, MotiveHalf, MotiveStop, Destroy }
         private readonly List<(UnitState Unit, Effect Effect)> pending = new();
         private readonly Func<int> die;
         private readonly Action<string> log;
@@ -37,15 +37,44 @@ namespace AlphaStrike.Battlefield
             if (structure > 0 && !unit.Lethal) checks |= CriticalTrigger.Structure;
             foreach (var trigger in new[] { CriticalTrigger.NaturalTwelve, CriticalTrigger.Structure,
                 CriticalTrigger.BarrierArmor, CriticalTrigger.HullBreach, CriticalTrigger.DeathFromAbove })
-                if ((checks & trigger) != 0) pending.Add((unit, Roll(unit, trigger.ToString())));
+                if ((checks & trigger) != 0) QueueCritical(unit, trigger.ToString());
+            if (damage > 0 && !unit.Lethal && unit.Definition.Profile.IsVehicle) QueueMotive(unit);
             if (unit.Lethal || (depth >= 2 && damage > 0 && unit.Readout.Armor == 0))
                 pending.Add((unit, Effect.Destroy));
+        }
+
+        private void QueueCritical(UnitState unit, string trigger)
+        {
+            pending.Add((unit, Roll(unit, trigger)));
+            if (unit.Definition.Profile.Kind == UnitKind.IndustrialMech) pending.Add((unit, Roll(unit, trigger)));
+        }
+
+        private void QueueMotive(UnitState unit)
+        {
+            var profile = unit.Definition.Profile;
+            int modifier = (profile.Motive is GroundMotive.Wheeled or GroundMotive.Hover ? 1 : 0) -
+                (profile.HasAbility("ARS") ? 1 : 0);
+            int first = die(), second = die();
+            var effect = (first + second + modifier) switch
+            {
+                >= 12 => Effect.MotiveStop,
+                11 => Effect.MotiveHalf,
+                9 or 10 => Effect.MotiveLoss,
+                _ => Effect.None
+            };
+            log($"{Name(unit)} motive check: {first}+{second} ({modifier:+0;-0;0}) → {effect}.");
+            pending.Add((unit, effect));
         }
 
         private Effect Roll(UnitState unit, string trigger)
         {
             int first = die(), second = die();
-            var effect = (first + second) switch
+            int total = first + second;
+            var effect = unit.Definition.Profile.IsVehicle ? total switch
+            {
+                2 => Effect.Ammo, 3 => Effect.CrewStunned, 4 or 5 => Effect.FireControl,
+                9 or 10 => Effect.Weapon, 11 => Effect.CrewKilled, 12 => Effect.Engine, _ => Effect.None
+            } : total switch
             {
                 2 => Effect.Ammo, 3 or 11 => Effect.Engine, 4 or 10 => Effect.FireControl,
                 6 or 8 => Effect.Weapon, 7 => Effect.Movement, 12 => Effect.Destroy, _ => Effect.None
@@ -56,7 +85,19 @@ namespace AlphaStrike.Battlefield
 
         internal void Apply(UnitRoster roster, Action<UnitState> removed)
         {
-            foreach (var entry in pending) ApplyEffect(entry.Unit, entry.Effect);
+            foreach (var entry in pending)
+            {
+                var unit = entry.Unit;
+                if (!unit.IsDestroyed && !unit.Lethal && entry.Effect is Effect.MotiveLoss or Effect.MotiveHalf or Effect.MotiveStop)
+                {
+                    bool wasMobile = unit.PermanentGroundMove > 0;
+                    unit.ApplyMotiveHit(entry.Effect == Effect.MotiveStop ? 12 : entry.Effect == Effect.MotiveHalf ? 11 : 9);
+                    if (wasMobile && unit.PermanentGroundMove == 0 &&
+                        GroundMovement.WaterDepth(roster.Map[unit.Position], unit.Definition.Profile) >= unit.Definition.Profile.Height)
+                        ExtraDamage(unit, "motive system sinking", true);
+                }
+                else ApplyEffect(unit, entry.Effect);
+            }
             pending.Clear();
             var destroyed = new List<UnitState>();
             foreach (var unit in roster.Units)
@@ -72,7 +113,7 @@ namespace AlphaStrike.Battlefield
         private void ApplyEffect(UnitState unit, Effect effect)
         {
             if (unit.IsDestroyed || effect == Effect.None) return;
-            if (effect == Effect.Destroy || (effect == Effect.Engine && unit.Readout.Received(CriticalKind.Engine) >= 1))
+            if (effect is Effect.Destroy or Effect.CrewKilled || (effect == Effect.Engine && unit.Readout.Received(CriticalKind.Engine) >= 1))
             {
                 if (effect == Effect.Engine)
                     unit.UpdateReadout(unit.Readout.Armor, unit.Readout.Structure, critical: CriticalKind.Engine);
@@ -80,19 +121,25 @@ namespace AlphaStrike.Battlefield
                 return;
             }
             if (unit.Lethal) return;
+            if (effect == Effect.CrewStunned)
+            {
+                unit.StunCrew();
+                log($"{Name(unit)} crew will be stunned next turn.");
+                return;
+            }
             if (effect == Effect.Ammo)
             {
                 var profile = unit.Definition.Profile;
                 if (CombatGeometry.HasAbility(profile, "ENE") || CombatGeometry.HasAbility(profile, "CASEII"))
                     log($"{Name(unit)} ignores the ammo hit.");
-                else if (CombatGeometry.HasAbility(profile, "CASE")) ExtraDamage(unit, true);
+                else if (CombatGeometry.HasAbility(profile, "CASE")) ExtraDamage(unit, "CASE", true);
                 else unit.Destroy();
                 return;
             }
             if ((effect == Effect.Weapon && !HasWeapon(unit)) ||
                 (effect == Effect.Movement && unit.PermanentGroundMove == 0 && unit.JumpMove == 0 && unit.JumpTmm == 0))
             {
-                ExtraDamage(unit, false);
+                ExtraDamage(unit, "inapplicable critical", false);
                 return;
             }
             var kind = effect switch
@@ -114,16 +161,23 @@ namespace AlphaStrike.Battlefield
             return false;
         }
 
-        private void ExtraDamage(UnitState unit, bool caseHit)
+        private void ExtraDamage(UnitState unit, string source, bool checkStructure)
         {
             var hp = unit.Readout;
-            log($"{Name(unit)} takes one extra damage ({(caseHit ? "CASE" : "inapplicable critical")}).");
+            log($"{Name(unit)} takes one extra damage ({source}).");
             if (hp.Armor > 0) unit.UpdateReadout(hp.Armor - 1, hp.Structure);
             else if (hp.Structure <= 1) unit.Destroy();
             else
             {
                 unit.UpdateReadout(0, hp.Structure - 1);
-                if (caseHit) ApplyEffect(unit, Roll(unit, "CASE structure"));
+                if (checkStructure)
+                {
+                    var first = Roll(unit, $"{source} structure");
+                    var second = unit.Definition.Profile.Kind == UnitKind.IndustrialMech ?
+                        Roll(unit, $"{source} structure") : Effect.None;
+                    ApplyEffect(unit, first);
+                    ApplyEffect(unit, second);
+                }
             }
         }
 

@@ -41,6 +41,7 @@ namespace AlphaStrike.Battlefield
         private IReadOnlyList<UnitPiece> pieces = Array.Empty<UnitPiece>();
         private Drawer open;
         private string explanation, lastHover, lastSelection;
+        private Action showGroundFixture;
         private float userScale, touch, width, height, drawerWidth, drawerCursor;
         private int screenWidth, screenHeight;
         private float screenDpi;
@@ -235,7 +236,10 @@ namespace AlphaStrike.Battlefield
 
         internal void RefreshActions()
         {
+            var profile = card.State?.Definition.Profile;
             if (turn != null) actions?.Refresh(turn.Phase, card.State?.JumpMove > 0,
+                profile?.AllowsPhysical(PhysicalAttackIntent.Standard) == true ||
+                profile?.AllowsPhysical(PhysicalAttackIntent.Mel) == true,
                 turn.CanMove(card.State) || turn.IsCombatAttacker(card.State));
         }
         internal bool PressAction(int number) => actions?.Press(number) == true;
@@ -368,6 +372,8 @@ namespace AlphaStrike.Battlefield
             overheatLabel.text = $"OV {value} / {maximum}";
             if (changed) LayoutShot();
         }
+
+        internal void ConfigureGroundFixture(Action show) => showGroundFixture = show;
 
         internal void ConfigureBattleEnd(Action restart)
         {
@@ -575,6 +581,11 @@ namespace AlphaStrike.Battlefield
                         AddButton(size.ToString(), $"{(int)size} × 17", () => { showMap(size); SetDrawer(Drawer.None); });
                         drawerCursor += touch + 4;
                     }
+                    if (showGroundFixture != null)
+                    {
+                        AddButton("Mixed ground scenario", "Mixed ground scenario", () => { showGroundFixture(); SetDrawer(Drawer.None); });
+                        drawerCursor += touch + 4;
+                    }
                     Paragraph("Rough elevation test starts");
                     for (int level = 1; level <= 2; level++)
                     {
@@ -662,15 +673,18 @@ namespace AlphaStrike.Battlefield
             var (column, row) = state.Position.ToOffset();
             var text = new StringBuilder();
             text.AppendLine($"{definition.DisplayName} · {profile.Variant}");
-            text.AppendLine($"{profile.Kind} · {state.Team} · PV {profile.Pv}");
+            text.AppendLine($"{TacticalUnitCard.UnitType(profile)} · {state.Team} · PV {profile.Pv}");
             if (profile.IsPrototype) text.AppendLine("Prototype values. No official variant statistics are claimed.");
             text.AppendLine($"Hex ({column},{row}) · {state.Facing}");
             text.AppendLine($"Armor {state.Readout.Armor}/{state.MaxArmor} · Structure {state.Readout.Structure}/{state.MaxStructure}");
             text.AppendLine($"Skill {profile.Skill} · Size {profile.Size} · {TacticalUnitCard.MovementStats(state, " hex")} · {TacticalUnitCard.TmmStats(state, includeJump: true)}");
-            text.AppendLine($"{TacticalUnitCard.DamageStats(state)} · Overheat {state.Overheat}");
+            text.AppendLine(TacticalUnitCard.DamageStats(state) + (state.TracksHeat ? $" · Overheat {state.Overheat}" : ""));
+            if (profile.IsVehicle) text.AppendLine($"Motive hits {state.MotiveHits}" + (state.CrewStunned ? " · Crew stunned" : ""));
             if (state.WeaponAttackPenalty > 0)
                 text.AppendLine($"Weapon TN <color=#F08080>+{state.WeaponAttackPenalty}</color>");
-            text.AppendLine($"Heat {state.Readout.Heat} · {(state.HasActed ? "Activation spent" : "Activation available")}");
+            if (profile.FireControlPenalty > 0) text.AppendLine($"Profile fire control +{profile.FireControlPenalty} TN");
+            if (state.TracksHeat) text.AppendLine($"Heat {state.Readout.Heat}");
+            if (state.HasActed) text.AppendLine("Movement activation spent");
             text.AppendLine();
             foreach (var tag in profile.Sua) text.AppendLine($"SUA {tag.Code} — {tag.Explanation}");
             foreach (var tag in profile.Spa) text.AppendLine($"SPA {tag.Code} — {tag.Explanation}");

@@ -28,7 +28,7 @@ namespace AlphaStrike.Battlefield
         public UnitState State { get; private set; }
 
         public void Initialize(UnitState state, Mesh[] models, Mesh hex, Material team, Material body,
-            Material indicator, Material amber, bool ghost = false)
+            Material indicator, Material amber, bool ghost = false, Mesh proxyBox = null)
         {
             State = state;
             normalFront = indicator;
@@ -45,7 +45,9 @@ namespace AlphaStrike.Battlefield
 
             model = new GameObject("Model pivot").transform;
             model.SetParent(transform, false);
-            if (models == null)
+            if (proxyBox != null && state.Definition.Profile?.Kind is UnitKind.IndustrialMech or UnitKind.CombatVehicle or UnitKind.SupportVehicle)
+                BuildGroundProxy(proxyBox, body);
+            else if (models == null)
             {
                 float height = 2 * BattlefieldView.ElevationStep;
                 AddMesh("Private model unavailable", hex, body, new Vector3(0, BaseHeight + height, 0), new Vector3(0.32f, height, 0.32f)).transform.SetParent(model, false);
@@ -69,6 +71,15 @@ namespace AlphaStrike.Battlefield
             }
 
             if (ghost) return;
+            if (state.TracksHeat) SetupHeat(body);
+            var collider = gameObject.AddComponent<BoxCollider>();
+            float pickHeight = BaseHeight + modelBounds.size.y;
+            collider.center = Vector3.up * (pickHeight * 0.5f);
+            collider.size = new Vector3(1.15f, pickHeight, 1.15f);
+        }
+
+        private void SetupHeat(Material body)
+        {
             var lightObject = new GameObject("Heat light");
             lightObject.transform.SetParent(transform, false);
             lightObject.transform.localPosition = modelBounds.center;
@@ -77,16 +88,44 @@ namespace AlphaStrike.Battlefield
             heatLight.shadows = LightShadows.None;
             heatLight.range = 2.2f * modelBounds.size.y;
             heatLightScale = EffectScale * EffectScale;
-            UpdateHeatLight((int)state.Readout.Heat);
+            UpdateHeatLight((int)State.Readout.Heat);
             if (body.HasProperty(EmissionColor))
             {
                 heatRenderers = model.GetComponentsInChildren<MeshRenderer>();
                 heatProperties = new MaterialPropertyBlock();
             }
-            var collider = gameObject.AddComponent<BoxCollider>();
-            float pickHeight = BaseHeight + (models != null ? models[0].bounds.size.y : 2 * BattlefieldView.ElevationStep);
-            collider.center = Vector3.up * (pickHeight * 0.5f);
-            collider.size = new Vector3(1.15f, pickHeight, 1.15f);
+        }
+
+        private void BuildGroundProxy(Mesh box, Material body)
+        {
+            var profile = State.Definition.Profile;
+            float height = profile.Height * BattlefieldView.ElevationStep;
+            void Part(string label, float x, float y, float z, float width, float tall, float length) =>
+                AddMesh(label, box, body, new Vector3(x, BaseHeight + height * y, z),
+                    new Vector3(width, height * tall, length)).transform.SetParent(model, false);
+
+            if (profile.IsMech)
+            {
+                Part("Cab", 0, 0.76f, 0, 0.58f, 0.48f, 0.49f);
+                Part("Tool", 0.36f, 0.60f, 0.16f, 0.15f, 0.3f, 0.50f);
+                foreach (int side in new[] { -1, 1 })
+                    Part("Leg", side * 0.16f, 0.30f, 0, 0.16f, 0.60f, 0.25f);
+            }
+            else
+            {
+                Part("Hull", 0, 0.44f, 0, profile.Motive == GroundMotive.Hover ? 0.82f : 0.56f, 0.46f, 0.86f);
+                Part("Cab", 0, 0.81f, -0.06f, 0.43f, 0.38f, 0.43f);
+                foreach (int side in new[] { -1, 1 })
+                {
+                    if (profile.Motive == GroundMotive.Wheeled)
+                    {
+                        Part("Front wheel", side * 0.32f, 0.22f, 0.32f, 0.18f, 0.44f, 0.20f);
+                        Part("Rear wheel", side * 0.32f, 0.22f, -0.32f, 0.18f, 0.44f, 0.20f);
+                    }
+                    else Part("Motive housing", side * 0.33f, 0.17f, 0, 0.18f, 0.34f, 1.03f);
+                }
+            }
+            modelBounds = new Bounds(new Vector3(0, BaseHeight + height / 2, 0), new Vector3(0.88f, height, 1.03f));
         }
 
         internal void ShowVisuals(bool visible)
@@ -104,7 +143,7 @@ namespace AlphaStrike.Battlefield
 
         internal void Wobble(float speed)
         {
-            if (State.IsDestroyed || State.Readout.Heat == HeatStage.Shutdown ||
+            if (State.IsDestroyed || State.CrewStunned || State.Readout.Heat == HeatStage.Shutdown ||
                 (State.GroundMove == 0 && State.JumpMove == 0)) return;
             wobbleStart = Time.unscaledTime;
             wobbleDuration = 0.32f / speed;

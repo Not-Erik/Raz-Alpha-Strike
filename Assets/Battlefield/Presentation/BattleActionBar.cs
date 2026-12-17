@@ -24,8 +24,8 @@ namespace AlphaStrike.Battlefield
             new(BattleAction.Sprint, TurnPhase.Movement, 2, "Sprint — 1.5× ground MV, rounded up. No attacks or other actions."),
             new(BattleAction.Jump, TurnPhase.Movement, 3, "Jump — choose a legal landing directly."),
             new(BattleAction.Hold, TurnPhase.Movement, 4, "Hold — spend movement without changing position or facing."),
-            new(BattleAction.Charge, TurnPhase.Movement, 5, "Charge (V with Ground). Choose a reachable enemy that has moved."),
-            new(BattleAction.Dfa, TurnPhase.Movement, 6, "DFA (V with Jump). Choose a reachable enemy that has moved."),
+            new(BattleAction.Charge, TurnPhase.Movement, 5, "Charge (V with Ground). Choose a reachable contact hex, then an enemy."),
+            new(BattleAction.Dfa, TurnPhase.Movement, 6, "DFA (V with Jump). Choose a reachable contact hex, then an enemy."),
             new(BattleAction.Attack, TurnPhase.Combat, 1, "Attack — declare the selected legal attack (also Space)."),
             new(BattleAction.Next, TurnPhase.Combat, 2, "Next Target — cycle enemies (also Ctrl+Tab)."),
             new(BattleAction.Physical, TurnPhase.Combat, 3, "Melee (V) — select an enemy in physical range and arc."),
@@ -37,7 +37,7 @@ namespace AlphaStrike.Battlefield
         private readonly Func<BattleAction, string> reason;
         private readonly Func<BattleAction, bool> execute;
         private readonly Func<BattleAction, bool> selectedAction;
-        private bool jumpVisible, actingUnitSelected;
+        private bool jumpVisible, physicalVisible, actingUnitSelected;
         private readonly RectTransform root;
         private readonly Action<string> explain;
         private TurnPhase phase;
@@ -114,12 +114,13 @@ namespace AlphaStrike.Battlefield
             root.gameObject.SetActive(count > 0);
         }
 
-        internal void Refresh(TurnPhase value, bool canJump, bool show)
+        internal void Refresh(TurnPhase value, bool canJump, bool canMelee, bool show)
         {
-            if (phase != value || jumpVisible != canJump || actingUnitSelected != show)
+            if (phase != value || jumpVisible != canJump || physicalVisible != canMelee || actingUnitSelected != show)
             {
                 phase = value;
                 jumpVisible = canJump;
+                physicalVisible = canMelee;
                 actingUnitSelected = show;
                 Layout();
             }
@@ -144,7 +145,8 @@ namespace AlphaStrike.Battlefield
         }
 
         private bool Visible(Definition item) => actingUnitSelected && item.Phase == phase &&
-            (jumpVisible || (item.Id != BattleAction.Jump && item.Id != BattleAction.Dfa));
+            (jumpVisible || (item.Id != BattleAction.Jump && item.Id != BattleAction.Dfa)) &&
+            (physicalVisible || item.Id != BattleAction.Physical);
 
         private bool Activate(Definition item, bool showReason)
         {

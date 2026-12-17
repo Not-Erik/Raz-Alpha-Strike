@@ -7,7 +7,7 @@ namespace AlphaStrike.Battlefield
     {
         private readonly UnitDefinition atlas = PrototypeUnitData.Load();
         private readonly Mesh[] atlasMeshes = new Mesh[4];
-        private readonly Mesh baseMesh;
+        private readonly Mesh baseMesh, proxyBox;
         private readonly Material allied, enemy, body, front, selection, targetRim;
         private readonly Material ghostAllied, ghostEnemy, ghostBody, ghostFront;
         private readonly List<UnitPiece> visuals = new();
@@ -19,6 +19,10 @@ namespace AlphaStrike.Battlefield
         internal BattlefieldUnits(Mesh baseMesh, Shader shader)
         {
             this.baseMesh = baseMesh;
+            var primitive = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            primitive.SetActive(false);
+            proxyBox = primitive.GetComponent<MeshFilter>().sharedMesh;
+            Object.Destroy(primitive);
             allied = Paint(shader, new Color32(0x30, 0x5B, 0x91, 255));
             enemy = Paint(shader, new Color32(0x80, 0x2E, 0x35, 255));
             // Serialized keyword retains the Lit emission variant in the player.
@@ -45,7 +49,7 @@ namespace AlphaStrike.Battlefield
         internal UnitPiece Selected => selected;
         internal IReadOnlyList<UnitPiece> Visuals => visuals;
 
-        internal void Reset(Transform parent, BattlefieldMap map, float elevationStep, int benchmarkCount, int pickingLayer, int elevationTestStart, AttackMethod method = AttackMethod.Standard)
+        internal void Reset(Transform parent, BattlefieldMap map, float elevationStep, int benchmarkCount, int pickingLayer, int elevationTestStart, AttackMethod method = AttackMethod.Standard, bool mixed = false)
         {
             if (root != null)
             {
@@ -59,6 +63,17 @@ namespace AlphaStrike.Battlefield
             Turn = new BattleTurn(roster, 1u, sprintingEnabled: true, method: method);
             visuals.Clear();
             selected = null;
+
+            if (mixed)
+            {
+                Place(5, 9, 0, map, elevationStep, HexDirection.NorthEast);
+                Place(5, 6, 2, map, elevationStep, HexDirection.SouthEast, PrototypeUnitData.Load("PrototypeIndustrial"));
+                Place(5, 11, 4, map, elevationStep, HexDirection.SouthEast, PrototypeUnitData.Load("PrototypeTracked"));
+                Place(10, 8, 3, map, elevationStep, HexDirection.NorthWest);
+                Place(10, 7, 5, map, elevationStep, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeHover"));
+                Place(10, 10, 7, map, elevationStep, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeWheeled"));
+                return;
+            }
 
             if (benchmarkCount == 0)
             {
@@ -139,20 +154,22 @@ namespace AlphaStrike.Battlefield
             particles.Emit(count);
         }
 
-        private void Place(int column, int row, int index, BattlefieldMap map, float elevationStep, HexDirection? facing = null)
+        private void Place(int column, int row, int index, BattlefieldMap map, float elevationStep, HexDirection? facing = null, UnitDefinition definition = null)
         {
+            definition ??= atlas;
             var hex = Hex.FromOffset(column, row);
             Team team = index % 2 == 0 ? Team.Allied : Team.Enemy;
             string pilot = index switch { 0 => "Vale", 2 => "Reed", 3 => "Kestrel", 5 => "Quinn", _ => "Pilot" };
-            if (!roster.TryPlace(atlas, team, hex, facing ?? (HexDirection)(index % 6),
-                out var state, pilotName: pilot, overheatOverride: fixtureOverheat, durabilityOverride: (4, 4)))
+            if (!roster.TryPlace(definition, team, hex, facing ?? (HexDirection)(index % 6),
+                out var state, pilotName: pilot, overheatOverride: definition == atlas ? fixtureOverheat : null,
+                durabilityOverride: definition == atlas ? (4, 4) : null))
                 throw new System.InvalidOperationException($"Could not place test unit at {column},{row}.");
-            var piece = new GameObject(index == 0 || index == 3 ? $"{team} Atlas" : $"{team} Atlas {index}").AddComponent<UnitPiece>();
+            var piece = new GameObject(index == 0 || index == 3 ? $"{team} Atlas" : $"{team} {definition.DisplayName} {index}").AddComponent<UnitPiece>();
             piece.gameObject.layer = pickingLayerForUnits;
             piece.transform.SetParent(root.transform, false);
             var (x, z) = hex.ToPlane();
-            piece.transform.localPosition = new Vector3((float)x, map[hex].Elevation * elevationStep, (float)z);
-            piece.Initialize(state, atlasMeshes, baseMesh, team == Team.Allied ? allied : enemy, body, front, selection);
+            piece.transform.localPosition = new Vector3((float)x, GroundMovement.Level(map[hex], definition.Profile) * elevationStep, (float)z);
+            piece.Initialize(state, definition == atlas ? atlasMeshes : null, baseMesh, team == Team.Allied ? allied : enemy, body, front, selection, proxyBox: proxyBox);
             visuals.Add(piece);
         }
 
@@ -188,7 +205,7 @@ namespace AlphaStrike.Battlefield
         {
             var ghost = new GameObject("Destination preview").AddComponent<UnitPiece>();
             ghost.transform.SetParent(parent, false);
-            ghost.Initialize(unit, atlasMeshes, baseMesh, unit.Team == Team.Allied ? ghostAllied : ghostEnemy, ghostBody, ghostFront, selection, ghost: true);
+            ghost.Initialize(unit, unit.Definition == atlas ? atlasMeshes : null, baseMesh, unit.Team == Team.Allied ? ghostAllied : ghostEnemy, ghostBody, ghostFront, selection, ghost: true, proxyBox: proxyBox);
             return ghost;
         }
 

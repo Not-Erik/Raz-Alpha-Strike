@@ -66,7 +66,7 @@ namespace AlphaStrike.Battlefield
         public bool IsReachable(Hex hex) =>
             Active && map.Contains(hex) && CanStop(hex) && (IsJump ?
                 !hex.Equals(Unit.Position) && 2 * Unit.Position.Distance(hex) <= allowance &&
-                CombatGeometry.CanJump(map, Unit.Position, hex, allowance) : distance[Index(hex)] != int.MaxValue);
+                CombatGeometry.CanJump(map, Unit.Position, hex, allowance, Unit.Definition.Profile) : distance[Index(hex)] != int.MaxValue);
 
         public bool Preview(Hex destination, List<Hex> output)
         {
@@ -215,7 +215,7 @@ namespace AlphaStrike.Battlefield
         {
             if (!Active || ChoosingFacing || ApproachStaged) return false;
             if (intent != PhysicalAttackIntent.None &&
-                (Unit.Definition.Profile?.Kind != UnitKind.BattleMech || !(intent switch
+                (Unit.Definition.Profile?.AllowsPhysical(intent) != true || !(intent switch
                 {
                     PhysicalAttackIntent.Charge => Mode == MovementMode.Ground,
                     PhysicalAttackIntent.Dfa => Mode == MovementMode.Jump,
@@ -257,7 +257,7 @@ namespace AlphaStrike.Battlefield
                 {
                     var next = from.Neighbor((HexDirection)direction);
                     if (!map.Contains(next) || !CanTraverse(next) ||
-                        !GroundMovement.TryCost(map[from], map[next], out int step) || step > remaining - best)
+                        !GroundMovement.TryCost(map[from], map[next], Unit.Definition.Profile, out int step) || step > remaining - best)
                         continue;
                     int index = Index(next);
                     if (best + step >= distance[index]) continue;
@@ -272,7 +272,7 @@ namespace AlphaStrike.Battlefield
             {
                 var next = Destination.Neighbor((HexDirection)direction);
                 if (!map.Contains(next) || !CanStop(next) ||
-                    !GroundMovement.TryCost(map[Destination], map[next], out _)) continue;
+                    !GroundMovement.TryCost(map[Destination], map[next], Unit.Definition.Profile, out _)) continue;
                 int index = Index(next);
                 if (distance[index] != int.MaxValue) continue;
                 distance[index] = allowance;

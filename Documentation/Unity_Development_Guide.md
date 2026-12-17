@@ -277,3 +277,10 @@ Phase 2D.1 Charge/DFA destination-first controls (supersedes earlier contact wor
 Phase 2D.1 heat visibility: The Lit unit body keeps its existing emissive tint. A model-centered, unshadowed point light now adds local spill on hot units, with model-scaled range, the heat card palette and immediate stage updates. At heat 0 the light is off. The Windows PC URP profile already supports per-pixel additional lights in Forward+, so it required no settings changes. Windows verification used the actual gameplay camera and native render requests, comparing the cold, emissive-only, lit and cooled frames.
 
 Phase 2D.1 unit sheets and targeting camera: The compact card and expanded information show effective S/M/L ratings, including 0*. Changed ratings use #F08080. The displays compare authoritative effective values with the printed profile. Distinct jump allowance is shown when applicable, and the expanded sheet shows effective ground and jump TMM. The detailed attack panel is centered horizontally at 35% viewport height from the bottom and fits above the action bar. Clicking or cycling targets eases toward the target over 0.28 seconds at up to 15% magnification, preserving the prior zoom for return. Hover leaves the camera alone. Manual pan and zoom take precedence over the corresponding transition.
+
+
+## Phase 2E.1 mixed ground fixture
+
+Start the same Battlefield scene and use Menu > Mixed ground scenario. This starts a fresh battle with two Atlas fixtures, an IndustrialMech, a tracked tank, a hover scout and a wheeled support vehicle. Use Menu > 16 × 17 to return to the separate Atlas regression fixture. Compare the pond at columns 6–9, woods at columns 6–8 and rough with one- and two-level approaches at the east bank. End-phase logs report vehicle criticals and motive checks. Select a vehicle to verify the movement suffix and the absence of heat and jump controls.
+
+With the main Editor open, run the existing Pipeline recompile and Edit/Play Mode suite for `AlphaStrike.Battlefield`, then build `StandaloneWindows64` to `D:/UnityDev/AlphaStrike-Artifacts/Phase2E1/AlphaStrike.exe`.

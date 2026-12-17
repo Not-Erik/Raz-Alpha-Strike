@@ -91,7 +91,7 @@ namespace AlphaStrike.Battlefield
                 path.Clear();
                 HideGhost();
             }
-            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0);
+            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0, plan.Unit.Definition.Profile);
         }
 
         internal bool PressContact(Hex tile)
@@ -161,7 +161,7 @@ namespace AlphaStrike.Battlefield
                 if (plan.WaypointCount > 0) ShowGhost(plan.Destination);
                 else HideGhost();
             }
-            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0);
+            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0, plan.Unit.Definition.Profile);
         }
 
         // Returns true only when this press captures the facing gesture.
@@ -257,9 +257,9 @@ namespace AlphaStrike.Battlefield
             else
             {
                 plan.CollectAttackDestinations(contactDestinations);
-                overlay.DrawContact(map, contactDestinations, elevationStep);
+                overlay.DrawContact(map, contactDestinations, elevationStep, plan.Unit.Definition.Profile);
             }
-            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0);
+            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0, plan.Unit.Definition.Profile);
             if (plan.WaypointCount > 0 || plan.ChoosingFacing) ShowGhost(plan.Destination);
             else
             {
@@ -290,6 +290,6 @@ namespace AlphaStrike.Battlefield
             if (units.Selected != null) units.Selected.ShowVisuals(!show);
         }
 
-        private Vector3 Position(Hex hex) => MovementOverlay.Position(map, hex, elevationStep);
+        private Vector3 Position(Hex hex) => MovementOverlay.Position(map, hex, elevationStep, plan.Unit.Definition.Profile);
     }
 }

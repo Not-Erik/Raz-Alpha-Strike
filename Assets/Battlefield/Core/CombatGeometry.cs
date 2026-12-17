@@ -156,7 +156,7 @@ namespace AlphaStrike.Battlefield
         public static AttackPreview Preview(BattlefieldMap map, UnitState attacker, UnitState target)
         {
             if (target == null || attacker == null || target.Team == attacker.Team || target.IsDestroyed || target.Definition.Profile == null)
-                return AttackPreview.Unavailable("Select an opposing BattleMech.");
+                return AttackPreview.Unavailable("Select an opposing unit.");
             return Evaluate(map, attacker, target.Position, target, false);
         }
 
@@ -171,23 +171,24 @@ namespace AlphaStrike.Battlefield
         {
             var profile = attacker?.Definition.Profile;
             if (profile == null || !map.Contains(attacker.Position) || !map.Contains(target))
-                return AttackPreview.Unavailable("An on-map BattleMech profile is required.");
-            if (attacker.Readout.Heat == HeatStage.Shutdown)
-                return AttackPreview.Unavailable("Attacker is shut down.");
+                return AttackPreview.Unavailable("An on-map unit profile is required.");
+            if (!attacker.CanAttack)
+                return AttackPreview.Unavailable("Attacker cannot fire (shutdown, stunned crew or destruction).");
             if (attacker.Movement == MovementMode.Sprint)
                 return AttackPreview.Unavailable("A sprinting unit cannot attack.");
 
             int distance = attacker.Position.Distance(target);
-            var sight = Trace(map, attacker.Position, target, building);
-            var tile = map[target];
-            bool submerged = !building && tile.TerrainId == "water" && tile.WaterSurface > tile.Elevation;
-            bool halve = sight.Underwater && submerged && !HasAbility(profile, "ENE");
+            var targetProfile = unit?.Definition.Profile;
+            var sight = Trace(map, attacker.Position, target, building, profile, targetProfile);
+            int depth = building ? 0 : GroundMovement.WaterDepth(map[target], targetProfile);
+            bool submerged = depth > 0 && depth >= targetProfile.Height;
+            bool halve = sight.Underwater && depth > 0 && !profile.HasAbility("ENE");
             int rear = building ? 0 : RearBonus(unit, attacker.Position);
             var range = RangeOf(distance, sight.Underwater);
             var potential = attacker.WeaponDamage(range);
             int attackModifier = attacker.Movement == MovementMode.Jump ? 2 :
                 attacker.Movement == MovementMode.Standstill || !attacker.CanMove ? -1 : 0;
-            attackModifier += attacker.WeaponAttackPenalty;
+            attackModifier += attacker.WeaponAttackPenalty + profile.FireControlPenalty;
             int targetModifier = building ? -4 : TargetModifier(unit);
             int rangeModifier = range == WeaponRange.Medium ? 2 : range == WeaponRange.Long ? 4 : 0;
             int woods = sight.Woods ? 1 : 0, cover = sight.Cover ? 1 : 0, water = sight.Underwater ? 1 : 0;
@@ -203,15 +204,10 @@ namespace AlphaStrike.Battlefield
             }
             return new AttackPreview(reason, distance, range, profile.Skill, attackModifier, targetModifier,
                 rangeModifier, woods, cover, water, potential, submerged, rear, halve,
-                partiallySubmerged: submerged && (long)tile.WaterSurface - tile.Elevation == 1, coverBuilding: sight.CoverBuilding);
+                partiallySubmerged: depth > 0 && !submerged, coverBuilding: sight.CoverBuilding);
         }
 
-        internal static bool HasAbility(UnitProfile profile, string code)
-        {
-            foreach (var ability in profile.Sua)
-                if (ability.Code == code) return true;
-            return false;
-        }
+        internal static bool HasAbility(UnitProfile profile, string code) => profile?.HasAbility(code) == true;
 
         internal static int RearBonus(UnitState target, Hex origin)
         {
@@ -229,11 +225,11 @@ namespace AlphaStrike.Battlefield
             unit.Movement == MovementMode.Jump ?
                 unit.JumpTmm + 1 + unit.Definition.Profile.JumpTmmAdjustment : unit.GroundTmm;
 
-        internal static bool CanJump(BattlefieldMap map, Hex from, Hex to, int jumpMove)
+        internal static bool CanJump(BattlefieldMap map, Hex from, Hex to, int jumpMove, UnitProfile profile = null)
         {
             Tile landing = map[to];
             long ceiling = (long)map[from].Elevation + jumpMove / 2;
-            if (landing.BuildingHeight > 0 || landing.Elevation > ceiling ||
+            if (landing.BuildingHeight > 0 || landing.Elevation > ceiling || !GroundMovement.CanOccupy(landing, profile) ||
                 landing.TerrainId is not ("clear" or "rough" or "woods" or "water")) return false;
             var (x, z) = from.ToPlane();
             var (tx, tz) = to.ToPlane();
@@ -244,15 +240,18 @@ namespace AlphaStrike.Battlefield
 
         private static long Top(Tile tile) => (long)tile.Elevation + Math.Max(tile.BuildingHeight, tile.TerrainId == "woods" ? 2 : 0);
 
-        public static Sight Trace(BattlefieldMap map, Hex from, Hex to, bool targetBuilding = false)
+        public static Sight Trace(BattlefieldMap map, Hex from, Hex to, bool targetBuilding = false,
+            UnitProfile attackerProfile = null, UnitProfile targetProfile = null)
         {
             if (!map.Contains(from) || !map.Contains(to)) return new Sight("Outside battlefield.");
             Tile a = map[from], b = map[to];
-            long aEye = (long)a.Elevation + 2;
-            long bEye = (long)b.Elevation + (targetBuilding ? b.BuildingHeight : 2);
+            int targetLevel = GroundMovement.Level(b, targetProfile);
+            long aEye = (long)GroundMovement.Level(a, attackerProfile) + (attackerProfile?.Height ?? 2);
+            long bEye = (long)targetLevel + (targetBuilding ? b.BuildingHeight : targetProfile?.Height ?? 2);
             bool submerged = a.TerrainId == "water" && aEye <= a.WaterSurface;
             bool targetUnder = !targetBuilding && b.TerrainId == "water" && bEye <= b.WaterSurface;
-            bool targetWet = !targetBuilding && b.TerrainId == "water" && b.Elevation < b.WaterSurface;
+            bool targetWet = !targetBuilding && GroundMovement.WaterDepth(b, targetProfile) > 0;
+            bool canTakeCover = !targetBuilding && (targetProfile?.IsMech ?? true);
             if ((targetUnder && !submerged) || (submerged && (!targetWet || a.WaterSurface != b.WaterSurface)))
                 return new Sight("Water surface blocks line of sight.");
             if (from.Distance(to) == 1 && a.BuildingHeight > 0 && b.BuildingHeight > 0 &&
@@ -277,10 +276,10 @@ namespace AlphaStrike.Battlefield
             }
 
             var initial = new Interference { WoodsModifier = b.TerrainId == "woods",
-                Cover = targetWet && (long)b.WaterSurface - b.Elevation == 1 };
+                Cover = canTakeCover && targetWet && !targetUnder };
             foreach (var cell in crossed)
             {
-                var blocked = ReadCell(map, cell, from, to, aEye, bEye, submerged, targetBuilding, ref initial);
+                var blocked = ReadCell(map, cell, from, to, aEye, bEye, submerged, canTakeCover, ref initial);
                 if (blocked != null) return new Sight(blocked);
             }
 
@@ -296,7 +295,7 @@ namespace AlphaStrike.Battlefield
                 foreach (var cell in options)
                 {
                     var candidate = state;
-                    var blocked = ReadCell(map, cell, from, to, aEye, bEye, submerged, targetBuilding, ref candidate);
+                    var blocked = ReadCell(map, cell, from, to, aEye, bEye, submerged, canTakeCover, ref candidate);
                     if (blocked != null) return new Sight(blocked);
                     if (!next.Exists(item => item.Key == candidate.Key)) next.Add(candidate);
                 }
@@ -318,12 +317,10 @@ namespace AlphaStrike.Battlefield
         }
 
         private static string ReadCell(BattlefieldMap map, Hex cell, Hex from, Hex to,
-            long aEye, long bEye, bool submerged, bool targetBuilding, ref Interference state)
+            long aEye, long bEye, bool submerged, bool canTakeCover, ref Interference state)
         {
             Tile target = map[to];
             Tile tile = map[cell];
-            if (submerged && (long)target.Elevation + 2 > target.WaterSurface)
-                return "Intervening water requires both units below the surface.";
             if (submerged && (tile.TerrainId != "water" || tile.WaterSurface != target.WaterSurface))
                 return "Underwater line leaves the water feature.";
             if (submerged && (tile.Elevation >= tile.WaterSurface ||
@@ -332,7 +329,7 @@ namespace AlphaStrike.Battlefield
             long solid = (long)tile.Elevation + tile.BuildingHeight;
             if (Intervenes(solid, cell, from, to, aEye, bEye))
                 return tile.BuildingHeight > 0 ? "Intervening building." : "Intervening elevation.";
-            if (!targetBuilding && cell.Distance(to) == 1 && solid == (long)target.Elevation + 1 && aEye <= bEye)
+            if (canTakeCover && cell.Distance(to) == 1 && solid == (long)target.Elevation + 1 && aEye <= bEye)
             {
                 state.Cover = true;
                 if (tile.BuildingHeight > 0) state.CoverBuilding ??= cell;

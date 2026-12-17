@@ -102,3 +102,8 @@ Phase 2D.1 heat visibility: Added model-centered, shadow-free heat lighting. Con
 ## 2026-12-17 - Phase 2D.1 effective stats and targeting camera
 
 Restored a dedicated S/M/L row, highlighted modified effective ratings, centered the responsive attack panel and added smooth, non-cumulative target focus with zoom restoration.
+
+
+## 2026-12-17 - Phase 2E.1 ground unit architecture
+
+Added IndustrialMechs and tracked, wheeled and hover combat/support vehicles to the shared simulation. Ground profiles now drive terrain, LOS and physical eligibility, unit-specific criticals, motive and crew effects, heat participation and effective HUD stats. Added the separate mixed ground test scenario and movement, combat and HUD regression coverage.

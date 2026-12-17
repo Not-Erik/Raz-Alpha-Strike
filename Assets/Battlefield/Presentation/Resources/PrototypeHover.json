@@ -1,0 +1,23 @@
+{
+  "id": "ground-hover",
+  "name": "Hover Test Scout",
+  "variant": "HVR-TST",
+  "kind": 2,
+  "motive": 3,
+  "groundMove": 14,
+  "pv": 0,
+  "skill": 4,
+  "size": 1,
+  "tmm": 2,
+  "shortDamage": "2",
+  "mediumDamage": "1",
+  "longDamage": "0*",
+  "armor": 4,
+  "structure": 2,
+  "sua": [
+    {
+      "code": "ARS",
+      "explanation": "Armored motive system. Subtract 1 from the motive damage roll."
+    }
+  ]
+}

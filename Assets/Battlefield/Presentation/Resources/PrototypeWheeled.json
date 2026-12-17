@@ -1,0 +1,23 @@
+{
+  "id": "ground-wheeled",
+  "name": "Wheeled Test Carrier",
+  "variant": "WHL-TST",
+  "kind": 3,
+  "motive": 2,
+  "groundMove": 14,
+  "pv": 0,
+  "skill": 4,
+  "size": 2,
+  "tmm": 2,
+  "shortDamage": "2",
+  "mediumDamage": "1",
+  "longDamage": "0",
+  "armor": 4,
+  "structure": 3,
+  "sua": [
+    {
+      "code": "BFC",
+      "explanation": "Basic fire control. This support vehicle adds +1 to attack TN."
+    }
+  ]
+}

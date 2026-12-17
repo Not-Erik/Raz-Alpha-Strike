@@ -63,7 +63,7 @@ namespace AlphaStrike.Battlefield
             for (int index = 0; index < criticalButtons.Length; index++)
             {
                 var kind = (CriticalKind)index;
-                var button = HudWidgets.Button(content, kind.ToString(), "", () => showExplanation(Explanation(kind)), label: false);
+                var button = HudWidgets.Button(content, kind.ToString(), "", () => showExplanation(Explanation(kind, State?.Definition.Profile)), label: false);
                 MatchCardHitTarget(button);
                 criticalButtons[index] = button;
                 var icon = HudWidgets.Rect(button.transform, "Icon").gameObject.AddComponent<CriticalIcon>();
@@ -96,24 +96,35 @@ namespace AlphaStrike.Battlefield
             nameHover.Refresh();
             string move = MovementStats(state, HexMovementText.HexSlot.ToString(), compact: true);
             stats.text = profile == null ? move : $"SK {profile.Skill}  {TmmStats(state)}  {move}";
-            damageStats.text = profile == null ? "" : $"{DamageStats(state)}  OV {state.Overheat}" +
+            damageStats.text = profile == null ? "" : DamageStats(state) + (state.TracksHeat ? $"  OV {state.Overheat}" : "") +
                 (state.WeaponAttackPenalty > 0 ? $"  TN {Changed($"+{state.WeaponAttackPenalty}", true)}" : "");
 
             BindReadout(armor, state.MaxArmor, data.Armor, HudWidgets.Secondary);
             BindReadout(structure, state.MaxStructure, data.Structure, HudWidgets.Amber);
             BindReadout(heat, 4, (int)data.Heat, heatColors[0], heatColors);
+            heat.Label.gameObject.SetActive(state.TracksHeat);
+            heat.Counter.gameObject.SetActive(state.TracksHeat);
+            heat.Track.gameObject.SetActive(state.TracksHeat);
             heat.Label.text = data.Heat == HeatStage.Shutdown ? "Shutdown" : "Heat";
             heat.Label.color = data.Heat == HeatStage.Shutdown ? HudWidgets.Damage : HudWidgets.Ink;
             for (int i = 0; i < criticalButtons.Length; i++)
             {
-                criticalButtons[i].gameObject.SetActive(profile != null);
-                if (profile == null) continue;
                 var kind = (CriticalKind)i;
+                bool applies = profile?.TracksCritical(kind) == true;
+                criticalButtons[i].gameObject.SetActive(applies);
+                if (!applies) continue;
+                criticalButtons[i].GetComponent<HudHint>().Explanation = Explanation(kind, profile);
                 int received = data.Received(kind);
                 Color tint = received > 0 ? HudWidgets.Damage : HudWidgets.Secondary;
                 criticalIcons[i].color = tint;
                 criticalCounts[i].color = tint;
                 criticalCounts[i].text = $"{received}/{profile.CriticalLimit(kind)?.ToString() ?? "—"}";
+            }
+            if (profile?.IsVehicle == true)
+            {
+                if (state.CrewStunned) damageStats.text += "  Crew stunned";
+                else if (state.GroundMove == 0) damageStats.text += "  Immobile";
+                else if (state.MotiveHits > 0) damageStats.text += $"  Motive {state.MotiveHits}";
             }
             if (tagsChanged || tags.Count == 0) BuildTags(profile);
         }
@@ -136,15 +147,19 @@ namespace AlphaStrike.Battlefield
 
             cursor = LayoutReadout(armor, inner, cursor);
             cursor = LayoutReadout(structure, inner, cursor);
-            cursor = LayoutReadout(heat, inner, cursor);
+            if (State.TracksHeat) cursor = LayoutReadout(heat, inner, cursor);
 
             float criticalHeight = Mathf.Clamp(target, 32, 36);
             if (State.Definition.Profile != null)
             {
-                float cellWidth = inner / 4;
+                int visible = 0;
+                foreach (var button in criticalButtons) if (button.gameObject.activeSelf) visible++;
+                float cellWidth = inner / Mathf.Max(1, visible);
+                int column = 0;
                 for (int i = 0; i < criticalButtons.Length; i++)
                 {
-                    HudWidgets.Place((RectTransform)criticalButtons[i].transform, i * cellWidth, cursor, cellWidth, criticalHeight);
+                    if (!criticalButtons[i].gameObject.activeSelf) continue;
+                    HudWidgets.Place((RectTransform)criticalButtons[i].transform, column++ * cellWidth, cursor, cellWidth, criticalHeight);
                     var icon = criticalIcons[i].rectTransform;
                     HudWidgets.Anchor(icon, 0, 0.5f);
                     icon.pivot = new Vector2(0.5f, 0.5f);
@@ -152,7 +167,7 @@ namespace AlphaStrike.Battlefield
                     icon.sizeDelta = new Vector2(16, 16);
                     HudWidgets.Place(criticalCounts[i].rectTransform, 20, 0, cellWidth - 20, criticalHeight);
                 }
-                cursor += criticalHeight;
+                if (visible > 0) cursor += criticalHeight;
             }
             content.sizeDelta = new Vector2(0, cursor);
 
@@ -177,7 +192,17 @@ namespace AlphaStrike.Battlefield
         {
             var definition = state.Definition;
             string ground = Changed($"{state.GroundMove / 2.0:0.#}", state.GroundMove != definition.GroundMove);
-            if (definition.JumpMove == 0) return $"MV {ground}{symbol}";
+            if (definition.JumpMove == 0)
+            {
+                string motive = definition.Profile?.Motive switch
+                {
+                    GroundMotive.Tracked => "t",
+                    GroundMotive.Wheeled => "w",
+                    GroundMotive.Hover => "h",
+                    _ => ""
+                };
+                return $"MV {ground}{symbol}{motive}";
+            }
             if (compact && state.JumpMove == state.GroundMove && definition.JumpMove == definition.GroundMove)
                 return $"MV {ground}{symbol}j";
             string jump = Changed($"{state.JumpMove / 2.0:0.#}", state.JumpMove != definition.JumpMove);
@@ -289,9 +314,18 @@ namespace AlphaStrike.Battlefield
             button.targetGraphic.color = HudWidgets.Graphite;
         }
 
-        internal static string Explanation(CriticalKind kind) => kind switch
+        internal static string UnitType(UnitProfile profile) => profile.Kind switch
         {
-            CriticalKind.Engine => "Engine. A BattleMech generates heat when it fires after an engine hit. The second hit destroys it.",
+            UnitKind.IndustrialMech => "IndustrialMech",
+            UnitKind.CombatVehicle => $"{profile.Motive} combat vehicle",
+            UnitKind.SupportVehicle => $"{profile.Motive} support vehicle",
+            _ => "BattleMech"
+        };
+
+        internal static string Explanation(CriticalKind kind, UnitProfile profile = null) => kind switch
+        {
+            CriticalKind.Engine when profile?.IsVehicle == true => "Engine. First hit halves MV, TMM and weapon damage. The second hit destroys the vehicle.",
+            CriticalKind.Engine => "Engine. A ’Mech generates heat when it fires after an engine hit. The second hit destroys it.",
             CriticalKind.FireControl => "Fire control. Each hit adds +2 to weapon attack TN. There is no fixed hit cap.",
             CriticalKind.Movement => "Movement. Halve each MV and TMM, rounding down. Minimum loss is 2 inches of MV and 1 TMM, down to zero.",
             CriticalKind.Weapon => "Weapons. Each hit steps damage down, including 1 to 0* to 0. An inapplicable critical deals 1 damage without another critical check.",

@@ -131,7 +131,7 @@ namespace AlphaStrike.Battlefield
         }
 
         internal bool CanTargetWithMovement(UnitState attacker, UnitState target) =>
-            CanMove(attacker) && target != null && target.Team != attacker.Team && target.HasActed &&
+            CanMove(attacker) && target != null && target.Team != attacker.Team && !movers.Contains(target) &&
             roster.Owns(target) && !target.IsDestroyed && !attacks.Exists(entry =>
                 entry.Target == target && entry.Physical.HasValue);
 
@@ -150,9 +150,7 @@ namespace AlphaStrike.Battlefield
             preview = default;
             if (!IsCombatAttacker(attacker) || target == null || !roster.Owns(target) || attacker.Definition.Profile == null)
                 return false;
-            var kind = PhysicalAttackIntent.Standard;
-            foreach (var tag in attacker.Definition.Profile.Sua)
-                if (tag.Code == "MEL") { kind = PhysicalAttackIntent.Mel; break; }
+            var kind = attacker.Definition.Profile.HasAbility("MEL") ? PhysicalAttackIntent.Mel : PhysicalAttackIntent.Standard;
             return PhysicalCombat.TryPreview(roster.Map, attacker, target, kind, attacker.Position, attacker.Facing, 0, out preview);
         }
 
@@ -171,7 +169,7 @@ namespace AlphaStrike.Battlefield
 
         public bool IsCombatAttacker(UnitState unit) => Phase == TurnPhase.Combat && unit != null &&
             unit.Team == ActiveTeam && !unit.IsDestroyed && roster.Owns(unit) && !declared.Contains(unit) &&
-            unit.Movement != MovementMode.Sprint && unit.Readout.Heat != HeatStage.Shutdown;
+            unit.CanAttack && unit.Movement != MovementMode.Sprint;
 
         public AttackPreview PreviewAttack(UnitState attacker, UnitState target)
         {
@@ -352,7 +350,7 @@ namespace AlphaStrike.Battlefield
             }
             foreach (var unit in roster.Units)
             {
-                if (unit.Definition.Profile == null) continue;
+                if (!unit.TracksHeat) continue;
                 int old = (int)unit.Readout.Heat;
                 int heat = 0;
                 bool fired = fire.TryGetValue(unit, out int overheat);
@@ -360,7 +358,7 @@ namespace AlphaStrike.Battlefield
                 if (fired && old < (int)HeatStage.Shutdown)
                 {
                     var tile = roster.Map[unit.Position];
-                    int cooling = tile.TerrainId == "water" && tile.WaterSurface > tile.Elevation ? 1 : 0;
+                    int cooling = GroundMovement.WaterDepth(tile, unit.Definition.Profile) > 0 ? 1 : 0;
                     heat = Math.Clamp(old + overheat + engine - cooling, 0, (int)HeatStage.Shutdown);
                 }
                 unit.UpdateReadout(unit.Readout.Armor, unit.Readout.Structure, (HeatStage)heat);

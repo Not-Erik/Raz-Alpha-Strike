@@ -3,7 +3,8 @@ using System.Collections.Generic;
 
 namespace AlphaStrike.Battlefield
 {
-    public enum UnitKind { BattleMech }
+    public enum UnitKind { BattleMech, IndustrialMech, CombatVehicle, SupportVehicle, Vtol, ConventionalInfantry, BattleArmor }
+    public enum GroundMotive { Mech, Tracked, Wheeled, Hover }
     public enum HeatStage { Cool, One, Two, Three, Shutdown }
     public enum CriticalKind { Engine, FireControl, Movement, Weapon }
 
@@ -23,6 +24,34 @@ namespace AlphaStrike.Battlefield
     {
         public string Variant { get; }
         public UnitKind Kind { get; }
+        public GroundMotive Motive { get; }
+        public bool IsMech => Kind is UnitKind.BattleMech or UnitKind.IndustrialMech;
+        public bool IsVehicle => Kind is UnitKind.CombatVehicle or UnitKind.SupportVehicle or UnitKind.Vtol;
+        public bool TracksHeat => IsMech;
+        public bool SupportsGroundBattle => IsMech || Kind is UnitKind.CombatVehicle or UnitKind.SupportVehicle;
+        public int Height => IsMech || HasAbility("LG") || HasAbility("VLG") || HasAbility("SLG") ? 2 : 1;
+        public int FireControlPenalty => HasAbility("AFC") ? 0 : Kind switch
+        {
+            UnitKind.IndustrialMech => 1,
+            UnitKind.SupportVehicle => HasAbility("BFC") ? 1 : 2,
+            _ => 0
+        };
+        public bool HasAbility(string code)
+        {
+            foreach (var tag in Sua)
+                if (tag.Code == code) return true;
+            return false;
+        }
+
+        public bool AllowsPhysical(PhysicalAttackIntent intent) => intent switch
+        {
+            PhysicalAttackIntent.Charge => SupportsGroundBattle,
+            PhysicalAttackIntent.Dfa => IsMech,
+            PhysicalAttackIntent.Standard => IsMech && !HasAbility("MEL"),
+            PhysicalAttackIntent.Mel => SupportsGroundBattle && HasAbility("MEL"),
+            _ => false
+        };
+
         public bool IsPrototype { get; }
         public int Pv { get; }
         public int Skill { get; }
@@ -40,12 +69,16 @@ namespace AlphaStrike.Battlefield
 
         public UnitProfile(string variant, UnitKind kind, bool prototype, int pv, int skill, int size, int tmm,
             string shortDamage, string mediumDamage, string longDamage, int overheat, int armor, int structure,
-            AbilityTag[] sua = null, AbilityTag[] spa = null)
+            AbilityTag[] sua = null, AbilityTag[] spa = null, GroundMotive motive = GroundMotive.Mech)
         {
             if (armor < 0 || structure < 0) throw new ArgumentOutOfRangeException(nameof(armor));
-            if (kind != UnitKind.BattleMech) throw new ArgumentOutOfRangeException(nameof(kind));
+            if (!Enum.IsDefined(typeof(UnitKind), kind)) throw new ArgumentOutOfRangeException(nameof(kind));
+            if (!Enum.IsDefined(typeof(GroundMotive), motive)) throw new ArgumentOutOfRangeException(nameof(motive));
             Variant = variant;
             Kind = kind;
+            Motive = motive;
+            if (SupportsGroundBattle && IsMech != (motive == GroundMotive.Mech))
+                throw new ArgumentException("Ground motive must match unit type.", nameof(motive));
             IsPrototype = prototype;
             Pv = pv;
             Skill = skill;
@@ -54,7 +87,7 @@ namespace AlphaStrike.Battlefield
             ShortDamage = shortDamage;
             MediumDamage = mediumDamage;
             LongDamage = longDamage;
-            Overheat = overheat;
+            Overheat = TracksHeat ? overheat : 0;
             Armor = armor;
             Structure = structure;
             Sua = Array.AsReadOnly(sua == null ? Array.Empty<AbilityTag>() : (AbilityTag[])sua.Clone());
@@ -69,14 +102,10 @@ namespace AlphaStrike.Battlefield
             Spa = Array.AsReadOnly(spa == null ? Array.Empty<AbilityTag>() : (AbilityTag[])spa.Clone());
         }
 
-        // AS:CE BattleMech engine hits have a terminal second hit. The other
-        // counters accumulate; having a floor on their effects is not a hit cap.
-        public int? CriticalLimit(CriticalKind kind) => Kind switch
-        {
-            UnitKind.BattleMech when kind == CriticalKind.Engine => 2,
-            UnitKind.BattleMech when (uint)kind < 4 => null,
-            _ => throw new ArgumentOutOfRangeException(nameof(kind))
-        };
+        public bool TracksCritical(CriticalKind kind) => SupportsGroundBattle &&
+            (uint)kind < 4 && !(IsVehicle && kind == CriticalKind.Movement);
+        public int? CriticalLimit(CriticalKind kind) => TracksCritical(kind) ?
+            (kind == CriticalKind.Engine ? 2 : null) : 0;
     }
 
     public readonly struct UnitReadout
@@ -100,7 +129,7 @@ namespace AlphaStrike.Battlefield
             ValidateCritical(profile, CriticalKind.Weapon, weapon);
             Armor = armor;
             Structure = structure;
-            Heat = heat;
+            Heat = profile.TracksHeat ? heat : HeatStage.Cool;
             this.engine = engine;
             this.fireControl = fireControl;
             this.movement = movement;

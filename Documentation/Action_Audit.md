@@ -82,3 +82,8 @@ AS:CE pp. 49–50 and v7.02 pp. 10–11 confirm that the second BattleMech engin
 ### Phase 2D.1 destination-first Charge and DFA
 
 AS:CE pp. 45–46 and 68, with v7.02 errata pp. 8–9, govern Movement declaration, the target's completed movement, base contact and Charge/DFA eligibility. The presentation stages a legal approach to an unoccupied yellow hex before choosing the enemy. Position, final facing and the attack declaration commit together during Movement on one eligible enemy click. This preserves the existing one-level adjacent contact, facing toward the chosen enemy and one special physical reservation per target. The approach only borrows the normal Ground or Jump planner. Sprint and minimum movement cannot qualify a Charge. Staging does not consume the activation, and protects it against replacement or repeated movement. These controls supersede the earlier target-first workflow.
+
+
+## Phase 2E.1 ground action applicability
+
+Ground, optional Sprint and Hold use the shared planner for tracked, wheeled and hover combat/support vehicles. Vehicles can declare Charge in Movement and can select Melee in Combat only with MEL; they have no Standard physical attack, DFA, Jump or OV. IndustrialMechs use the Mech action set, gated by their own profile. Crew stun blocks both activations for one turn. [Rules Reference](Rules_Reference.md#phase-2e1-ground-units) records the local sources and the implementations of passive AFC/BFC, ARS, ORO and SEAL. Amphibious movement, turret actions, flight, infantry actions, transport, and the active SUA catalog remain future work.

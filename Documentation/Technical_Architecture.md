@@ -59,3 +59,8 @@ The visual terrain step is 0.775 units, about half the normalized Atlas body hei
 ## Phase 2B.1 movement and actions
 
 The plan owns mode, route and facing. Jump checks a straight hex trajectory and stores one landing. A future Charge or DFA intent can be validated separately without weakening normal occupancy. Playback samples the committed route, moves the unit root and base together, and gates new board commands until visual synchronization. The action bar binds each implemented ID to an icon, phase, key, eligibility and command. Further SUA actions fit the same interface.
+
+
+### Ground-unit profiles and runtime effects
+
+`UnitProfile` defines type, ground motive system, abilities and printed stats. `UnitState` owns ordered permanent movement, motive and weapon effects, turn-limited crew stun and effective values. The shared planner checks terrain, height and occupancy through the profile. Combat geometry uses logical occupancy level and height, and the End step uses the target's critical table. Unity binds the same state to the unit card, available actions, base, ghost, animation and destruction effects. Mixed fixture JSON contains temporary data; type IDs for later units are reserved without enabling their participation.

@@ -28,7 +28,7 @@ namespace AlphaStrike.Battlefield
             this.mode = mode;
             nextTrail = 0;
             points = new Vector3[path.Count];
-            for (int i = 0; i < path.Count; i++) points[i] = MovementOverlay.Position(map, path[i], step);
+            for (int i = 0; i < path.Count; i++) points[i] = MovementOverlay.Position(map, path[i], step, piece.State.Definition.Profile);
             startFacing = unit.transform.localRotation;
             finishFacing = Quaternion.Euler(0, 60 * (int)(arrivalFacing ?? unit.State.Facing), 0);
             jump = mode == MovementMode.Jump;

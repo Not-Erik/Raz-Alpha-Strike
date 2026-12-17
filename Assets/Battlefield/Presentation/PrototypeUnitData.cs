@@ -15,16 +15,18 @@ namespace AlphaStrike.Battlefield
         [SerializeField] private string id, name, variant, shortDamage, mediumDamage, longDamage;
         [SerializeField] private int groundMove, pv, skill, size, tmm, overheat, armor, structure;
         [SerializeField] private bool jumpCapable;
+        [SerializeField] private UnitKind kind;
+        [SerializeField] private GroundMotive motive;
         [SerializeField] private Tag[] sua, spa;
 
-        internal static UnitDefinition Load()
+        internal static UnitDefinition Load(string resource = "PrototypeAtlas")
         {
-            var asset = Resources.Load<TextAsset>("PrototypeAtlas");
-            if (asset == null) throw new InvalidOperationException("Missing prototype Atlas definition.");
+            var asset = Resources.Load<TextAsset>(resource);
+            if (asset == null) throw new InvalidOperationException($"Missing prototype unit definition {resource}.");
             var data = JsonUtility.FromJson<PrototypeUnitData>(asset.text);
-            var profile = new UnitProfile(data.variant, UnitKind.BattleMech, true, data.pv, data.skill, data.size, data.tmm,
+            var profile = new UnitProfile(data.variant, data.kind, true, data.pv, data.skill, data.size, data.tmm,
                 data.shortDamage, data.mediumDamage, data.longDamage, data.overheat, data.armor, data.structure,
-                Convert(data.sua), Convert(data.spa));
+                Convert(data.sua), Convert(data.spa), data.motive);
             return new UnitDefinition(data.id, data.name, data.groundMove, profile, jumpMove: data.jumpCapable ? data.groundMove : 0);
         }
 

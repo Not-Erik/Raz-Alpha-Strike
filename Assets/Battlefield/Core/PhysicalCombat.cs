@@ -35,22 +35,24 @@ namespace AlphaStrike.Battlefield
             preview = default;
             var profile = attacker?.Definition.Profile;
             if (profile == null || target?.Definition.Profile == null || attacker.Team == target.Team ||
-                target.IsDestroyed || attacker.Readout.Heat == HeatStage.Shutdown || attacker.Movement == MovementMode.Sprint ||
-                (kind == PhysicalAttackIntent.Dfa && attacker.Definition.JumpMove < 2) || !map.Contains(from) || !map.Contains(target.Position) ||
+                target.IsDestroyed || !attacker.CanAttack || !profile.AllowsPhysical(kind) || attacker.Movement == MovementMode.Sprint ||
+                (kind == PhysicalAttackIntent.Dfa && attacker.JumpMove < 2) || !map.Contains(from) || !map.Contains(target.Position) ||
                 from.Distance(target.Position) != 1 || !CombatGeometry.InArc(from, facing, target.Position))
                 return false;
 
-            int height = Math.Abs(map[from].Elevation - map[target.Position].Elevation);
+            var targetProfile = target.Definition.Profile;
+            int height = Math.Abs(GroundMovement.Level(map[from], profile) -
+                GroundMovement.Level(map[target.Position], targetProfile));
             // Use the hex contact limit for all supported physical attacks.
             if (height > 1) return false;
-            var sight = CombatGeometry.Trace(map, from, target.Position);
+            var sight = CombatGeometry.Trace(map, from, target.Position, attackerProfile: profile, targetProfile: targetProfile);
             if (sight.BlockedBy != null) return false;
 
             bool dfa = kind == PhysicalAttackIntent.Dfa;
             bool special = dfa || kind == PhysicalAttackIntent.Charge;
             int movement = special ? (dfa ? 2 : 0) :
                 attacker.Movement == MovementMode.Jump ? 2 : attacker.Movement == MovementMode.Standstill || !attacker.CanMove ? -1 : 0;
-            int number = profile.Skill + movement + CombatGeometry.TargetModifier(target) +
+            int number = profile.Skill + profile.FireControlPenalty + movement + CombatGeometry.TargetModifier(target) +
                 (special ? 1 : 0) + (sight.Woods ? 1 : 0) + (sight.Cover ? 1 : 0) + (sight.Underwater ? 1 : 0);
             int size = profile.Size, halfTmm = (dfa ? attacker.JumpTmm : attacker.GroundTmm) / 2;
             int jumpJets = profile.JumpTmmAdjustment;
@@ -59,11 +61,14 @@ namespace AlphaStrike.Battlefield
             damage += CombatGeometry.RearBonus(target, from);
             int selfHit = dfa ? size : special ? halfTmm + (target.Definition.Profile.Size >= 3 ? 1 : 0) : 0;
             preview = new PhysicalAttackPreview(kind, from, facing, cost, number, damage, selfHit, dfa ? size + 1 : 0,
-                WaterDepth(map[target.Position]), WaterDepth(map[from]));
+                WaterState(map[target.Position], targetProfile), WaterState(map[from], profile));
             return true;
         }
 
-        private static int WaterDepth(Tile tile) => tile.TerrainId == "water"
-            ? (int)Math.Clamp((long)tile.WaterSurface - tile.Elevation, 0, 2) : 0;
+        private static int WaterState(Tile tile, UnitProfile profile)
+        {
+            int depth = GroundMovement.WaterDepth(tile, profile);
+            return depth == 0 ? 0 : depth >= profile.Height ? 2 : 1;
+        }
     }
 }

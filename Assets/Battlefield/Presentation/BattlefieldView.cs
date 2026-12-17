@@ -26,6 +26,7 @@ namespace AlphaStrike.Battlefield
         private Material highlight;
         private BattlefieldMap map;
         private MapSize currentSize;
+        private bool mixedScenario;
         private AttackMethod nextAttackMethod = AttackMethod.Standard;
         private BattlefieldUnits units;
         private MovementInteraction movement;
@@ -85,7 +86,8 @@ namespace AlphaStrike.Battlefield
                 piece => SelectUnit(piece, Time.unscaledTime), FocusUnit,
                 level => ShowMap(currentSize, 0, level), AdvanceTurnControl, skip => CombatShortcut(skip), CancelTarget);
             hud.ConfigureOverheat(ChangeOverheat);
-            hud.ConfigureBattleEnd(() => ShowMap(currentSize));
+            hud.ConfigureBattleEnd(() => ShowMap(currentSize, 0, mixed: mixedScenario));
+            hud.ConfigureGroundFixture(ShowGroundFixture);
             units = new BattlefieldUnits(mesh, terrainShader);
             movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep, animation, EnsureActingSelection);
             animation.Speed = (PlaybackSpeed)Mathf.Clamp(PlayerPrefs.GetInt("AlphaStrike.Animation", 1), 0, 3);
@@ -126,6 +128,8 @@ namespace AlphaStrike.Battlefield
 
         internal bool HasPrivateModels => units.HasModels;
 
+        internal void ShowGroundFixture() => ShowMap(MapSize.Small, 0, mixed: true);
+
         internal void ShowBenchmark(int count) => ShowMap(MapSize.Large, count);
 
         internal int CountVisibleUnits()
@@ -137,7 +141,7 @@ namespace AlphaStrike.Battlefield
             return visible;
         }
 
-        private void ShowMap(MapSize size, int benchmarkCount, int elevationTestStart = 0)
+        private void ShowMap(MapSize size, int benchmarkCount, int elevationTestStart = 0, bool mixed = false)
         {
             if (animation.Busy) return;
             movement.Cancel();
@@ -149,7 +153,8 @@ namespace AlphaStrike.Battlefield
                 Destroy(terrainRoot);
             }
             currentSize = size;
-            map = BattlefieldMap.CreateFixture(size);
+            mixedScenario = mixed;
+            map = mixed ? BattlefieldMap.CreateGroundFixture() : BattlefieldMap.CreateFixture(size);
             selected = null;
             selectedRenderer = null;
             hud.Inspect(null, null);
@@ -175,7 +180,7 @@ namespace AlphaStrike.Battlefield
                 if (row == 0 && column == 0) bounds = renderer.bounds;
                 else bounds.Encapsulate(renderer.bounds);
             }
-            units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart, nextAttackMethod);
+            units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart, nextAttackMethod, mixed);
             hud.SetRoster(units.Visuals);
             units.Turn.Logged += hud.RecordEvent;
             combatFeedback.Clear();
@@ -580,6 +585,9 @@ namespace AlphaStrike.Battlefield
             if (movement.ContactPending) return "Click an eligible enemy in contact to declare the attack.";
             if (animation.Busy) return "Wait for movement playback to finish.";
             if (movement.IsAiming) return "Release or undo the facing gesture first.";
+            if (action == BattleAction.Charge && units.Selected?.State.Definition.Profile?.AllowsPhysical(PhysicalAttackIntent.Charge) != true ||
+                action == BattleAction.Dfa && units.Selected?.State.Definition.Profile?.AllowsPhysical(PhysicalAttackIntent.Dfa) != true)
+                return "Unit type does not support this physical attack.";
             if (action <= BattleAction.Hold || action == BattleAction.Charge || action == BattleAction.Dfa)
                 return units.MovementReason(ModeFor(action));
             var selected = units.Selected;
@@ -742,7 +750,8 @@ namespace AlphaStrike.Battlefield
                 hud.ShowShot(null, null);
                 if (movement.ContactPreview is { } contact && movement.HoveredContact != null)
                     ShowTipAt(movement.HoveredContact.Position, PrototypeHud.CompactAttack(contact.Hits / 36.0,
-                        contact.TargetDamage, contact.TargetDamage) + $" · Self {contact.SelfOnHit}/{contact.SelfOnMiss}");
+                        contact.TargetDamage, contact.TargetDamage) + $" · Self {contact.SelfOnHit}/{contact.SelfOnMiss}",
+                        movement.HoveredContact.Definition.Profile);
                 else hud.ShowFloatingAttack(default, null);
                 return;
             }
@@ -771,7 +780,7 @@ namespace AlphaStrike.Battlefield
                         }
                         else tipText = null;
                     }
-                    ShowTipAt(target.State.Position, tipText);
+                    ShowTipAt(target.State.Position, tipText, target.State.Definition.Profile);
                     return;
                 }
                 if (shotBuilding.HasValue && buildingPreview.HasValue)
@@ -785,19 +794,22 @@ namespace AlphaStrike.Battlefield
             hud.ShowFloatingAttack(default, null);
         }
 
-        private void ShowTipAt(Hex hex, string value)
+        private void ShowTipAt(Hex hex, string value, UnitProfile profile = null)
         {
-            var position = MovementOverlay.Position(map, hex, ElevationStep) + Vector3.up * ElevationStep;
+            var position = MovementOverlay.Position(map, hex, ElevationStep, profile) + Vector3.up * ElevationStep;
             float clearance = Mathf.Max(28, Screen.height * 0.55f / viewCamera.orthographicSize);
             hud.ShowFloatingAttack(viewCamera.WorldToScreenPoint(transform.TransformPoint(position)), value, clearance);
         }
 
         private void PreviewShot(Hex target, string label, AttackPreview preview, bool building)
         {
-            Vector3 start = MovementOverlay.Position(map, units.Selected.State.Position, ElevationStep);
-            Vector3 end = MovementOverlay.Position(map, target, ElevationStep);
-            Vector3 origin = start + Vector3.up * (2 * ElevationStep + UnitPiece.BaseHeight);
-            Vector3 destination = end + Vector3.up * (building ? map[target].BuildingHeight * ElevationStep : 2 * ElevationStep + UnitPiece.BaseHeight);
+            var attacker = units.Selected.State;
+            var targetProfile = building ? null : shotTarget?.State.Definition.Profile;
+            Vector3 start = MovementOverlay.Position(map, attacker.Position, ElevationStep, attacker.Definition.Profile);
+            Vector3 end = MovementOverlay.Position(map, target, ElevationStep, targetProfile);
+            Vector3 origin = start + Vector3.up * (attacker.Definition.Profile.Height * ElevationStep + UnitPiece.BaseHeight);
+            Vector3 destination = end + Vector3.up * (building ? map[target].BuildingHeight * ElevationStep :
+                (targetProfile?.Height ?? 2) * ElevationStep + UnitPiece.BaseHeight);
             sightLine.SetPosition(0, transform.TransformPoint(origin));
             sightLine.SetPosition(1, transform.TransformPoint(destination));
             sightLine.startColor = sightLine.endColor = !preview.Legal ? new Color32(0xAA, 0xAB, 0xB0, 255) :

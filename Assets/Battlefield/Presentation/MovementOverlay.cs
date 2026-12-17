@@ -40,18 +40,18 @@ namespace AlphaStrike.Battlefield
                 {
                     var hex = Hex.FromOffset(col, row);
                     if (!plan.IsReachable(hex)) continue;
-                    HexTile(Position(map, hex, elevationStep) + Vector3.up * 0.012f);
+                    HexTile(Position(map, hex, elevationStep, plan.Unit.Definition.Profile) + Vector3.up * 0.012f);
                 }
             Upload(reach);
-            DrawRoute(locked, map, plan.LockedPath, elevationStep, false, plan.Mode == MovementMode.Jump ? plan.Unit.Definition.JumpMove : 0);
+            DrawRoute(locked, map, plan.LockedPath, elevationStep, false, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0, plan.Unit.Definition.Profile);
         }
 
-        internal void DrawContact(BattlefieldMap map, IReadOnlyList<Hex> destinations, float step)
+        internal void DrawContact(BattlefieldMap map, IReadOnlyList<Hex> destinations, float step, UnitProfile profile)
         {
             Reset();
             foreach (var hex in destinations)
             {
-                var center = Position(map, hex, step) + Vector3.up * 0.016f;
+                var center = Position(map, hex, step, profile) + Vector3.up * 0.016f;
                 for (int edge = 0; edge < 6; edge++)
                 {
                     var a = corners[edge];
@@ -62,8 +62,8 @@ namespace AlphaStrike.Battlefield
             Upload(reach);
         }
 
-        internal void DrawPreview(BattlefieldMap map, IReadOnlyList<Hex> path, float elevationStep, int jumpMove = 0) =>
-            DrawRoute(preview, map, path, elevationStep, true, jumpMove);
+        internal void DrawPreview(BattlefieldMap map, IReadOnlyList<Hex> path, float elevationStep, int jumpMove, UnitProfile profile) =>
+            DrawRoute(preview, map, path, elevationStep, true, jumpMove, profile);
 
         internal void Clear()
         {
@@ -119,13 +119,13 @@ namespace AlphaStrike.Battlefield
             Quad(center + new Vector3(x0, 0, z0), center + new Vector3(x1, 0, z0),
                 center + new Vector3(x1, 0, z1), center + new Vector3(x0, 0, z1));
 
-        private void DrawRoute(Mesh mesh, BattlefieldMap map, IReadOnlyList<Hex> path, float elevationStep, bool dashed, int jumpMove)
+        private void DrawRoute(Mesh mesh, BattlefieldMap map, IReadOnlyList<Hex> path, float elevationStep, bool dashed, int jumpMove, UnitProfile profile)
         {
             Reset();
             for (int i = 1; i < path.Count; i++)
             {
-                var a = Position(map, path[i - 1], elevationStep) + Vector3.up * 0.028f;
-                var b = Position(map, path[i], elevationStep) + Vector3.up * 0.028f;
+                var a = Position(map, path[i - 1], elevationStep, profile) + Vector3.up * 0.028f;
+                var b = Position(map, path[i], elevationStep, profile) + Vector3.up * 0.028f;
                 var flat = new Vector3(b.x - a.x, 0, b.z - a.z);
                 var wing = new Vector3(-flat.z, 0, flat.x).normalized * 0.055f;
                 if (jumpMove > 0)
@@ -167,10 +167,10 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        internal static Vector3 Position(BattlefieldMap map, Hex hex, float step)
+        internal static Vector3 Position(BattlefieldMap map, Hex hex, float step, UnitProfile profile = null)
         {
             var (x, z) = hex.ToPlane();
-            return new Vector3((float)x, map[hex].Elevation * step, (float)z);
+            return new Vector3((float)x, GroundMovement.Level(map[hex], profile) * step, (float)z);
         }
 
         private void Reset()

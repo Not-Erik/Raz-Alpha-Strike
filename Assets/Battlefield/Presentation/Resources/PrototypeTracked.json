@@ -1,0 +1,17 @@
+{
+  "id": "ground-tracked",
+  "name": "Tracked Test Tank",
+  "variant": "TRK-TST",
+  "kind": 2,
+  "motive": 1,
+  "groundMove": 12,
+  "pv": 0,
+  "skill": 4,
+  "size": 2,
+  "tmm": 2,
+  "shortDamage": "3",
+  "mediumDamage": "2",
+  "longDamage": "1",
+  "armor": 5,
+  "structure": 3
+}

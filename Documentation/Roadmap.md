@@ -13,3 +13,8 @@ Movement modes, presentation playback and the compact action bar extend accepted
 ### Phase 2C
 
 Attack resolution is implemented and awaits owner acceptance. Phase 2D consumes structured attack results in their recorded order and applies damage and critical effects at the appropriate phase boundary. See [Rules Reference](Rules_Reference.md#phase-2c-attack-resolution).
+
+
+### Phase 2E.1
+
+Ground unit architecture adds IndustrialMechs and ordinary single-hex tracked, wheeled and hover combat/support vehicles. The mixed fixture and Atlas regression map are separately selectable. VTOL flight, infantry, battle armor, transport and unit database ingestion remain later milestones.

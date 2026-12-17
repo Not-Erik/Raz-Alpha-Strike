@@ -61,6 +61,18 @@ namespace AlphaStrike.Battlefield
             return map;
         }
 
+        public static BattlefieldMap CreateGroundFixture() => Create(MapSize.Small, hex =>
+        {
+            var (column, row) = hex.ToOffset();
+            if (column is >= 6 and <= 9 && row is >= 4 and <= 6)
+                return new Tile("water", column == 8 ? -2 : -1);
+            if (column == 11 && row is >= 4 and <= 6) return new Tile("clear", 2);
+            if (column == 10 && row is >= 4 and <= 6) return new Tile("rough", 1);
+            if (column is >= 6 and <= 8 && row is >= 8 and <= 9) return new Tile("woods", 0);
+            if (column is >= 7 and <= 9 && row is >= 11 and <= 12) return new Tile("rough", 0);
+            return new Tile("clear", 0);
+        });
+
         // Fixed fixtures. The terrain IDs refer to presentation catalog entries.
         public static BattlefieldMap CreateFixture(MapSize size) => Create(size, hex =>
         {

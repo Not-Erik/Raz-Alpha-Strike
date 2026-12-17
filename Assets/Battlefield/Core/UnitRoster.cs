@@ -30,7 +30,7 @@ namespace AlphaStrike.Battlefield
             if (groundMove < 0) throw new ArgumentOutOfRangeException(nameof(groundMove));
             if (jumpMove < 0) throw new ArgumentOutOfRangeException(nameof(jumpMove));
             GroundMove = groundMove;
-            JumpMove = jumpMove;
+            JumpMove = profile == null || profile.IsMech ? jumpMove : 0;
             Profile = profile;
             Id = id;
             DisplayName = displayName;
@@ -49,21 +49,41 @@ namespace AlphaStrike.Battlefield
         public int MaxArmor { get; }
         public int MaxStructure { get; }
         public int GroundMove => Math.Max(0, PermanentGroundMove - 2 * (int)Readout.Heat);
-        internal int PermanentGroundMove => Reduced(Definition.GroundMove, 2);
-        public int JumpMove => Reduced(Definition.JumpMove, 2);
-        public int GroundTmm => Math.Max(0, Reduced(Definition.Profile?.Tmm ?? 0, 1) - ((int)Readout.Heat >= 2 ? 1 : 0));
-        public int JumpTmm => Reduced(Definition.Profile?.Tmm ?? 0, 1);
+        internal int PermanentGroundMove { get; private set; }
+        public int JumpMove { get; private set; }
+        public int GroundTmm => Math.Max(0, JumpTmm - ((int)Readout.Heat >= 2 ? 1 : 0));
+        public int JumpTmm { get; private set; }
+        public bool CrewStunned { get; private set; }
+        public int MotiveHits { get; private set; }
+        private bool stunNextTurn;
+        private int weaponHitsBeforeEngine;
+        public bool TracksHeat => Definition.Profile?.TracksHeat == true;
         public int WeaponAttackPenalty => (int)Readout.Heat + 2 * Readout.Received(CriticalKind.FireControl);
         public string PilotName { get; }
         public bool IsDestroyed { get; private set; }
         internal bool Lethal => MaxStructure > 0 && Readout.Structure == 0;
         internal void Destroy() { IsDestroyed = true; UpdateReadout(0, 0); }
-        internal bool CanMove => !IsDestroyed && (GroundMove > 0 || JumpMove > 0) && Readout.Heat != HeatStage.Shutdown;
+        internal bool CanMove => CanAttack && (GroundMove > 0 || JumpMove > 0);
+        internal bool CanAttack => !IsDestroyed && !CrewStunned && Readout.Heat != HeatStage.Shutdown;
+        internal void StunCrew() => stunNextTurn = true;
+        internal void ApplyMotiveHit(int roll)
+        {
+            MotiveHits++;
+            if (roll >= 12) { PermanentGroundMove = 0; JumpTmm = 0; }
+            else if (roll == 11) HalveMobility();
+            else
+            {
+                PermanentGroundMove = Math.Max(0, PermanentGroundMove - 2);
+                JumpTmm = Math.Max(0, JumpTmm - 1);
+            }
+        }
         public MovementMode Movement { get; private set; }
         public PhysicalAttackIntent MovementAttackIntent { get; private set; }
 
         internal void ResetActivation()
         {
+            CrewStunned = stunNextTurn;
+            stunNextTurn = false;
             HasActed = false;
             Movement = MovementMode.None;
             MovementAttackIntent = PhysicalAttackIntent.None;
@@ -81,7 +101,7 @@ namespace AlphaStrike.Battlefield
         internal UnitState(UnitDefinition definition, Team team, Hex position, HexDirection facing, UnitReadout? snapshot, string pilotName, int? overheatOverride, (int Armor, int Structure)? durabilityOverride)
         {
             Definition = definition;
-            Overheat = overheatOverride ?? definition.Profile?.Overheat ?? 0;
+            Overheat = TracksHeat ? overheatOverride ?? definition.Profile.Overheat : 0;
             PilotName = pilotName ?? "";
             UnitProfile profile = definition.Profile;
             MaxArmor = durabilityOverride?.Armor ?? profile?.Armor ?? 0;
@@ -91,28 +111,49 @@ namespace AlphaStrike.Battlefield
                     snapshot.Value.Received(CriticalKind.Engine), snapshot.Value.Received(CriticalKind.FireControl),
                     snapshot.Value.Received(CriticalKind.Movement), snapshot.Value.Received(CriticalKind.Weapon), MaxArmor, MaxStructure)
                 : new UnitReadout(profile, MaxArmor, MaxStructure, maxArmor: MaxArmor, maxStructure: MaxStructure);
-            IsDestroyed = Lethal;
+            PermanentGroundMove = definition.GroundMove;
+            JumpMove = definition.JumpMove;
+            JumpTmm = profile?.Tmm ?? 0;
+            for (int i = 0; i < Readout.Received(CriticalKind.Movement); i++) HalveMobility();
+            if (profile?.IsVehicle == true && Readout.Received(CriticalKind.Engine) > 0) ApplyVehicleEngine();
+            IsDestroyed = Lethal || Readout.Received(CriticalKind.Engine) >= 2;
             Team = team;
             Position = position;
             Facing = facing;
         }
-        private int Reduced(int value, int minimumLoss)
+        private void HalveMobility()
         {
-            for (int hits = Readout.Received(CriticalKind.Movement); hits > 0 && value > 0; hits--)
-                value = Math.Max(0, Math.Min(value / 2, value - minimumLoss));
-            return value;
+            PermanentGroundMove = Math.Max(0, Math.Min(PermanentGroundMove / 2, PermanentGroundMove - 2));
+            JumpMove = Math.Max(0, Math.Min(JumpMove / 2, JumpMove - 2));
+            JumpTmm /= 2;
         }
+
+        private void ApplyVehicleEngine()
+        {
+            PermanentGroundMove /= 2;
+            JumpTmm /= 2;
+            weaponHitsBeforeEngine = Readout.Received(CriticalKind.Weapon);
+        }
+
+        private static DamagePotential ReduceDamage(DamagePotential value, int hits) => hits == 0
+            ? value : new DamagePotential(Math.Max(0, value.Points - hits), value.Points == hits);
 
         public DamagePotential WeaponDamage(WeaponRange range)
         {
             var printed = Definition.PrintedWeaponDamage(range);
             int hits = Readout.Received(CriticalKind.Weapon);
-            return hits == 0 ? printed : new DamagePotential(Math.Max(0, printed.Points - hits), printed.Points == hits);
+            if (Definition.Profile?.IsVehicle != true || Readout.Received(CriticalKind.Engine) == 0)
+                return ReduceDamage(printed, hits);
+            var beforeEngine = ReduceDamage(printed, weaponHitsBeforeEngine);
+            return ReduceDamage(new DamagePotential(beforeEngine.Points / 2), hits - weaponHitsBeforeEngine);
         }
 
         internal void UpdateReadout(int armor, int structure, HeatStage? heat = null, CriticalKind? critical = null)
         {
             if (Definition.Profile == null) return;
+            if (critical == CriticalKind.Movement) HalveMobility();
+            if (critical == CriticalKind.Engine && Definition.Profile.IsVehicle && Readout.Received(CriticalKind.Engine) == 0)
+                ApplyVehicleEngine();
             int Count(CriticalKind kind) => Readout.Received(kind) + (critical == kind ? 1 : 0);
             Readout = new UnitReadout(Definition.Profile, armor, structure, heat ?? Readout.Heat,
                 Count(CriticalKind.Engine), Count(CriticalKind.FireControl), Count(CriticalKind.Movement), Count(CriticalKind.Weapon), MaxArmor, MaxStructure);
@@ -158,6 +199,8 @@ namespace AlphaStrike.Battlefield
         {
             unit = null;
             if (definition == null || !map.Contains(position) || occupancy.ContainsKey(position) ||
+                (definition.Profile != null && !definition.Profile.SupportsGroundBattle) ||
+                !GroundMovement.CanOccupy(map[position], definition.Profile) ||
                 (uint)facing >= 6 || (uint)team >= 2) return false;
             unit = new UnitState(definition, team, position, facing, snapshot, pilotName, overheatOverride, durabilityOverride);
             occupancy.Add(position, unit);
@@ -191,7 +234,7 @@ namespace AlphaStrike.Battlefield
                 case MovementMode.Jump:
                     if (unit.JumpMove < 2) return "No jump allowance for a full hex.";
                     Tile start = map[unit.Position];
-                    return start.TerrainId == "water" && start.Elevation < start.WaterSurface ? "Cannot jump out of depth-1 or deeper water." : null;
+                    return GroundMovement.WaterDepth(start, unit.Definition.Profile) > 0 ? "Cannot jump out of depth-1 or deeper water." : null;
                 default: return "This movement mode is unavailable.";
             }
         }

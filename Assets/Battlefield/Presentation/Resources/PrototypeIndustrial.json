@@ -1,0 +1,25 @@
+{
+  "id": "ground-industrial",
+  "name": "Industrial Test ’Mech",
+  "variant": "IM-TST",
+  "kind": 1,
+  "motive": 0,
+  "groundMove": 12,
+  "jumpCapable": true,
+  "pv": 0,
+  "skill": 4,
+  "size": 2,
+  "tmm": 2,
+  "shortDamage": "2",
+  "mediumDamage": "1",
+  "longDamage": "0",
+  "overheat": 1,
+  "armor": 4,
+  "structure": 4,
+  "sua": [
+    {
+      "code": "MEL",
+      "explanation": "Melee equipment. Uses Size +1 damage for a melee attack."
+    }
+  ]
+}
