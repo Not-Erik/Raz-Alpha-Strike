@@ -80,3 +80,7 @@ Phase 2C.1 refinement: Kept both attack previews, reduced the floating preview t
 Phase 2C.1 HUD refinement: Compact 240 × 128 attack details, model-only target labels, selection-driven camera focus, amber attack mode and combat hotkeys 1–4. Removed the Combat context/Focus panel.
 
 Phase 2C.1 responsive HUD: Replaced fixed attack detail sizing with measured Unity layout. The white X now cancels target selection without spending the action.
+
+## 2026-12-16 - Phase 2D damage, critical hits, heat and destruction
+
+Added immediate damage allocation with simultaneous return fire, deferred critical effects and board removal, BattleMech criticals, overheat previews and declarations, End-phase heat and shutdown, live effective stats, native destruction particles and elimination results.

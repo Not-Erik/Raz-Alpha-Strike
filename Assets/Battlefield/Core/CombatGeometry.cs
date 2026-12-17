@@ -30,8 +30,9 @@ namespace AlphaStrike.Battlefield
 
         internal AttackPreview(string reason, int distance, WeaponRange range, int skill, int attacker, int target,
             int rangeModifier, int woods, int cover, int water, DamagePotential damage = default,
-            bool submergedTarget = false, int rearBonus = 0, bool halveDamage = false, int secondary = 0, bool partiallySubmerged = false, Hex? coverBuilding = null)
+            bool submergedTarget = false, int rearBonus = 0, bool halveDamage = false, int secondary = 0, bool partiallySubmerged = false, Hex? coverBuilding = null, int minimalBonus = 0)
         {
+            this.minimalBonus = minimalBonus;
             Reason = reason;
             Distance = distance;
             Range = range;
@@ -56,8 +57,15 @@ namespace AlphaStrike.Battlefield
                 Distance, Range, Skill, Attacker, Target, DistanceModifier, Woods, Cover, Water,
                 new DamagePotential(points), SubmergedTarget, RearBonus, HalveDamage, secondary, PartiallySubmerged, CoverBuilding);
 
-        public int MaximumDamage => ModifyDamage((Damage.Minimal ? 1 : Damage.Points) + RearBonus);
-        public int MinimumDamageOnHit => Damage.Minimal ? ModifyDamage(RearBonus) : MaximumDamage;
+        internal AttackPreview WithOverheat(int points) =>
+            new AttackPreview(Reason, Distance, Range, Skill, Attacker, Target, DistanceModifier, Woods, Cover, Water,
+                Damage.Minimal ? Damage : new DamagePotential(Damage.Points + points), SubmergedTarget,
+                RearBonus, HalveDamage, Secondary, PartiallySubmerged, CoverBuilding, Damage.Minimal ? points : 0);
+
+        private readonly int minimalBonus;
+        internal int BonusDamage => RearBonus + minimalBonus;
+        public int MaximumDamage => ModifyDamage((Damage.Minimal ? 1 : Damage.Points) + BonusDamage);
+        public int MinimumDamageOnHit => Damage.Minimal ? ModifyDamage(BonusDamage) : MaximumDamage;
         internal int RollCount(AttackMethod method) => method == AttackMethod.Standard ? 1 : Math.Max(1, MaximumDamage);
         internal int ModifyDamage(int points) => HalveDamage && points > 0 ? Math.Max(1, points / 2) : points;
 
@@ -71,7 +79,7 @@ namespace AlphaStrike.Battlefield
         {
             if (!Legal) return 0;
             if (!Damage.Minimal) return HitChance(method);
-            if (method == AttackMethod.Standard) return PointHitChance * (RearBonus > 0 ? 1 : 0.5);
+            if (method == AttackMethod.Standard) return PointHitChance * (BonusDamage > 0 ? 1 : 0.5);
             int otherPoints = RollCount(method) - 1;
             if (method == AttackMethod.MultipleAttackRolls)
                 return 1 - (1 - PointHitChance / 2) * Math.Pow(1 - PointHitChance, otherPoints);
@@ -88,7 +96,7 @@ namespace AlphaStrike.Battlefield
         {
             if (!Legal || Number > 2) return 0;
             if (!Damage.Minimal) return MaximumDamage;
-            return method == AttackMethod.Standard ? ModifyDamage(RearBonus) : RollCount(method) - 1;
+            return method == AttackMethod.Standard ? ModifyDamage(BonusDamage) : RollCount(method) - 1;
         }
 
         internal static AttackPreview Unavailable(string reason) =>
@@ -176,16 +184,10 @@ namespace AlphaStrike.Battlefield
             bool halve = sight.Underwater && submerged && !HasAbility(profile, "ENE");
             int rear = building ? 0 : RearBonus(unit, attacker.Position);
             var range = RangeOf(distance, sight.Underwater);
-            string damage = range switch
-            {
-                WeaponRange.Short => profile.ShortDamage,
-                WeaponRange.Medium => profile.MediumDamage,
-                WeaponRange.Long => profile.LongDamage,
-                _ => null
-            };
-            var potential = DamagePotential.Parse(damage);
+            var potential = attacker.WeaponDamage(range);
             int attackModifier = attacker.Movement == MovementMode.Jump ? 2 :
                 attacker.Movement == MovementMode.Standstill || !attacker.CanMove ? -1 : 0;
+            attackModifier += (int)attacker.Readout.Heat + 2 * attacker.Readout.Received(CriticalKind.FireControl);
             int targetModifier = building ? -4 : TargetModifier(unit);
             int rangeModifier = range == WeaponRange.Medium ? 2 : range == WeaponRange.Long ? 4 : 0;
             int woods = sight.Woods ? 1 : 0, cover = sight.Cover ? 1 : 0, water = sight.Underwater ? 1 : 0;
@@ -224,7 +226,8 @@ namespace AlphaStrike.Battlefield
 
         internal static int TargetModifier(UnitState unit) => !unit.CanMove ? -4 :
             unit.Movement == MovementMode.Standstill || unit.Movement == MovementMode.Minimum ? 0 :
-            unit.Definition.Profile.Tmm + (unit.Movement == MovementMode.Jump ? 1 + unit.Definition.Profile.JumpTmmAdjustment : 0);
+            unit.Movement == MovementMode.Jump ?
+                unit.JumpTmm + 1 + unit.Definition.Profile.JumpTmmAdjustment : unit.GroundTmm;
 
         internal static bool CanJump(BattlefieldMap map, Hex from, Hex to, int jumpMove)
         {

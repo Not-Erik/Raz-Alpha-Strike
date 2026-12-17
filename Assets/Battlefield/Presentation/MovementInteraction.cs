@@ -92,7 +92,7 @@ namespace AlphaStrike.Battlefield
                 HideGhost();
                 hud.ShowAction(ContactTarget == null ? "Choose a reachable enemy that has moved" : "Choose a yellow destination");
             }
-            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.Definition.JumpMove : 0);
+            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0);
         }
 
         internal bool SelectContact(UnitState target)
@@ -166,7 +166,7 @@ namespace AlphaStrike.Battlefield
                 if (plan.WaypointCount > 0) ShowGhost(plan.Destination);
                 else HideGhost();
             }
-            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.Definition.JumpMove : 0);
+            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0);
         }
 
         // Returns true only when this press captures the facing gesture.
@@ -294,7 +294,7 @@ namespace AlphaStrike.Battlefield
                 }
                 overlay.DrawContact(map, contactDestinations, elevationStep);
             }
-            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.Definition.JumpMove : 0);
+            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0);
             if (plan.WaypointCount > 0 || plan.ChoosingFacing) ShowGhost(plan.Destination);
             else
             {

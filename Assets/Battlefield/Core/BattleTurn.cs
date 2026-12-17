@@ -12,14 +12,18 @@ namespace AlphaStrike.Battlefield
         public readonly Hex? Building;
         public readonly PhysicalAttackPreview? Physical;
         public readonly AttackPreview Weapon;
-        internal AttackDeclaration(UnitState attacker, UnitState target, Hex? building = null, PhysicalAttackPreview? physical = null, AttackPreview weapon = default)
-        { Attacker = attacker; Target = target; Building = building; Physical = physical; Weapon = weapon; }
+        public readonly int Overheat;
+        internal AttackDeclaration(UnitState attacker, UnitState target, Hex? building = null, PhysicalAttackPreview? physical = null, AttackPreview weapon = default, int overheat = 0)
+        { Attacker = attacker; Target = target; Building = building; Physical = physical; Weapon = weapon; Overheat = overheat; }
     }
 
     public sealed class BattleTurn
     {
         private readonly UnitRoster roster;
         private readonly Func<int> die, combatDie;
+        private readonly BattleDamage damage;
+        public BattleConclusion Conclusion { get; private set; }
+        public event Action<UnitState> UnitDestroyed;
         private readonly List<AttackResult> results = new();
         private readonly Func<UnitState, bool> eligible;
         private readonly HashSet<UnitState> movers = new();
@@ -48,10 +52,10 @@ namespace AlphaStrike.Battlefield
         public event Action EndTurn;
 
         public BattleTurn(UnitRoster roster, uint seed, bool sprintingEnabled = false, AttackMethod method = AttackMethod.Standard)
-            : this(roster, SeededDie(seed), sprintingEnabled: sprintingEnabled, method: method, combatDie: SeededDie(seed ^ 0xCA55A017u)) { }
+            : this(roster, SeededDie(seed), sprintingEnabled: sprintingEnabled, method: method, combatDie: SeededDie(seed ^ 0xCA55A017u), criticalDie: SeededDie(seed ^ 0x635194E3u)) { }
 
         public BattleTurn(UnitRoster roster, Func<int> die, Func<UnitState, bool> eligible = null, bool sprintingEnabled = false,
-            AttackMethod method = AttackMethod.Standard, Func<int> combatDie = null)
+            AttackMethod method = AttackMethod.Standard, Func<int> combatDie = null, Func<int> criticalDie = null)
         {
             this.roster = roster ?? throw new ArgumentNullException(nameof(roster));
             this.die = die ?? throw new ArgumentNullException(nameof(die));
@@ -59,6 +63,7 @@ namespace AlphaStrike.Battlefield
             if ((uint)method > (uint)AttackMethod.DualFactor) throw new ArgumentOutOfRangeException(nameof(method));
             Method = method;
             this.combatDie = combatDie ?? SeededDie(0xCA55A017u);
+            damage = new BattleDamage(criticalDie ?? SeededDie(0x635194E3u), message => Logged?.Invoke(message));
             CombatResults = results.AsReadOnly();
             SprintingEnabled = sprintingEnabled;
             roster.Attach(this);
@@ -174,12 +179,29 @@ namespace AlphaStrike.Battlefield
             return CombatGeometry.Preview(roster.Map, attacker, target);
         }
 
-        public bool DeclareAttack(UnitState attacker, UnitState target)
+        public int MaxOverheat(UnitState attacker, AttackPreview preview) =>
+            preview.Legal && attacker != null && (preview.Range is WeaponRange.Short or WeaponRange.Medium ||
+                (preview.Range == WeaponRange.Long && CombatGeometry.HasAbility(attacker.Definition.Profile, "OVL"))) ? attacker.Overheat : 0;
+
+        public AttackPreview PreviewAttack(UnitState attacker, UnitState target, int overheat) =>
+            PreviewWithOverheat(attacker, PreviewAttack(attacker, target), overheat);
+
+        public AttackPreview PreviewBuilding(UnitState attacker, Hex target, int overheat) =>
+            PreviewWithOverheat(attacker, PreviewBuilding(attacker, target), overheat);
+
+        private AttackPreview PreviewWithOverheat(UnitState attacker, AttackPreview preview, int overheat)
         {
-            var preview = PreviewAttack(attacker, target);
+            if (overheat == 0) return preview;
+            return overheat > 0 && overheat <= MaxOverheat(attacker, preview)
+                ? preview.WithOverheat(overheat) : AttackPreview.Unavailable("Overheat is unavailable for this attack.");
+        }
+
+        public bool DeclareAttack(UnitState attacker, UnitState target, int overheat = 0)
+        {
+            var preview = PreviewAttack(attacker, target, overheat);
             if (!preview.Legal) return false;
             declared.Add(attacker);
-            attacks.Add(new AttackDeclaration(attacker, target, weapon: preview));
+            attacks.Add(new AttackDeclaration(attacker, target, weapon: preview, overheat: overheat));
             Logged?.Invoke($"{attacker.Team} {attacker.Definition.DisplayName} declares against {target.Team} {target.Definition.DisplayName} {target.Position.ToOffset()}.");
             return true;
         }
@@ -202,12 +224,12 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
-        public bool DeclareBuildingAttack(UnitState attacker, Hex target)
+        public bool DeclareBuildingAttack(UnitState attacker, Hex target, int overheat = 0)
         {
-            var preview = PreviewBuilding(attacker, target);
+            var preview = PreviewBuilding(attacker, target, overheat);
             if (!preview.Legal) return false;
             declared.Add(attacker);
-            attacks.Add(new AttackDeclaration(attacker, null, target, weapon: preview));
+            attacks.Add(new AttackDeclaration(attacker, null, target, weapon: preview, overheat: overheat));
             Logged?.Invoke($"{attacker.Team} {attacker.Definition.DisplayName} declares against building {target.ToOffset()}.");
             return true;
         }
@@ -276,6 +298,7 @@ namespace AlphaStrike.Battlefield
                 var result = AttackResolution.Resolve(declaration, Method, CombatD6);
                 results.Add(result);
                 LogResult(result);
+                damage.Record(result);
             }
             ResolveCombatSide?.Invoke(side, Array.AsReadOnly(batch));
             Logged?.Invoke($"{side} completed combat ({batch.Length} declarations). Effects deferred to End.");
@@ -284,17 +307,20 @@ namespace AlphaStrike.Battlefield
 
         public bool AdvanceEnd()
         {
-            if (Phase != TurnPhase.End) return false;
+            if (Phase != TurnPhase.End || Conclusion != BattleConclusion.Ongoing) return false;
             switch (End)
             {
                 case EndStep.CombatEffects:
                     End = EndStep.Heat;
+                    damage.Apply(roster, unit => UnitDestroyed?.Invoke(unit));
                     ApplyCombatEffects?.Invoke();
                     Logged?.Invoke("End • combat effects step complete.");
                     break;
                 case EndStep.Heat:
                     End = EndStep.Finish;
+                    ApplyHeat();
                     ResolveHeat?.Invoke();
+                    CheckConclusion();
                     Logged?.Invoke("End • heat step complete.");
                     break;
                 default:
@@ -310,6 +336,51 @@ namespace AlphaStrike.Battlefield
                     break;
             }
             return true;
+        }
+
+        private void ApplyHeat()
+        {
+            var fire = new Dictionary<UnitState, int>();
+            foreach (var result in results)
+            {
+                var attack = result.Declaration;
+                if (attack.Physical.HasValue) continue;
+                fire.TryGetValue(attack.Attacker, out int used);
+                fire[attack.Attacker] = used + attack.Overheat;
+            }
+            foreach (var unit in roster.Units)
+            {
+                if (unit.Definition.Profile == null) continue;
+                int old = (int)unit.Readout.Heat;
+                int heat = 0;
+                bool fired = fire.TryGetValue(unit, out int overheat);
+                int engine = fired && unit.Readout.Received(CriticalKind.Engine) > 0 ? 1 : 0;
+                if (fired && old < (int)HeatStage.Shutdown)
+                {
+                    var tile = roster.Map[unit.Position];
+                    int cooling = tile.TerrainId == "water" && tile.WaterSurface > tile.Elevation ? 1 : 0;
+                    heat = Math.Clamp(old + overheat + engine - cooling, 0, (int)HeatStage.Shutdown);
+                }
+                unit.UpdateReadout(unit.Readout.Armor, unit.Readout.Structure, (HeatStage)heat);
+                if (heat != old || overheat > 0 || engine > 0)
+                    Logged?.Invoke($"{BattleDamage.Name(unit)} heat {old} → {heat} (OV {overheat}, engine {engine})." +
+                        (heat == 4 ? " Shutdown." : old == 4 ? " Restarted." : ""));
+            }
+        }
+
+        private void CheckConclusion()
+        {
+            bool loss = false;
+            foreach (var result in results)
+                if (result.Declaration.Attacker.IsDestroyed || result.Declaration.Target?.IsDestroyed == true) loss = true;
+            if (!loss) return;
+            bool allied = false, enemy = false;
+            foreach (var unit in roster.Units)
+                if (unit.Team == Team.Allied) allied = true;
+                else enemy = true;
+            Conclusion = allied && enemy ? BattleConclusion.Ongoing : allied ? BattleConclusion.AlliedVictory :
+                enemy ? BattleConclusion.EnemyVictory : BattleConclusion.Draw;
+            if (Conclusion != BattleConclusion.Ongoing) Logged?.Invoke($"Battle ended: {Conclusion}.");
         }
 
         private void LogResult(AttackResult result)

@@ -134,7 +134,8 @@ namespace AlphaStrike.Battlefield
             Assert.That(result.Checks, Is.EqualTo(checks));
             Assert.That(result.Rolls.Count, Is.EqualTo(1));
             Assert.That(result.Method, Is.EqualTo(AttackMethod.Standard));
-            Assert.That(target.Readout.Armor, Is.EqualTo(3));
+            Assert.That(target.Readout.Armor, Is.EqualTo(hits ? 0 : 3));
+            Assert.That(attacker.Readout.Armor, Is.EqualTo(System.Math.Max(0, 3 - turn.CombatResults[0].TargetDamage - result.SelfDamage)));
         }
 
         private static (UnitRoster roster, BattleTurn turn, UnitState blue, UnitState red) Setup(BattlefieldMap map, bool sprint, string jumpTag = null)

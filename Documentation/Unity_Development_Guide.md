@@ -257,3 +257,7 @@ Phase 2C.1 refinement: The floating preview shows only probability and damage. T
 Phase 2C.1 HUD refinement: The compact detail panel displays the target's model designation and retains the check/X controls. Selecting a target centers the camera at the current zoom and angle. Hover leaves the camera alone. Combat keys are 1 Attack, 2 Next Target, 3 Melee and 4 Skip. Space, Shift+Space, V and Ctrl+Tab retain their roles. The prototype Atlas designation is ATLAS-TST-1.
 
 Phase 2C.1 responsive HUD: Unity text measurement sets the minimum detail width from the longer reference line. Layout expands for longer attack details and scales down only if needed to fit the viewport. The yellow check declares. The white X clears the selected target while keeping the acting unit and attack mode. Skip remains combat key 4 or Shift+Space.
+
+## Phase 2D damage, critical hits and heat
+
+Select a legal Short or Medium weapon target. Use the attack panel minus/plus controls to declare OV before confirming. The four fixture units have OV 2. View the recorded armor/structure damage and critical dice in Log. Continue through Effects and Heat to apply critical penalties, remove destroyed units and update heat. An elimination result offers Return to inspect the battlefield or Restart. Destruction playback follows the existing animation speed, including Instant. Use the verified Pipeline commands above with the Phase2D artifact directory.

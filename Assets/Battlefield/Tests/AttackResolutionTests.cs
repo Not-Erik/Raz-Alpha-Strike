@@ -25,7 +25,9 @@ namespace AlphaStrike.Battlefield
             Assert.That(result.TargetDamage, Is.EqualTo(damage));
             Assert.That(result.Checks, Is.EqualTo(CriticalTrigger.NaturalTwelve));
             Assert.That(result.ChecksAfterAllocation(1, 1), Is.EqualTo(CriticalTrigger.NaturalTwelve | CriticalTrigger.Structure));
-            Assert.That(target.Readout.Armor, Is.EqualTo(1));
+            Assert.That(target.Readout.Armor, Is.Zero);
+            Assert.That(target.Readout.Structure, Is.Zero);
+            Assert.That(target.IsDestroyed, Is.False, "Lethal pending damage permits return fire.");
         }
 
         [TestCase(AttackMethod.Standard, 1, 0)]
@@ -105,8 +107,7 @@ namespace AlphaStrike.Battlefield
                 Assert.That(battle.turn.DeclareAttack(other, actor), Is.True);
                 battle.turn.FinishCombatSide(other.Team);
                 Assert.That(battle.turn.CombatResults.Count, Is.EqualTo(2));
-                Assert.That(actor.Readout.Armor, Is.EqualTo(1));
-                Assert.That(other.Readout.Armor, Is.EqualTo(1));
+                Assert.That(actor.IsDestroyed || other.IsDestroyed, Is.False);
             }
             for (int i = 0; i < 2; i++)
                 Assert.That(first.turn.CombatResults[i].Rolls.Select(r => (r.First, r.Second)),

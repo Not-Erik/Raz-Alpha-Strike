@@ -1,0 +1,132 @@
+using System;
+using System.Collections.Generic;
+
+namespace AlphaStrike.Battlefield
+{
+    public enum BattleConclusion { Ongoing, AlliedVictory, EnemyVictory, Draw }
+
+    internal sealed class BattleDamage
+    {
+        private enum Effect { None, Ammo, Engine, FireControl, Movement, Weapon, Destroy }
+        private readonly List<(UnitState Unit, Effect Effect)> pending = new();
+        private readonly Func<int> die;
+        private readonly Action<string> log;
+
+        internal BattleDamage(Func<int> die, Action<string> log) { this.die = die; this.log = log; }
+
+        internal void Record(AttackResult result)
+        {
+            int targetDepth = result.Declaration.Physical?.TargetWaterDepth ??
+                (result.Declaration.Weapon.PartiallySubmerged ? 1 : result.Declaration.Weapon.SubmergedTarget ? 2 : 0);
+            Allocate(result.Declaration.Target, result.TargetDamage, result.Checks, targetDepth);
+            Allocate(result.Declaration.Attacker, result.SelfDamage, result.SelfChecks,
+                result.Declaration.Physical?.AttackerWaterDepth ?? 0);
+        }
+
+        private void Allocate(UnitState unit, int damage, CriticalTrigger checks, int depth = 0)
+        {
+            if (unit?.Definition.Profile == null || unit.IsDestroyed || unit.Lethal) return;
+            var before = unit.Readout;
+            int armor = Math.Min(before.Armor, damage);
+            int structure = Math.Min(before.Structure, damage - armor);
+            if (damage > 0)
+            {
+                unit.UpdateReadout(before.Armor - armor, before.Structure - structure);
+                log($"{Name(unit)} takes {damage}: {armor} armor, {structure} structure.");
+            }
+            if (structure > 0 && !unit.Lethal) checks |= CriticalTrigger.Structure;
+            foreach (var trigger in new[] { CriticalTrigger.NaturalTwelve, CriticalTrigger.Structure,
+                CriticalTrigger.BarrierArmor, CriticalTrigger.HullBreach, CriticalTrigger.DeathFromAbove })
+                if ((checks & trigger) != 0) pending.Add((unit, Roll(unit, trigger.ToString())));
+            if (unit.Lethal || (depth >= 2 && damage > 0 && unit.Readout.Armor == 0))
+                pending.Add((unit, Effect.Destroy));
+        }
+
+        private Effect Roll(UnitState unit, string trigger)
+        {
+            int first = die(), second = die();
+            var effect = (first + second) switch
+            {
+                2 => Effect.Ammo, 3 or 11 => Effect.Engine, 4 or 10 => Effect.FireControl,
+                6 or 8 => Effect.Weapon, 7 => Effect.Movement, 12 => Effect.Destroy, _ => Effect.None
+            };
+            log($"{Name(unit)} critical ({trigger}): {first}+{second} → {effect}.");
+            return effect;
+        }
+
+        internal void Apply(UnitRoster roster, Action<UnitState> removed)
+        {
+            foreach (var entry in pending) ApplyEffect(entry.Unit, entry.Effect);
+            pending.Clear();
+            var destroyed = new List<UnitState>();
+            foreach (var unit in roster.Units)
+                if (unit.IsDestroyed) destroyed.Add(unit);
+            foreach (var unit in destroyed)
+            {
+                roster.RemoveDestroyed(unit);
+                log($"{Name(unit)} destroyed.");
+                removed(unit);
+            }
+        }
+
+        private void ApplyEffect(UnitState unit, Effect effect)
+        {
+            if (unit.IsDestroyed || effect == Effect.None) return;
+            if (effect == Effect.Destroy || (effect == Effect.Engine && unit.Readout.Received(CriticalKind.Engine) >= 1))
+            {
+                if (effect == Effect.Engine)
+                    unit.UpdateReadout(unit.Readout.Armor, unit.Readout.Structure, critical: CriticalKind.Engine);
+                unit.Destroy();
+                return;
+            }
+            if (unit.Lethal) return;
+            if (effect == Effect.Ammo)
+            {
+                var profile = unit.Definition.Profile;
+                if (CombatGeometry.HasAbility(profile, "ENE") || CombatGeometry.HasAbility(profile, "CASEII"))
+                    log($"{Name(unit)} ignores the ammo hit.");
+                else if (CombatGeometry.HasAbility(profile, "CASE")) ExtraDamage(unit, true);
+                else unit.Destroy();
+                return;
+            }
+            if ((effect == Effect.Weapon && !HasWeapon(unit)) ||
+                (effect == Effect.Movement && unit.PermanentGroundMove == 0 && unit.JumpMove == 0 && unit.JumpTmm == 0))
+            {
+                ExtraDamage(unit, false);
+                return;
+            }
+            var kind = effect switch
+            {
+                Effect.Engine => CriticalKind.Engine, Effect.FireControl => CriticalKind.FireControl,
+                Effect.Movement => CriticalKind.Movement, _ => CriticalKind.Weapon
+            };
+            unit.UpdateReadout(unit.Readout.Armor, unit.Readout.Structure, critical: kind);
+            log($"{Name(unit)} suffers {kind} critical.");
+        }
+
+        private static bool HasWeapon(UnitState unit)
+        {
+            foreach (var range in new[] { WeaponRange.Short, WeaponRange.Medium, WeaponRange.Long })
+            {
+                var damage = unit.WeaponDamage(range);
+                if (damage.Points > 0 || damage.Minimal) return true;
+            }
+            return false;
+        }
+
+        private void ExtraDamage(UnitState unit, bool caseHit)
+        {
+            var hp = unit.Readout;
+            log($"{Name(unit)} takes one extra damage ({(caseHit ? "CASE" : "inapplicable critical")}).");
+            if (hp.Armor > 0) unit.UpdateReadout(hp.Armor - 1, hp.Structure);
+            else if (hp.Structure <= 1) unit.Destroy();
+            else
+            {
+                unit.UpdateReadout(0, hp.Structure - 1);
+                if (caseHit) ApplyEffect(unit, Roll(unit, "CASE structure"));
+            }
+        }
+
+        internal static string Name(UnitState unit) => $"{unit.Team} {unit.Definition.DisplayName} ({unit.Position.ToOffset()})";
+    }
+}

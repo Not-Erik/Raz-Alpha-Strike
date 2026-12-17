@@ -77,13 +77,72 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        private const int fixtureOverheat = 2;
+
+        internal void RemoveDestroyed(UnitState state, PlaybackSpeed speed, Material ink)
+        {
+            for (int i = 0; i < visuals.Count; i++)
+            {
+                var piece = visuals[i];
+                if (piece.State != state) continue;
+                if (selected == piece) selected = null;
+                visuals.RemoveAt(i);
+                piece.gameObject.SetActive(false);
+                if (speed == PlaybackSpeed.Instant) Object.Destroy(piece.gameObject);
+                else
+                {
+                    float rate = speed == PlaybackSpeed.Double ? 2 : speed == PlaybackSpeed.Quadruple ? 4 : 1;
+                    var effect = new GameObject("Unit explosion");
+                    effect.transform.SetParent(root.transform);
+                    effect.transform.position = piece.transform.position + Vector3.up * 0.6f;
+                    Burst(effect.transform, ink, new Color(1, 0.95f, 0.7f), 2, 0.13f, 1, 0.4f, rate);
+                    Burst(effect.transform, ink, new Color(1, 0.28f, 0.05f), 16, 0.35f, 0.4f, 2.1f, rate);
+                    Burst(effect.transform, ink, new Color(1, 0.72f, 0.18f), 24, 0.42f, 0.09f, 4.5f, rate);
+                    Burst(effect.transform, ink, new Color(0.28f, 0.28f, 0.29f, 0.52f), 14, 0.75f, 0.46f, 1.3f, rate);
+                    Object.Destroy(effect, 0.85f / rate);
+                    Object.Destroy(piece.gameObject, 0.85f / rate);
+                }
+                return;
+            }
+        }
+
+        private static void Burst(Transform parent, Material ink, Color color, int count, float life, float size, float speed, float rate)
+        {
+            var emitter = new GameObject("Explosion particles");
+            emitter.transform.SetParent(parent, false);
+            var particles = emitter.AddComponent<ParticleSystem>();
+            particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = particles.main;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.simulationSpeed = rate;
+            main.startLifetime = life;
+            main.startSize = new ParticleSystem.MinMaxCurve(size * 0.5f, size);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(speed * 0.3f, speed);
+            main.startColor = color;
+            var emission = particles.emission;
+            emission.enabled = false;
+            var shape = particles.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 0.2f;
+            var fade = particles.colorOverLifetime;
+            fade.enabled = true;
+            var gradient = new Gradient();
+            gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+                new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(0, 1) });
+            fade.color = gradient;
+            emitter.GetComponent<ParticleSystemRenderer>().sharedMaterial = ink;
+            particles.Play();
+            particles.Emit(count);
+        }
+
         private void Place(int column, int row, int index, BattlefieldMap map, float elevationStep, HexDirection? facing = null)
         {
             var hex = Hex.FromOffset(column, row);
             Team team = index % 2 == 0 ? Team.Allied : Team.Enemy;
             string pilot = index switch { 0 => "Vale", 2 => "Reed", 3 => "Kestrel", 5 => "Quinn", _ => "Pilot" };
             if (!roster.TryPlace(atlas, team, hex, facing ?? (HexDirection)(index % 6),
-                out var state, pilotName: pilot))
+                out var state, pilotName: pilot, overheatOverride: fixtureOverheat))
                 throw new System.InvalidOperationException($"Could not place test unit at {column},{row}.");
             var piece = new GameObject(index == 0 || index == 3 ? $"{team} Atlas" : $"{team} Atlas {index}").AddComponent<UnitPiece>();
             piece.gameObject.layer = pickingLayerForUnits;

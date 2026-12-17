@@ -70,3 +70,7 @@ Choose the moved enemy first, then choose among legal unoccupied adjacent hexes.
 3. Add official MAR (p. 175, v7.02 replacement). Roll independently per weapon damage point, aggregate by attack, and keep physical and area-effect attacks single-roll. Apply damage reductions and critical opportunities at the specified aggregation step.
 4. The owner approved Dual-Factor in [Game Design](Game_Design.md#02--tactical-rules). Use one shared pilot d6, an independent d6 per damage point, the 0* 4+ check, and at most one natural-12 trigger per target per attack. Physical attacks stay single-roll. The MAR split-target rule applies only to MAR.
 5. MAR's simulation accepts a pre-rolled two-target standard weapon allocation. A split-fire HUD, special weapon allocations, SPA exceptions, indirect fire and OV/heat remain later declaration work.
+
+### Phase 2D damage and heat
+
+BattleMech damage, critical checks/effects, self-damage, OV and heat now resolve using the Phase 2D [rules notes](Rules_Reference.md#phase-2d-damage-critical-hits-and-heat). End removal is independent of particle playback. The attack panel exposes legal weapon OV only. HT, deliberate overheating, building CF and active SUA declaration controls retain their later dependencies.

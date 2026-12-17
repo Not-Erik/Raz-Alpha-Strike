@@ -122,7 +122,7 @@ namespace AlphaStrike.Battlefield
             {
                 if (physical.HasValue) damage = physical.Value.TargetDamage;
                 else if (method == AttackMethod.Standard)
-                    damage = weapon.Damage.Minimal ? weapon.ModifyDamage(minimalDamage + weapon.RearBonus) : weapon.MaximumDamage;
+                    damage = weapon.Damage.Minimal ? weapon.ModifyDamage(minimalDamage + weapon.BonusDamage) : weapon.MaximumDamage;
                 else
                     damage = hits - (weapon.Damage.Minimal && rolls[0].Hit ? 1 - minimalDamage : 0);
             }

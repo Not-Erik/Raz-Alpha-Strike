@@ -52,7 +52,7 @@ namespace AlphaStrike.Battlefield
                 attacker.Movement == MovementMode.Jump ? 2 : attacker.Movement == MovementMode.Standstill || !attacker.CanMove ? -1 : 0;
             int number = profile.Skill + movement + CombatGeometry.TargetModifier(target) +
                 (special ? 1 : 0) + (sight.Woods ? 1 : 0) + (sight.Cover ? 1 : 0) + (sight.Underwater ? 1 : 0);
-            int size = profile.Size, halfTmm = profile.Tmm / 2;
+            int size = profile.Size, halfTmm = (dfa ? attacker.JumpTmm : attacker.GroundTmm) / 2;
             int jumpJets = profile.JumpTmmAdjustment;
             int damage = size + (special ? halfTmm : 0) + (dfa ? 1 + (Math.Abs(jumpJets) >= 2 ? Math.Sign(jumpJets) : 0) :
                 kind == PhysicalAttackIntent.Mel ? 1 : 0);

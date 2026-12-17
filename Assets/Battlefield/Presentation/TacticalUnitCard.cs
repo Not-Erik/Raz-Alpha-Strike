@@ -90,9 +90,9 @@ namespace AlphaStrike.Battlefield
             pilot.text = state.PilotName;
             portrait.gameObject.SetActive(!string.IsNullOrEmpty(state.PilotName));
             nameHover.Refresh();
-            string mv = $"MV {definition.GroundMove / 2.0:0.#}{HexMovementText.HexSlot}{(definition.JumpMove > 0 ? "j" : "")}";
-            stats.text = profile == null ? mv : $"SK {profile.Skill}   TMM {profile.Tmm}   {mv}" +
-                $"\nS/M/L {profile.ShortDamage}/{profile.MediumDamage}/{profile.LongDamage}   OV {profile.Overheat}";
+            string mv = $"MV {state.GroundMove / 2.0:0.#}{HexMovementText.HexSlot}{(state.JumpMove > 0 ? "j" : "")}";
+            stats.text = profile == null ? mv : $"SK {profile.Skill}   TMM {state.GroundTmm}   {mv}" +
+                $"\nS/M/L {state.WeaponDamage(WeaponRange.Short)}/{state.WeaponDamage(WeaponRange.Medium)}/{state.WeaponDamage(WeaponRange.Long)}   OV {state.Overheat}";
 
             BindReadout(armor, profile?.Armor ?? 0, data.Armor, HudWidgets.Secondary);
             BindReadout(structure, profile?.Structure ?? 0, data.Structure, HudWidgets.Amber);

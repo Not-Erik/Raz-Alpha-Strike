@@ -50,6 +50,8 @@ namespace AlphaStrike.Battlefield
         internal MovementAnimation Animation => animation;
         private Hex? shotBuilding;
         private AttackPreview? buildingPreview;
+        private int overheat;
+        private Material explosionInk;
         private UnitPiece tipTarget;
         private UnitState tipAttacker;
         private bool tipPhysical;
@@ -77,6 +79,8 @@ namespace AlphaStrike.Battlefield
             hud = PrototypeHud.Create(transform, ShowMap,
                 piece => SelectUnit(piece, Time.unscaledTime), FocusUnit,
                 level => ShowMap(currentSize, 0, level), AdvanceTurnControl, skip => CombatShortcut(skip), CancelTarget);
+            hud.ConfigureOverheat(ChangeOverheat);
+            hud.ConfigureBattleEnd(() => ShowMap(currentSize));
             units = new BattlefieldUnits(mesh, terrainShader);
             movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep, animation, EnsureActingSelection);
             animation.Speed = (PlaybackSpeed)Mathf.Clamp(PlayerPrefs.GetInt("AlphaStrike.Animation", 1), 0, 3);
@@ -89,6 +93,7 @@ namespace AlphaStrike.Battlefield
             line.transform.SetParent(transform, false);
             sightLine = line.GetComponent<LineRenderer>();
             sightInk = new Material(Resources.Load<Shader>("MovementInk"));
+            explosionInk = new Material(sightInk);
             sightLine.sharedMaterial = sightInk;
             sightLine.positionCount = 2;
             sightLine.textureMode = LineTextureMode.Stretch;
@@ -165,6 +170,8 @@ namespace AlphaStrike.Battlefield
             units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart, nextAttackMethod);
             hud.SetRoster(units.Visuals);
             units.Turn.Logged += hud.RecordEvent;
+            units.Turn.UnitDestroyed += state => units.RemoveDestroyed(state, animation.Speed, explosionInk);
+            hud.HideBattleEnd();
             units.Turn.RollInitiative();
             hud.ShowTurn(units.Turn);
             lastUnitClick = float.NegativeInfinity;
@@ -389,6 +396,7 @@ namespace AlphaStrike.Battlefield
             movement.Cancel();
             hud.ShowTurn(turn);
             EnsureActingSelection();
+            if (turn.Conclusion != BattleConclusion.Ongoing) hud.ShowBattleEnd(turn.Conclusion);
         }
 
         private void AbortFacingGesture()
@@ -539,8 +547,8 @@ namespace AlphaStrike.Battlefield
             if (!turn.IsCombatAttacker(selected.State)) return false;
             bool accepted = skip ? turn.SkipAttack(selected.State) : physicalSelected
                 ? turn.DeclareMelee(selected.State, shotTarget?.State) : shotTarget != null
-                ? turn.DeclareAttack(selected.State, shotTarget.State)
-                : shotBuilding.HasValue && turn.DeclareBuildingAttack(selected.State, shotBuilding.Value);
+                ? turn.DeclareAttack(selected.State, shotTarget.State, overheat)
+                : shotBuilding.HasValue && turn.DeclareBuildingAttack(selected.State, shotBuilding.Value, overheat);
             if (!accepted) return false;
             ClearShot();
             hud.ShowAction(skip ? "Attack skipped" : "Attack declared");
@@ -739,8 +747,9 @@ namespace AlphaStrike.Battlefield
                         }
                         else if (!physicalSelected)
                         {
-                            var preview = units.Turn.PreviewAttack(attacker, target.State);
+                            var preview = units.Turn.PreviewAttack(attacker, target.State, overheat);
                             hud.ShowShot(ModelDesignation(target.State), preview);
+                            hud.ShowOverheat(overheat, target == shotTarget ? units.Turn.MaxOverheat(attacker, preview) : 0);
                             hud.SetShotConfirm(target == shotTarget && preview.Legal);
                             tipText = hud.AttackTip(preview);
                         }
@@ -781,6 +790,30 @@ namespace AlphaStrike.Battlefield
             sightLine.enabled = true;
             shotLegal = preview.Legal;
             hud.ShowShot(label, preview);
+            hud.ShowOverheat(overheat, units.Turn.MaxOverheat(units.Selected.State, preview));
+        }
+
+        private void ChangeOverheat(int delta)
+        {
+            var turn = units.Turn;
+            var attacker = units.Selected?.State;
+            if (animation.Busy || physicalSelected || !turn.IsCombatAttacker(attacker)) return;
+            if (shotTarget != null)
+            {
+                var preview = turn.PreviewAttack(attacker, shotTarget.State);
+                overheat = Mathf.Clamp(overheat + delta, 0, turn.MaxOverheat(attacker, preview));
+                PreviewShot(shotTarget.State.Position, ModelDesignation(shotTarget.State),
+                    turn.PreviewAttack(attacker, shotTarget.State, overheat), false);
+            }
+            else if (shotBuilding is { } hex)
+            {
+                var preview = turn.PreviewBuilding(attacker, hex);
+                overheat = Mathf.Clamp(overheat + delta, 0, turn.MaxOverheat(attacker, preview));
+                buildingPreview = turn.PreviewBuilding(attacker, hex, overheat);
+                PreviewShot(hex, "Building", buildingPreview.Value, true);
+            }
+            tipTarget = null;
+            UpdateAttackTip(null);
         }
 
         private void CancelTarget()
@@ -798,6 +831,7 @@ namespace AlphaStrike.Battlefield
             clickedMeleeTarget = null;
             shotBuilding = null;
             buildingPreview = null;
+            overheat = 0;
             weaponAvailabilityActor = null;
             tipTarget = null;
             hud?.ShowFloatingAttack(default, null);
@@ -895,6 +929,7 @@ namespace AlphaStrike.Battlefield
         {
             foreach (var material in materials.Values) Destroy(material);
             Destroy(sightInk);
+            Destroy(explosionInk);
             movement?.Dispose();
             units?.Dispose();
             Destroy(highlight);

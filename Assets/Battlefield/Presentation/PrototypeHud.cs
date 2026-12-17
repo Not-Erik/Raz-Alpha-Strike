@@ -20,6 +20,9 @@ namespace AlphaStrike.Battlefield
         private readonly RectTransform canvasRect, top, terrain, action, drawer, drawerScroll, drawerContent, hint;
         private readonly Text turnText, inspection, actionText, drawerTitle, hintText, shotText;
         private readonly RectTransform shot;
+        private RectTransform overheatRow, battleEnd;
+        private Text overheatLabel, battleEndLabel;
+        private Button overheatMinus, overheatPlus;
         private readonly Button[] topButtons;
         private readonly Button closeDrawer, phaseAction, declareShot, cancelShot;
         private BattleTurn turn;
@@ -211,6 +214,7 @@ namespace AlphaStrike.Battlefield
         internal void ShowTurn(BattleTurn value)
         {
             turn = value;
+            if (card.State != null && !card.State.IsDestroyed) card.Bind(card.State);
             UpdatePhaseControl();
             if (open == Drawer.Roster) DrawDrawer();
         }
@@ -248,7 +252,7 @@ namespace AlphaStrike.Battlefield
             string active = turn.ActiveTeam.HasValue ? $"  •  {turn.ActiveTeam}" : "";
             if (turn.Phase == TurnPhase.Movement) active += $" ×{turn.Remaining}";
             turnText.text = $"Turn {turn.Number} / {turn.Phase}{active}\n{initiative}";
-            phaseAction.gameObject.SetActive(turn.Phase != TurnPhase.Movement);
+            phaseAction.gameObject.SetActive(turn.Phase != TurnPhase.Movement && turn.Conclusion == BattleConclusion.Ongoing);
             RefreshActions();
             phaseAction.GetComponentInChildren<Text>().text = turn.Phase switch
             {
@@ -269,6 +273,7 @@ namespace AlphaStrike.Battlefield
         internal void ShowShot(string target, AttackPreview? preview)
         {
             shot.gameObject.SetActive(preview.HasValue);
+            if (!preview.HasValue && overheatRow != null) overheatRow.gameObject.SetActive(false);
             if (!preview.HasValue) return;
             var p = preview.Value;
             declareShot.interactable = p.Legal;
@@ -350,9 +355,56 @@ namespace AlphaStrike.Battlefield
             return button;
         }
 
+        internal void ConfigureOverheat(Action<int> change)
+        {
+            overheatRow = HudWidgets.Rect(shot, "Overheat");
+            overheatRow.SetSiblingIndex(1);
+            var row = overheatRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            row.spacing = 3;
+            overheatRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 23;
+            overheatMinus = HudWidgets.Button(overheatRow, "Decrease overheat", "−", () => change(-1));
+            overheatLabel = HudWidgets.Label(overheatRow, "Overheat value", "OV 0", 12, Amber);
+            overheatLabel.alignment = TextAnchor.MiddleCenter;
+            overheatPlus = HudWidgets.Button(overheatRow, "Increase overheat", "+", () => change(1));
+            overheatRow.gameObject.SetActive(false);
+        }
+
+        internal void ShowOverheat(int value, int maximum)
+        {
+            bool show = maximum > 0;
+            bool changed = overheatRow.gameObject.activeSelf != show;
+            overheatRow.gameObject.SetActive(show);
+            overheatMinus.interactable = value > 0;
+            overheatPlus.interactable = value < maximum;
+            overheatLabel.text = $"OV {value} / {maximum}";
+            if (changed) LayoutShot();
+        }
+
+        internal void ConfigureBattleEnd(Action restart)
+        {
+            battleEnd = Panel("Battle result");
+            HudWidgets.Anchor(battleEnd, 0.5f, 0.5f);
+            battleEnd.sizeDelta = new Vector2(250, 105);
+            battleEndLabel = HudWidgets.Label(battleEnd, "Battle outcome", "", 24, Amber);
+            HudWidgets.Place(battleEndLabel.rectTransform, 10, 6, 230, 42);
+            HudWidgets.Place((RectTransform)HudWidgets.Button(battleEnd, "Return to battlefield", "Return", HideBattleEnd).transform, 8, 50, 112, 46);
+            HudWidgets.Place((RectTransform)HudWidgets.Button(battleEnd, "Restart battle", "Restart", restart).transform, 130, 50, 112, 46);
+            HideBattleEnd();
+        }
+
+        internal void HideBattleEnd() => battleEnd.gameObject.SetActive(false);
+
+        internal void ShowBattleEnd(BattleConclusion conclusion)
+        {
+            battleEndLabel.text = conclusion == BattleConclusion.Draw ? "Draw" :
+                conclusion == BattleConclusion.AlliedVictory ? "Victory" : "Defeat";
+            battleEnd.gameObject.SetActive(true);
+        }
+
         internal void ShowPhysicalShot(string target, PhysicalAttackPreview attack, bool confirm)
         {
             shot.gameObject.SetActive(true);
+            ShowOverheat(0, 0);
             declareShot.interactable = confirm;
             SetShotText($"{target}\n{attack.Kind}\nTN {attack.Number}  ·  Hit {attack.Hits / 36.0:P1}\nDamage on hit {attack.TargetDamage}\nSelf damage {attack.SelfOnHit} on hit / {attack.SelfOnMiss} on miss");
         }
@@ -360,6 +412,7 @@ namespace AlphaStrike.Battlefield
         internal void ShowUnavailablePhysicalShot(string target)
         {
             shot.gameObject.SetActive(true);
+            ShowOverheat(0, 0);
             declareShot.interactable = false;
             SetShotText($"{target}\nOutside physical range or arc.");
         }
@@ -614,8 +667,8 @@ namespace AlphaStrike.Battlefield
             if (profile.IsPrototype) text.AppendLine("Prototype values. No official variant statistics are claimed.");
             text.AppendLine($"Hex ({column},{row}) · {state.Facing}");
             text.AppendLine($"Armor {state.Readout.Armor}/{profile.Armor} · Structure {state.Readout.Structure}/{profile.Structure}");
-            text.AppendLine($"Skill {profile.Skill} · Size {profile.Size} · Move {definition.GroundMove / 2.0:0.#} hex{(definition.JumpMove > 0 ? $" / {definition.JumpMove / 2.0:0.#} hex jump" : "")} · TMM {profile.Tmm}");
-            text.AppendLine($"Damage {profile.ShortDamage}/{profile.MediumDamage}/{profile.LongDamage} · Overheat {profile.Overheat}");
+            text.AppendLine($"Skill {profile.Skill} · Size {profile.Size} · Move {state.GroundMove / 2.0:0.#} hex{(state.JumpMove > 0 ? $" / {state.JumpMove / 2.0:0.#} hex jump" : "")} · TMM {state.GroundTmm}");
+            text.AppendLine($"Damage {state.WeaponDamage(WeaponRange.Short)}/{state.WeaponDamage(WeaponRange.Medium)}/{state.WeaponDamage(WeaponRange.Long)} · Overheat {state.Overheat}");
             text.AppendLine($"Heat {state.Readout.Heat} · {(state.HasActed ? "Activation spent" : "Activation available")}");
             text.AppendLine();
             foreach (var tag in profile.Sua) text.AppendLine($"SUA {tag.Code} — {tag.Explanation}");

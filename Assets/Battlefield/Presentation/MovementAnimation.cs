@@ -28,7 +28,7 @@ namespace AlphaStrike.Battlefield
             finishFacing = Quaternion.Euler(0, 60 * (int)unit.State.Facing, 0);
             jump = mode == MovementMode.Jump;
             jumpDistance = path[0].Distance(path[path.Count - 1]);
-            peak = JumpPeak(points[0], points[^1], step, unit.State.Definition.JumpMove);
+            peak = JumpPeak(points[0], points[^1], step, unit.State.JumpMove);
             elapsed = 0;
             float length = jump ? 0.4f + 0.1f * jumpDistance :
                 (path.Count - 1) * 0.15f / (mode == MovementMode.Sprint ? 1.5f : 1);

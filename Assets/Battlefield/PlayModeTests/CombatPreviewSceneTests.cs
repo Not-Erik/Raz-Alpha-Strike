@@ -10,7 +10,7 @@ namespace AlphaStrike.Battlefield
     public sealed class CombatPreviewSceneTests
     {
         [UnityTest]
-        public IEnumerator RealFourHexLanesPreviewAndDeclareWithoutDamage()
+        public IEnumerator RealFourHexLanesPreviewCancelAndResolveDamage()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -73,6 +73,9 @@ namespace AlphaStrike.Battlefield
             Assert.That(text, Does.Contain("4 hex").And.Contain("Cover +1").And.Contain("TN 7").And.Contain("Damage"));
             Assert.That(line.startColor, Is.EqualTo((Color)new Color32(0xBC, 0x8F, 0xD8, 255)));
             Assert.That(enemy.transform.Find("Selection rim").GetComponent<MeshRenderer>().enabled, Is.True);
+            Assert.That(flank.State.Overheat, Is.EqualTo(2));
+            GameObject.Find("Increase overheat").GetComponent<Button>().onClick.Invoke();
+            Assert.That(GameObject.Find("Overheat value").GetComponent<Text>().text, Is.EqualTo("OV 1 / 2"));
             GameObject.Find("Cancel target").GetComponent<Button>().onClick.Invoke();
             Assert.That(line.enabled, Is.False);
             Assert.That(enemy.transform.Find("Selection rim").GetComponent<MeshRenderer>().enabled, Is.False);
@@ -97,7 +100,7 @@ namespace AlphaStrike.Battlefield
             GameObject.Find("Log").GetComponent<Button>().onClick.Invoke();
             Assert.That(System.Array.Exists(Object.FindObjectsByType<Text>(FindObjectsSortMode.None),
                 label => label.text.Contains("(Standard, TN") && label.text.Contains("damage") && label.text.Contains("checks")), Is.True);
-            Assert.That(enemy.State.Readout.Armor, Is.EqualTo(enemy.State.Definition.Profile.Armor));
+            Assert.That(enemy.State.Readout.Armor, Is.LessThanOrEqualTo(enemy.State.Definition.Profile.Armor));
         }
 
         [UnityTest]

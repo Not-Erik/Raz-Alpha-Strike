@@ -36,10 +36,18 @@ namespace AlphaStrike.Battlefield
         public Hex Position { get; private set; }
         public HexDirection Facing { get; private set; }
         public bool HasActed { get; private set; }
-        public UnitReadout Readout { get; }
+        public UnitReadout Readout { get; private set; }
+        public int Overheat { get; }
+        public int GroundMove => Math.Max(0, PermanentGroundMove - 2 * (int)Readout.Heat);
+        internal int PermanentGroundMove => Reduced(Definition.GroundMove, 2);
+        public int JumpMove => Reduced(Definition.JumpMove, 2);
+        public int GroundTmm => Math.Max(0, Reduced(Definition.Profile?.Tmm ?? 0, 1) - ((int)Readout.Heat >= 2 ? 1 : 0));
+        public int JumpTmm => Reduced(Definition.Profile?.Tmm ?? 0, 1);
         public string PilotName { get; }
-        public bool IsDestroyed => Definition.Profile != null && Definition.Profile.Structure > 0 && Readout.Structure == 0;
-        internal bool CanMove => !IsDestroyed && Definition.GroundMove > 0 && Readout.Heat != HeatStage.Shutdown;
+        public bool IsDestroyed { get; private set; }
+        internal bool Lethal => Definition.Profile?.Structure > 0 && Readout.Structure == 0;
+        internal void Destroy() { IsDestroyed = true; UpdateReadout(0, 0); }
+        internal bool CanMove => !IsDestroyed && (GroundMove > 0 || JumpMove > 0) && Readout.Heat != HeatStage.Shutdown;
         public MovementMode Movement { get; private set; }
         public PhysicalAttackIntent MovementAttackIntent { get; private set; }
 
@@ -59,9 +67,10 @@ namespace AlphaStrike.Battlefield
             MovementAttackIntent = intent;
         }
 
-        internal UnitState(UnitDefinition definition, Team team, Hex position, HexDirection facing, UnitReadout? snapshot, string pilotName)
+        internal UnitState(UnitDefinition definition, Team team, Hex position, HexDirection facing, UnitReadout? snapshot, string pilotName, int? overheatOverride)
         {
             Definition = definition;
+            Overheat = overheatOverride ?? definition.Profile?.Overheat ?? 0;
             PilotName = pilotName ?? "";
             UnitProfile profile = definition.Profile;
             Readout = profile == null ? default : snapshot.HasValue
@@ -69,9 +78,38 @@ namespace AlphaStrike.Battlefield
                     snapshot.Value.Received(CriticalKind.Engine), snapshot.Value.Received(CriticalKind.FireControl),
                     snapshot.Value.Received(CriticalKind.Movement), snapshot.Value.Received(CriticalKind.Weapon))
                 : new UnitReadout(profile, profile.Armor, profile.Structure);
+            IsDestroyed = Lethal;
             Team = team;
             Position = position;
             Facing = facing;
+        }
+        private int Reduced(int value, int minimumLoss)
+        {
+            for (int hits = Readout.Received(CriticalKind.Movement); hits > 0 && value > 0; hits--)
+                value = Math.Max(0, Math.Min(value / 2, value - minimumLoss));
+            return value;
+        }
+
+        public DamagePotential WeaponDamage(WeaponRange range)
+        {
+            var profile = Definition.Profile;
+            var printed = DamagePotential.Parse(range switch
+            {
+                WeaponRange.Short => profile?.ShortDamage,
+                WeaponRange.Medium => profile?.MediumDamage,
+                WeaponRange.Long => profile?.LongDamage,
+                _ => null
+            });
+            int hits = Readout.Received(CriticalKind.Weapon);
+            return hits == 0 ? printed : new DamagePotential(Math.Max(0, printed.Points - hits), printed.Points == hits);
+        }
+
+        internal void UpdateReadout(int armor, int structure, HeatStage? heat = null, CriticalKind? critical = null)
+        {
+            if (Definition.Profile == null) return;
+            int Count(CriticalKind kind) => Readout.Received(kind) + (critical == kind ? 1 : 0);
+            Readout = new UnitReadout(Definition.Profile, armor, structure, heat ?? Readout.Heat,
+                Count(CriticalKind.Engine), Count(CriticalKind.FireControl), Count(CriticalKind.Movement), Count(CriticalKind.Weapon));
         }
     }
 
@@ -109,15 +147,23 @@ namespace AlphaStrike.Battlefield
 
         public UnitRoster(BattlefieldMap map) => this.map = map ?? throw new ArgumentNullException(nameof(map));
 
-        public bool TryPlace(UnitDefinition definition, Team team, Hex position, HexDirection facing, out UnitState unit, UnitReadout? snapshot = null, string pilotName = null)
+        public bool TryPlace(UnitDefinition definition, Team team, Hex position, HexDirection facing, out UnitState unit, UnitReadout? snapshot = null, string pilotName = null, int? overheatOverride = null)
         {
             unit = null;
             if (definition == null || !map.Contains(position) || occupancy.ContainsKey(position) ||
                 (uint)facing >= 6 || (uint)team >= 2) return false;
-            unit = new UnitState(definition, team, position, facing, snapshot, pilotName);
+            unit = new UnitState(definition, team, position, facing, snapshot, pilotName, overheatOverride);
             occupancy.Add(position, unit);
             Revision++;
             return true;
+        }
+
+        internal void RemoveDestroyed(UnitState unit)
+        {
+            if (!unit.IsDestroyed || !Owns(unit)) return;
+            occupancy.Remove(unit.Position);
+            if (Selected == unit) Selected = null;
+            Revision++;
         }
 
         internal BattlefieldMap Map => map;
@@ -130,11 +176,13 @@ namespace AlphaStrike.Battlefield
             if (!CanPlan(unit)) return "Select an eligible unit on the acting side.";
             switch (mode)
             {
-                case MovementMode.Standstill:
-                case MovementMode.Ground: return null;
-                case MovementMode.Sprint: return turn?.SprintingEnabled == true ? null : "Sprinting is disabled for this battle.";
+                case MovementMode.Standstill: return null;
+                case MovementMode.Ground: return unit.GroundMove > 0 ? null : "No ground movement remaining.";
+                case MovementMode.Sprint:
+                    if (unit.GroundMove == 0) return "No ground movement remaining.";
+                    return turn?.SprintingEnabled == true ? null : "Sprinting is disabled for this battle.";
                 case MovementMode.Jump:
-                    if (unit.Definition.JumpMove < 2) return "No jump allowance for a full hex.";
+                    if (unit.JumpMove < 2) return "No jump allowance for a full hex.";
                     Tile start = map[unit.Position];
                     return start.TerrainId == "water" && start.Elevation < start.WaterSurface ? "Cannot jump out of depth-1 or deeper water." : null;
                 default: return "This movement mode is unavailable.";
@@ -144,7 +192,7 @@ namespace AlphaStrike.Battlefield
         public MovementPlan BeginMovement(UnitState unit, MovementMode mode = MovementMode.Ground)
         {
             if (mode == MovementMode.Standstill || MovementReason(unit, mode) != null) return null;
-            int allowance = mode == MovementMode.Jump ? unit.Definition.JumpMove : unit.Definition.GroundMove;
+            int allowance = mode == MovementMode.Jump ? unit.JumpMove : unit.GroundMove;
             if (mode == MovementMode.Sprint) allowance += allowance / 2 + allowance % 2;
             return new MovementPlan(this, map, unit, allowance, mode);
         }
