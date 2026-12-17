@@ -148,7 +148,7 @@ namespace AlphaStrike.Battlefield
             if (plan.ChoosingFacing)
             {
                 // Screen position is device-independent, allowing future touch direction gestures.
-                if (overUi || lastPointer == pointer) return;
+                if (plan.Unit.Definition.Profile?.HasFacing == false || overUi || lastPointer == pointer) return;
                 lastPointer = pointer;
                 if ((pointer - facingPress).sqrMagnitude <= FacingDeadZonePixels * FacingDeadZonePixels) return;
                 var plane = new Plane(parent.up, ghost.FocusPoint);

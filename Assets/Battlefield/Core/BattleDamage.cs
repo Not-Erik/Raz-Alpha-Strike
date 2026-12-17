@@ -34,9 +34,10 @@ namespace AlphaStrike.Battlefield
                 unit.UpdateReadout(before.Armor - armor, before.Structure - structure);
                 log($"{Name(unit)} takes {damage}: {armor} armor, {structure} structure.");
             }
-            if (structure > 0 && !unit.Lethal) checks |= CriticalTrigger.Structure;
+            if (unit.Definition.Profile.IsInfantry) checks = CriticalTrigger.None;
+            else if (structure > 0 && !unit.Lethal) checks |= CriticalTrigger.Structure;
             foreach (var trigger in new[] { CriticalTrigger.NaturalTwelve, CriticalTrigger.Structure,
-                CriticalTrigger.BarrierArmor, CriticalTrigger.HullBreach, CriticalTrigger.DeathFromAbove })
+                CriticalTrigger.BarrierArmor, CriticalTrigger.HullBreach, CriticalTrigger.DeathFromAbove, CriticalTrigger.AntiMech })
                 if ((checks & trigger) != 0) QueueCritical(unit, trigger.ToString());
             if (damage > 0 && !unit.Lethal && unit.Definition.Profile.IsVehicle) QueueMotive(unit);
             if (unit.Lethal || (depth >= 2 && damage > 0 && unit.Readout.Armor == 0))

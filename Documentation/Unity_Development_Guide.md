@@ -294,3 +294,7 @@ Run the same Pipeline recompile and Edit/Play Mode suites with the `AlphaStrike.
 ### FLK testing
 
 In the mixed ground scenario, select the Allied tracked tank in Combat and target an opposing airborne or newly landed VTOL. The detailed shot panel shows the range-specific FLK damage or assigned point rolls, damage chance and average damage. The log identifies FLK near misses separately. Change the next battle's attack method in Menu, then start a new mixed battle to compare Standard, MAR and Dual-Factor.
+
+## Phase 2E.3 infantry testing
+
+Open Menu > Mixed ground scenario. The Allied rifle platoon can move through woods and select Anti-Mech in Combat when a ground target is in contact. The opposing jump-capable battle armor shows Jump and Hold and receives the STL range modifier. Use the standard movement controls and the existing V/3 physical action. Infantry ignore facing when confirming movement. Build Windows x64 to `D:/UnityDev/AlphaStrike-Artifacts/Phase2E3/AlphaStrike.exe` through Pipeline.

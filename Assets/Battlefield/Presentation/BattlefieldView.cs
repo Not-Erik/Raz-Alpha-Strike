@@ -508,7 +508,7 @@ namespace AlphaStrike.Battlefield
             if (Eligible(units.Selected))
             {
                 physicalSelected = false;
-                if (units.Turn.Phase == TurnPhase.Movement && !movement.Active) movement.Begin(map);
+                if (units.Turn.Phase == TurnPhase.Movement && !movement.Active) BeginDefaultMovement(units.Selected.State);
                 hud.RefreshActions();
                 return;
             }
@@ -545,9 +545,11 @@ namespace AlphaStrike.Battlefield
             lastUnitClick = clickTime;
             originNeedsClick = float.IsNegativeInfinity(clickTime);
             hud.ShowUnit(piece.State);
-            movement.Begin(map);
-
+            BeginDefaultMovement(piece.State);
         }
+
+        private void BeginDefaultMovement(UnitState unit) =>
+            movement.Begin(map, unit.GroundMove == 0 && unit.JumpMove > 0 ? MovementMode.Jump : MovementMode.Ground);
 
         private void SelectTarget(UnitPiece piece)
         {
@@ -637,7 +639,7 @@ namespace AlphaStrike.Battlefield
             if (selected == null) return "Select an attacker.";
             if (selected.State.Movement == MovementMode.Sprint) return "Sprint prohibits attacks and other actions.";
             if (!units.Turn.IsCombatAttacker(selected.State)) return "Select a ready unit on the acting side.";
-            if (action == BattleAction.Physical && MeleeTarget() == null) return "No enemy in legal physical range and arc.";
+            if (action == BattleAction.Physical && MeleeTarget() == null) return "No legal physical target.";
             if (action == BattleAction.Attack && !physicalSelected && !shotLegal &&
                 !WeaponAvailable(selected.State)) return "No legal weapon target.";
             return null;
@@ -821,7 +823,8 @@ namespace AlphaStrike.Battlefield
                         if (physicalSelected && units.Turn.PreviewMelee(attacker, target.State, out var melee))
                         {
                             hud.ShowPhysicalShot(ModelDesignation(target.State), melee, target == shotTarget);
-                            tipText = PrototypeHud.CompactAttack(melee.Hits / 36.0, melee.TargetDamage, melee.TargetDamage);
+                            tipText = PrototypeHud.CompactAttack(melee.DamageChance, melee.MinimumDamageOnHit, melee.TargetDamage) +
+                                (melee.HeatOnHit > 0 ? $" · {melee.HeatOnHit} Heat" : "");
                         }
                         else if (!physicalSelected)
                         {

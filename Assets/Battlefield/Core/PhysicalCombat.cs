@@ -9,10 +9,14 @@ namespace AlphaStrike.Battlefield
         public readonly HexDirection Facing;
         public readonly int Cost, Number, TargetDamage, SelfOnHit, SelfOnMiss;
         public readonly int TargetWaterDepth, AttackerWaterDepth;
+        public readonly bool MinimalDamage;
+        public readonly int HeatOnHit;
+        public int MinimumDamageOnHit => TargetDamage - (MinimalDamage ? 1 : 0);
+        public double DamageChance => Hits / 36.0 * (MinimumDamageOnHit > 0 ? 1 : TargetDamage > 0 ? 0.5 : 0);
         public int Hits => CombatGeometry.SuccessfulRolls(Number);
 
         internal PhysicalAttackPreview(PhysicalAttackIntent kind, Hex destination, HexDirection facing,
-            int cost, int number, int damage, int selfOnHit, int selfOnMiss, int targetWaterDepth, int attackerWaterDepth)
+            int cost, int number, int damage, int selfOnHit, int selfOnMiss, int targetWaterDepth, int attackerWaterDepth, bool minimalDamage = false, int heatOnHit = 0)
         {
             Kind = kind;
             Destination = destination;
@@ -24,6 +28,8 @@ namespace AlphaStrike.Battlefield
             SelfOnMiss = selfOnMiss;
             TargetWaterDepth = targetWaterDepth;
             AttackerWaterDepth = attackerWaterDepth;
+            MinimalDamage = minimalDamage;
+            HeatOnHit = heatOnHit;
         }
     }
 
@@ -34,11 +40,12 @@ namespace AlphaStrike.Battlefield
         {
             preview = default;
             var profile = attacker?.Definition.Profile;
+            bool antiMech = kind == PhysicalAttackIntent.AntiMech;
             if (profile == null || target?.Definition.Profile == null || attacker.Team == target.Team ||
                 target.IsDestroyed || !attacker.CanAttack || !profile.AllowsPhysical(kind) || attacker.Movement == MovementMode.Sprint ||
-                attacker.Airborne || attacker.UsedVtolMovement || (kind == PhysicalAttackIntent.Dfa && target.Airborne) ||
+                attacker.Airborne || attacker.UsedVtolMovement || ((kind == PhysicalAttackIntent.Dfa || antiMech) && target.Airborne) ||
                 (kind == PhysicalAttackIntent.Dfa && attacker.JumpMove < 2) || !map.Contains(from) || !map.Contains(target.Position) ||
-                from.Distance(target.Position) != 1 || !CombatGeometry.InArc(from, facing, target.Position))
+                from.Distance(target.Position) != 1 || profile.HasFacing && !CombatGeometry.InArc(from, facing, target.Position))
                 return false;
 
             var targetProfile = target.Definition.Profile;
@@ -51,18 +58,26 @@ namespace AlphaStrike.Battlefield
 
             bool dfa = kind == PhysicalAttackIntent.Dfa;
             bool special = dfa || kind == PhysicalAttackIntent.Charge;
-            int movement = special ? (dfa ? 2 : 0) :
-                attacker.Movement == MovementMode.Jump ? 2 : attacker.Movement == MovementMode.Standstill || !attacker.CanMove ? -1 : 0;
+            int movement = special ? (dfa ? 2 : 0) : CombatGeometry.AttackerMovementModifier(attacker);
             int number = profile.Skill + profile.FireControlPenalty + movement + CombatGeometry.TargetModifier(target) +
-                (special ? 1 : 0) + (sight.Woods ? 1 : 0) + (sight.Cover ? 1 : 0) + (sight.Underwater ? 1 : 0);
+                (special || antiMech ? 1 : 0) +
+                (antiMech && profile.Kind == UnitKind.ConventionalInfantry ? 3 : 0) + (sight.Woods ? 1 : 0) + (sight.Cover ? 1 : 0) + (sight.Underwater ? 1 : 0);
             int size = profile.Size, halfTmm = (dfa ? attacker.JumpTmm : attacker.GroundTmm) / 2;
             int jumpJets = profile.JumpTmmAdjustment;
             int damage = size + (special ? halfTmm : 0) + (dfa ? 1 + (Math.Abs(jumpJets) >= 2 ? Math.Sign(jumpJets) : 0) :
                 kind == PhysicalAttackIntent.Mel ? 1 : 0);
+            var shortDamage = antiMech ? attacker.WeaponDamage(WeaponRange.Short) : default;
+            int heat = antiMech && !targetProfile.HasAbility("FR") ? attacker.AbilityDamage("HT", WeaponRange.Short).Points : 0;
+            if (antiMech)
+            {
+                if (shortDamage.Points == 0 && !shortDamage.Minimal && heat == 0) return false;
+                damage = shortDamage.Minimal ? 1 : shortDamage.Points;
+                if (!target.TracksHeat) { damage += heat; heat = 0; }
+            }
             damage += CombatGeometry.RearBonus(target, from);
             int selfHit = dfa ? size : special ? halfTmm + (target.Definition.Profile.Size >= 3 ? 1 : 0) : 0;
             preview = new PhysicalAttackPreview(kind, from, facing, cost, number, damage, selfHit, dfa ? size + 1 : 0,
-                target.Airborne ? 0 : WaterState(map[target.Position], targetProfile), WaterState(map[from], profile));
+                target.Airborne ? 0 : WaterState(map[target.Position], targetProfile), WaterState(map[from], profile), shortDamage.Minimal, heat);
             return true;
         }
 

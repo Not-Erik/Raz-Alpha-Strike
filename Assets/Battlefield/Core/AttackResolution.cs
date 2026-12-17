@@ -6,7 +6,7 @@ namespace AlphaStrike.Battlefield
     public enum AttackMethod { Standard, MultipleAttackRolls, DualFactor }
 
     [Flags]
-    public enum CriticalTrigger { None = 0, NaturalTwelve = 1, DeathFromAbove = 2, HullBreach = 4, BarrierArmor = 8, Structure = 16 }
+    public enum CriticalTrigger { None = 0, NaturalTwelve = 1, DeathFromAbove = 2, HullBreach = 4, BarrierArmor = 8, Structure = 16, AntiMech = 32 }
 
     public readonly struct DamagePotential
     {
@@ -92,6 +92,7 @@ namespace AlphaStrike.Battlefield
         public int? SharedPilotDie => Method == AttackMethod.DualFactor ? Rolls[0].First : null;
         public int TargetDamage { get; }
         public int SelfDamage { get; }
+        public int TargetHeat { get; }
         public int CoverBuildingDamage { get; }
         public CriticalTrigger Checks { get; }
         public CriticalTrigger SelfChecks { get; }
@@ -99,7 +100,7 @@ namespace AlphaStrike.Battlefield
 
         internal AttackResult(AttackDeclaration declaration, AttackMethod method, int number, AttackDice[] rolls,
             int hits, int? minimalDie, int damage, int self, int coverDamage, CriticalTrigger checks, (int, int)? hullSave,
-            CriticalTrigger selfChecks, (int, int)? selfHullSave, int flakDamage = 0, int? flakMinimalDie = null)
+            CriticalTrigger selfChecks, (int, int)? selfHullSave, int flakDamage = 0, int? flakMinimalDie = null, int targetHeat = 0)
         {
             Declaration = declaration;
             Method = method;
@@ -111,6 +112,7 @@ namespace AlphaStrike.Battlefield
             FlakMinimalDie = flakMinimalDie;
             TargetDamage = damage;
             SelfDamage = self;
+            TargetHeat = targetHeat;
             CoverBuildingDamage = coverDamage;
             Checks = checks;
             HullSave = hullSave;
@@ -120,6 +122,8 @@ namespace AlphaStrike.Battlefield
         // Phase 2D supplies the structure damage it actually allocated in attack order.
         public CriticalTrigger ChecksAfterAllocation(int structureDamage, int structureRemaining, bool selfDamage = false)
         {
+            var unit = selfDamage ? Declaration.Attacker : Declaration.Target;
+            if (unit?.Definition.Profile?.IsInfantry == true) return CriticalTrigger.None;
             var checks = selfDamage ? SelfChecks : Checks;
             return structureDamage > 0 && structureRemaining > 0 ? checks | CriticalTrigger.Structure : checks;
         }
@@ -172,14 +176,14 @@ namespace AlphaStrike.Battlefield
                 naturalTwelve |= roll.First == 6 && roll.Second == 6;
             }
 
-            bool normalMinimal = !physical.HasValue && weapon.Damage.Minimal && rolls[0].Designation != WeaponRollKind.Flak;
+            bool normalMinimal = physical?.MinimalDamage ?? (weapon.Damage.Minimal && rolls[0].Designation != WeaponRollKind.Flak);
             int? minimal = normalMinimal && (rolls[0].Hit || minimalToCover) ? die() : null;
             int minimalDamage = minimal >= 4 ? 1 : 0;
             if (minimalToCover) coverDamage += minimalDamage;
             int damage = 0;
             if (hits > 0)
             {
-                if (physical.HasValue) damage = physical.Value.TargetDamage;
+                if (physical.HasValue) damage = physical.Value.MinimumDamageOnHit + minimalDamage;
                 else if (method == AttackMethod.Standard)
                     damage = weapon.Damage.Minimal ? weapon.ModifyDamage(minimalDamage + weapon.BonusDamage) : weapon.MaximumDamage;
                 else
@@ -195,22 +199,24 @@ namespace AlphaStrike.Battlefield
 
             int self = (hits > 0 ? physical?.SelfOnHit : physical?.SelfOnMiss) ?? 0;
             int depth = physical?.TargetWaterDepth ?? (weapon.PartiallySubmerged ? 1 : weapon.SubmergedTarget ? 2 : 0);
+            int heat = hits > 0 ? physical?.HeatOnHit ?? 0 : 0;
             var checks = DamageChecks(attack.Target, damage, depth, normalMinimal && rolls[0].Hit, die, out var hullSave);
-            if (attack.Target != null)
+            if (attack.Target != null && attack.Target.Definition.Profile?.IsInfantry != true)
             {
-                if (damage > 0 && naturalTwelve) checks |= CriticalTrigger.NaturalTwelve;
+                if ((damage > 0 || heat > 0) && naturalTwelve) checks |= CriticalTrigger.NaturalTwelve;
                 if (hits > 0 && physical?.Kind == PhysicalAttackIntent.Dfa) checks |= CriticalTrigger.DeathFromAbove;
+                if (physical?.Kind == PhysicalAttackIntent.AntiMech && (damage > 0 || heat > 0)) checks |= CriticalTrigger.AntiMech;
             }
             var selfChecks = DamageChecks(attack.Attacker, self, physical?.AttackerWaterDepth ?? 0, false, die, out var selfSave);
             return new AttackResult(attack, method, number, rolls, hits, minimal, damage, self,
-                coverDamage, checks, hullSave, selfChecks, selfSave, flakDamage, flakMinimal);
+                coverDamage, checks, hullSave, selfChecks, selfSave, flakDamage, flakMinimal, heat);
         }
 
         private static CriticalTrigger DamageChecks(UnitState unit, int damage, int depth, bool minimalHit, Func<int> die,
             out (int First, int Second)? hullSave)
         {
             hullSave = null;
-            if (unit == null || (damage == 0 && !minimalHit)) return CriticalTrigger.None;
+            if (unit == null || unit.Definition.Profile?.IsInfantry == true || (damage == 0 && !minimalHit)) return CriticalTrigger.None;
             var profile = unit.Definition.Profile;
             var checks = damage > 0 && CombatGeometry.HasAbility(profile, "BAR") ? CriticalTrigger.BarrierArmor : CriticalTrigger.None;
             if (depth == 0) return checks;

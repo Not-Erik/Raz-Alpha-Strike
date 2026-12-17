@@ -100,6 +100,9 @@ namespace AlphaStrike.Battlefield
                 (state.WeaponAttackPenalty > 0 ? $"  TN {Changed($"+{state.WeaponAttackPenalty}", true)}" : "");
 
             BindReadout(armor, state.MaxArmor, data.Armor, HudWidgets.Secondary);
+            armor.Label.gameObject.SetActive(state.MaxArmor > 0);
+            armor.Counter.gameObject.SetActive(state.MaxArmor > 0);
+            armor.Track.gameObject.SetActive(state.MaxArmor > 0);
             BindReadout(structure, state.MaxStructure, data.Structure, HudWidgets.Amber);
             BindReadout(heat, 4, (int)data.Heat, heatColors[0], heatColors);
             heat.Label.gameObject.SetActive(state.TracksHeat);
@@ -134,8 +137,9 @@ namespace AlphaStrike.Battlefield
         {
             if (State == null) return;
             const float padding = 5, portraitMargin = 3, nameHeight = 22, pilotHeight = 16, statRowHeight = 14;
-            const float header = portraitMargin + nameHeight + pilotHeight;
-            const float portraitSize = nameHeight + pilotHeight + statRowHeight;
+            bool hasPilot = portrait.gameObject.activeSelf;
+            float header = portraitMargin + nameHeight + (hasPilot ? pilotHeight : 0);
+            float portraitSize = hasPilot ? nameHeight + pilotHeight + statRowHeight : 0;
             float inner = width - 2 * padding;
             HudWidgets.Place(stats.rectTransform, 0, 0, inner - portraitSize + padding, statRowHeight);
             // The damage row starts below the portrait and follows the measured movement row.
@@ -146,7 +150,7 @@ namespace AlphaStrike.Battlefield
             damageStats.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, damageHeight);
             float cursor = firstRowHeight + damageHeight;
 
-            cursor = LayoutReadout(armor, inner, cursor);
+            if (State.MaxArmor > 0) cursor = LayoutReadout(armor, inner, cursor);
             cursor = LayoutReadout(structure, inner, cursor);
             if (State.TracksHeat) cursor = LayoutReadout(heat, inner, cursor);
 
@@ -201,6 +205,8 @@ namespace AlphaStrike.Battlefield
                     GroundMotive.Wheeled => "w",
                     GroundMotive.Hover => "h",
                     GroundMotive.Vtol => "v",
+                    GroundMotive.Foot => "f",
+                    GroundMotive.Motorized => "m",
                     _ => ""
                 };
                 return $"MV {ground}{symbol}{motive}";
@@ -208,7 +214,7 @@ namespace AlphaStrike.Battlefield
             if (compact && state.JumpMove == state.GroundMove && definition.JumpMove == definition.GroundMove)
                 return $"MV {ground}{symbol}j";
             string jump = Changed($"{state.JumpMove / 2.0:0.#}", state.JumpMove != definition.JumpMove);
-            return $"MV {ground}{symbol}/{jump}j";
+            return definition.GroundMove == 0 ? $"MV {jump}{symbol}j" : $"MV {ground}{symbol}/{jump}j";
         }
 
         internal static string TmmStats(UnitState state, bool includeJump = false)
@@ -320,6 +326,8 @@ namespace AlphaStrike.Battlefield
         {
             UnitKind.IndustrialMech => "IndustrialMech",
             UnitKind.Vtol => "VTOL vehicle",
+            UnitKind.ConventionalInfantry => "Conventional Infantry",
+            UnitKind.BattleArmor => "Battle Armor",
             UnitKind.CombatVehicle => $"{profile.Motive} combat vehicle",
             UnitKind.SupportVehicle => $"{profile.Motive} support vehicle",
             _ => "BattleMech"

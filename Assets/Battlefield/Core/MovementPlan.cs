@@ -70,6 +70,7 @@ namespace AlphaStrike.Battlefield
         public Hex Destination => locked[^1];
         public HexDirection ArrivalFacing(IReadOnlyList<Hex> preview = null)
         {
+            if (Unit.Definition.Profile?.HasFacing == false) return Unit.Facing;
             var route = preview != null && preview.Count > 1 ? preview : lockedView;
             if (route.Count < 2) return Unit.Facing;
             Hex to = route[^1];

@@ -43,11 +43,12 @@ namespace AlphaStrike.Battlefield
                 ring = AddMesh("Selection rim", hex, amber, new Vector3(0, 0.035f, 0), new Vector3(0.89f, 0.03f, 0.89f));
                 ring.enabled = false;
             }
-            front = AddMesh("Front indicator", hex, indicator, new Vector3(0, 0.15f, 0.56f), new Vector3(0.13f, 0.03f, 0.13f));
+            if (state.Definition.Profile?.HasFacing != false) front = AddMesh("Front indicator", hex, indicator, new Vector3(0, 0.15f, 0.56f), new Vector3(0.13f, 0.03f, 0.13f));
 
             model = new GameObject("Model pivot").transform;
             model.SetParent(transform, false);
-            if (proxyBox != null && state.Definition.Profile?.Kind is UnitKind.IndustrialMech or UnitKind.CombatVehicle or UnitKind.SupportVehicle or UnitKind.Vtol)
+            if (proxyBox != null && (state.Definition.Profile?.IsInfantry == true || state.Definition.Profile?.Kind is
+                UnitKind.IndustrialMech or UnitKind.CombatVehicle or UnitKind.SupportVehicle or UnitKind.Vtol))
                 BuildGroundProxy(proxyBox, body);
             else if (models == null)
             {
@@ -115,6 +116,21 @@ namespace AlphaStrike.Battlefield
                 AddMesh(label, box, body, new Vector3(x, BaseHeight + height * y, z),
                     new Vector3(width, height * tall, length)).transform.SetParent(model, false);
 
+            if (profile.IsInfantry)
+            {
+                bool armor = profile.Kind == UnitKind.BattleArmor;
+                for (int i = 0; i < (armor ? 2 : 3); i++)
+                {
+                    float x = armor ? (i - 0.5f) * 0.45f : (i - 1) * 0.28f;
+                    float z = armor ? (i - 0.5f) * 0.20f : i % 2 * 0.23f - 0.12f;
+                    Part(armor ? "Suit body" : "Infantry body", x, armor ? 0.48f : 0.36f, z,
+                        armor ? 0.30f : 0.15f, armor ? 0.82f : 0.60f, armor ? 0.24f : 0.12f);
+                    Part(armor ? "Suit helmet" : "Infantry helmet", x, armor ? 0.91f : 0.74f, z,
+                        armor ? 0.20f : 0.11f, 0.18f, armor ? 0.20f : 0.11f);
+                }
+                modelBounds = new Bounds(new Vector3(0, BaseHeight + height / 2, 0), new Vector3(0.80f, height, 0.56f));
+                return;
+            }
             if (profile.IsVtol)
             {
                 Part("Cab", 0, 0.47f, 0.11f, 0.44f, 0.48f, 0.63f);
@@ -251,7 +267,7 @@ namespace AlphaStrike.Battlefield
         public void SetSelected(bool value)
         {
             selected = value;
-            front.sharedMaterial = value ? selection : normalFront;
+            if (front != null) front.sharedMaterial = value ? selection : normalFront;
             UpdateOutline();
         }
 

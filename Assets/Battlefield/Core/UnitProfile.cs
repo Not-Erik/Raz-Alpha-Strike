@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace AlphaStrike.Battlefield
 {
     public enum UnitKind { BattleMech, IndustrialMech, CombatVehicle, SupportVehicle, Vtol, ConventionalInfantry, BattleArmor }
-    public enum GroundMotive { Mech, Tracked, Wheeled, Hover, Vtol }
+    public enum GroundMotive { Mech, Tracked, Wheeled, Hover, Vtol, Foot, Motorized }
     public enum HeatStage { Cool, One, Two, Three, Shutdown }
     public enum CriticalKind { Engine, FireControl, Movement, Weapon }
 
@@ -29,7 +29,9 @@ namespace AlphaStrike.Battlefield
         public bool IsVehicle => Kind is UnitKind.CombatVehicle or UnitKind.SupportVehicle or UnitKind.Vtol;
         public bool IsVtol => Motive == GroundMotive.Vtol;
         public bool TracksHeat => IsMech;
-        public bool SupportsGroundBattle => IsMech || IsVehicle;
+        public bool IsInfantry => Kind is UnitKind.ConventionalInfantry or UnitKind.BattleArmor;
+        public bool HasFacing => !IsInfantry;
+        public bool SupportsGroundBattle => IsMech || IsVehicle || IsInfantry;
         public int Height => IsMech || HasAbility("LG") || HasAbility("VLG") || HasAbility("SLG") ? 2 : 1;
         public int FireControlPenalty => HasAbility("AFC") ? 0 : Kind switch
         {
@@ -67,10 +69,11 @@ namespace AlphaStrike.Battlefield
 
         public bool AllowsPhysical(PhysicalAttackIntent intent) => intent switch
         {
-            PhysicalAttackIntent.Charge => SupportsGroundBattle && !IsVtol,
+            PhysicalAttackIntent.Charge => IsMech || IsVehicle && !IsVtol,
             PhysicalAttackIntent.Dfa => IsMech,
             PhysicalAttackIntent.Standard => IsMech && !HasAbility("MEL"),
-            PhysicalAttackIntent.Mel => SupportsGroundBattle && HasAbility("MEL"),
+            PhysicalAttackIntent.Mel => (IsMech || IsVehicle) && HasAbility("MEL"),
+            PhysicalAttackIntent.AntiMech => IsInfantry && HasAbility("AM"),
             _ => false
         };
 
@@ -98,9 +101,11 @@ namespace AlphaStrike.Battlefield
             if (!Enum.IsDefined(typeof(GroundMotive), motive)) throw new ArgumentOutOfRangeException(nameof(motive));
             Variant = variant;
             Kind = kind;
-            Motive = kind == UnitKind.Vtol && motive == GroundMotive.Mech ? GroundMotive.Vtol : motive;
+            Motive = motive == GroundMotive.Mech && IsInfantry ? GroundMotive.Foot :
+                kind == UnitKind.Vtol && motive == GroundMotive.Mech ? GroundMotive.Vtol : motive;
             if (kind == UnitKind.Vtol && !IsVtol) throw new ArgumentException("VTOL requires v movement.", nameof(motive));
-            if (SupportsGroundBattle && IsMech != (Motive == GroundMotive.Mech))
+            if (SupportsGroundBattle && (IsMech != (Motive == GroundMotive.Mech) ||
+                IsInfantry != (Motive is GroundMotive.Foot or GroundMotive.Motorized)))
                 throw new ArgumentException("Ground motive must match unit type.", nameof(motive));
             IsPrototype = prototype;
             Pv = pv;
@@ -125,7 +130,7 @@ namespace AlphaStrike.Battlefield
             Spa = Array.AsReadOnly(spa == null ? Array.Empty<AbilityTag>() : (AbilityTag[])spa.Clone());
         }
 
-        public bool TracksCritical(CriticalKind kind) => SupportsGroundBattle &&
+        public bool TracksCritical(CriticalKind kind) => !IsInfantry && SupportsGroundBattle &&
             (uint)kind < 4 && !(IsVehicle && kind == CriticalKind.Movement);
         public int? CriticalLimit(CriticalKind kind) => TracksCritical(kind) ?
             (kind == CriticalKind.Engine ? 2 : null) : 0;

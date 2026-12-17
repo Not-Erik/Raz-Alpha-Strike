@@ -5,7 +5,7 @@ namespace AlphaStrike.Battlefield
 {
     public enum Team { Allied, Enemy }
     public enum AirMovement { None, Vtol, WiGe, Thrust }
-    public enum PhysicalAttackIntent { None, Charge, Dfa, Standard, Mel }
+    public enum PhysicalAttackIntent { None, Charge, Dfa, Standard, Mel, AntiMech }
     public enum MovementMode { None, Standstill, Ground, Minimum, Immobile, Sprint, Jump }
 
     public sealed class UnitDefinition
@@ -31,7 +31,7 @@ namespace AlphaStrike.Battlefield
             if (groundMove < 0) throw new ArgumentOutOfRangeException(nameof(groundMove));
             if (jumpMove < 0) throw new ArgumentOutOfRangeException(nameof(jumpMove));
             GroundMove = groundMove;
-            JumpMove = profile == null || profile.IsMech ? jumpMove : 0;
+            JumpMove = profile == null || profile.IsMech || profile.IsInfantry ? jumpMove : 0;
             Profile = profile;
             Id = id;
             DisplayName = displayName;
@@ -102,7 +102,7 @@ namespace AlphaStrike.Battlefield
             FlightStep? flight = null)
         {
             Position = hex;
-            Facing = facing;
+            if (Definition.Profile?.HasFacing != false) Facing = facing;
             HasActed = true;
             Movement = mode;
             MovementAttackIntent = intent;

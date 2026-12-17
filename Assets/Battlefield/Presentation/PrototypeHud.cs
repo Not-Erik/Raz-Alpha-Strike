@@ -239,11 +239,16 @@ namespace AlphaStrike.Battlefield
 
         internal void RefreshActions()
         {
-            var profile = card.State?.Definition.Profile;
-            if (turn != null) actions?.Refresh(turn.Phase, card.State?.JumpMove > 0,
-                card.State != null && !card.State.Airborne && !card.State.UsedVtolMovement &&
-                (profile?.AllowsPhysical(PhysicalAttackIntent.Standard) == true || profile?.AllowsPhysical(PhysicalAttackIntent.Mel) == true),
-                turn.CanMove(card.State) || turn.IsCombatAttacker(card.State));
+            var unit = card.State;
+            var profile = unit?.Definition.Profile;
+            bool antiMech = profile?.AllowsPhysical(PhysicalAttackIntent.AntiMech) == true;
+            bool ground = profile?.IsInfantry != true || unit.GroundMove > 0;
+            bool jump = unit?.JumpMove > 0;
+            if (turn != null) actions?.Refresh(turn.Phase, jump,
+                unit != null && !unit.Airborne && !unit.UsedVtolMovement &&
+                (antiMech || profile?.AllowsPhysical(PhysicalAttackIntent.Standard) == true || profile?.AllowsPhysical(PhysicalAttackIntent.Mel) == true),
+                turn.CanMove(unit) || turn.IsCombatAttacker(unit), ground,
+                profile?.AllowsPhysical(PhysicalAttackIntent.Charge) == true, jump && profile?.AllowsPhysical(PhysicalAttackIntent.Dfa) == true, antiMech);
         }
         internal bool PressAction(int number) => actions?.Press(number) == true;
 
@@ -271,7 +276,8 @@ namespace AlphaStrike.Battlefield
             string movement = flightCost.HasValue ? $"({fc},{fr}) → ({tc},{tr})  /  {edges} horizontal  /  {flightCost}″" :
                 edges == 0 ? $"held ({fc},{fr})" : $"({fc},{fr}) → ({tc},{tr})  /  {edges} hex steps";
             string level = unit.Definition.Profile?.IsVtol == true ? unit.Altitude is { } altitude ? $"  /  Level {altitude}" : "  /  Landed" : "";
-            RecordEvent($"{unit.Definition.DisplayName} · {unit.Team}\n{unit.Movement}  /  {movement}  /  {unit.Facing}{level}");
+            string facing = unit.Definition.Profile?.HasFacing == false ? "" : $"  /  {unit.Facing}";
+            RecordEvent($"{unit.Definition.DisplayName} · {unit.Team}\n{unit.Movement}  /  {movement}{facing}{level}");
         }
 
         internal void ShowShot(string target, AttackPreview? preview)
@@ -297,7 +303,7 @@ namespace AlphaStrike.Battlefield
                 flak += $" · Avg {outcome.ExpectedDamage:0.00}";
             }
             SetShotText($"{target} - {p.Distance} hex{(p.Distance == 1 ? "" : "es")} - {p.Range.ToString().ToLowerInvariant()}\n" +
-                $"SK {p.Skill}  Att {p.Attacker:+0;-0;0}  Tgt {p.Target:+0;-0;0}{(p.AirborneTarget ? " (Airborne +1)" : "")}  Rng +{p.DistanceModifier}\n" +
+                $"SK {p.Skill}  Att {p.Attacker:+0;-0;0}  Tgt {p.Target:+0;-0;0}{(p.AirborneTarget ? " (Airborne +1)" : "")}  Rng +{p.DistanceModifier}{(p.Stealth > 0 ? $"  (STL +{p.Stealth} in target)" : "")}\n" +
                 $"Woods +{p.Woods}  Cover +{p.Cover}  Water +{p.Water}\n" +
                 $"TN {p.Number}  •  {odds}  •  Damage {damage}" + flak +
                 (p.Legal ? "" : $"\n{p.Reason}"));
@@ -416,7 +422,11 @@ namespace AlphaStrike.Battlefield
             shot.gameObject.SetActive(true);
             ShowOverheat(0, 0);
             declareShot.interactable = confirm;
-            SetShotText($"{target}\n{attack.Kind}\nTN {attack.Number}  ·  Hit {attack.Hits / 36.0:P1}\nDamage on hit {attack.TargetDamage}\nSelf damage {attack.SelfOnHit} on hit / {attack.SelfOnMiss} on miss");
+            string kind = attack.Kind == PhysicalAttackIntent.AntiMech ? "Anti-Mech" : attack.Kind.ToString();
+            string heat = attack.HeatOnHit > 0 ? $" · Heat {attack.HeatOnHit}" : "";
+            string self = attack.SelfOnHit > 0 || attack.SelfOnMiss > 0
+                ? $"\nSelf damage {attack.SelfOnHit} on hit / {attack.SelfOnMiss} on miss" : "";
+            SetShotText($"{target}\n{kind}\nTN {attack.Number}  ·  Hit {attack.Hits / 36.0:P1}\nDamage on hit {DamageRange(attack.MinimumDamageOnHit, attack.TargetDamage)}{heat}{self}");
         }
 
         internal void ShowUnavailablePhysicalShot(string target)
@@ -700,9 +710,10 @@ namespace AlphaStrike.Battlefield
             text.AppendLine($"{definition.DisplayName} · {profile.Variant}");
             text.AppendLine($"{TacticalUnitCard.UnitType(profile)} · {state.Team} · PV {profile.Pv}");
             if (profile.IsPrototype) text.AppendLine("Prototype values. No official variant statistics are claimed.");
-            text.AppendLine($"Hex ({column},{row}) · {state.Facing}");
+            text.AppendLine($"Hex ({column},{row})" + (profile.HasFacing ? $" · {state.Facing}" : ""));
             if (profile.IsVtol) text.AppendLine(state.Altitude is { } level ? $"Altitude level {level}" : "Landed");
-            text.AppendLine($"Armor {state.Readout.Armor}/{state.MaxArmor} · Structure {state.Readout.Structure}/{state.MaxStructure}");
+            text.AppendLine((state.MaxArmor > 0 ? $"Armor {state.Readout.Armor}/{state.MaxArmor} · " : "") +
+                $"Structure {state.Readout.Structure}/{state.MaxStructure}");
             text.AppendLine($"Skill {profile.Skill} · Size {profile.Size} · {TacticalUnitCard.MovementStats(state, " hex")} · {TacticalUnitCard.TmmStats(state, includeJump: true)}");
             text.AppendLine(TacticalUnitCard.DamageStats(state) + (state.TracksHeat ? $" · Overheat {state.Overheat}" : ""));
             if (profile.IsVehicle) text.AppendLine($"Motive hits {state.MotiveHits}" + (state.CrewStunned ? " · Crew stunned" : ""));

@@ -1,0 +1,27 @@
+{
+  "id": "inf-test",
+  "name": "Test Rifle Platoon",
+  "variant": "INF-TST",
+  "kind": 5,
+  "motive": 5,
+  "groundMove": 6,
+  "pv": 0,
+  "skill": 4,
+  "size": 1,
+  "tmm": 0,
+  "shortDamage": "1",
+  "mediumDamage": "0*",
+  "longDamage": "0",
+  "armor": 0,
+  "structure": 3,
+  "sua": [
+    {
+      "code": "AM",
+      "explanation": "Anti-Mech. Make a physical attack against a ground unit in contact."
+    },
+    {
+      "code": "HT1/0/0",
+      "explanation": "Anti-Mech attacks apply Short heat as heat or damage, depending on the target."
+    }
+  ]
+}

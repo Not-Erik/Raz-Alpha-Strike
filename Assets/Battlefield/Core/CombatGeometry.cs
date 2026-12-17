@@ -29,6 +29,7 @@ namespace AlphaStrike.Battlefield
             (long)FlakRating.Points + heatRollLimit > RollCount(AttackMethod.MultipleAttackRolls);
         public bool FlakAvailable => method == AttackMethod.Standard ? FlakRating.Points > 0 || FlakRating.Minimal : Allocation.Flak > 0;
         public bool AirborneTarget { get; }
+        public int Stealth { get; }
         public bool SubmergedTarget { get; }
         public bool PartiallySubmerged { get; }
         public Hex? CoverBuilding { get; }
@@ -40,7 +41,7 @@ namespace AlphaStrike.Battlefield
         internal AttackPreview(string reason, int distance, WeaponRange range, int skill, int attacker, int target,
             int rangeModifier, int woods, int cover, int water, DamagePotential damage = default,
             bool submergedTarget = false, int rearBonus = 0, bool halveDamage = false, int secondary = 0, bool partiallySubmerged = false, Hex? coverBuilding = null, int minimalBonus = 0, bool airborneTarget = false, DamagePotential flak = default, int heatRollLimit = 0,
-            AttackMethod method = AttackMethod.Standard, WeaponRollAllocation allocation = default)
+            AttackMethod method = AttackMethod.Standard, WeaponRollAllocation allocation = default, int stealth = 0)
         {
             this.minimalBonus = minimalBonus;
             this.reason = reason;
@@ -48,6 +49,7 @@ namespace AlphaStrike.Battlefield
             FlakRating = flak;
             this.heatRollLimit = heatRollLimit;
             Allocation = allocation;
+            Stealth = stealth;
             Distance = distance;
             Range = range;
             Skill = skill;
@@ -71,13 +73,13 @@ namespace AlphaStrike.Battlefield
             new AttackPreview(reason,
                 Distance, Range, Skill, Attacker, Target, DistanceModifier, Woods, Cover, Water,
                 new DamagePotential(points), SubmergedTarget, RearBonus, HalveDamage, secondary, PartiallySubmerged, CoverBuilding,
-                airborneTarget: AirborneTarget, flak: FlakRating, heatRollLimit: heatRollLimit, method: method);
+                airborneTarget: AirborneTarget, flak: FlakRating, heatRollLimit: heatRollLimit, method: method, stealth: Stealth);
 
         internal AttackPreview WithOverheat(int points) =>
             new AttackPreview(reason, Distance, Range, Skill, Attacker, Target, DistanceModifier, Woods, Cover, Water,
                 Damage.Minimal ? Damage : new DamagePotential(Damage.Points + points), SubmergedTarget,
                 RearBonus, HalveDamage, Secondary, PartiallySubmerged, CoverBuilding, Damage.Minimal ? points : 0, AirborneTarget,
-                FlakRating, heatRollLimit, method);
+                FlakRating, heatRollLimit, method, stealth: Stealth);
 
         internal int FlakRollLimit(int availableRating) => Math.Min(availableRating, RollCount(AttackMethod.MultipleAttackRolls));
 
@@ -97,7 +99,7 @@ namespace AlphaStrike.Battlefield
             }
             return new AttackPreview(reason, Distance, Range, Skill, Attacker, Target, DistanceModifier, Woods, Cover, Water,
                 Damage, SubmergedTarget, RearBonus, HalveDamage, Secondary, PartiallySubmerged, CoverBuilding,
-                minimalBonus, AirborneTarget, FlakRating, heatRollLimit, attackMethod, allocation);
+                minimalBonus, AirborneTarget, FlakRating, heatRollLimit, attackMethod, allocation, Stealth);
         }
 
         private readonly int minimalBonus;
@@ -249,29 +251,30 @@ namespace AlphaStrike.Battlefield
             var potential = attacker.WeaponDamage(range);
             var flak = unit?.QualifiesForFlak == true ? attacker.AbilityDamage("FLK", range) : default;
             var heat = attacker.AbilityDamage("HT", range);
-            int attackModifier = attacker.Movement == MovementMode.Jump ? 2 :
-                attacker.Movement == MovementMode.Standstill || !attacker.CanMove ? -1 : 0;
+            int attackModifier = AttackerMovementModifier(attacker);
             attackModifier += attacker.WeaponAttackPenalty + profile.FireControlPenalty;
-            int targetModifier = building ? -4 : TargetModifier(unit);
+            int stealth = StealthModifier(targetProfile, range);
+            int targetModifier = building ? -4 : TargetModifier(unit) + stealth;
             int rangeModifier = range == WeaponRange.Medium ? 2 : range == WeaponRange.Long ? 4 : 0;
             int woods = sight.Woods ? 1 : 0, cover = sight.Cover ? 1 : 0, water = sight.Underwater ? 1 : 0;
             string reason = sight.BlockedBy;
             if (reason == null)
             {
-                if (!InArc(attacker.Position, attacker.Facing, target)) reason = "Outside firing arc.";
+                if (profile.HasFacing && !InArc(attacker.Position, attacker.Facing, target)) reason = "Outside firing arc.";
                 else if (range == WeaponRange.Outside) reason = "Beyond weapon range.";
                 else if (potential.Points == 0 && !potential.Minimal)
                     reason = "No weapon damage at this range.";
             }
             return new AttackPreview(reason, distance, range, profile.Skill, attackModifier, targetModifier,
                 rangeModifier, woods, cover, water, potential, submerged, rear, halve,
-                partiallySubmerged: depth > 0 && !submerged, coverBuilding: sight.CoverBuilding, airborneTarget: unit?.Airborne == true, flak: flak, heatRollLimit: heat.Minimal ? 1 : heat.Points);
+                partiallySubmerged: depth > 0 && !submerged, coverBuilding: sight.CoverBuilding, airborneTarget: unit?.Airborne == true, flak: flak, heatRollLimit: heat.Minimal ? 1 : heat.Points, stealth: stealth);
         }
 
         internal static bool HasAbility(UnitProfile profile, string code) => profile?.HasAbility(code) == true;
 
         internal static int RearBonus(UnitState target, Hex origin)
         {
+            if (target.Definition.Profile?.HasFacing == false) return 0;
             var (x, z) = target.Position.ToPlane();
             var (fromX, fromZ) = origin.ToPlane();
             double angle = (int)target.Facing * Math.PI / 3;
@@ -281,7 +284,19 @@ namespace AlphaStrike.Battlefield
             return rear > Math.Sqrt(3) * Math.Abs(side) + EdgeTolerance ? 1 : 0;
         }
 
-        internal static int TargetModifier(UnitState unit) => MovementTargetModifier(unit) + (unit.Airborne ? 1 : 0);
+        internal static int AttackerMovementModifier(UnitState unit) => unit.Definition.Profile?.IsInfantry == true ? 0 :
+            unit.Movement == MovementMode.Jump ? 2 : unit.Movement == MovementMode.Standstill || !unit.CanMove ? -1 : 0;
+
+        internal static int TargetModifier(UnitState unit) => MovementTargetModifier(unit) + (unit.Airborne ? 1 : 0) +
+            (unit.Definition.Profile?.Kind == UnitKind.BattleArmor ? 1 : 0);
+
+        private static int StealthModifier(UnitProfile profile, WeaponRange range) =>
+            profile?.Kind != UnitKind.BattleArmor || !profile.HasAbility("STL") ? 0 : range switch
+            {
+                WeaponRange.Short or WeaponRange.Medium => 1,
+                WeaponRange.Long => 2,
+                _ => 0
+            };
 
         private static int MovementTargetModifier(UnitState unit) => !unit.CanMove ? -4 :
             unit.Movement == MovementMode.Standstill || unit.Movement == MovementMode.Minimum ? 0 :

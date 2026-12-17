@@ -1,0 +1,27 @@
+{
+  "id": "ba-test",
+  "name": "Test Battle Armor Squad",
+  "variant": "BA-TST",
+  "kind": 6,
+  "motive": 5,
+  "jumpMove": 6,
+  "pv": 0,
+  "skill": 4,
+  "size": 1,
+  "tmm": 1,
+  "shortDamage": "2",
+  "mediumDamage": "1",
+  "longDamage": "0",
+  "armor": 2,
+  "structure": 2,
+  "sua": [
+    {
+      "code": "AM",
+      "explanation": "Anti-Mech. Make a physical attack against a ground unit in contact."
+    },
+    {
+      "code": "STL",
+      "explanation": "Stealth. Adds +1 to incoming weapon attacks at Short and Medium range and +2 at Long."
+    }
+  ]
+}

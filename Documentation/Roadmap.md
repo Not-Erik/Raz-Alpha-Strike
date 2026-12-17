@@ -22,3 +22,7 @@ Ground unit architecture adds IndustrialMechs and ordinary single-hex tracked, w
 ### Phase 2E.2
 
 VTOL combat/support profiles share the vehicle rules and add altitude, flight routes, landings, LOS and crashes. Mixed ground scenario includes a landed scout and an airborne amphibious support proxy. Infantry, battle armor, transport, advanced VTOL attacks and weapon SUA allocation remain future milestones.
+
+### Phase 2E.3
+
+Conventional Infantry and Battle Armor are playable on standard ground terrain. The mixed fixture adds a foot platoon and a jump-capable stealth squad. Anti-Mech and infantry combat rules share the existing phases, attack previews and damage system. Submersible movement, building interiors, transport and unit import remain separate work.

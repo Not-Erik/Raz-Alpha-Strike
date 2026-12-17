@@ -20,7 +20,7 @@ namespace AlphaStrike.Battlefield
             yield return null;
 
             var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
-            Assert.That(pieces.Length, Is.EqualTo(8));
+            Assert.That(pieces.Length, Is.EqualTo(10));
             var tank = pieces.Single(piece => piece.State.Definition.Profile.Motive == GroundMotive.Tracked);
             var hover = pieces.Single(piece => piece.State.Definition.Profile.Motive == GroundMotive.Hover);
             var industrial = pieces.Single(piece => piece.State.Definition.Profile.Kind == UnitKind.IndustrialMech);
@@ -48,6 +48,41 @@ namespace AlphaStrike.Battlefield
             Click("Small");
             yield return null;
             Assert.That(Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None).Length, Is.EqualTo(4));
+        }
+
+        [UnityTest]
+        public IEnumerator InfantryFixturesExposeOnlyApplicableReadoutsAndAntiMechAction()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            Click("Menu");
+            Click("Mixed ground scenario");
+            yield return null;
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
+            var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
+            var infantry = pieces.Single(piece => piece.State.Definition.Id == "inf-test");
+            var armor = pieces.Single(piece => piece.State.Definition.Id == "ba-test");
+            Assert.That(infantry.transform.Find("Model pivot/Infantry helmet"), Is.Not.Null);
+            Assert.That(armor.transform.Find("Model pivot/Suit helmet"), Is.Not.Null);
+            Assert.That(armor.transform.Find("Front indicator"), Is.Null);
+            view.SelectUnit(infantry, 1);
+            Assert.That(GameObject.Find("Heat counter"), Is.Null);
+            Assert.That(GameObject.Find("Armor counter"), Is.Null);
+            Assert.That(GameObject.Find("Engine"), Is.Null);
+            Assert.That(GameObject.Find("Action Charge"), Is.Null);
+            Assert.That(view.CombatShortcut(true), Is.True);
+
+            view.SelectUnit(armor, 2);
+            Assert.That(view.Movement.Mode, Is.EqualTo(MovementMode.Jump));
+            Assert.That(GameObject.Find("Action Jump"), Is.Not.Null);
+            Assert.That(GameObject.Find("Action Ground"), Is.Null);
+            Assert.That(GameObject.Find("Action Dfa"), Is.Null);
+            Assert.That(GameObject.Find("Armor counter"), Is.Not.Null);
+            for (int slot = 1; slot < 10; slot++) Assert.That(view.CombatShortcut(true), Is.True);
+
+            view.SelectUnit(infantry, 3);
+            Assert.That(view.ExecuteAction(BattleAction.Physical), Is.True);
+            Assert.That(GameObject.Find("Shot details").GetComponent<Text>().text, Does.Contain("Anti-Mech").And.Contain("TN "));
         }
 
         private static void Click(string name) => GameObject.Find(name).GetComponent<Button>().onClick.Invoke();

@@ -46,7 +46,7 @@ Passive AMS, ordinary ECM/C3 effects, CASE, passive ability modifiers and automa
 | MEL | Combat, MEL-equipped eligible Mech, ProtoMech or vehicle. Within the firing arc. Miniature play uses 2 inches with elevation difference added to distance. Hex play already caps physical attacks to same or adjacent hexes. | Size +1. Apply normal critical triggers. |
 | Charge | Declare against an already-moved target in Movement, with legal Ground contact and one special physical declaration per target per turn. Once declared it is binding. Mechs and eligible vehicles only. | v7.02 p. 9 replaces the distance formula with Size + floor(TMM/2). On a hit, self-damage is floor(TMM/2) plus 1 against Size 3+. A miss deals no self-damage. |
 | DFA | Same declaration window and target reservation as Charge. Jump-capable Mech with sufficient legal Jump MV to contact a non-airborne target. | Charge damage +1, adjusted by +1 for JMPS2+ or −1 for JMPW2+. A successful DFA grants a critical check through armor. Attacker takes its Size on success or Size +1 on failure. AS:CE p. 46 and v7.02 pp. 9, 15. |
-| Anti-Mech | Combat, infantry or battle armor with AM against ground, landed VTOL/WiGE or grounded aerospace at base contact. AS:CE pp. 46 and 75. | Short damage plus applicable HT. At least one point of heat or damage grants a critical check through armor, cumulative with other triggers. |
+| Anti-Mech | Combat, infantry or battle armor with AM against ground, landed VTOL/WiGE or grounded aerospace at base contact. AS:CE pp. 46, 68, 76. | 2E.3. Short damage plus applicable HT. At least one point of heat or damage grants a critical check through armor against eligible targets. |
 
 A unit gets one physical attack type per turn and cannot combine it with a weapon attack. Sprint and movement by VTOL, WiGE or aerospace modes preclude physical attacks. Use Skill and the physical rows of the corrected attack table, preserving movement and terrain modifiers. Verify any type-specific arc exceptions before enabling them. In hex play AS:CE p. 68 allows physical attacks at same or adjacent hexes, defines adjacent base contact within one elevation level, and allows weapon fire at contact subject to other rules. The owner selected the p. 68 one-level hex contact limit for MEL in Phase 2C. Legal same-hex stacking by unit type remains deferred. Ordinary occupancy remains exclusive, and Phase 2B.1 does not introduce target-hex landing or displacement. The earlier success/failure positioning entry is a dependency to verify, not permission to invent a relocation rule.
 
@@ -99,3 +99,15 @@ Ground, optional Sprint and Hold use the shared planner for tracked, wheeled and
 | FLK | AS:CE p. 78; v7.02 pp. 15, 26–27. Narrow misses against airborne units or units that used VTOL, WiGE or thrust this turn. MAR requires point designation. | Implemented for Standard and MAR, with the approved Dual-Factor adaptation. Automatic when unambiguous. The allocation model preserves exclusive roll reservations for future manual HT and ammunition choices. |
 | BOMB / VTOL strafing | AS:CE pp. 173–174 and v7.02 p. 26. Optional flight-path declarations and special attack resolution. | Deferred with alternate attack profiles and area effects. |
 | Transport, spotting and electronic warfare | AS:CE pp. 38–41, 75–91; applicable errata. Depend on later subsystem eligibility. | Deferred. |
+
+## Infantry and Battle Armor SUA matrix
+
+| Ability | Source | Status |
+|---|---|---|
+| AM | AS:CE pp. 45–46, 49, 68, 76; v7.02 p. 8 | Implemented via the physical action, including contact, target eligibility and critical trigger. |
+| STL | AS:CE p. 79 and replacement attack table p. 200 | Passive battle armor weapon defense implemented. |
+| HT / FR | AS:CE pp. 46, 49, 52–53, 78 | Short HT and target immunity apply to AM. Regular HT weapon declarations remain dependent on the weapon-SUA allocator. |
+| JMPS / JMPW | AS:CE pp. 38, 78; v7.02 p. 15 | Existing Jump TMM adjustments apply to eligible infantry profiles. |
+| UMU / SUBS / SUBW | AS:CE pp. 35–36, 79–80 | Pending submersible movement and depth state. Submerged terrain remains outside the infantry fixture. |
+| CAR / IT / MEC / XMEC | AS:CE pp. 38–39, 77–78 and applicable errata | Transport milestone. |
+| IF, ECM and remaining weapon/equipment SUAs | AS:CE pp. 41, 76–91 and applicable errata | Existing later dependencies. |

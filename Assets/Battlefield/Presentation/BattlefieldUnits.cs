@@ -74,6 +74,8 @@ namespace AlphaStrike.Battlefield
                 Place(10, 10, 7, map, elevationStep, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeWheeled"));
                 Place(5, 4, 6, map, elevationStep, HexDirection.SouthEast, PrototypeUnitData.Load("PrototypeVtol"));
                 Place(10, 3, 9, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeVtolSupport"), altitude: 3);
+                Place(9, 8, 8, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeInfantry"));
+                Place(9, 10, 11, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeBattleArmor"));
                 return;
             }
 
@@ -163,7 +165,7 @@ namespace AlphaStrike.Battlefield
             Team team = index % 2 == 0 ? Team.Allied : Team.Enemy;
             string pilot = index switch { 0 => "Vale", 2 => "Reed", 3 => "Kestrel", 5 => "Quinn", _ => "Pilot" };
             if (!roster.TryPlace(definition, team, hex, facing ?? (HexDirection)(index % 6),
-                out var state, pilotName: pilot, overheatOverride: definition == atlas ? fixtureOverheat : null,
+                out var state, pilotName: definition.Profile.IsInfantry ? null : pilot, overheatOverride: definition == atlas ? fixtureOverheat : null,
                 durabilityOverride: definition == atlas ? (4, 4) : null, altitude: altitude))
                 throw new System.InvalidOperationException($"Could not place test unit at {column},{row}.");
             var piece = new GameObject(index == 0 || index == 3 ? $"{team} Atlas" : $"{team} {definition.DisplayName} {index}").AddComponent<UnitPiece>();

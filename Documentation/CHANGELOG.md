@@ -119,3 +119,7 @@ Added FLK damage for Standard and exclusive FLK roll designations for MAR and th
 ### Phase 2E.2 final controls
 
 VTOL Hold now plans vertical travel in place. Selecting terrain level requests landing, with the existing movement costs and crash checks. Space or a second click confirms. Short right-click navigates back and right-drag rotates the camera.
+
+## 2026-12-17 - Phase 2E.3 infantry
+
+Added conventional infantry and battle armor with infantry terrain, facing, combat and damage rules. Added Anti-Mech, applicable Short HT effects, battle armor stealth and two mixed-scenario fixtures. Unit cards and actions adapt to infantry profiles.

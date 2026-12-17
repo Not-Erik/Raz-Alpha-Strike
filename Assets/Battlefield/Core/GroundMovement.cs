@@ -16,6 +16,7 @@ namespace AlphaStrike.Battlefield
         internal static bool CanOccupy(Tile tile, UnitProfile profile)
         {
             if (profile?.IsVtol == true) return VtolRoutes.SafeLanding(tile, profile);
+            if (profile?.IsInfantry == true) return tile.BuildingHeight == 0 && WaterDepth(tile, profile) == 0;
             var motive = profile?.Motive ?? GroundMotive.Mech;
             if (tile.TerrainId == "woods" && motive is GroundMotive.Wheeled or GroundMotive.Hover ||
                 tile.TerrainId == "rough" && motive == GroundMotive.Wheeled) return false;
@@ -30,19 +31,20 @@ namespace AlphaStrike.Battlefield
         {
             inches = 0;
             if (profile?.IsVtol == true) return false;
-            bool vehicle = profile?.IsVehicle == true;
+            bool limitedSlope = profile?.IsVehicle == true || profile?.IsInfantry == true;
             long rise = Math.Abs((long)Level(to, profile) - Level(from, profile));
-            if (rise > (vehicle ? 1 : 2) || !CanOccupy(to, profile)) return false;
+            if (rise > (limitedSlope ? 1 : 2) || !CanOccupy(to, profile)) return false;
             int depth = WaterDepth(to, profile);
             int rate = to.TerrainId switch
             {
                 "clear" => profile?.Kind == UnitKind.SupportVehicle && profile.Motive == GroundMotive.Wheeled && !profile.HasAbility("ORO") ? 2 : 1,
+                "woods" when profile?.IsInfantry == true => 1,
                 "woods" or "rough" => 2,
                 "water" => depth == 0 ? 1 : depth == 1 ? 2 : 4,
                 _ => 0
             };
             if (rate == 0) return false;
-            inches = 2 * rate + (vehicle ? 4 : 2) * (int)rise;
+            inches = 2 * rate + (limitedSlope ? 4 : 2) * (int)rise;
             return true;
         }
 

@@ -160,7 +160,9 @@ namespace AlphaStrike.Battlefield
             preview = default;
             if (!IsCombatAttacker(attacker) || target == null || !roster.Owns(target) || attacker.Definition.Profile == null)
                 return false;
-            var kind = attacker.Definition.Profile.HasAbility("MEL") ? PhysicalAttackIntent.Mel : PhysicalAttackIntent.Standard;
+            var profile = attacker.Definition.Profile;
+            var kind = profile.IsInfantry ? PhysicalAttackIntent.AntiMech :
+                profile.HasAbility("MEL") ? PhysicalAttackIntent.Mel : PhysicalAttackIntent.Standard;
             return PhysicalCombat.TryPreview(roster.Map, attacker, target, kind, attacker.Position, attacker.Facing, 0, out preview);
         }
 
@@ -366,9 +368,15 @@ namespace AlphaStrike.Battlefield
         private void ApplyHeat()
         {
             var fire = new Dictionary<UnitState, int>();
+            var incomingHeat = new Dictionary<UnitState, int>();
             foreach (var result in results)
             {
                 var attack = result.Declaration;
+                if (result.TargetHeat > 0)
+                {
+                    incomingHeat.TryGetValue(attack.Target, out int prior);
+                    incomingHeat[attack.Target] = Math.Min(2, prior + result.TargetHeat);
+                }
                 if (attack.Physical.HasValue) continue;
                 fire.TryGetValue(attack.Attacker, out int used);
                 fire[attack.Attacker] = used + attack.Overheat;
@@ -386,9 +394,11 @@ namespace AlphaStrike.Battlefield
                     int cooling = GroundMovement.WaterDepth(tile, unit.Definition.Profile) > 0 ? 1 : 0;
                     heat = Math.Clamp(old + overheat + engine - cooling, 0, (int)HeatStage.Shutdown);
                 }
+                incomingHeat.TryGetValue(unit, out int appliedHeat);
+                heat = Math.Min((int)HeatStage.Shutdown, heat + appliedHeat);
                 unit.UpdateReadout(unit.Readout.Armor, unit.Readout.Structure, (HeatStage)heat);
-                if (heat != old || overheat > 0 || engine > 0)
-                    Logged?.Invoke($"{BattleDamage.Name(unit)} heat {old} → {heat} (OV {overheat}, engine {engine})." +
+                if (heat != old || overheat > 0 || engine > 0 || appliedHeat > 0)
+                    Logged?.Invoke($"{BattleDamage.Name(unit)} heat {old} → {heat} (OV {overheat}, engine {engine}, external {appliedHeat})." +
                         (heat == 4 ? " Shutdown." : old == 4 ? " Restarted." : ""));
             }
         }
@@ -428,9 +438,10 @@ namespace AlphaStrike.Battlefield
             string hull = result.HullSave is { } save ? $" | hull save {save.First}+{save.Second}" : "";
             string selfChecks = result.SelfChecks != CriticalTrigger.None ? $" | self checks {result.SelfChecks}" : "";
             if (result.SelfHullSave is { } selfSave) selfChecks += $" | self hull save {selfSave.First}+{selfSave.Second}";
+            string heat = result.TargetHeat > 0 ? $" | heat {result.TargetHeat}" : "";
             string shared = result.SharedPilotDie.HasValue ? $" | pilot die {result.SharedPilotDie}" : "";
             Logged?.Invoke($"{attack.Attacker.Team} {attack.Attacker.Definition.DisplayName} → {target} ({kind}, TN {result.TargetNumber}){shared}\n" +
-                $"{string.Join(", ", dice)}{minimal}{flak}{hull} | damage {result.TargetDamage}, self {result.SelfDamage} | checks {result.Checks}{selfChecks}{cover}");
+                $"{string.Join(", ", dice)}{minimal}{flak}{hull}{heat} | damage {result.TargetDamage}, self {result.SelfDamage} | checks {result.Checks}{selfChecks}{cover}");
         }
 
         private int CombatD6()

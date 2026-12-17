@@ -37,7 +37,7 @@ namespace AlphaStrike.Battlefield
         private readonly Func<BattleAction, string> reason;
         private readonly Func<BattleAction, bool> execute;
         private readonly Func<BattleAction, bool> selectedAction;
-        private bool jumpVisible, physicalVisible, actingUnitSelected;
+        private bool jumpVisible, physicalVisible, groundVisible, chargeVisible, dfaVisible, actingUnitSelected;
         private readonly RectTransform root;
         private readonly Action<string> explain;
         private TurnPhase phase;
@@ -114,13 +114,18 @@ namespace AlphaStrike.Battlefield
             root.gameObject.SetActive(count > 0);
         }
 
-        internal void Refresh(TurnPhase value, bool canJump, bool canMelee, bool show)
+        internal void Refresh(TurnPhase value, bool canJump, bool canMelee, bool show,
+            bool ground, bool charge, bool dfa, bool antiMech)
         {
-            if (phase != value || jumpVisible != canJump || physicalVisible != canMelee || actingUnitSelected != show)
+            if (phase != value || jumpVisible != canJump || physicalVisible != canMelee || actingUnitSelected != show ||
+                groundVisible != ground || chargeVisible != charge || dfaVisible != dfa)
             {
                 phase = value;
                 jumpVisible = canJump;
                 physicalVisible = canMelee;
+                groundVisible = ground;
+                chargeVisible = charge;
+                dfaVisible = dfa;
                 actingUnitSelected = show;
                 Layout();
             }
@@ -133,7 +138,8 @@ namespace AlphaStrike.Battlefield
                 glyphs[i].color = unavailable != null ? new Color(1, 1, 1, 0.38f) : selected ? HudWidgets.Amber : Color.white;
                 buttons[i].targetGraphic.color = selected && unavailable == null ?
                     Color.Lerp(HudWidgets.Background, HudWidgets.Amber, 0.15f) : HudWidgets.Background;
-                hints[i].Explanation = unavailable ?? item.Tip;
+                hints[i].Explanation = unavailable ?? (antiMech && item.Id == BattleAction.Physical
+                    ? "Anti-Mech (V) — attack a ground unit in contact." : item.Tip);
             }
         }
 
@@ -145,8 +151,15 @@ namespace AlphaStrike.Battlefield
         }
 
         private bool Visible(Definition item) => actingUnitSelected && item.Phase == phase &&
-            (jumpVisible || (item.Id != BattleAction.Jump && item.Id != BattleAction.Dfa)) &&
-            (physicalVisible || item.Id != BattleAction.Physical);
+            (item.Id switch
+            {
+                BattleAction.Jump => jumpVisible,
+                BattleAction.Ground or BattleAction.Sprint => groundVisible,
+                BattleAction.Charge => chargeVisible,
+                BattleAction.Dfa => dfaVisible,
+                BattleAction.Physical => physicalVisible,
+                _ => true
+            });
 
         private bool Activate(Definition item, bool showReason)
         {
