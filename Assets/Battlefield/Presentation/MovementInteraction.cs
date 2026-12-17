@@ -72,7 +72,7 @@ namespace AlphaStrike.Battlefield
         internal void ChangeAltitude(int delta)
         {
             if (!Active || !plan.IsFlight || animation.Busy) return;
-            if (plan.SetFlightAltitude(plan.FlightLevel + delta)) Refresh();
+            if (plan.SetFlightAltitude(plan.NextFlightLevel(delta))) Refresh();
         }
 
         internal bool PreviewContact(UnitState target) => ContactPending &&

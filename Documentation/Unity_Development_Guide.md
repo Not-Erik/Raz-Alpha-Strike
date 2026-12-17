@@ -310,3 +310,7 @@ With the main Editor open, run Pipeline recompile and the Edit/Play Mode tests f
 Open Menu > Mixed ground scenario and finish Movement. Select the tracked tank, industrial Mech, hover scout or Bay Carrier and click a target. Use the weapon button in the existing attack panel to cycle legal profiles. Check the spotter label and line for Indirect Fire. The tracked tank has HT and FLK, and the Omni proxy has AMS and BRA. Change the next battle's attack method in Menu, start a new mixed scenario and use HT/FLK buttons to change the point allocation on an eligible shot. Space or the check confirms and the existing Log records resolution. Optional ammunition is pre-equipped on fixtures and available in Standard/MAR.
 
 Run Pipeline recompile and Edit/Play Mode tests filtered to AlphaStrike.Battlefield. Build StandaloneWindows64 to D:/UnityDev/AlphaStrike-Artifacts/Phase2E5/AlphaStrike.exe.
+
+### Phase 2E.5 VTOL Hold and airlift check
+
+In the mixed scenario, select a VTOL and press 4 for Hold. Adjust altitude with −/+ or leave it unchanged. Press 4 again or Space to confirm in the current hex. For airlift testing, select either passenger beside VTL-LFT and use Load (7) before the carrier moves. Fly, then move or hold the carrier on a later turn. The battle armor can exit from a hover. Land to unload the rifle team. Click a highlighted hex and use Unload (8) to cycle passengers when applicable.

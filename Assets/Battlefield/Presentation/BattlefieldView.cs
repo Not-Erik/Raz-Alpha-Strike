@@ -816,7 +816,7 @@ namespace AlphaStrike.Battlefield
             if (action == BattleAction.Hold && units.Selected?.State.Definition.Profile?.IsVtol == true &&
                 units.Selected.State.ExternalPassenger == null)
             {
-                if (movement.VerticalOnly) return true;
+                if (movement.VerticalOnly) return CombatShortcut(false);
                 movement.Cancel();
                 ClearShot();
                 movement.Begin(map, verticalOnly: true);

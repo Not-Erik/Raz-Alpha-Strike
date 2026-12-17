@@ -27,7 +27,7 @@ namespace AlphaStrike.Battlefield
         public FlightStep? FlightDestination => IsFlight ? lockedFlight[^1] : null;
         public int? FlightAltitude { get; private set; }
         public int FlightLevel => FlightAltitude ?? (FlightDestination is { } step ? VtolRoutes.Surface(map[step.Hex]) : 0);
-        public bool CrashLanding => FlightDestination is { Altitude: null } step && !VtolRoutes.SafeLanding(map[step.Hex], Unit.Definition.Profile);
+        public bool CrashLanding => WaypointCount > 0 && FlightDestination is { Altitude: null } step && !VtolRoutes.SafeLanding(map[step.Hex], Unit.Definition.Profile);
 
         private int FlightBudget => Mode == MovementMode.Ground && history.Count == 0 ? Math.Max(2, Remaining) : Remaining;
 
@@ -36,9 +36,16 @@ namespace AlphaStrike.Battlefield
             if (!Active || !IsFlight || ChoosingFacing || (CrashLanding && !VerticalOnly)) return false;
             var at = VerticalOnly ? lockedFlight[0] : lockedFlight[^1];
             int surface = VtolRoutes.Surface(map[at.Hex]);
-            if (VerticalOnly && altitude < surface) return false;
-            int budget = VerticalOnly ? Math.Max(2, allowance) : FlightBudget;
-            return !altitude.HasValue || Math.Abs((long)altitude.Value - (at.Altitude ?? surface)) <= budget / 2;
+            if (!VerticalOnly)
+                return !altitude.HasValue || Math.Abs((long)altitude.Value - (at.Altitude ?? surface)) <= FlightBudget / 2;
+            if (altitude < surface) return false;
+            var tile = map[at.Hex];
+            bool landing = !altitude.HasValue || altitude == surface;
+            var destination = new FlightStep(at.Hex, landing ? null : altitude);
+            return destination.Equals(at) ||
+                (at.Altitude.HasValue || VtolRoutes.SafeLanding(tile, Unit.Definition.Profile)) &&
+                (landing ? tile.BuildingHeight == 0 : altitude > VtolRoutes.Clearance(tile)) &&
+                Math.Abs((long)(altitude ?? surface) - (at.Altitude ?? surface)) <= Math.Max(2, allowance) / 2;
         }
 
         public bool SetFlightAltitude(int? altitude)
@@ -47,6 +54,17 @@ namespace AlphaStrike.Battlefield
             if (VerticalOnly && WaypointCount > 0) Undo();
             FlightAltitude = altitude;
             return true;
+        }
+
+        public int NextFlightLevel(int direction)
+        {
+            int next = FlightLevel + direction;
+            if (VerticalOnly && direction < 0)
+            {
+                var tile = map[Unit.Position];
+                if (next <= VtolRoutes.Clearance(tile)) return VtolRoutes.Surface(tile);
+            }
+            return next;
         }
 
         public bool MatchesDestination(Hex hex) => hex.Equals(Destination) &&
@@ -193,7 +211,9 @@ namespace AlphaStrike.Battlefield
 
         public bool LockDestination()
         {
-            if (!Active || ChoosingFacing || AttackIntent != PhysicalAttackIntent.None || ((Dismounting || Mode != MovementMode.Ground) && locked.Count == 1)) return false;
+            if (!Active || ChoosingFacing || AttackIntent != PhysicalAttackIntent.None ||
+                (VerticalOnly && !MatchesDestination(Unit.Position)) ||
+                ((Dismounting || Mode != MovementMode.Ground) && locked.Count == 1)) return false;
             ChoosingFacing = true;
             return true;
         }

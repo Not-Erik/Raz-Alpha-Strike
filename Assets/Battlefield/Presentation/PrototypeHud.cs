@@ -826,13 +826,15 @@ namespace AlphaStrike.Battlefield
             bool visible = plan?.IsFlight == true;
             flightBar.gameObject.SetActive(visible);
             if (!visible) return;
-            string mode = plan.IsLandingDestination(hover ?? plan.Destination) ? "Land" : $"Level {plan.FlightLevel}";
+            bool unchangedHold = plan.VerticalOnly && plan.WaypointCount == 0 && plan.MatchesDestination(plan.Unit.Position);
+            string mode = unchangedHold ? (plan.Unit.Airborne ? $"Hold level {plan.FlightLevel}" : "Hold landed") :
+                plan.IsLandingDestination(hover ?? plan.Destination) ? "Land" : $"Level {plan.FlightLevel}";
             bool unsafeLanding = hover.HasValue ? plan.IsUnsafeFlightLanding(hover.Value) : plan.CrashLanding;
             int cost = hover.HasValue ? plan.FlightCost(hover.Value) : plan.LockedCost;
             flightCaption.text = $"{(unsafeLanding ? "Crash landing" : mode)} · {cost}″";
             flightCaption.color = unsafeLanding ? HudWidgets.Damage : Amber;
-            flightDown.interactable = plan.CanSetFlightAltitude(plan.FlightLevel - 1);
-            flightUp.interactable = plan.CanSetFlightAltitude(plan.FlightLevel + 1);
+            flightDown.interactable = plan.NextFlightLevel(-1) != plan.FlightLevel && plan.CanSetFlightAltitude(plan.NextFlightLevel(-1));
+            flightUp.interactable = plan.CanSetFlightAltitude(plan.NextFlightLevel(1));
         }
 
         private void LayoutFlightControls()

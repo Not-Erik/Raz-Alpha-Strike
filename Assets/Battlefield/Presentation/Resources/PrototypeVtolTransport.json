@@ -1,0 +1,27 @@
+{
+  "pv": 0,
+  "skill": 4,
+  "id": "vtol-transport-test",
+  "name": "VTOL Test Airlift",
+  "variant": "VTL-LFT",
+  "kind": 3,
+  "motive": 4,
+  "groundMove": 12,
+  "size": 2,
+  "tmm": 2,
+  "shortDamage": "1",
+  "mediumDamage": "0",
+  "longDamage": "0",
+  "armor": 3,
+  "structure": 2,
+  "sua": [
+    {
+      "code": "IT7",
+      "explanation": "Seven internal transport points. Boards only while landed."
+    },
+    {
+      "code": "AFC",
+      "explanation": "Advanced fire control."
+    }
+  ]
+}

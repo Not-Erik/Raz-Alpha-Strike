@@ -121,7 +121,7 @@ Ground, optional Sprint and Hold use the shared planner for tracked, wheeled and
 | CT | AS:CE pp. 39, 84; v7.02 p. 17 | Prebattle non-Mech CT-to-IT conversion at half the tonnage. Unconverted capacity retained. Packaged payloads and logistics remain deferred. |
 | MEC / XMEC / OMNI | AS:CE pp. 38–39, 48–49, 78, 86 and corrected p. 200; v7.02 pp. 4–6 | Single external squad, OMNI gate for MEC, non-OMNI XMEC movement penalty, no airborne transport while mounted, hit diversion and emergency evacuation. |
 | PAR | AS:CE p. 38; v7.02 p. 4 and corrected p. 200 | Airborne ground transport drop eligibility and modifier. Optional Dropping Troops remains deferred. |
-| Load / Unload / Finish unloading | Movement, AS:CE pp. 38–39; v7.02 pp. 4–6 | Keys 7/8/9. Repeat Load to cycle compatible bays. Repeat Unload to cycle deployable passengers. Ending the unload window returns control to normal activation order. |
+| Load / Unload / Finish unloading | Movement, AS:CE pp. 38–39; v7.02 pp. 4–6 | Keys 7/8/9. Repeat Load to cycle compatible bays. Repeat Unload to cycle deployable passengers. Ending the unload window returns control to normal activation order. The VTOL airlift boards while landed and can deploy its jump-capable BA while airborne. |
 
 See [Rules Reference](Rules_Reference.md#phase-2e4-ground-transport) for the hex adapter and damage grouping.
 

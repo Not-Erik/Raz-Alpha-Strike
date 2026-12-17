@@ -23,7 +23,7 @@ namespace AlphaStrike.Battlefield
             new(BattleAction.Ground, TurnPhase.Movement, 1, "Ground — plan terrain-costed waypoints."),
             new(BattleAction.Sprint, TurnPhase.Movement, 2, "Sprint — 1.5× ground MV, rounded up. No attacks or other actions."),
             new(BattleAction.Jump, TurnPhase.Movement, 3, "Jump — choose a legal landing directly."),
-            new(BattleAction.Hold, TurnPhase.Movement, 4, "Hold — stay in place. VTOLs can adjust altitude before confirming."),
+            new(BattleAction.Hold, TurnPhase.Movement, 4, "Hold — stay in place. VTOLs can adjust altitude in place, then confirm with Hold again or Space."),
             new(BattleAction.Charge, TurnPhase.Movement, 5, "Charge (V with Ground). Choose a reachable contact hex, then an enemy."),
             new(BattleAction.Dfa, TurnPhase.Movement, 6, "DFA (V with Jump). Choose a reachable contact hex, then an enemy."),
             new(BattleAction.Load, TurnPhase.Movement, 7, "Load. Press again to cycle available bays."),

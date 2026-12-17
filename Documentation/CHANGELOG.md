@@ -131,3 +131,7 @@ Added IT/CAR and MT capacity, CT prebattle conversion, and one external MEC/XMEC
 ## 2026-12-17 - Phase 2E.5 offensive and defensive SUAs
 
 Added HT and exclusive point assignments, indirect fire and spotter timing, separate profiles and equipped ammunition, and armor, interception, critical and physical modifiers. Updated damage odds, the existing attack panel, readouts, combat log and mixed fixtures. Standard remains the default. The owner approved applying MAR HT designations with the existing shared pilot die in Dual-Factor.
+
+### Phase 2E.5 VTOL Hold and transport validation
+
+VTOL Hold now confirms an unchanged hover or landed hold in place and consistently previews legal vertical endpoints. Added a mixed-scenario IT7 carrier, CAR3 rifle team and CAR4 jump-capable battle armor. Tests exercise boarding, takeoff and flight, airborne drop, landing and ground unloading, as well as capacity, timing, and destruction of internal passengers.

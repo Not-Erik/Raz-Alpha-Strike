@@ -78,6 +78,9 @@ namespace AlphaStrike.Battlefield
                 Place(9, 10, 11, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeBattleArmor"));
                 Place(9, 9, 10, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeTransport"));
                 Place(10, 11, 13, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeOmni"));
+                Place(3, 3, 14, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeVtolTransport"));
+                Place(3, 2, 16, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeVtolPassenger"));
+                Place(4, 3, 18, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeVtolBattleArmor"));
                 return;
             }
 

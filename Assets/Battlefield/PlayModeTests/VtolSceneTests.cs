@@ -97,6 +97,121 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
+        public IEnumerator HoldConfirmsUnchangedLandedAndAirborneStates()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            Click("Menu");
+            Click("Mixed ground scenario");
+            yield return null;
+
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
+            var scout = pieces.Single(piece => piece.State.Definition.Id == "vtol-test");
+            var utility = pieces.Single(piece => piece.State.Definition.Id == "vtol-support-test");
+            var origin = scout.State.Position;
+            view.SelectUnit(scout, 1);
+            Assert.That(view.Hud.PressAction(4), Is.True);
+            Assert.That(GameObject.Find("Altitude readout").GetComponent<Text>().text, Does.Contain("Hold landed"));
+            Assert.That(view.Hud.PressAction(4), Is.True);
+            Assert.That(scout.State.Position, Is.EqualTo(origin));
+            Assert.That(scout.State.Altitude, Is.Null);
+            Assert.That(scout.State.HasActed, Is.True);
+
+            origin = utility.State.Position;
+            view.SelectUnit(utility, 2);
+            Assert.That(view.Hud.PressAction(4), Is.True);
+            Assert.That(GameObject.Find("Altitude readout").GetComponent<Text>().text, Does.Contain("Hold level 3"));
+            Assert.That(view.CombatShortcut(false), Is.True);
+            Assert.That(utility.State.Position, Is.EqualTo(origin));
+            Assert.That(utility.State.Altitude, Is.EqualTo(3));
+            Assert.That(utility.State.HasActed, Is.True);
+            Assert.That(utility.State.UsedVtolMovement, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator MixedAirliftBoardsFliesDropsArmorAndLandsToUnloadInfantry()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            Click("Menu");
+            Click("Mixed ground scenario");
+            yield return null;
+
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
+            var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
+            var carrier = pieces.Single(piece => piece.State.Definition.Id == "vtol-transport-test");
+            var infantry = pieces.Single(piece => piece.State.Definition.Id == "vtol-infantry-test");
+            var armor = pieces.Single(piece => piece.State.Definition.Id == "vtol-armor-test");
+            var origin = carrier.State.Position;
+            var aim = Camera.main.WorldToScreenPoint(carrier.transform.position + Vector3.up * 0.4f);
+
+            view.SelectUnit(infantry, 1);
+            Assert.That(view.Hud.PressAction(7), Is.True);
+            view.PressBoard(aim, 1, 2);
+            Assert.That(infantry.State.Carrier, Is.SameAs(carrier.State));
+            Assert.That(view.CombatShortcut(true), Is.True);
+
+            view.SelectUnit(armor, 3);
+            Assert.That(view.Hud.PressAction(7), Is.True);
+            view.PressBoard(aim, 1, 4);
+            Assert.That(armor.State.Carrier, Is.SameAs(carrier.State));
+            Assert.That(carrier.State.UsedInfantryCapacity, Is.EqualTo(7));
+            Assert.That(view.CombatShortcut(true), Is.True);
+
+            view.SelectUnit(carrier, 5);
+            var destination = carrier.State.Position.Neighbor(HexDirection.North);
+            Assert.That(view.Movement.Plan.IsReachable(destination), Is.True);
+            view.Movement.Press(destination, Vector2.zero, 1, false);
+            Assert.That(view.CombatShortcut(false), Is.True);
+            Assert.That(carrier.State.Position, Is.EqualTo(destination));
+            Assert.That(carrier.State.Altitude, Is.EqualTo(1));
+            Assert.That(view.Hud.PressAction(8), Is.False);
+
+            NextAlliedMovement(view, pieces.Length, 2);
+
+            view.SelectUnit(carrier, 6);
+            Assert.That(view.Hud.PressAction(4), Is.True);
+            Assert.That(view.CombatShortcut(false), Is.True);
+            Assert.That(view.Hud.PressAction(8), Is.True);
+            var map = BattlefieldMap.CreateGroundFixture();
+            var exit = destination.Neighbor(HexDirection.NorthEast);
+            var landing = Camera.main.WorldToScreenPoint(MovementOverlay.Position(map, exit, BattlefieldView.ElevationStep));
+            view.PressBoard(landing, 1, 7);
+            Assert.That(armor.State.Position, Is.EqualTo(exit));
+            Assert.That(armor.gameObject.activeSelf, Is.True);
+            Assert.That(armor.State.DroppedThisTurn, Is.True);
+            Assert.That(infantry.State.Carrier, Is.SameAs(carrier.State));
+
+            NextAlliedMovement(view, pieces.Length, 3);
+            view.SelectUnit(carrier, 8);
+            Assert.That(view.Hud.PressAction(4), Is.True);
+            Click("Lower altitude");
+            Assert.That(view.Hud.PressAction(4), Is.True);
+            Assert.That(carrier.State.Altitude, Is.Null);
+            Assert.That(carrier.State.Position, Is.EqualTo(destination));
+            Assert.That(view.Hud.PressAction(8), Is.True);
+            var groundExit = Camera.main.WorldToScreenPoint(MovementOverlay.Position(map, origin, BattlefieldView.ElevationStep));
+            view.PressBoard(groundExit, 1, 9);
+            Assert.That(infantry.State.Position, Is.EqualTo(origin));
+            Assert.That(infantry.State.Carrier, Is.Null);
+            Assert.That(infantry.gameObject.activeSelf, Is.True);
+            Assert.That(view.Movement.Plan.Remaining, Is.EqualTo(3));
+        }
+
+        private static void NextAlliedMovement(BattlefieldView view, int count, int turn)
+        {
+            var phase = GameObject.Find("Turn and phase").GetComponent<Text>();
+            for (int i = 0; i < 2 * count && !phase.text.Contains("End"); i++)
+                Assert.That(view.CombatShortcut(true), Is.True);
+            Assert.That(phase.text, Does.Contain("End"));
+            var phaseAction = Object.FindObjectsByType<Button>(FindObjectsInactive.Include)
+                .Single(button => button.name == "Phase action");
+            for (int step = 0; step < 3; step++) phaseAction.onClick.Invoke();
+            Assert.That(phase.text, Does.Contain($"Turn {turn} / Movement"));
+            if (!phase.text.Split('\n')[0].Contains("Allied")) Assert.That(view.CombatShortcut(true), Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator SelectingTheAirborneModelDrawsItsActualAttackLine()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
@@ -105,7 +220,7 @@ namespace AlphaStrike.Battlefield
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             view.Animation.Speed = PlaybackSpeed.Instant;
-            for (int slot = 0; slot < 12; slot++) Assert.That(view.CombatShortcut(true), Is.True);
+            for (int slot = 0; slot < 15; slot++) Assert.That(view.CombatShortcut(true), Is.True);
             var utility = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None)
                 .Single(piece => piece.State.Definition.Id == "vtol-support-test");
             var model = utility.transform.Find("Model pivot");
@@ -128,7 +243,7 @@ namespace AlphaStrike.Battlefield
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             view.Animation.Speed = PlaybackSpeed.Instant;
-            for (int slot = 0; slot < 12; slot++) Assert.That(view.CombatShortcut(true), Is.True);
+            for (int slot = 0; slot < 15; slot++) Assert.That(view.CombatShortcut(true), Is.True);
             var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
             view.SelectUnit(pieces.Single(piece => piece.State.Definition.Id == "ground-tracked"), 5);
             var utility = pieces.Single(piece => piece.State.Definition.Id == "vtol-support-test");

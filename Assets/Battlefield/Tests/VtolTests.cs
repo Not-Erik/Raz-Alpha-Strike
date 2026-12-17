@@ -94,6 +94,47 @@ namespace AlphaStrike.Battlefield
             Assert.That(craft.UsedVtolMovement, Is.True);
         }
 
+        [TestCase(null)]
+        [TestCase(4)]
+        public void HoldWithoutAltitudeChangeKeepsTheHexAndFlightStatus(int? altitude)
+        {
+            var map = BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 2));
+            var roster = new UnitRoster(map);
+            roster.TryPlace(Vtol(6), Team.Allied, Start, HexDirection.North, out var craft, altitude: altitude);
+            var plan = roster.BeginMovement(craft, verticalOnly: true);
+            Assert.That(plan.MatchesDestination(Start), Is.True);
+            Assert.That(plan.IsReachable(North), Is.False);
+            Assert.That(plan.LockDestination(), Is.True);
+            Assert.That(plan.Confirm(craft.Facing), Is.True);
+            Assert.That(craft.Position, Is.EqualTo(Start));
+            Assert.That(craft.Altitude, Is.EqualTo(altitude));
+            Assert.That(craft.Movement, Is.EqualTo(MovementMode.Standstill));
+            Assert.That(craft.UsedVtolMovement, Is.False);
+        }
+
+        [Test]
+        public void HoldAboveWoodsOffersAFullPricedCrashLandingInsteadOfAnInvalidHoverLevel()
+        {
+            var map = BattlefieldMap.Create(MapSize.Small, _ => new Tile("woods", 0));
+            var roster = new UnitRoster(map);
+            roster.TryPlace(Vtol(6), Team.Allied, Start, HexDirection.North, out var craft, altitude: 3);
+            var turn = new BattleTurn(roster, new Queue<int>(new[] { 1, 1, 6, 6 }).Dequeue);
+            turn.RollInitiative();
+            var plan = roster.BeginMovement(craft, verticalOnly: true);
+            Assert.That(plan.SetFlightAltitude(2), Is.False);
+            Assert.That(plan.NextFlightLevel(-1), Is.Zero);
+            Assert.That(plan.SetFlightAltitude(0), Is.True);
+            Assert.That(plan.LockDestination(), Is.False);
+            Assert.That(plan.LockWaypoint(Start), Is.True);
+            Assert.That(plan.LockedCost, Is.EqualTo(6));
+            Assert.That(plan.CrashLanding, Is.True);
+            Assert.That(plan.LockDestination(), Is.True);
+            Assert.That(plan.Confirm(craft.Facing), Is.True);
+            Assert.That(craft.Airborne, Is.False);
+            Assert.That(craft.GroundMove, Is.Zero);
+            Assert.That(craft.Readout.Armor, Is.EqualTo(3));
+        }
+
         [Test]
         public void OverflightAllowsDifferentLevelsAndRejectsOccupiedEndpoints()
         {

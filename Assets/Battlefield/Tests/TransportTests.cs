@@ -140,6 +140,99 @@ namespace AlphaStrike.Battlefield
             Assert.That(turn.Phase, Is.EqualTo(TurnPhase.Combat));
         }
 
+        [Test]
+        public void VtolLiftUsesExactCapacityAndDropsOnlyJumpCapablePassengersBeforeLanding()
+        {
+            var (roster, turn) = Battle();
+            var carrier = Place(roster, Profile(UnitKind.CombatVehicle, GroundMotive.Vtol, 10, 0, 4, 4,
+                new[] { "IT7" }), Bay);
+            var infantry = Place(roster, Infantry(6, "CAR3"), Door);
+            var armor = Place(roster, Armor("XMEC"), Exit);
+            var extra = Place(roster, Infantry(6, "CAR1"), Bay.Neighbor(HexDirection.SouthEast));
+            turn.RollInitiative();
+
+            Assert.That(turn.Embark(roster.BeginMovement(infantry), carrier, TransportBay.Infantry), Is.True);
+            Assert.That(turn.Embark(roster.BeginMovement(armor, MovementMode.Jump), carrier, TransportBay.Infantry), Is.True);
+            Assert.That(carrier.UsedInfantryCapacity, Is.EqualTo(7));
+            Assert.That(turn.CanEmbark(roster.BeginMovement(extra), carrier, TransportBay.Infantry), Is.False);
+            var flight = roster.BeginMovement(carrier);
+            Assert.That(flight.LockWaypoint(Door), Is.True);
+            Assert.That(flight.LockedCost, Is.EqualTo(4));
+            Assert.That(flight.LockDestination(), Is.True);
+            Assert.That(flight.Confirm(carrier.Facing), Is.True);
+            Assert.That(carrier.Altitude, Is.EqualTo(1));
+            Assert.That(turn.DismountCarrier, Is.Null);
+            Assert.That(turn.Hold(extra), Is.True);
+            NextTurn(turn);
+
+            Assert.That(turn.CanEmbark(roster.BeginMovement(extra), carrier, TransportBay.Infantry), Is.False);
+            Assert.That(turn.Hold(carrier), Is.True);
+            Assert.That(turn.CanDisembark(infantry, Bay), Is.False);
+            Assert.That(turn.Disembark(armor, Bay), Is.True);
+            Assert.That(armor.DroppedThisTurn, Is.True);
+            Assert.That(turn.CanMove(armor), Is.False);
+            Assert.That(carrier.UsedInfantryCapacity, Is.EqualTo(3));
+            Assert.That(turn.Hold(extra), Is.True);
+            NextTurn(turn);
+
+            var landing = roster.BeginMovement(carrier, verticalOnly: true);
+            Assert.That(landing.SetFlightAltitude(0), Is.True);
+            Assert.That(landing.LockWaypoint(Door), Is.True);
+            Assert.That(landing.LockedCost, Is.EqualTo(2));
+            Assert.That(landing.LockDestination(), Is.True);
+            Assert.That(landing.Confirm(carrier.Facing), Is.True);
+            Assert.That(carrier.Airborne, Is.False);
+            Assert.That(turn.Disembark(infantry, Approach), Is.True);
+            Assert.That(infantry.DroppedThisTurn, Is.False);
+            Assert.That(roster.BeginMovement(infantry).Remaining, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void AirborneCarrierCannotBoardWithUnusedCapacityAndAnUnspentActivation()
+        {
+            var (roster, turn) = Battle();
+            var carrierDefinition = Profile(UnitKind.CombatVehicle, GroundMotive.Vtol, 10, 0, 4, 4, new[] { "IT7" });
+            Assert.That(roster.TryPlace(carrierDefinition, Team.Allied, Bay, HexDirection.North,
+                out var carrier, altitude: 1), Is.True);
+            var passenger = Place(roster, Infantry(6, "CAR3"), Door);
+            turn.RollInitiative();
+            Assert.That(turn.CanMove(carrier), Is.True);
+            Assert.That(turn.CanEmbark(roster.BeginMovement(passenger), carrier, TransportBay.Infantry), Is.False);
+        }
+
+        [Test]
+        public void AircraftDestructionKillsInternalPassengersAtEnd()
+        {
+            var (roster, turn) = Battle(combat: () => 5);
+            var carrier = Place(roster, Profile(UnitKind.CombatVehicle, GroundMotive.Vtol, 10, 0, 0, 2,
+                new[] { "IT7" }), Bay);
+            var infantry = Place(roster, Infantry(6, "CAR3"), Door);
+            var extra = Place(roster, Armor("XMEC"), Bay.Neighbor(HexDirection.SouthEast));
+            var attacker = Place(roster, Mech(), Exit, Team.Enemy);
+            turn.RollInitiative();
+            Assert.That(turn.Embark(roster.BeginMovement(infantry), carrier, TransportBay.Infantry), Is.True);
+            while (!turn.CanMove(carrier))
+                Assert.That(turn.Hold(attacker), Is.True);
+            var flight = roster.BeginMovement(carrier);
+            Assert.That(flight.LockWaypoint(Bay), Is.True);
+            Assert.That(flight.LockDestination(), Is.True);
+            Assert.That(flight.Confirm(carrier.Facing), Is.True);
+            Assert.That(carrier.Airborne, Is.True);
+            Assert.That(carrier.UsedInfantryCapacity, Is.EqualTo(3));
+            Assert.That(turn.CanEmbark(roster.BeginMovement(extra, MovementMode.Jump), carrier, TransportBay.Infantry), Is.False);
+            while (turn.Phase == TurnPhase.Movement)
+                Assert.That(turn.Hold(turn.ActiveTeam == Team.Allied ? extra : attacker), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(turn.DeclareAttack(attacker, carrier), Is.True);
+            ConsumeCombat(turn);
+            Assert.That(infantry.IsDestroyed, Is.False);
+            Assert.That(turn.AdvanceEnd(), Is.True);
+            Assert.That(carrier.IsDestroyed, Is.True);
+            Assert.That(infantry.IsDestroyed, Is.True);
+            Assert.That(infantry.Carrier, Is.Null);
+            Assert.That(carrier.Passengers, Is.Empty);
+        }
+
         [TestCase(false, 6, false, 0)]
         [TestCase(true, 4, true, 0)]
         [TestCase(true, 6, false, 2)]

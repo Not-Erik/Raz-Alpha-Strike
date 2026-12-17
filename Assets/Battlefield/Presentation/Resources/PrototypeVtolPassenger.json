@@ -1,0 +1,23 @@
+{
+  "pv": 0,
+  "skill": 4,
+  "id": "vtol-infantry-test",
+  "name": "Test Airlift Rifle Team",
+  "variant": "INF-LFT",
+  "kind": 5,
+  "motive": 5,
+  "groundMove": 6,
+  "size": 1,
+  "tmm": 0,
+  "shortDamage": "1",
+  "mediumDamage": "0",
+  "longDamage": "0",
+  "armor": 0,
+  "structure": 3,
+  "sua": [
+    {
+      "code": "CAR3",
+      "explanation": "Requires three internal transport points. Needs a landed carrier to dismount."
+    }
+  ]
+}

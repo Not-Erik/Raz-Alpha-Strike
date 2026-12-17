@@ -1,0 +1,24 @@
+{
+  "pv": 0,
+  "skill": 4,
+  "id": "vtol-armor-test",
+  "name": "Test Airlift Battle Armor",
+  "variant": "BA-LFT",
+  "kind": 6,
+  "motive": 5,
+  "groundMove": 0,
+  "jumpMove": 6,
+  "size": 1,
+  "tmm": 1,
+  "shortDamage": "1",
+  "mediumDamage": "0",
+  "longDamage": "0",
+  "armor": 2,
+  "structure": 2,
+  "sua": [
+    {
+      "code": "CAR4",
+      "explanation": "Requires four internal transport points. May dismount airborne using its jump capability."
+    }
+  ]
+}

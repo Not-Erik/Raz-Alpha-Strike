@@ -20,7 +20,7 @@ namespace AlphaStrike.Battlefield
             yield return null;
 
             var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
-            Assert.That(pieces.Length, Is.EqualTo(12));
+            Assert.That(pieces.Length, Is.EqualTo(15));
             var tank = pieces.First(piece => piece.State.Definition.Profile.Motive == GroundMotive.Tracked &&
                 piece.State.Definition.Transport.Infantry == 0);
             var hover = pieces.Single(piece => piece.State.Definition.Profile.Motive == GroundMotive.Hover);
@@ -79,7 +79,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Action Ground"), Is.Null);
             Assert.That(GameObject.Find("Action Dfa"), Is.Null);
             Assert.That(GameObject.Find("Armor counter"), Is.Not.Null);
-            for (int slot = 1; slot < 12; slot++) Assert.That(view.CombatShortcut(true), Is.True);
+            for (int slot = 1; slot < pieces.Length; slot++) Assert.That(view.CombatShortcut(true), Is.True);
 
             view.SelectUnit(infantry, 3);
             Assert.That(view.ExecuteAction(BattleAction.Physical), Is.True);
@@ -110,7 +110,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.Hud.PressAction(7), Is.False);
 
             var phase = GameObject.Find("Turn and phase").GetComponent<Text>();
-            for (int i = 0; i < 24 && !phase.text.Contains("End"); i++)
+            for (int i = 0; i < 2 * pieces.Length && !phase.text.Contains("End"); i++)
                 Assert.That(view.CombatShortcut(true), Is.True);
             Assert.That(phase.text, Does.Contain("End"));
             var phaseAction = Object.FindObjectsByType<Button>(FindObjectsInactive.Include)
@@ -142,7 +142,7 @@ namespace AlphaStrike.Battlefield
 
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             var phase = GameObject.Find("Turn and phase").GetComponent<Text>();
-            for (int i = 0; i < 12 && phase.text.Contains("Movement"); i++)
+            for (int i = 0; i < 15 && phase.text.Contains("Movement"); i++)
                 Assert.That(view.CombatShortcut(true), Is.True);
             Assert.That(phase.text, Does.Contain("Combat"));
             var tank = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None)
