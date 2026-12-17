@@ -35,6 +35,9 @@ namespace AlphaStrike.Battlefield
             var facing = piece.transform.rotation;
             var basePosition = basePiece.position;
             var feedback = Object.FindAnyObjectByType<CombatFeedback>();
+            var coldLight = piece.transform.Find("Heat light").GetComponent<Light>();
+            Assert.That(coldLight.enabled, Is.False);
+            Assert.That(coldLight.intensity, Is.Zero);
             var flash = GameObject.Find("Impact flash").GetComponent<ParticleSystem>();
             feedback.Play(Resolve(5), piece, null, PlaybackSpeed.Instant);
             Assert.That(flash.particleCount, Is.Zero);
@@ -98,6 +101,12 @@ namespace AlphaStrike.Battlefield
             Assert.That(model.localRotation, Is.EqualTo(Quaternion.identity));
             var properties = new MaterialPropertyBlock();
             model.GetComponentInChildren<MeshRenderer>().GetPropertyBlock(properties);
+            var light = piece.transform.Find("Heat light").GetComponent<Light>();
+            Assert.That(light.enabled, Is.True);
+            Assert.That(light.type, Is.EqualTo(LightType.Point));
+            Assert.That(light.shadows, Is.EqualTo(LightShadows.None));
+            Assert.That(light.intensity, Is.GreaterThan(0));
+            Assert.That(light.color, Is.EqualTo(TacticalUnitCard.HeatColor(HeatStage.Shutdown)));
             var emission = properties.GetColor("_EmissionColor");
             Assert.That(emission.r, Is.GreaterThan(emission.g));
             Assert.That(piece.transform.Find("Team base").GetComponent<MeshRenderer>().sharedMaterial.GetColor("_BaseColor"),
@@ -144,6 +153,7 @@ namespace AlphaStrike.Battlefield
             var instant = pieces.Visuals[1];
             pieces.RemoveDestroyed(animated.State, PlaybackSpeed.Quadruple, ink);
             Assert.That(animated.gameObject.activeSelf, Is.False);
+            Assert.That(animated.transform.Find("Heat light").gameObject.activeInHierarchy, Is.False);
             Assert.That(root.GetComponentsInChildren<ParticleSystem>().Length, Is.EqualTo(4));
             pieces.RemoveDestroyed(instant.State, PlaybackSpeed.Instant, ink);
             Assert.That(instant.gameObject.activeSelf, Is.False);

@@ -13,6 +13,9 @@ namespace AlphaStrike.Battlefield
         private Transform model;
         private Bounds modelBounds;
         private MeshRenderer[] heatRenderers;
+        private Light heatLight;
+        private int litHeatStage = -1;
+        private float heatLightScale;
         private MaterialPropertyBlock heatProperties;
         private Color glow = Color.clear;
         private bool glowInitialized;
@@ -66,6 +69,15 @@ namespace AlphaStrike.Battlefield
             }
 
             if (ghost) return;
+            var lightObject = new GameObject("Heat light");
+            lightObject.transform.SetParent(transform, false);
+            lightObject.transform.localPosition = modelBounds.center;
+            heatLight = lightObject.AddComponent<Light>();
+            heatLight.type = LightType.Point;
+            heatLight.shadows = LightShadows.None;
+            heatLight.range = 2.2f * modelBounds.size.y;
+            heatLightScale = EffectScale * EffectScale;
+            UpdateHeatLight((int)state.Readout.Heat);
             if (body.HasProperty(EmissionColor))
             {
                 heatRenderers = model.GetComponentsInChildren<MeshRenderer>();
@@ -123,10 +135,20 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        private void UpdateHeatLight(int stage)
+        {
+            if (heatLight == null || litHeatStage == stage) return;
+            litHeatStage = stage;
+            heatLight.color = TacticalUnitCard.HeatColor((HeatStage)stage);
+            heatLight.intensity = stage == 0 ? 0 : (0.32f + 0.34f * stage * stage) * heatLightScale;
+            heatLight.enabled = stage > 0;
+        }
+
         private void UpdateHeatGlow()
         {
-            if (heatRenderers == null) return;
             int stage = (int)State.Readout.Heat;
+            UpdateHeatLight(stage);
+            if (heatRenderers == null) return;
             Color target = TacticalUnitCard.HeatColor(State.Readout.Heat) * (stage == 0 ? 0.025f : 0.075f * stage * stage);
             float rate = HeatPlayback == PlaybackSpeed.Double ? 2 : HeatPlayback == PlaybackSpeed.Quadruple ? 4 : 1;
             bool settled = (target - glow).maxColorComponent < 0.001f && (glow - target).maxColorComponent < 0.001f;
