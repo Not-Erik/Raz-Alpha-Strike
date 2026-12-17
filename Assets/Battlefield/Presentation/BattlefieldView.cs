@@ -52,6 +52,7 @@ namespace AlphaStrike.Battlefield
         private AttackPreview? buildingPreview;
         private int overheat;
         private Material explosionInk;
+        private CombatFeedback combatFeedback;
         private UnitPiece tipTarget;
         private UnitState tipAttacker;
         private bool tipPhysical;
@@ -94,6 +95,8 @@ namespace AlphaStrike.Battlefield
             sightLine = line.GetComponent<LineRenderer>();
             sightInk = new Material(Resources.Load<Shader>("MovementInk"));
             explosionInk = new Material(sightInk);
+            combatFeedback = gameObject.AddComponent<CombatFeedback>();
+            combatFeedback.Initialize(explosionInk);
             sightLine.sharedMaterial = sightInk;
             sightLine.positionCount = 2;
             sightLine.textureMode = LineTextureMode.Stretch;
@@ -170,6 +173,9 @@ namespace AlphaStrike.Battlefield
             units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart, nextAttackMethod);
             hud.SetRoster(units.Visuals);
             units.Turn.Logged += hud.RecordEvent;
+            combatFeedback.Clear();
+            units.Turn.AttackResolved += result => combatFeedback.Play(result, units.Find(result.Declaration.Target),
+                units.Find(result.Declaration.Attacker), animation.Speed);
             units.Turn.UnitDestroyed += state => units.RemoveDestroyed(state, animation.Speed, explosionInk);
             hud.HideBattleEnd();
             units.Turn.RollInitiative();

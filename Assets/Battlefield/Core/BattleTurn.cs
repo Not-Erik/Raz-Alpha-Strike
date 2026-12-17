@@ -24,6 +24,7 @@ namespace AlphaStrike.Battlefield
         private readonly BattleDamage damage;
         public BattleConclusion Conclusion { get; private set; }
         public event Action<UnitState> UnitDestroyed;
+        public event Action<AttackResult> AttackResolved;
         private readonly List<AttackResult> results = new();
         private readonly Func<UnitState, bool> eligible;
         private readonly HashSet<UnitState> movers = new();
@@ -299,6 +300,7 @@ namespace AlphaStrike.Battlefield
                 results.Add(result);
                 LogResult(result);
                 damage.Record(result);
+                AttackResolved?.Invoke(result);
             }
             ResolveCombatSide?.Invoke(side, Array.AsReadOnly(batch));
             Logged?.Invoke($"{side} completed combat ({batch.Length} declarations). Effects deferred to End.");

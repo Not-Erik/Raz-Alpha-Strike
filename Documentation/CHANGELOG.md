@@ -88,3 +88,5 @@ Added immediate damage allocation with simultaneous return fire, deferred critic
 ## 2026-12-16 - Phase 2D.1 HUD refinements
 
 Added fixture-only 4/4 durability and OV 2, darker team bases, contextual legal target cycling and inspection-only HUD state. Removed the movement prompt and consolidated Charge/DFA into existing attack previews. Verified BattleMech critical counters and updated tooltips.
+
+Phase 2D.1 combat feedback: Added pooled per-point impacts and model-only miss wobble from resolved combat results. Respects the existing playback speed and leaves destruction playback intact.

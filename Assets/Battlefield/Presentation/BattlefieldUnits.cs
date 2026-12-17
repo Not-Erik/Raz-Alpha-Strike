@@ -153,6 +153,13 @@ namespace AlphaStrike.Battlefield
             visuals.Add(piece);
         }
 
+        internal UnitPiece Find(UnitState state)
+        {
+            foreach (var piece in visuals)
+                if (piece.State == state) return piece;
+            return null;
+        }
+
         internal void Select(UnitPiece unit)
         {
             if (!roster.Select(unit != null ? unit.State : null)) return;

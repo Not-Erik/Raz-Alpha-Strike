@@ -25,6 +25,26 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
+        public IEnumerator MissFeedbackTiltsOnlyTheModelAndRestoresIt()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var piece = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
+            var model = piece.transform.Find("Model pivot");
+            var basePiece = piece.transform.Find("Team base");
+            var facing = piece.transform.rotation;
+            var basePosition = basePiece.position;
+            piece.Wobble(1);
+            var deadline = Time.unscaledTime + 0.2f;
+            while (Quaternion.Angle(model.localRotation, Quaternion.identity) < 0.1f && Time.unscaledTime < deadline)
+                yield return null;
+            Assert.That(Quaternion.Angle(model.localRotation, Quaternion.identity), Is.GreaterThan(0.1f));
+            Assert.That(piece.transform.rotation, Is.EqualTo(facing));
+            Assert.That(basePiece.position, Is.EqualTo(basePosition));
+            yield return new WaitForSecondsRealtime(0.35f);
+            Assert.That(model.localRotation, Is.EqualTo(Quaternion.identity));
+        }
+
+        [UnityTest]
         public IEnumerator DestructionHidesPiecesImmediatelyAndCleansUpParticles()
         {
             var root = new GameObject("Destruction fixture");

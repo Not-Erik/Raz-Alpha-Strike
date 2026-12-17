@@ -10,6 +10,9 @@ namespace AlphaStrike.Battlefield
         private Material selection;
         private Material targetOutline;
         private bool selected;
+        private Transform model;
+        private Bounds modelBounds;
+        private float wobbleStart, wobbleDuration, wobbleSide;
         internal const float BaseHeight = 0.12f;
 
         public UnitState State { get; private set; }
@@ -30,18 +33,24 @@ namespace AlphaStrike.Battlefield
             }
             front = AddMesh("Front indicator", hex, indicator, new Vector3(0, 0.15f, 0.56f), new Vector3(0.13f, 0.03f, 0.13f));
 
+            model = new GameObject("Model pivot").transform;
+            model.SetParent(transform, false);
             if (models == null)
             {
                 float height = 2 * BattlefieldView.ElevationStep;
-                AddMesh("Private model unavailable", hex, body, new Vector3(0, BaseHeight + height, 0), new Vector3(0.32f, height, 0.32f));
+                AddMesh("Private model unavailable", hex, body, new Vector3(0, BaseHeight + height, 0), new Vector3(0.32f, height, 0.32f)).transform.SetParent(model, false);
+                modelBounds = new Bounds(new Vector3(0, BaseHeight + height * 0.5f, 0), new Vector3(0.64f, height, 0.64f));
             }
             else
             {
+                modelBounds = models[0].bounds;
+                modelBounds.center += Vector3.up * BaseHeight;
                 var lod = new LOD[models.Length];
                 float[] thresholds = { 0.22f, 0.10f, 0.045f, 0.001f };
                 for (int i = 0; i < models.Length; i++)
                 {
                     var renderer = AddMesh($"Model LOD{i}", models[i], body, Vector3.up * BaseHeight, Vector3.one);
+                    renderer.transform.SetParent(model, false);
                     lod[i] = new LOD(thresholds[i], new Renderer[] { renderer });
                 }
                 var group = gameObject.AddComponent<LODGroup>();
@@ -60,6 +69,35 @@ namespace AlphaStrike.Battlefield
         {
             for (int i = 0; i < transform.childCount; i++)
                 transform.GetChild(i).gameObject.SetActive(visible);
+        }
+
+        internal Vector3 ImpactPoint(int index)
+        {
+            float Sample(float step) => Mathf.Lerp(0.16f, 0.84f, Mathf.Repeat((index + 1) * step, 1));
+            return model.TransformPoint(modelBounds.min + Vector3.Scale(modelBounds.size,
+                new Vector3(Sample(0.618f), Sample(0.754f), Sample(0.414f))));
+        }
+
+        internal void Wobble(float speed)
+        {
+            if (State.IsDestroyed || State.Readout.Heat == HeatStage.Shutdown ||
+                (State.GroundMove == 0 && State.JumpMove == 0)) return;
+            wobbleStart = Time.unscaledTime;
+            wobbleDuration = 0.32f / speed;
+            wobbleSide = -wobbleSide;
+            if (wobbleSide == 0) wobbleSide = 1;
+        }
+
+        private void LateUpdate()
+        {
+            if (wobbleDuration <= 0) return;
+            float t = Mathf.Clamp01((Time.unscaledTime - wobbleStart) / wobbleDuration);
+            model.localRotation = Quaternion.Euler(0, 0, 5 * wobbleSide * Mathf.Sin(t * 2 * Mathf.PI) * (1 - t));
+            if (t >= 1)
+            {
+                model.localRotation = Quaternion.identity;
+                wobbleDuration = 0;
+            }
         }
 
         internal void Face(HexDirection direction) => transform.localRotation = Quaternion.Euler(0, (int)direction * 60, 0);
