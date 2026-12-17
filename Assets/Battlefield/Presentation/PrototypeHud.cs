@@ -85,8 +85,8 @@ namespace AlphaStrike.Battlefield
             shot = Panel("Attack preview");
             HudWidgets.Anchor(shot, 1, 0);
             shotText = HudWidgets.Label(shot, "Shot details", "", 14);
-            declareShot = HudWidgets.Button(shot, "Declare shot", "Declare", () => combatAction(false), Amber);
-            skipShot = HudWidgets.Button(shot, "Skip shot", "Skip", () => combatAction(true));
+            declareShot = ShotButton("Declare shot", "check", Amber, "Declare (Space)", () => combatAction(false));
+            skipShot = ShotButton("Skip shot", "x", Color.white, "Skip (Shift+Space)", () => combatAction(true));
             shot.gameObject.SetActive(false);
 
             card = new TacticalUnitCard(canvasRect, () => Toggle(Drawer.Information), ShowHint, ShowExplanation);
@@ -165,6 +165,9 @@ namespace AlphaStrike.Battlefield
                     return true;
             return false;
         }
+
+        internal bool IsOverShot(Vector2 position) =>
+            shot.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(shot, position);
 
         internal void SetRoster(IReadOnlyList<UnitPiece> units)
         {
@@ -257,10 +260,15 @@ namespace AlphaStrike.Battlefield
             if (!preview.HasValue) return;
             var p = preview.Value;
             declareShot.interactable = p.Legal;
+            string odds = turn.Method == AttackMethod.Standard ? $"{p.HitChance(turn.Method):P1} hit" :
+                $"{p.DamageChance(turn.Method):P1} deal damage · {p.PointHitChance:P1} per point";
+            string damage = turn.Method == AttackMethod.Standard
+                ? p.Damage.Minimal ? $"{p.MinimumDamageOnHit}–{p.MaximumDamage} (0*)" : p.MaximumDamage.ToString()
+                : $"{p.MinimumDamage(turn.Method)}–{p.MaximumDamage}";
             shotText.text = $"{target}  •  {p.Distance} hex  •  {p.Range}\n" +
                 $"SK {p.Skill}  Att {p.Attacker:+0;-0;0}  Tgt {p.Target:+0;-0;0}  Rng +{p.DistanceModifier}\n" +
                 $"Woods +{p.Woods}  Cover +{p.Cover}  Water +{p.Water}\n" +
-                $"TN {p.Number}  •  {p.HitChance(turn.Method):P1} hit  •  Damage {(p.Damage.Minimal && p.RearBonus == 0 ? "0*" : p.MaximumDamage.ToString())}" +
+                $"TN {p.Number}  •  {odds}  •  Damage {damage}" +
                 (p.Legal ? "" : $"\n{p.Reason}");
         }
 
@@ -320,14 +328,41 @@ namespace AlphaStrike.Battlefield
             recentLog.transform.parent.gameObject.SetActive(events.Count > 0);
         }
 
+        private Button ShotButton(string name, string icon, Color color, string tooltip, Action click)
+        {
+            var button = HudWidgets.Button(shot, name, "", click, label: false);
+            var glyph = HudWidgets.Rect(button.transform, "Icon");
+            HudWidgets.Anchor(glyph, 0.5f, 0.5f);
+            glyph.sizeDelta = new Vector2(22, 22);
+            var image = glyph.gameObject.AddComponent<RawImage>();
+            image.texture = Resources.Load<Texture2D>("Lucide/" + icon);
+            image.color = color;
+            image.raycastTarget = false;
+            var hint = button.gameObject.AddComponent<HudHint>();
+            hint.Show = ShowHint;
+            hint.Explanation = tooltip;
+            return button;
+        }
+
+        internal void ShowPhysicalShot(PhysicalAttackPreview attack, bool confirm)
+        {
+            shot.gameObject.SetActive(true);
+            declareShot.interactable = confirm;
+            shotText.text = $"{attack.Kind}\nTN {attack.Number}  ·  Hit {attack.Hits / 36.0:P1}\nDamage on hit {attack.TargetDamage}\nSelf damage {attack.SelfOnHit} on hit / {attack.SelfOnMiss} on miss";
+        }
+
+        internal void SetShotConfirm(bool canConfirm) => declareShot.interactable = canConfirm;
+
         internal string AttackTip(AttackPreview attack)
         {
-            if (!attack.Legal) return $"TN {attack.Number}  ·  {attack.Reason}";
-            if (turn.Method == AttackMethod.Standard)
-                return $"TN {attack.Number}  ·  Hit {attack.HitChance(turn.Method):P1}\nDamage on hit " +
-                    (attack.Damage.Minimal ? $"{attack.MinimumDamageOnHit}–{attack.MaximumDamage}" : attack.MaximumDamage.ToString());
-            return $"TN {attack.Number}  ·  ≥1 damage {attack.DamageChance(turn.Method):P1}\nPer point hit {attack.PointHitChance:P1}\nPossible damage {attack.MinimumDamage(turn.Method)}–{attack.MaximumDamage}";
+            if (!attack.Legal) return "0.0% · 0 DMG";
+            bool standard = turn.Method == AttackMethod.Standard;
+            return CompactAttack(standard ? attack.HitChance(turn.Method) : attack.DamageChance(turn.Method),
+                standard ? attack.MinimumDamageOnHit : attack.MinimumDamage(turn.Method), attack.MaximumDamage);
         }
+
+        internal static string CompactAttack(double odds, int min, int max) =>
+            $"{odds * 100:F1}% · {(min == max ? max.ToString() : $"{min}–{max}")} DMG";
 
         internal void ShowFloatingAttack(Vector3 screen, string value, float clearancePixels = 28)
         {
@@ -336,7 +371,8 @@ namespace AlphaStrike.Battlefield
             rect.gameObject.SetActive(visible);
             if (!visible) return;
             floatingAttack.text = value;
-            float tipWidth = Mathf.Min(218, width * 0.45f), tipHeight = 66;
+            float tipWidth = Mathf.Min(width - 8, floatingAttack.preferredWidth + 10), tipHeight = 21;
+            HudWidgets.Fill(floatingAttack.rectTransform, 3);
             float x = screen.x / canvas.scaleFactor, y = height - screen.y / canvas.scaleFactor;
             float gap = clearancePixels / canvas.scaleFactor;
             float tipX = x + gap;
@@ -352,7 +388,20 @@ namespace AlphaStrike.Battlefield
                 }
             }
             tipY = Mathf.Clamp(tipY, 4, height - tipHeight - 4);
-            HudWidgets.Place(rect, Mathf.Clamp(tipX, 4, width - tipWidth - 4), tipY, tipWidth, tipHeight);
+            tipX = Mathf.Clamp(tipX, 4, width - tipWidth - 4);
+            var candidate = new Rect(tipX, tipY, tipWidth, tipHeight);
+            if (shot.gameObject.activeSelf)
+            {
+                var panel = new Rect(width + shot.anchoredPosition.x - shot.rect.width,
+                    height - shot.anchoredPosition.y - shot.rect.height, shot.rect.width, shot.rect.height);
+                if (candidate.Overlaps(panel))
+                {
+                    tipY = panel.yMin - tipHeight - 5;
+                    if (tipY < 4) tipX = Mathf.Max(4, panel.xMin - tipWidth - 5);
+                    tipY = Mathf.Max(4, tipY);
+                }
+            }
+            HudWidgets.Place(rect, tipX, tipY, tipWidth, tipHeight);
         }
 
         private RectTransform Panel(string name)

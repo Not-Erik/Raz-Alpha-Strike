@@ -74,3 +74,5 @@ Pipeline passed 81 Edit Mode and 21 Play Mode tests. Windows x64 build succeeded
 ## 2026-12-16 - Phase 2C.1 combat interface and flow
 
 Added a five-entry input-transparent log overlay, exact floating attack odds, and explicit Charge/DFA approach-hex selection. Combat now skips units without legal actions and hands off automatically while resolving queued declarations. The complete Log remains available from Menu.
+
+Phase 2C.1 refinement: Kept both attack previews, reduced the floating preview to odds and damage, and switched detailed panel controls to Lucide icons. Improved action contrast and added pre-confirmation Charge/DFA deselection and mode switching.

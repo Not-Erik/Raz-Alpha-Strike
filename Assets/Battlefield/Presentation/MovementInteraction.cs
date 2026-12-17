@@ -19,6 +19,7 @@ namespace AlphaStrike.Battlefield
         internal bool SetAttackIntent(PhysicalAttackIntent intent)
         {
             if (plan?.SetAttackIntent(intent) != true) return false;
+            ContactTarget = null;
             Refresh();
             return true;
         }

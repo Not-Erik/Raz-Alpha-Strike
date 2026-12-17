@@ -53,6 +53,8 @@ namespace AlphaStrike.Battlefield
         private UnitPiece tipTarget;
         private UnitState tipAttacker;
         private bool tipPhysical;
+        private UnitState weaponAvailabilityActor;
+        private bool weaponAvailable;
         private string tipText;
         private Bounds bounds;
         private Vector3 focus;
@@ -270,10 +272,13 @@ namespace AlphaStrike.Battlefield
             bool overUi = hud.Contains(position);
             var hovered = overUi ? null : Pick(position, out _);
             var hoveredUnit = overUi ? null : PickUnit(position);
-            if (movement.AttackIntent != PhysicalAttackIntent.None)
-                movement.HoverContact(hoveredUnit?.State, hovered);
-            else movement.Hover(hovered, position, overUi);
-            UpdateAttackTip(hoveredUnit);
+            if (!hud.IsOverShot(position))
+            {
+                if (movement.AttackIntent != PhysicalAttackIntent.None)
+                    movement.HoverContact(hoveredUnit?.State, hovered);
+                else movement.Hover(hovered, position, overUi);
+                UpdateAttackTip(hoveredUnit);
+            }
             if (facingPointer == null && !overUi && pointer.press.wasPressedThisFrame)
             {
                 if (PressBoard(position, pointer.deviceId, Time.unscaledTime)) facingPointer = pointer;
@@ -544,8 +549,19 @@ namespace AlphaStrike.Battlefield
             if (selected.State.Movement == MovementMode.Sprint) return "Sprint prohibits attacks and other actions.";
             if (!units.Turn.IsCombatAttacker(selected.State)) return "Select a ready unit on the acting side.";
             if (action == BattleAction.Physical && MeleeTarget() == null) return "No enemy in legal physical range and arc.";
-            if (action == BattleAction.Attack && !physicalSelected && !shotLegal) return "Select a legal target first.";
+            if (action == BattleAction.Attack && !physicalSelected && !shotLegal &&
+                !WeaponAvailable(selected.State)) return "No legal weapon target.";
             return null;
+        }
+
+        private bool WeaponAvailable(UnitState attacker)
+        {
+            if (weaponAvailabilityActor != attacker)
+            {
+                weaponAvailabilityActor = attacker;
+                weaponAvailable = units.Turn.HasLegalWeaponAction(attacker);
+            }
+            return weaponAvailable;
         }
 
         internal bool ExecuteAction(BattleAction action)
@@ -554,7 +570,30 @@ namespace AlphaStrike.Battlefield
             if (action == BattleAction.Hold || action == BattleAction.Skip) return CombatShortcut(true);
             if (action == BattleAction.Attack)
             {
-                if (!physicalSelected) return CombatShortcut(false);
+                if (!physicalSelected)
+                {
+                    if (shotLegal) return CombatShortcut(false);
+                    foreach (var piece in units.Visuals)
+                    {
+                        if (!units.Turn.PreviewAttack(units.Selected.State, piece.State).Legal) continue;
+                        SelectTarget(piece);
+                        return true;
+                    }
+                    for (int row = 0; row < map.Height; row++)
+                    for (int col = 0; col < map.Width; col++)
+                    {
+                        var hex = Hex.FromOffset(col, row);
+                        if (map[hex].BuildingHeight == 0) continue;
+                        var preview = units.Turn.PreviewBuilding(units.Selected.State, hex);
+                        if (!preview.Legal) continue;
+                        ClearShot();
+                        shotBuilding = hex;
+                        buildingPreview = preview;
+                        PreviewShot(hex, "Building", preview, true);
+                        return true;
+                    }
+                    return false;
+                }
                 physicalSelected = false;
                 if (shotTarget != null) SelectTarget(shotTarget);
                 hud.ShowAction("Weapon attack selected");
@@ -571,12 +610,23 @@ namespace AlphaStrike.Battlefield
             }
             if (action == BattleAction.Next) return CycleTarget();
             var mode = ModeFor(action);
+            bool special = action == BattleAction.Charge || action == BattleAction.Dfa;
+            var intent = action == BattleAction.Charge ? PhysicalAttackIntent.Charge : PhysicalAttackIntent.Dfa;
+            if (movement.Mode == mode && movement.AttackIntent != PhysicalAttackIntent.None &&
+                (!special || movement.AttackIntent == intent))
+            {
+                ClearShot();
+                return movement.SetAttackIntent(PhysicalAttackIntent.None);
+            }
             if (movement.Mode != mode || movement.ContactTarget != null ||
                 (movement.AttackIntent != PhysicalAttackIntent.None && action != BattleAction.Charge && action != BattleAction.Dfa) ||
                 (movement.Plan?.WaypointCount > 0 && (action == BattleAction.Charge || action == BattleAction.Dfa)))
             {
+                Hex? destination = movement.Plan?.WaypointCount > 0 ? movement.Plan.Destination : null;
                 movement.Cancel();
+                ClearShot();
                 movement.Begin(map, mode);
+                if (!special && destination.HasValue) movement.Press(destination, default, 0, false);
             }
             if (action == BattleAction.Charge) movement.SetAttackIntent(PhysicalAttackIntent.Charge);
             if (action == BattleAction.Dfa) movement.SetAttackIntent(PhysicalAttackIntent.Dfa);
@@ -654,23 +704,34 @@ namespace AlphaStrike.Battlefield
                 if (enemy == null && target != null) enemy = target.State;
                 if (enemy != null)
                 {
-                    ShowTipAt(enemy.Position, MovementInteraction.ContactSummary(contact, ""));
+                    hud.ShowPhysicalShot(contact, movement.Plan.ChoosingFacing);
+                    ShowTipAt(enemy.Position, PrototypeHud.CompactAttack(contact.Hits / 36.0, contact.TargetDamage, contact.TargetDamage));
                     return;
                 }
             }
             if (units.Turn.IsCombatAttacker(attacker))
             {
-                if (target != null)
+                if (target != null && !shotBuilding.HasValue)
                 {
+                    target = shotTarget ?? target;
                     if (tipTarget != target || tipAttacker != attacker || tipPhysical != physicalSelected)
                     {
                         tipTarget = target;
                         tipAttacker = attacker;
                         tipPhysical = physicalSelected;
-                        tipText = physicalSelected
-                            ? units.Turn.PreviewMelee(attacker, target.State, out var melee)
-                                ? $"TN {melee.Number}  ·  Hit {melee.Hits / 36.0:P1}\nDamage on hit {melee.TargetDamage}" : null
-                            : hud.AttackTip(units.Turn.PreviewAttack(attacker, target.State));
+                        if (physicalSelected && units.Turn.PreviewMelee(attacker, target.State, out var melee))
+                        {
+                            hud.ShowPhysicalShot(melee, target == shotTarget);
+                            tipText = PrototypeHud.CompactAttack(melee.Hits / 36.0, melee.TargetDamage, melee.TargetDamage);
+                        }
+                        else if (!physicalSelected)
+                        {
+                            var preview = units.Turn.PreviewAttack(attacker, target.State);
+                            hud.ShowShot(target.State.Definition.DisplayName, preview);
+                            hud.SetShotConfirm(target == shotTarget && preview.Legal);
+                            tipText = hud.AttackTip(preview);
+                        }
+                        else tipText = null;
                     }
                     ShowTipAt(target.State.Position, tipText);
                     return;
@@ -681,6 +742,8 @@ namespace AlphaStrike.Battlefield
                     return;
                 }
             }
+            tipTarget = null;
+            hud.ShowShot(null, null);
             hud.ShowFloatingAttack(default, null);
         }
 
@@ -714,6 +777,7 @@ namespace AlphaStrike.Battlefield
             clickedMeleeTarget = null;
             shotBuilding = null;
             buildingPreview = null;
+            weaponAvailabilityActor = null;
             tipTarget = null;
             hud?.ShowFloatingAttack(default, null);
             shotLegal = false;

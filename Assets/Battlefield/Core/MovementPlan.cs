@@ -194,7 +194,12 @@ namespace AlphaStrike.Battlefield
 
         public bool SetAttackIntent(PhysicalAttackIntent intent)
         {
-            if (!Active || ChoosingFacing) return false;
+            if (!Active || (ChoosingFacing && AttackTarget == null)) return false;
+            if (intent == PhysicalAttackIntent.None && AttackTarget != null)
+            {
+                AttackTarget = null;
+                ChoosingFacing = false;
+            }
             if (intent != PhysicalAttackIntent.None &&
                 (Unit.Definition.Profile?.Kind != UnitKind.BattleMech || !(intent switch
                 {

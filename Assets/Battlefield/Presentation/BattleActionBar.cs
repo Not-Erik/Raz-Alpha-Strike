@@ -123,7 +123,7 @@ namespace AlphaStrike.Battlefield
                 if (item.Phase != phase) continue;
                 string unavailable = reason(item.Id);
                 bool selected = selectedAction(item.Id);
-                glyphs[i].color = unavailable != null ? HudWidgets.Secondary : selected ? HudWidgets.Amber : HudWidgets.Ink;
+                glyphs[i].color = unavailable != null ? new Color(1, 1, 1, 0.38f) : selected ? HudWidgets.Amber : Color.white;
                 buttons[i].targetGraphic.color = selected && unavailable == null ?
                     Color.Lerp(HudWidgets.Background, HudWidgets.Amber, 0.15f) : HudWidgets.Background;
                 hints[i].Explanation = unavailable ?? item.Tip;

@@ -94,7 +94,9 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.Hud.PressAction(6), Is.True);
             Assert.That(view.Movement.Mode, Is.EqualTo(MovementMode.Jump));
             Assert.That(view.PhysicalShortcut(), Is.True);
-            Assert.That(view.Movement.AttackIntent, Is.EqualTo(PhysicalAttackIntent.Dfa));
+            Assert.That(view.Movement.AttackIntent, Is.EqualTo(PhysicalAttackIntent.None));
+            Assert.That(view.Movement.Mode, Is.EqualTo(MovementMode.Jump));
+            Assert.That(view.Hud.PressAction(6), Is.True);
             Assert.That(view.Hud.PressAction(1), Is.True);
             Assert.That(view.Movement.AttackIntent, Is.EqualTo(PhysicalAttackIntent.None));
             Assert.That(view.Hud.PressAction(5), Is.True);
@@ -152,6 +154,12 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.Movement.ContactTarget, Is.EqualTo(allied.State));
             Assert.That(view.CombatShortcut(false), Is.False, "Target alone cannot confirm.");
             Assert.That(view.Movement.PressContact(allied.State.Position), Is.False, "Occupied target hex.");
+            Assert.That(view.Movement.PressContact(preview.Destination), Is.True);
+            Assert.That(view.Hud.PressAction(6), Is.True, "Deselect before confirmation.");
+            Assert.That(view.Movement.ContactTarget, Is.Null);
+            Assert.That(view.Movement.Plan.Destination, Is.EqualTo(preview.Destination));
+            Assert.That(view.Hud.PressAction(6), Is.True);
+            Assert.That(view.Movement.SelectContact(allied.State), Is.True);
             Assert.That(view.Movement.PressContact(preview.Destination), Is.True);
             Assert.That(enemy.State.HasActed, Is.False);
             view.Movement.Undo();

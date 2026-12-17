@@ -242,7 +242,14 @@ namespace AlphaStrike.Battlefield
         private bool HasLegalCombatAction(UnitState unit)
         {
             foreach (var target in roster.Units)
-                if (PreviewAttack(unit, target).Legal || PreviewMelee(unit, target, out _)) return true;
+                if (PreviewMelee(unit, target, out _)) return true;
+            return HasLegalWeaponAction(unit);
+        }
+
+        public bool HasLegalWeaponAction(UnitState unit)
+        {
+            foreach (var target in roster.Units)
+                if (PreviewAttack(unit, target).Legal) return true;
             for (int row = 0; row < roster.Map.Height; row++)
             for (int col = 0; col < roster.Map.Width; col++)
             {
