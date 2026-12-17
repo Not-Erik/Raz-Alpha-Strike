@@ -28,8 +28,8 @@ namespace AlphaStrike.Battlefield
             new(BattleAction.Dfa, TurnPhase.Movement, 6, "DFA (V with Jump). Choose a reachable enemy that has moved."),
             new(BattleAction.Attack, TurnPhase.Combat, 1, "Attack — declare the selected legal attack (also Space)."),
             new(BattleAction.Next, TurnPhase.Combat, 2, "Next Target — cycle enemies (also Ctrl+Tab)."),
-            new(BattleAction.Physical, TurnPhase.Combat, 5, "Melee (V) — select an enemy in physical range and arc."),
-            new(BattleAction.Skip, TurnPhase.Combat, 3, "Skip — pass this unit's attack (also Shift+Space).")
+            new(BattleAction.Physical, TurnPhase.Combat, 3, "Melee (V) — select an enemy in physical range and arc."),
+            new(BattleAction.Skip, TurnPhase.Combat, 4, "Skip — pass this unit's attack (also Shift+Space).")
         };
         private readonly Button[] buttons;
         private readonly Graphic[] glyphs;

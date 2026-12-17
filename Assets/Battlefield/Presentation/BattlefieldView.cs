@@ -328,7 +328,9 @@ namespace AlphaStrike.Battlefield
                 if (movement.AttackIntent != PhysicalAttackIntent.None)
                 {
                     if (piece != null && !movement.Plan.ChoosingFacing && piece.State != movement.ContactTarget)
-                        movement.SelectContact(piece.State);
+                    {
+                        if (movement.SelectContact(piece.State)) FocusTarget(piece.transform.position);
+                    }
                     else if (piece == null && hex.HasValue) movement.PressContact(hex.Value);
                     return false;
                 }
@@ -348,7 +350,9 @@ namespace AlphaStrike.Battlefield
                 }
                 if (!physicalSelected && hex.HasValue && map[hex.Value].BuildingHeight > 0 && piece == null)
                 {
+                    bool changed = !Nullable.Equals(shotBuilding, hex);
                     ClearShot();
+                    if (changed) FocusTarget(transform.TransformPoint(MovementOverlay.Position(map, hex.Value, ElevationStep)));
                     shotBuilding = hex.Value;
                     buildingPreview = units.Turn.PreviewBuilding(units.Selected.State, hex.Value);
                     PreviewShot(hex.Value, "Building", buildingPreview.Value, true);
@@ -467,17 +471,19 @@ namespace AlphaStrike.Battlefield
 
         private void SelectTarget(UnitPiece piece)
         {
+            bool changed = shotTarget != piece;
             ClearShot();
             shotTarget = piece;
             units.MarkTarget(piece, true);
+            if (changed) FocusTarget(piece.transform.position);
             if (physicalSelected)
             {
                 if (units.Turn.PreviewMelee(units.Selected.State, piece.State, out var attack))
-                    hud.ShowAction(MovementInteraction.ContactSummary(attack, "Space to declare"));
-                else hud.ShowAction("Target outside physical range or arc");
+                    hud.ShowPhysicalShot(ModelDesignation(piece.State), attack, true);
+                else hud.ShowUnavailablePhysicalShot(ModelDesignation(piece.State));
                 return;
             }
-            PreviewShot(piece.State.Position, piece.State.Definition.DisplayName,
+            PreviewShot(piece.State.Position, ModelDesignation(piece.State),
                 units.Turn.PreviewAttack(units.Selected.State, piece.State), false);
         }
 
@@ -497,7 +503,12 @@ namespace AlphaStrike.Battlefield
                 if (contact)
                 {
                     if (movement.Plan.ChoosingFacing) movement.Undo();
-                    if (movement.SelectContact(candidate.State)) return true;
+                    bool changed = movement.ContactTarget != candidate.State;
+                    if (movement.SelectContact(candidate.State))
+                    {
+                        if (changed) FocusTarget(candidate.transform.position);
+                        return true;
+                    }
                     continue;
                 }
                 SelectTarget(candidate);
@@ -589,6 +600,7 @@ namespace AlphaStrike.Battlefield
                         ClearShot();
                         shotBuilding = hex;
                         buildingPreview = preview;
+                        FocusTarget(transform.TransformPoint(MovementOverlay.Position(map, hex, ElevationStep)));
                         PreviewShot(hex, "Building", preview, true);
                         return true;
                     }
@@ -672,6 +684,7 @@ namespace AlphaStrike.Battlefield
             BattleAction.Charge => movement.AttackIntent == PhysicalAttackIntent.Charge,
             BattleAction.Dfa => movement.AttackIntent == PhysicalAttackIntent.Dfa,
             BattleAction.Physical => physicalSelected,
+            BattleAction.Attack => !physicalSelected && (shotTarget != null || shotBuilding.HasValue),
             _ => false
         };
 
@@ -704,7 +717,7 @@ namespace AlphaStrike.Battlefield
                 if (enemy == null && target != null) enemy = target.State;
                 if (enemy != null)
                 {
-                    hud.ShowPhysicalShot(contact, movement.Plan.ChoosingFacing);
+                    hud.ShowPhysicalShot(ModelDesignation(enemy), contact, movement.Plan.ChoosingFacing);
                     ShowTipAt(enemy.Position, PrototypeHud.CompactAttack(contact.Hits / 36.0, contact.TargetDamage, contact.TargetDamage));
                     return;
                 }
@@ -721,13 +734,13 @@ namespace AlphaStrike.Battlefield
                         tipPhysical = physicalSelected;
                         if (physicalSelected && units.Turn.PreviewMelee(attacker, target.State, out var melee))
                         {
-                            hud.ShowPhysicalShot(melee, target == shotTarget);
+                            hud.ShowPhysicalShot(ModelDesignation(target.State), melee, target == shotTarget);
                             tipText = PrototypeHud.CompactAttack(melee.Hits / 36.0, melee.TargetDamage, melee.TargetDamage);
                         }
                         else if (!physicalSelected)
                         {
                             var preview = units.Turn.PreviewAttack(attacker, target.State);
-                            hud.ShowShot(target.State.Definition.DisplayName, preview);
+                            hud.ShowShot(ModelDesignation(target.State), preview);
                             hud.SetShotConfirm(target == shotTarget && preview.Legal);
                             tipText = hud.AttackTip(preview);
                         }
@@ -783,6 +796,14 @@ namespace AlphaStrike.Battlefield
             shotLegal = false;
             if (sightLine != null) sightLine.enabled = false;
             hud?.ShowShot(null, null);
+        }
+
+        private static string ModelDesignation(UnitState unit) => unit.Definition.Profile?.Variant ?? unit.Definition.Id;
+
+        private void FocusTarget(Vector3 position)
+        {
+            focus = position;
+            UpdateCamera();
         }
 
         private void FocusUnit(UnitPiece piece)

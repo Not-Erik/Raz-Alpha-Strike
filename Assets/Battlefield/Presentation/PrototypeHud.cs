@@ -21,7 +21,7 @@ namespace AlphaStrike.Battlefield
         private readonly Text turnText, inspection, actionText, drawerTitle, hintText, shotText;
         private readonly RectTransform shot;
         private readonly Button[] topButtons;
-        private readonly Button closeDrawer, focusAction, phaseAction, declareShot, skipShot;
+        private readonly Button closeDrawer, phaseAction, declareShot, skipShot;
         private BattleTurn turn;
         private BattleActionBar actions;
         private RectTransform actionBarRect;
@@ -79,12 +79,14 @@ namespace AlphaStrike.Battlefield
             action = Panel("Context");
             HudWidgets.Anchor(action, 1, 0);
             actionText = HudWidgets.Label(action, "Action hint", "", 14);
-            focusAction = HudWidgets.Button(action, "Focus selected", "Focus", FocusSelected);
             action.gameObject.SetActive(false);
 
             shot = Panel("Attack preview");
             HudWidgets.Anchor(shot, 1, 0);
-            shotText = HudWidgets.Label(shot, "Shot details", "", 14);
+            shotText = HudWidgets.Label(shot, "Shot details", "", 12);
+            shotText.resizeTextForBestFit = true;
+            shotText.resizeTextMinSize = 10;
+            shotText.resizeTextMaxSize = 12;
             declareShot = ShotButton("Declare shot", "check", Amber, "Declare (Space)", () => combatAction(false));
             skipShot = ShotButton("Skip shot", "x", Color.white, "Skip (Shift+Space)", () => combatAction(true));
             shot.gameObject.SetActive(false);
@@ -139,13 +141,12 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(terrain, 10, topHeight + 13, Mathf.Min(300, width * 0.42f), 30);
             float actionWidth = Mathf.Min(284, width * 0.36f);
             HudWidgets.Place(action, -10, -10, actionWidth, touch + 6);
-            HudWidgets.Place(actionText.rectTransform, 6, 0, actionWidth - touch - 16, touch + 6);
-            HudWidgets.Place((RectTransform)focusAction.transform, actionWidth - touch - 8, 3, touch + 5, touch);
-            float shotWidth = Mathf.Min(330, width * 0.41f);
-            HudWidgets.Place(shot, -10, -touch - 20, shotWidth, 115 + touch + 8);
-            HudWidgets.Place(shotText.rectTransform, 7, 3, shotWidth - 14, 110);
-            HudWidgets.Place((RectTransform)declareShot.transform, 4, 115, (shotWidth - 12) * 0.5f, touch);
-            HudWidgets.Place((RectTransform)skipShot.transform, (shotWidth + 4) * 0.5f, 115, (shotWidth - 12) * 0.5f, touch);
+            HudWidgets.Place(actionText.rectTransform, 6, 0, actionWidth - 12, touch + 6);
+            float shotWidth = Mathf.Min(240, width - 20);
+            HudWidgets.Place(shot, -10, -10, shotWidth, 128);
+            HudWidgets.Place(shotText.rectTransform, 5, 2, shotWidth - 10, 96);
+            HudWidgets.Place((RectTransform)declareShot.transform, 4, 99, (shotWidth - 12) * 0.5f, 25);
+            HudWidgets.Place((RectTransform)skipShot.transform, (shotWidth + 4) * 0.5f, 99, (shotWidth - 12) * 0.5f, 25);
             HudWidgets.Place(hint, 0, topHeight + 14, Mathf.Min(440, width * 0.64f), 54);
             LayoutCard();
             HudWidgets.Place((RectTransform)recentLog.transform.parent, -10, topHeight + 13, Mathf.Min(340, width * 0.39f), 112);
@@ -265,7 +266,7 @@ namespace AlphaStrike.Battlefield
             string damage = turn.Method == AttackMethod.Standard
                 ? p.Damage.Minimal ? $"{p.MinimumDamageOnHit}–{p.MaximumDamage} (0*)" : p.MaximumDamage.ToString()
                 : $"{p.MinimumDamage(turn.Method)}–{p.MaximumDamage}";
-            shotText.text = $"{target}  •  {p.Distance} hex  •  {p.Range}\n" +
+            shotText.text = $"{target}\n{p.Distance} hex  ·  {p.Range}\n" +
                 $"SK {p.Skill}  Att {p.Attacker:+0;-0;0}  Tgt {p.Target:+0;-0;0}  Rng +{p.DistanceModifier}\n" +
                 $"Woods +{p.Woods}  Cover +{p.Cover}  Water +{p.Water}\n" +
                 $"TN {p.Number}  •  {odds}  •  Damage {damage}" +
@@ -274,14 +275,8 @@ namespace AlphaStrike.Battlefield
 
         internal void ShowAction(string value)
         {
-            action.gameObject.SetActive(value != null || card.State != null);
+            action.gameObject.SetActive(turn?.Phase == TurnPhase.Movement && (value != null || card.State != null));
             actionText.text = value ?? "Unit selected";
-        }
-
-        private void FocusSelected()
-        {
-            foreach (var piece in pieces)
-                if (piece.State == card.State) { focus(piece); return; }
         }
 
         internal void Inspect(string hover, string selection)
@@ -344,11 +339,18 @@ namespace AlphaStrike.Battlefield
             return button;
         }
 
-        internal void ShowPhysicalShot(PhysicalAttackPreview attack, bool confirm)
+        internal void ShowPhysicalShot(string target, PhysicalAttackPreview attack, bool confirm)
         {
             shot.gameObject.SetActive(true);
             declareShot.interactable = confirm;
-            shotText.text = $"{attack.Kind}\nTN {attack.Number}  ·  Hit {attack.Hits / 36.0:P1}\nDamage on hit {attack.TargetDamage}\nSelf damage {attack.SelfOnHit} on hit / {attack.SelfOnMiss} on miss";
+            shotText.text = $"{target}\n{attack.Kind}\nTN {attack.Number}  ·  Hit {attack.Hits / 36.0:P1}\nDamage on hit {attack.TargetDamage}\nSelf damage {attack.SelfOnHit} on hit / {attack.SelfOnMiss} on miss";
+        }
+
+        internal void ShowUnavailablePhysicalShot(string target)
+        {
+            shot.gameObject.SetActive(true);
+            declareShot.interactable = false;
+            shotText.text = $"{target}\nOutside physical range or arc.";
         }
 
         internal void SetShotConfirm(bool canConfirm) => declareShot.interactable = canConfirm;

@@ -47,6 +47,9 @@ namespace AlphaStrike.Battlefield
             view.PressBoard(screen, 1, 6);
             var line = GameObject.Find("Combat sight line").GetComponent<LineRenderer>();
             Assert.That(line.enabled, Is.True);
+            var centered = Camera.main.WorldToViewportPoint(enemy.transform.position);
+            Assert.That(centered.x, Is.EqualTo(0.5f).Within(0.01f));
+            Assert.That(centered.y, Is.EqualTo(0.5f).Within(0.01f));
             Assert.That(line.startColor, Is.EqualTo((Color)new Color32(0x79, 0xB7, 0x80, 255)));
             Assert.That(view.CycleTarget(), Is.True);
             Assert.That(line.sharedMaterial.GetFloat("_DashRepeat"), Is.GreaterThan(0));
@@ -60,10 +63,14 @@ namespace AlphaStrike.Battlefield
             view.SelectUnit(flank, 7);
             Assert.That(view.CycleTarget(), Is.True);
             var text = GameObject.Find("Shot details").GetComponent<Text>().text;
+            Assert.That(text.Split('\n')[0], Is.EqualTo("ATLAS-TST-1"));
+            Assert.That(GameObject.Find("Action Physical").transform.Find("Hotkey").GetComponent<Text>().text, Is.EqualTo("3"));
+            Assert.That(GameObject.Find("Action Skip").transform.Find("Hotkey").GetComponent<Text>().text, Is.EqualTo("4"));
+            Assert.That(GameObject.Find("Focus selected"), Is.Null);
             Assert.That(text, Does.Contain("4 hex").And.Contain("Cover +1").And.Contain("TN 7").And.Contain("Damage"));
             Assert.That(line.startColor, Is.EqualTo((Color)new Color32(0xBC, 0x8F, 0xD8, 255)));
             Assert.That(enemy.transform.Find("Selection rim").GetComponent<MeshRenderer>().enabled, Is.True);
-            GameObject.Find("Skip shot").GetComponent<Button>().onClick.Invoke();
+            Assert.That(view.Hud.PressAction(4), Is.True);
             Assert.That(GameObject.Find("Turn and phase").GetComponent<Text>().text, Does.Contain("Combat  •  Enemy"));
             var recent = GameObject.Find("Recent combat log");
             Assert.That(recent.GetComponent<Image>().raycastTarget, Is.False);

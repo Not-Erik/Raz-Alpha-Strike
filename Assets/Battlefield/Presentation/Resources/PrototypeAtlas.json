@@ -1,7 +1,7 @@
 {
   "id": "atlas",
   "name": "Atlas",
-  "variant": "Test configuration",
+  "variant": "ATLAS-TST-1",
   "groundMove": 12,
   "jumpCapable": true,
   "pv": 36,
