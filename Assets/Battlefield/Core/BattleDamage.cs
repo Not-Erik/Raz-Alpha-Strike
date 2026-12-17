@@ -14,11 +14,27 @@ namespace AlphaStrike.Battlefield
 
         internal BattleDamage(Func<int> die, Action<string> log) { this.die = die; this.log = log; }
 
-        internal void Record(AttackResult result)
+        internal void Record(AttackResult result, Func<int> combatDie)
         {
             int targetDepth = result.Declaration.Physical?.TargetWaterDepth ??
                 (result.Declaration.Weapon.PartiallySubmerged ? 1 : result.Declaration.Weapon.SubmergedTarget ? 2 : 0);
-            Allocate(result.Declaration.Target, result.TargetDamage, result.Checks, targetDepth);
+            var target = result.Declaration.Target;
+            int remaining = result.TargetDamage;
+            var checks = result.Checks;
+            var rider = target?.ExternalPassenger;
+            if (rider != null && !rider.Lethal && result.Hits > 0)
+            {
+                int redirect = combatDie();
+                log($"{Name(target)} mechanized passenger check: {redirect}.");
+                if (redirect >= 5 && remaining > 0)
+                {
+                    int absorbed = Math.Min(remaining, rider.Readout.Armor + rider.Readout.Structure);
+                    Allocate(rider, absorbed, CriticalTrigger.None);
+                    remaining -= absorbed;
+                    if (remaining == 0) checks &= result.TargetHeat > 0 ? CriticalTrigger.AntiMech : CriticalTrigger.None;
+                }
+            }
+            Allocate(target, remaining, checks, targetDepth);
             Allocate(result.Declaration.Attacker, result.SelfDamage, result.SelfChecks,
                 result.Declaration.Physical?.AttackerWaterDepth ?? 0);
         }
@@ -84,7 +100,7 @@ namespace AlphaStrike.Battlefield
             return effect;
         }
 
-        internal void Apply(UnitRoster roster, Action<UnitState> removed, Action<UnitState> crashed)
+        internal void Apply(UnitRoster roster, Action<UnitState> removed, Action<UnitState> crashed, Action<UnitState> passengerChanged)
         {
             foreach (var entry in pending)
             {
@@ -108,9 +124,9 @@ namespace AlphaStrike.Battlefield
             }
             pending.Clear();
             var destroyed = new List<UnitState>();
-            foreach (var unit in roster.Units)
+            foreach (var unit in roster.AllUnits)
                 if (unit.IsDestroyed) destroyed.Add(unit);
-            foreach (var unit in destroyed) Remove(roster, unit, removed);
+            foreach (var unit in destroyed) Remove(roster, unit, removed, passengerChanged);
         }
 
         internal void Crash(UnitState unit)
@@ -120,9 +136,22 @@ namespace AlphaStrike.Battlefield
             ExtraDamage(unit, "VTOL crash", true, barrierCheck: unit.Definition.Profile.HasAbility("BAR"));
         }
 
-        internal void Remove(UnitRoster roster, UnitState unit, Action<UnitState> removed)
+        internal void Remove(UnitRoster roster, UnitState unit, Action<UnitState> removed, Action<UnitState> passengerChanged)
         {
-            roster.RemoveDestroyed(unit);
+            if (!roster.RemoveDestroyed(unit)) return;
+            foreach (var passenger in new List<UnitState>(unit.Passengers))
+            {
+                if (!passenger.IsDestroyed && !passenger.Lethal && passenger.Bay == TransportBay.External &&
+                    TransportRules.EmergencyExit(roster, unit, passenger) is { } destination)
+                {
+                    roster.Disembark(passenger, destination, unit.Airborne);
+                    log($"{Name(passenger)} evacuates the destroyed carrier.");
+                    passengerChanged(passenger);
+                    continue;
+                }
+                passenger.Destroy();
+                Remove(roster, passenger, removed, passengerChanged);
+            }
             log($"{Name(unit)} destroyed.");
             removed(unit);
         }

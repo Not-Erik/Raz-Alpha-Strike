@@ -26,3 +26,7 @@ VTOL combat/support profiles share the vehicle rules and add altitude, flight ro
 ### Phase 2E.3
 
 Conventional Infantry and Battle Armor are playable on standard ground terrain. The mixed fixture adds a foot platoon and a jump-capable stealth squad. Anti-Mech and infantry combat rules share the existing phases, attack previews and damage system. Submersible movement, building interiors, transport and unit import remain separate work.
+
+### Phase 2E.4
+
+The mixed fixture adds a conventional infantry/Mech bay carrier and an Omni proxy for internal or external battle armor transport. Ground transport includes load timing, dismount moves, airborne troop deployment and destruction consequences. Packaged cargo, aerospace bays and unrelated abilities remain separate work.

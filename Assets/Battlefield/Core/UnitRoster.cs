@@ -15,6 +15,7 @@ namespace AlphaStrike.Battlefield
         public int GroundMove { get; }
         public int JumpMove { get; }
         public UnitProfile Profile { get; }
+        public TransportCapacity Transport { get; }
 
         public DamagePotential PrintedWeaponDamage(WeaponRange range) => DamagePotential.Parse(range switch
         {
@@ -24,7 +25,7 @@ namespace AlphaStrike.Battlefield
             _ => null
         });
 
-        public UnitDefinition(string id, string displayName, int groundMove = 0, UnitProfile profile = null, int jumpMove = 0)
+        public UnitDefinition(string id, string displayName, int groundMove = 0, UnitProfile profile = null, int jumpMove = 0, decimal cargoConvertedToInfantry = 0)
         {
             if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(displayName))
                 throw new ArgumentException("Unit definitions require an ID and display name.");
@@ -33,6 +34,7 @@ namespace AlphaStrike.Battlefield
             GroundMove = groundMove;
             JumpMove = profile == null || profile.IsMech || profile.IsInfantry ? jumpMove : 0;
             Profile = profile;
+            Transport = new TransportCapacity(profile, cargoConvertedToInfantry);
             Id = id;
             DisplayName = displayName;
         }
@@ -42,7 +44,59 @@ namespace AlphaStrike.Battlefield
     {
         public UnitDefinition Definition { get; }
         public Team Team { get; }
-        public Hex Position { get; private set; }
+        private Hex position;
+        public Hex Position => Carrier?.Position ?? position;
+        private readonly List<UnitState> passengers = new();
+        public IReadOnlyList<UnitState> Passengers { get; }
+        public UnitState Carrier { get; private set; }
+        public TransportBay Bay { get; private set; }
+        public bool DroppedThisTurn { get; private set; }
+        internal bool LoadedThisTurn { get; private set; }
+        internal int MechDoorUses { get; private set; }
+
+        public UnitState ExternalPassenger => passengers.Find(unit => unit.Bay == TransportBay.External && !unit.IsDestroyed);
+        public decimal UsedInfantryCapacity
+        {
+            get
+            {
+                decimal used = 0;
+                foreach (var passenger in passengers)
+                    if (passenger.Bay == TransportBay.Infantry) used += passenger.Definition.Transport.CargoRequirement;
+                return used;
+            }
+        }
+        public int UsedMechCapacity
+        {
+            get
+            {
+                int used = 0;
+                foreach (var passenger in passengers) if (passenger.Bay == TransportBay.Mech) used++;
+                return used;
+            }
+        }
+        private int TransportMovePenalty => ExternalPassenger?.Definition.Profile?.HasAbility("XMEC") == true &&
+            Definition.Profile?.HasAbility("OMNI") != true ? 2 : 0;
+
+        internal void Board(UnitState carrier, TransportBay bay)
+        {
+            Carrier = carrier;
+            Bay = bay;
+            HasActed = true;
+            carrier.passengers.Add(this);
+            carrier.LoadedThisTurn = true;
+            if (bay == TransportBay.Mech) carrier.MechDoorUses++;
+        }
+
+        internal void Leave(Hex destination, bool dropped)
+        {
+            if (Bay == TransportBay.Mech) Carrier.MechDoorUses++;
+            Carrier.passengers.Remove(this);
+            Carrier = null;
+            position = destination;
+            Movement = MovementMode.Minimum;
+            HasActed = true;
+            DroppedThisTurn = dropped;
+        }
         public HexDirection Facing { get; private set; }
         public int? Altitude { get; private set; }
         public bool Airborne => Altitude.HasValue;
@@ -56,9 +110,10 @@ namespace AlphaStrike.Battlefield
         public int Overheat { get; }
         public int MaxArmor { get; }
         public int MaxStructure { get; }
-        public int GroundMove => Math.Max(0, PermanentGroundMove - 2 * (int)Readout.Heat);
+        public int GroundMove => Math.Max(0, PermanentGroundMove - 2 * (int)Readout.Heat - TransportMovePenalty);
         internal int PermanentGroundMove { get; private set; }
-        public int JumpMove { get; private set; }
+        private int permanentJumpMove;
+        public int JumpMove => Math.Max(0, permanentJumpMove - TransportMovePenalty);
         public int GroundTmm => Math.Max(0, JumpTmm - ((int)Readout.Heat >= 2 ? 1 : 0));
         public int JumpTmm { get; private set; }
         public bool CrewStunned { get; private set; }
@@ -72,7 +127,7 @@ namespace AlphaStrike.Battlefield
         internal bool Lethal => MaxStructure > 0 && Readout.Structure == 0;
         internal void Destroy() { IsDestroyed = true; UpdateReadout(0, 0); }
         internal bool CanMove => CanAttack && (GroundMove > 0 || JumpMove > 0);
-        internal bool CanAttack => !IsDestroyed && !CrewStunned && Readout.Heat != HeatStage.Shutdown;
+        internal bool CanAttack => Carrier == null && !IsDestroyed && !CrewStunned && Readout.Heat != HeatStage.Shutdown;
         internal void StunCrew() => stunNextTurn = true;
         internal void ApplyMotiveHit(int roll)
         {
@@ -93,6 +148,9 @@ namespace AlphaStrike.Battlefield
             CrewStunned = stunNextTurn;
             stunNextTurn = false;
             HasActed = false;
+            LoadedThisTurn = false;
+            DroppedThisTurn = false;
+            MechDoorUses = 0;
             Movement = MovementMode.None;
             MovementAttackIntent = PhysicalAttackIntent.None;
             AirMovementThisTurn = AirMovement.None;
@@ -101,7 +159,7 @@ namespace AlphaStrike.Battlefield
         internal void ApplyMove(Hex hex, HexDirection facing, MovementMode mode, PhysicalAttackIntent intent = PhysicalAttackIntent.None,
             FlightStep? flight = null)
         {
-            Position = hex;
+            position = hex;
             if (Definition.Profile?.HasFacing != false) Facing = facing;
             HasActed = true;
             Movement = mode;
@@ -117,6 +175,7 @@ namespace AlphaStrike.Battlefield
         internal UnitState(UnitDefinition definition, Team team, Hex position, HexDirection facing, UnitReadout? snapshot, string pilotName, int? overheatOverride, (int Armor, int Structure)? durabilityOverride, int? altitude)
         {
             Definition = definition;
+            Passengers = passengers.AsReadOnly();
             Overheat = TracksHeat ? overheatOverride ?? definition.Profile.Overheat : 0;
             PilotName = pilotName ?? "";
             UnitProfile profile = definition.Profile;
@@ -128,20 +187,20 @@ namespace AlphaStrike.Battlefield
                     snapshot.Value.Received(CriticalKind.Movement), snapshot.Value.Received(CriticalKind.Weapon), MaxArmor, MaxStructure)
                 : new UnitReadout(profile, MaxArmor, MaxStructure, maxArmor: MaxArmor, maxStructure: MaxStructure);
             PermanentGroundMove = definition.GroundMove;
-            JumpMove = definition.JumpMove;
+            permanentJumpMove = definition.JumpMove;
             JumpTmm = profile?.Tmm ?? 0;
             for (int i = 0; i < Readout.Received(CriticalKind.Movement); i++) HalveMobility();
             if (profile?.IsVehicle == true && Readout.Received(CriticalKind.Engine) > 0) ApplyVehicleEngine();
             IsDestroyed = Lethal || Readout.Received(CriticalKind.Engine) >= 2;
             Team = team;
-            Position = position;
+            this.position = position;
             Facing = facing;
             Altitude = altitude;
         }
         private void HalveMobility()
         {
             PermanentGroundMove = Math.Max(0, Math.Min(PermanentGroundMove / 2, PermanentGroundMove - 2));
-            JumpMove = Math.Max(0, Math.Min(JumpMove / 2, JumpMove - 2));
+            permanentJumpMove = Math.Max(0, Math.Min(permanentJumpMove / 2, permanentJumpMove - 2));
             JumpTmm /= 2;
         }
 
@@ -185,11 +244,13 @@ namespace AlphaStrike.Battlefield
     {
         private readonly BattlefieldMap map;
         private readonly Dictionary<Hex, UnitState> occupancy = new();
+        private readonly List<UnitState> allUnits = new();
         public UnitState Selected { get; private set; }
         internal int Revision { get; private set; }
         private BattleTurn turn;
         private MovementPlan stagedApproach;
         internal IEnumerable<UnitState> Units => occupancy.Values;
+        internal IReadOnlyList<UnitState> AllUnits => allUnits;
         internal bool Owns(UnitState unit) => TryGet(unit.Position, out var occupant) && occupant == unit;
 
         internal void Attach(BattleTurn value)
@@ -201,7 +262,7 @@ namespace AlphaStrike.Battlefield
 
         internal void ResetActivations()
         {
-            foreach (var unit in Units) unit.ResetActivation();
+            foreach (var unit in allUnits) unit.ResetActivation();
             Revision++;
         }
 
@@ -226,16 +287,19 @@ namespace AlphaStrike.Battlefield
                 (uint)facing >= 6 || (uint)team >= 2) return false;
             unit = new UnitState(definition, team, position, facing, snapshot, pilotName, overheatOverride, durabilityOverride, altitude);
             occupancy.Add(position, unit);
+            allUnits.Add(unit);
             Revision++;
             return true;
         }
 
-        internal void RemoveDestroyed(UnitState unit)
+        internal bool RemoveDestroyed(UnitState unit)
         {
-            if (!unit.IsDestroyed || !Owns(unit)) return;
-            occupancy.Remove(unit.Position);
+            if (!unit.IsDestroyed || !allUnits.Remove(unit)) return false;
+            if (unit.Carrier != null) unit.Leave(unit.Position, false);
+            else if (Owns(unit)) occupancy.Remove(unit.Position);
             if (Selected == unit) Selected = null;
             Revision++;
+            return true;
         }
 
         internal BattlefieldMap Map => map;
@@ -243,14 +307,34 @@ namespace AlphaStrike.Battlefield
 
         public bool TryGet(Hex position, out UnitState unit) => occupancy.TryGetValue(position, out unit);
 
+        internal void Embark(UnitState unit, UnitState carrier, TransportBay bay)
+        {
+            occupancy.Remove(unit.Position);
+            unit.Board(carrier, bay);
+            if (Selected == unit) Selected = null;
+            Revision++;
+        }
+
+        internal void Disembark(UnitState unit, Hex hex, bool dropped)
+        {
+            unit.Leave(hex, dropped);
+            occupancy.Add(hex, unit);
+            Revision++;
+        }
+
         public string MovementReason(UnitState unit, MovementMode mode)
         {
             if (!CanPlan(unit)) return "Select an eligible unit on the acting side.";
+            if (turn?.FollowingDismount == unit && unit != null)
+                return turn.DismountAllowance(mode) >= 2 ? null : "This movement mode is unavailable after unloading.";
+            if (unit.Definition.Profile?.IsVtol == true && unit.ExternalPassenger != null && mode != MovementMode.Standstill)
+                return "Externally carried battle armor prevents VTOL movement.";
             switch (mode)
             {
                 case MovementMode.Standstill: return null;
                 case MovementMode.Ground: return unit.GroundMove > 0 ? null : "No ground movement remaining.";
                 case MovementMode.Sprint:
+                    if (unit.LoadedThisTurn) return "A transport that boarded passengers this turn cannot sprint.";
                     if (unit.GroundMove == 0) return "No ground movement remaining.";
                     return turn?.SprintingEnabled == true ? null : "Sprinting is disabled for this battle.";
                 case MovementMode.Jump:
@@ -265,12 +349,13 @@ namespace AlphaStrike.Battlefield
         {
             if (stagedApproach != null || mode == MovementMode.Standstill || MovementReason(unit, mode) != null) return null;
             if (verticalOnly && (mode != MovementMode.Ground || unit.Definition.Profile?.IsVtol != true)) return null;
-            int allowance = mode == MovementMode.Jump ? unit.JumpMove : unit.GroundMove;
+            int allowance = turn?.FollowingDismount == unit ? turn.DismountAllowance(mode) :
+                mode == MovementMode.Jump ? unit.JumpMove : unit.GroundMove;
             if (mode == MovementMode.Sprint) allowance += allowance / 2 + allowance % 2;
-            return new MovementPlan(this, map, unit, allowance, mode, verticalOnly);
+            return new MovementPlan(this, map, unit, allowance, mode, verticalOnly, dismounting: turn?.FollowingDismount == unit);
         }
 
-        internal bool CanPlan(UnitState unit) => unit != null && Owns(unit) && !unit.HasActed && unit.CanMove &&
+        internal bool CanPlan(UnitState unit) => unit != null && Owns(unit) && (!unit.HasActed || turn?.FollowingDismount == unit) && (unit.CanMove || unit.LoadedThisTurn && unit.CanAttack) &&
             (turn != null ? turn.CanMove(unit) : unit.Team == Team.Allied);
 
         internal bool ReserveApproach(MovementPlan plan)

@@ -298,3 +298,9 @@ In the mixed ground scenario, select the Allied tracked tank in Combat and targe
 ## Phase 2E.3 infantry testing
 
 Open Menu > Mixed ground scenario. The Allied rifle platoon can move through woods and select Anti-Mech in Combat when a ground target is in contact. The opposing jump-capable battle armor shows Jump and Hold and receives the STL range modifier. Use the standard movement controls and the existing V/3 physical action. Infantry ignore facing when confirming movement. Build Windows x64 to `D:/UnityDev/AlphaStrike-Artifacts/Phase2E3/AlphaStrike.exe` through Pipeline.
+
+## Phase 2E.4 transport testing
+
+Open Menu > Mixed ground scenario. Select the Allied rifle platoon, then Load (7) and click the adjacent Test Bay Carrier. If approaching from farther away, lock a waypoint in contact and reserve 2 inches before loading. The carrier can move afterward but cannot unload until a later turn. After the carrier moves next turn, choose a highlighted legal dismount hex. Unload (8) cycles available passengers and Finish (9) closes the window. A landed passenger can use its available half movement or Shift+Space to stay on the deployment hex. The opposing battle armor can use the Omni carrier's IT or exterior mount. Repeat Load to cycle available bays. The roster and carrier details show embarked units.
+
+With the main Editor open, run Pipeline recompile and the Edit/Play Mode tests filtered to AlphaStrike.Battlefield. Build StandaloneWindows64 to D:/UnityDev/AlphaStrike-Artifacts/Phase2E4/AlphaStrike.exe.

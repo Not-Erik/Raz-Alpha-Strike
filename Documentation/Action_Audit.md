@@ -17,7 +17,7 @@ Reviewed local AS:CE corrected third printing and v7.02 errata. References use p
 | Shutdown and restart | Heat reaching S causes automatic shutdown; cooling rules restart a unit that began the End phase shut down | pp. 52–53. Heat, effects and eligibility | Later Phase 2 heat |
 | Spot and indirect fire | Eligible friendly spotter with LOS and qualifying timing; IF attack uses profile and spotting rules. Sprint cannot spot | p. 41, IF p. 78 and v7.02 IF/Sprint. LOS and attack actions | Later Phase 2 SUA |
 | Active attack SUAs | Select alternate profiles/targets where permitted, including TUR, REAR, HT, TAG, NARC, TOR, AC/LRM/SRM and artillery | pp. 40–47 and 75–91, v7.02 relevant entries. Ability data and attack resolution | Later Phase 2 SUA |
-| Mount, dismount and carry | Eligible unit and transport capacity, legal stacking, timing and deployment. Sprinting transports cannot embark/disembark | pp. 38–39, IT and MEC entries, errata p. 4 and seventh-printing transport entries | Later Phase 2 unit/transport rules |
+| Mount, dismount and carry | Eligible unit and transport capacity, legal stacking, timing and deployment. Sprinting transports cannot embark/disembark | pp. 38–39, IT and MEC entries, errata p. 4 and seventh-printing transport entries | Phase 2E.4 ground transport; see matrix below. |
 | VTOL movement and altitude | Eligible v unit. Select the desired absolute level or landing, lock waypoints and confirm facing. Landing on prohibited woods or non-AMP water risks a crash. | pp. 35–38, 68–70 and v7.02 pp. 2–4. Separate altitude and voluntary or motive-system crash state | 2E.2 |
 | Artillery and fire support | Declare legal unit artillery, point of impact, entry timing or support asset. Delay, scatter, off-board and counter-battery depend on selected rules | pp. 47, 54–56, 151–155 and applicable errata. POI and scenario budget | Later Phase 2 support |
 | Electronic warfare actions | Optional ECM/ECCM mode and active uses such as shutdown/toggle of applicable equipment only when its rule permits it. Project does not add a generic ECM activation | pp. 75–91 and 161–163. Range, network and ability state | Later Phase 2 SUA/optional |
@@ -98,7 +98,7 @@ Ground, optional Sprint and Hold use the shared planner for tracked, wheeled and
 | MEL | AS:CE pp. 45–46, 68; v7.02 pp. 8–9. Vehicle requires MEL and may not have used VTOL movement this turn. | Existing physical declaration, with airborne and flight-use gates. |
 | FLK | AS:CE p. 78; v7.02 pp. 15, 26–27. Narrow misses against airborne units or units that used VTOL, WiGE or thrust this turn. MAR requires point designation. | Implemented for Standard and MAR, with the approved Dual-Factor adaptation. Automatic when unambiguous. The allocation model preserves exclusive roll reservations for future manual HT and ammunition choices. |
 | BOMB / VTOL strafing | AS:CE pp. 173–174 and v7.02 p. 26. Optional flight-path declarations and special attack resolution. | Deferred with alternate attack profiles and area effects. |
-| Transport, spotting and electronic warfare | AS:CE pp. 38–41, 75–91; applicable errata. Depend on later subsystem eligibility. | Deferred. |
+| Transport, spotting and electronic warfare | AS:CE pp. 38–41, 75–91 and applicable errata. | Ground transport implemented in 2E.4. Spotting and electronic warfare remain deferred. |
 
 ## Infantry and Battle Armor SUA matrix
 
@@ -109,5 +109,18 @@ Ground, optional Sprint and Hold use the shared planner for tracked, wheeled and
 | HT / FR | AS:CE pp. 46, 49, 52–53, 78 | Short HT and target immunity apply to AM. Regular HT weapon declarations remain dependent on the weapon-SUA allocator. |
 | JMPS / JMPW | AS:CE pp. 38, 78; v7.02 p. 15 | Existing Jump TMM adjustments apply to eligible infantry profiles. |
 | UMU / SUBS / SUBW | AS:CE pp. 35–36, 79–80 | Pending submersible movement and depth state. Submerged terrain remains outside the infantry fixture. |
-| CAR / IT / MEC / XMEC | AS:CE pp. 38–39, 77–78 and applicable errata | Transport milestone. |
+| CAR / IT / MEC / XMEC | AS:CE pp. 38–39, 77–78 and applicable errata | Implemented in 2E.4. See transport matrix below. |
 | IF, ECM and remaining weapon/equipment SUAs | AS:CE pp. 41, 76–91 and applicable errata | Existing later dependencies. |
+
+## Phase 2E.4 transport
+
+| SUA or action | Source | Status |
+|---|---|---|
+| CAR / IT | AS:CE pp. 38–39, 77–78; v7.02 pp. 4–6 | Board from contact with 2 inches remaining. CAR is cumulative against IT. Disembark after carrier movement into a legal contact hex and optionally move at half MV. |
+| MT | AS:CE pp. 39, 66–67, 83 and v7.02 pp. 5–6 | Typed Mech bay with slot and door limits. Shared boarding, deployment and internal destruction rules. |
+| CT | AS:CE pp. 39, 84; v7.02 p. 17 | Prebattle non-Mech CT-to-IT conversion at half the tonnage. Unconverted capacity retained. Packaged payloads and logistics remain deferred. |
+| MEC / XMEC / OMNI | AS:CE pp. 38–39, 48–49, 78, 86 and corrected p. 200; v7.02 pp. 4–6 | Single external squad, OMNI gate for MEC, non-OMNI XMEC movement penalty, no airborne transport while mounted, hit diversion and emergency evacuation. |
+| PAR | AS:CE p. 38; v7.02 p. 4 and corrected p. 200 | Airborne ground transport drop eligibility and modifier. Optional Dropping Troops remains deferred. |
+| Load / Unload / Finish unloading | Movement, AS:CE pp. 38–39; v7.02 pp. 4–6 | Keys 7/8/9. Repeat Load to cycle compatible bays. Repeat Unload to cycle deployable passengers. Ending the unload window returns control to normal activation order. |
+
+See [Rules Reference](Rules_Reference.md#phase-2e4-ground-transport) for the hex adapter and damage grouping.

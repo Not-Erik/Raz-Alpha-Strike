@@ -76,6 +76,8 @@ namespace AlphaStrike.Battlefield
                 Place(10, 3, 9, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeVtolSupport"), altitude: 3);
                 Place(9, 8, 8, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeInfantry"));
                 Place(9, 10, 11, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeBattleArmor"));
+                Place(9, 9, 10, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeTransport"));
+                Place(10, 11, 13, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeOmni"));
                 return;
             }
 
@@ -109,8 +111,9 @@ namespace AlphaStrike.Battlefield
                 if (piece.State != state) continue;
                 if (selected == piece) selected = null;
                 visuals.RemoveAt(i);
+                bool visible = piece.gameObject.activeSelf;
                 piece.gameObject.SetActive(false);
-                if (speed == PlaybackSpeed.Instant) Object.Destroy(piece.gameObject);
+                if (!visible || speed == PlaybackSpeed.Instant) Object.Destroy(piece.gameObject);
                 else
                 {
                     float rate = speed == PlaybackSpeed.Double ? 2 : speed == PlaybackSpeed.Quadruple ? 4 : 1;
@@ -189,6 +192,23 @@ namespace AlphaStrike.Battlefield
             if (state.IsDestroyed)
                 piece.transform.localPosition = MovementOverlay.Position(map, state.Position, BattlefieldView.ElevationStep);
             piece.FallTo(height, state.IsDestroyed ? PlaybackSpeed.Instant : speed);
+        }
+
+        internal void ShowPassengerChange(UnitState state, BattlefieldMap map)
+        {
+            var piece = Find(state);
+            if (piece == null) return;
+            if (state.Carrier != null)
+            {
+                if (selected == piece) selected = null;
+                piece.SetSelected(false);
+                piece.gameObject.SetActive(false);
+                return;
+            }
+            piece.transform.localPosition = MovementOverlay.Position(map, state.Position, BattlefieldView.ElevationStep, state.Definition.Profile);
+            piece.Face(state.Facing);
+            piece.gameObject.SetActive(true);
+            Physics.SyncTransforms();
         }
 
         internal void SetHeatPlayback(PlaybackSpeed speed)

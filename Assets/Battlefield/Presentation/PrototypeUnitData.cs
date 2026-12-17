@@ -15,6 +15,7 @@ namespace AlphaStrike.Battlefield
         [SerializeField] private string id, name, variant, shortDamage, mediumDamage, longDamage;
         [SerializeField] private int groundMove, jumpMove, pv, skill, size, tmm, overheat, armor, structure;
         [SerializeField] private bool jumpCapable;
+        [SerializeField] private float cargoConvertedToInfantry;
         [SerializeField] private UnitKind kind;
         [SerializeField] private GroundMotive motive;
         [SerializeField] private Tag[] sua, spa;
@@ -27,7 +28,8 @@ namespace AlphaStrike.Battlefield
             var profile = new UnitProfile(data.variant, data.kind, true, data.pv, data.skill, data.size, data.tmm,
                 data.shortDamage, data.mediumDamage, data.longDamage, data.overheat, data.armor, data.structure,
                 Convert(data.sua), Convert(data.spa), data.motive);
-            return new UnitDefinition(data.id, data.name, data.groundMove, profile, jumpMove: data.jumpCapable ? data.groundMove : data.jumpMove);
+            return new UnitDefinition(data.id, data.name, data.groundMove, profile, jumpMove: data.jumpCapable ? data.groundMove : data.jumpMove,
+                cargoConvertedToInfantry: (decimal)data.cargoConvertedToInfantry);
         }
 
         private static AbilityTag[] Convert(Tag[] tags) =>

@@ -247,7 +247,7 @@ namespace AlphaStrike.Battlefield
             if (turn != null) actions?.Refresh(turn.Phase, jump,
                 unit != null && !unit.Airborne && !unit.UsedVtolMovement &&
                 (antiMech || profile?.AllowsPhysical(PhysicalAttackIntent.Standard) == true || profile?.AllowsPhysical(PhysicalAttackIntent.Mel) == true),
-                turn.CanMove(unit) || turn.IsCombatAttacker(unit), ground,
+                turn.CanMove(unit) || turn.IsCombatAttacker(unit) || turn.DismountCarrier == unit && unit != null, ground,
                 profile?.AllowsPhysical(PhysicalAttackIntent.Charge) == true, jump && profile?.AllowsPhysical(PhysicalAttackIntent.Dfa) == true, antiMech);
         }
         internal bool PressAction(int number) => actions?.Press(number) == true;
@@ -548,6 +548,8 @@ namespace AlphaStrike.Battlefield
             if (target != Drawer.None) DrawDrawer();
         }
 
+        internal void ShowTransportHint(string value) => ShowHint(value);
+
         private void ShowHint(string value)
         {
             hint.gameObject.SetActive(value != null);
@@ -654,7 +656,7 @@ namespace AlphaStrike.Battlefield
         private void AddRosterRow(UnitPiece piece)
         {
             var unit = piece.State;
-            string state = unit.Readout.Heat == HeatStage.Shutdown ? "Shutdown" : unit.HasActed ? "Acted" :
+            string state = unit.Carrier != null ? $"Aboard {unit.Carrier.Definition.DisplayName}" : unit.Readout.Heat == HeatStage.Shutdown ? "Shutdown" : unit.HasActed ? "Acted" :
                 turn?.CanMove(unit) == true ? "Ready" : turn?.IsPending(unit) == true ? "Waiting" : "—";
             var (column, row) = unit.Position.ToOffset();
             string key = piece.name == $"{unit.Team} Atlas" ? unit.Team.ToString() : piece.name;
@@ -662,7 +664,8 @@ namespace AlphaStrike.Battlefield
             var button = AddButton("Select " + key, caption, () => select(piece), 0, 0.70f);
             var text = button.GetComponentInChildren<Text>();
             text.color = unit == card.State ? Amber : HudWidgets.Ink;
-            AddButton("Focus " + key, "Focus", () => { select(piece); focus(piece); }, 0.72f, 0.28f);
+            if (unit.Carrier != null) button.interactable = false;
+            else AddButton("Focus " + key, "Focus", () => { select(piece); focus(piece); }, 0.72f, 0.28f);
             drawerCursor += touch + 4;
         }
 
@@ -722,6 +725,11 @@ namespace AlphaStrike.Battlefield
             if (profile.FireControlPenalty > 0) text.AppendLine($"Profile fire control +{profile.FireControlPenalty} TN");
             if (state.TracksHeat) text.AppendLine($"Heat {state.Readout.Heat}");
             if (state.HasActed) text.AppendLine("Movement activation spent");
+            var transport = definition.Transport;
+            if (transport.Infantry > 0) text.AppendLine($"Infantry bay {state.UsedInfantryCapacity}/{transport.Infantry}");
+            if (transport.Mechs > 0) text.AppendLine($"Mech bay {state.UsedMechCapacity}/{transport.Mechs} · Doors {transport.MechDoors}");
+            if (transport.CargoTons > 0) text.AppendLine($"Cargo {transport.CargoTons} t");
+            foreach (var passenger in state.Passengers) text.AppendLine($"{passenger.Definition.DisplayName} · {passenger.Bay}");
             text.AppendLine();
             foreach (var tag in profile.Sua) text.AppendLine($"SUA {tag.Code} — {tag.Explanation}");
             foreach (var tag in profile.Spa) text.AppendLine($"SPA {tag.Code} — {tag.Explanation}");

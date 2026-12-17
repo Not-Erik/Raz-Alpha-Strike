@@ -1,0 +1,36 @@
+{
+  "id": "transport-test",
+  "name": "Test Bay Carrier",
+  "variant": "TRN-TST",
+  "kind": 3,
+  "motive": 1,
+  "groundMove": 12,
+  "pv": 0,
+  "skill": 4,
+  "size": 3,
+  "tmm": 2,
+  "shortDamage": "1",
+  "mediumDamage": "1",
+  "longDamage": "0",
+  "armor": 6,
+  "structure": 3,
+  "cargoConvertedToInfantry": 2,
+  "sua": [
+    {
+      "code": "IT2",
+      "explanation": "Two printed infantry capacity points. The prebattle CT conversion adds one."
+    },
+    {
+      "code": "CT4D1",
+      "explanation": "Four printed cargo tons. Two were converted before battle, leaving two cargo tons."
+    },
+    {
+      "code": "MT1D1",
+      "explanation": "One Mech bay, served by one door."
+    },
+    {
+      "code": "AFC",
+      "explanation": "Advanced fire control."
+    }
+  ]
+}

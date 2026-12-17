@@ -42,7 +42,7 @@ namespace AlphaStrike.Battlefield
             var profile = attacker?.Definition.Profile;
             bool antiMech = kind == PhysicalAttackIntent.AntiMech;
             if (profile == null || target?.Definition.Profile == null || attacker.Team == target.Team ||
-                target.IsDestroyed || !attacker.CanAttack || !profile.AllowsPhysical(kind) || attacker.Movement == MovementMode.Sprint ||
+                target.IsDestroyed || target.Carrier != null || !attacker.CanAttack || !profile.AllowsPhysical(kind) || attacker.Movement == MovementMode.Sprint ||
                 attacker.Airborne || attacker.UsedVtolMovement || ((kind == PhysicalAttackIntent.Dfa || antiMech) && target.Airborne) ||
                 (kind == PhysicalAttackIntent.Dfa && attacker.JumpMove < 2) || !map.Contains(from) || !map.Contains(target.Position) ||
                 from.Distance(target.Position) != 1 || profile.HasFacing && !CombatGeometry.InArc(from, facing, target.Position))
@@ -60,7 +60,7 @@ namespace AlphaStrike.Battlefield
             bool special = dfa || kind == PhysicalAttackIntent.Charge;
             int movement = special ? (dfa ? 2 : 0) : CombatGeometry.AttackerMovementModifier(attacker);
             int number = profile.Skill + profile.FireControlPenalty + movement + CombatGeometry.TargetModifier(target) +
-                (special || antiMech ? 1 : 0) +
+                (special || antiMech ? 1 : 0) + (target.ExternalPassenger != null ? 3 : 0) +
                 (antiMech && profile.Kind == UnitKind.ConventionalInfantry ? 3 : 0) + (sight.Woods ? 1 : 0) + (sight.Cover ? 1 : 0) + (sight.Underwater ? 1 : 0);
             int size = profile.Size, halfTmm = (dfa ? attacker.JumpTmm : attacker.GroundTmm) / 2;
             int jumpJets = profile.JumpTmmAdjustment;

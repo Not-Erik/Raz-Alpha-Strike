@@ -27,6 +27,9 @@ namespace AlphaStrike.Battlefield
         private BattlefieldMap map;
         private MapSize currentSize;
         private bool mixedScenario;
+        private TransportBay? loadingBay;
+        private UnitState unloadingPassenger;
+        private readonly List<Hex> transportTiles = new();
         private AttackMethod nextAttackMethod = AttackMethod.Standard;
         private BattlefieldUnits units;
         private MovementInteraction movement;
@@ -148,6 +151,7 @@ namespace AlphaStrike.Battlefield
         {
             if (animation.Busy) return;
             movement.Cancel();
+            ResetTransportChoice();
             ClearShot();
             previousHover = previousTerrainSelection = null;
             if (terrainRoot != null)
@@ -192,6 +196,7 @@ namespace AlphaStrike.Battlefield
                 units.Find(result.Declaration.Attacker), animation.Speed);
             units.Turn.VtolCrashed += state => units.ShowVtolCrash(state, map, animation.Speed, units.Turn.Phase == TurnPhase.Movement);
             units.Turn.UnitDestroyed += state => units.RemoveDestroyed(state, animation.Speed, explosionInk);
+            units.Turn.PassengerChanged += state => units.ShowPassengerChange(state, map);
             hud.HideBattleEnd();
             units.Turn.RollInitiative();
             hud.ShowTurn(units.Turn);
@@ -257,6 +262,9 @@ namespace AlphaStrike.Battlefield
                         if (keys.digit4Key.wasPressedThisFrame) hud.PressAction(4);
                         if (keys.digit5Key.wasPressedThisFrame) hud.PressAction(5);
                         if (keys.digit6Key.wasPressedThisFrame) hud.PressAction(6);
+                        if (keys.digit7Key.wasPressedThisFrame) hud.PressAction(7);
+                        if (keys.digit8Key.wasPressedThisFrame) hud.PressAction(8);
+                        if (keys.digit9Key.wasPressedThisFrame) hud.PressAction(9);
                         if (keys.vKey.wasPressedThisFrame) PhysicalShortcut();
                         if (keys.spaceKey.wasPressedThisFrame) CombatShortcut(keys.shiftKey.isPressed);
                     }
@@ -281,7 +289,7 @@ namespace AlphaStrike.Battlefield
                 }
             }
             MoveCamera(pan, orbit, pitch, scroll);
-            movement.PositionBar();
+            if (loadingBay == null && unloadingPassenger == null) movement.PositionBar();
             if (facingPointer != null && (!facingPointer.added || !facingPointer.enabled)) AbortFacingGesture();
             if (facingPointer != null && !movement.IsHolding(facingPointer.deviceId)) facingPointer = null;
             var pointer = facingPointer ?? Pointer.current;
@@ -294,7 +302,7 @@ namespace AlphaStrike.Battlefield
             bool overUi = hud.Contains(position);
             var hovered = overUi ? null : Pick(position, out _);
             var hoveredUnit = overUi ? null : PickUnit(position);
-            if (!hud.IsOverShot(position))
+            if (loadingBay == null && unloadingPassenger == null && !hud.IsOverShot(position))
             {
                 if (movement.AttackIntent != PhysicalAttackIntent.None)
                     movement.HoverContact(hoveredUnit?.State, hovered);
@@ -325,6 +333,16 @@ namespace AlphaStrike.Battlefield
             if (animation.Busy || hud.Contains(position)) return false;
             var piece = PickUnit(position);
             var hex = Pick(position, out var renderer);
+            if (loadingBay is { } bay)
+            {
+                if (piece != null && units.Turn.Embark(movement.Plan, piece.State, bay)) CompleteTransportChoice();
+                return false;
+            }
+            if (units.Turn.DismountCarrier != null && units.Turn.FollowingDismount == null)
+            {
+                if (hex.HasValue && units.Turn.Disembark(unloadingPassenger, hex.Value)) CompleteTransportChoice();
+                return false;
+            }
             if (movement.ContactPending)
             {
                 if (piece != null) movement.ConfirmContact(piece.State);
@@ -412,6 +430,12 @@ namespace AlphaStrike.Battlefield
             if (animation.Busy || movement.IsAiming || movement.ContactPending) return;
             var turn = units.Turn;
             var state = units.Selected != null ? units.Selected.State : null;
+            if (turn.DismountCarrier != null && turn.FollowingDismount == null)
+            {
+                if (turn.FinishUnloading()) CompleteTransportChoice();
+                return;
+            }
+            ResetTransportChoice();
             bool accepted = turn.Phase switch
             {
                 TurnPhase.Initiative => turn.RollInitiative(),
@@ -466,6 +490,13 @@ namespace AlphaStrike.Battlefield
         private void NavigateBack()
         {
             if (hud.CloseOpenDrawer() || movement.ContactPending) return;
+            if (loadingBay.HasValue || unloadingPassenger != null)
+            {
+                ResetTransportChoice();
+                movement.RestorePlan();
+                return;
+            }
+            if (units.Turn.DismountCarrier != null && units.Turn.FollowingDismount == null) return;
             if (shotTarget != null || shotBuilding.HasValue) CancelTarget();
             else if (movement.Active && movement.Plan.CanUndo) movement.Undo();
             else ClearSelection();
@@ -505,6 +536,22 @@ namespace AlphaStrike.Battlefield
                 ClearShot();
                 hud.ShowTurn(units.Turn);
             }
+            var turn = units.Turn;
+            if (turn.DismountCarrier != null)
+            {
+                var piece = units.Find(turn.FollowingDismount ?? turn.DismountCarrier);
+                if (piece != units.Selected)
+                {
+                    movement.Cancel();
+                    units.Select(piece);
+                    hud.ShowUnit(piece.State);
+                }
+                if (turn.FollowingDismount != null && !movement.Active) BeginDefaultMovement(piece.State);
+                if (turn.FollowingDismount == null && unloadingPassenger == null)
+                    ChooseUnloadPassenger();
+                hud.RefreshActions();
+                return;
+            }
             if (Eligible(units.Selected))
             {
                 physicalSelected = false;
@@ -517,7 +564,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool CycleActingUnit()
         {
-            if (animation.Busy || movement.IsAiming || movement.ContactPending) return false;
+            if (animation.Busy || movement.IsAiming || movement.ContactPending || units.Turn.DismountCarrier != null) return false;
             var pieces = units.Visuals;
             int start = -1;
             for (int i = 0; i < pieces.Count; i++)
@@ -534,7 +581,8 @@ namespace AlphaStrike.Battlefield
 
         internal void SelectUnit(UnitPiece piece, float clickTime)
         {
-            if (animation.Busy || movement.ContactPending) return;
+            if (animation.Busy || movement.ContactPending || units.Turn.DismountCarrier != null || piece.State.Carrier != null) return;
+            ResetTransportChoice();
             if (piece == units.Selected && clickTime - lastUnitClick <= 0.35f) FocusUnit(piece);
             ClearShot();
             movement.Cancel();
@@ -546,10 +594,12 @@ namespace AlphaStrike.Battlefield
             originNeedsClick = float.IsNegativeInfinity(clickTime);
             hud.ShowUnit(piece.State);
             BeginDefaultMovement(piece.State);
+            hud.RefreshActions();
         }
 
         private void BeginDefaultMovement(UnitState unit) =>
-            movement.Begin(map, unit.GroundMove == 0 && unit.JumpMove > 0 ? MovementMode.Jump : MovementMode.Ground);
+            movement.Begin(map, units.MovementReason(MovementMode.Ground) != null && unit.JumpMove > 0
+                ? MovementMode.Jump : MovementMode.Ground);
 
         private void SelectTarget(UnitPiece piece)
         {
@@ -584,7 +634,7 @@ namespace AlphaStrike.Battlefield
             for (int offset = 1; offset <= pieces.Count; offset++)
             {
                 var candidate = pieces[(start + offset) % pieces.Count];
-                if (candidate.State.Team == units.Selected.State.Team || candidate.State.IsDestroyed) continue;
+                if (candidate.State.Team == units.Selected.State.Team || candidate.State.IsDestroyed || candidate.State.Carrier != null) continue;
                 if (eligibleOnly && !(physicalSelected
                     ? units.Turn.PreviewMelee(units.Selected.State, candidate.State, out _)
                     : units.Turn.PreviewAttack(units.Selected.State, candidate.State).Legal)) continue;
@@ -599,7 +649,9 @@ namespace AlphaStrike.Battlefield
             if (animation.Busy || movement.ContactPending || (skip && movement.IsAiming)) return false;
             var selected = units.Selected;
             var turn = units.Turn;
-            if (selected == null) return false;
+            if (selected == null || loadingBay.HasValue && !skip) return false;
+            if (turn.DismountCarrier != null && turn.FollowingDismount == null)
+                return skip && ExecuteAction(BattleAction.FinishTransport);
             if (skip && turn.Phase == TurnPhase.Movement && turn.CanMove(selected.State))
             {
                 AdvanceTurnControl();
@@ -625,11 +677,89 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
+        private bool HasLoadTargets(TransportBay bay)
+        {
+            foreach (var piece in units.Visuals)
+                if (units.Turn.CanEmbark(movement.Plan, piece.State, bay)) return true;
+            return false;
+        }
+
+        private bool ChooseLoadingBay()
+        {
+            int start = loadingBay.HasValue ? (int)loadingBay.Value : -1;
+            for (int offset = 1; offset <= 3; offset++)
+            {
+                var bay = (TransportBay)((start + offset) % 3);
+                transportTiles.Clear();
+                foreach (var piece in units.Visuals)
+                    if (units.Turn.CanEmbark(movement.Plan, piece.State, bay)) transportTiles.Add(piece.State.Position);
+                if (transportTiles.Count == 0) continue;
+                loadingBay = bay;
+                movement.DrawTransportTiles(map, transportTiles);
+                hud.ShowTransportHint($"Load - {bay} bay");
+                hud.RefreshActions();
+                return true;
+            }
+            return false;
+        }
+
+        private bool ChooseUnloadPassenger()
+        {
+            var turn = units.Turn;
+            var carrier = turn.DismountCarrier;
+            if (carrier == null || turn.FollowingDismount != null) return false;
+            int start = -1;
+            for (int i = 0; i < carrier.Passengers.Count; i++)
+                if (carrier.Passengers[i] == unloadingPassenger) start = i;
+            for (int offset = 1; offset <= carrier.Passengers.Count; offset++)
+            {
+                var passenger = carrier.Passengers[(start + offset) % carrier.Passengers.Count];
+                transportTiles.Clear();
+                for (int side = 0; side < 6; side++)
+                {
+                    var hex = carrier.Position.Neighbor((HexDirection)side);
+                    if (turn.CanDisembark(passenger, hex)) transportTiles.Add(hex);
+                }
+                if (transportTiles.Count == 0) continue;
+                unloadingPassenger = passenger;
+                movement.DrawTransportTiles(map, transportTiles);
+                hud.ShowTransportHint($"Unload - {passenger.Definition.DisplayName}");
+                hud.RefreshActions();
+                return true;
+            }
+            return false;
+        }
+
+        private void ResetTransportChoice()
+        {
+            loadingBay = null;
+            unloadingPassenger = null;
+            transportTiles.Clear();
+            hud.ShowTransportHint(null);
+        }
+
+        private void CompleteTransportChoice()
+        {
+            movement.Cancel();
+            ResetTransportChoice();
+            hud.ShowTurn(units.Turn);
+            EnsureActingSelection();
+        }
+
         private string ActionReason(BattleAction action)
         {
             if (movement.ContactPending) return "Click an eligible enemy in contact to declare the attack.";
             if (animation.Busy) return "Wait for movement playback to finish.";
             if (movement.IsAiming) return "Release or undo the facing gesture first.";
+            var turn = units.Turn;
+            if (action == BattleAction.Load) return HasLoadTargets(TransportBay.Infantry) || HasLoadTargets(TransportBay.Mech) ||
+                HasLoadTargets(TransportBay.External) ? null : "No compatible carrier in contact within the remaining allowance.";
+            if (action == BattleAction.Unload) return turn.DismountCarrier != null && turn.FollowingDismount == null
+                ? null : "Unload immediately after the carrier moves.";
+            if (action == BattleAction.FinishTransport) return turn.DismountCarrier != null
+                ? null : "No unloading is in progress.";
+            if (turn.FollowingDismount != null && (action == BattleAction.Charge || action == BattleAction.Dfa))
+                return "Dismount movement cannot declare a special physical attack.";
             if (action == BattleAction.Charge && units.Selected?.State.Definition.Profile?.AllowsPhysical(PhysicalAttackIntent.Charge) != true ||
                 action == BattleAction.Dfa && units.Selected?.State.Definition.Profile?.AllowsPhysical(PhysicalAttackIntent.Dfa) != true)
                 return "Unit type does not support this physical attack.";
@@ -658,7 +788,21 @@ namespace AlphaStrike.Battlefield
         internal bool ExecuteAction(BattleAction action)
         {
             if (ActionReason(action) != null) return false;
-            if (action == BattleAction.Hold && units.Selected?.State.Definition.Profile?.IsVtol == true)
+            if (action == BattleAction.Load) return ChooseLoadingBay();
+            if (action == BattleAction.Unload) return ChooseUnloadPassenger();
+            if (action == BattleAction.FinishTransport)
+            {
+                if (!units.Turn.FinishUnloading()) return false;
+                CompleteTransportChoice();
+                return true;
+            }
+            if (loadingBay.HasValue)
+            {
+                ResetTransportChoice();
+                movement.RestorePlan();
+            }
+            if (action == BattleAction.Hold && units.Selected?.State.Definition.Profile?.IsVtol == true &&
+                units.Selected.State.ExternalPassenger == null)
             {
                 if (movement.VerticalOnly) return true;
                 movement.Cancel();
@@ -768,6 +912,8 @@ namespace AlphaStrike.Battlefield
         private bool IsActionSelected(BattleAction action) => action switch
         {
             BattleAction.Hold => movement.VerticalOnly,
+            BattleAction.Load => loadingBay.HasValue,
+            BattleAction.Unload => unloadingPassenger != null,
             BattleAction.Ground or BattleAction.Sprint or BattleAction.Jump => !movement.VerticalOnly && movement.Mode == ModeFor(action),
             BattleAction.Charge => movement.AttackIntent == PhysicalAttackIntent.Charge,
             BattleAction.Dfa => movement.AttackIntent == PhysicalAttackIntent.Dfa,
@@ -995,6 +1141,13 @@ namespace AlphaStrike.Battlefield
         private void ClearSelection()
         {
             if (movement.ContactPending) return;
+            if (units.Turn.DismountCarrier != null)
+            {
+                ResetTransportChoice();
+                movement.RestorePlan();
+                return;
+            }
+            ResetTransportChoice();
             ClearShot();
             movement.Cancel();
             units.Select(null);

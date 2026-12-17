@@ -128,6 +128,20 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
+        internal void DrawTransportTiles(BattlefieldMap field, IReadOnlyList<Hex> destinations)
+        {
+            HideGhost();
+            overlay.Clear();
+            overlay.DrawContact(field, destinations, elevationStep, null);
+            hud.HideMovementBar();
+        }
+
+        internal void RestorePlan()
+        {
+            if (Active) Refresh();
+            else overlay.Clear();
+        }
+
         internal void PositionBar()
         {
             if (!Active || ContactPending || (!plan.ChoosingFacing && plan.WaypointCount == 0))
@@ -326,7 +340,7 @@ namespace AlphaStrike.Battlefield
         private void HideGhost()
         {
             SetStationaryGhost(false);
-            ghost.gameObject.SetActive(false);
+            if (ghost != null) ghost.gameObject.SetActive(false);
         }
 
         private void SetStationaryGhost(bool show)

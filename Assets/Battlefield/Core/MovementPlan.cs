@@ -22,6 +22,7 @@ namespace AlphaStrike.Battlefield
         private readonly IReadOnlyList<FlightStep> lockedFlightView;
         public bool IsFlight => flight != null;
         public bool VerticalOnly { get; }
+        internal bool Dismounting { get; }
         public IReadOnlyList<FlightStep> LockedFlight => lockedFlightView;
         public FlightStep? FlightDestination => IsFlight ? lockedFlight[^1] : null;
         public int? FlightAltitude { get; private set; }
@@ -97,13 +98,14 @@ namespace AlphaStrike.Battlefield
         public bool Active => !cancelled && roster.Revision == revision && roster.CanPlan(Unit);
         public bool CanUndo => ChoosingFacing || history.Count != 0;
 
-        internal MovementPlan(UnitRoster roster, BattlefieldMap map, UnitState unit, int allowance, MovementMode mode, bool verticalOnly = false)
+        internal MovementPlan(UnitRoster roster, BattlefieldMap map, UnitState unit, int allowance, MovementMode mode, bool verticalOnly = false, bool dismounting = false)
         {
             this.roster = roster;
             this.map = map;
             this.allowance = allowance;
             Mode = mode;
             VerticalOnly = verticalOnly;
+            Dismounting = dismounting;
             revision = roster.Revision;
             Unit = unit;
             distance = new int[map.Count];
@@ -191,7 +193,7 @@ namespace AlphaStrike.Battlefield
 
         public bool LockDestination()
         {
-            if (!Active || ChoosingFacing || AttackIntent != PhysicalAttackIntent.None || (Mode != MovementMode.Ground && locked.Count == 1)) return false;
+            if (!Active || ChoosingFacing || AttackIntent != PhysicalAttackIntent.None || ((Dismounting || Mode != MovementMode.Ground) && locked.Count == 1)) return false;
             ChoosingFacing = true;
             return true;
         }
@@ -304,7 +306,7 @@ namespace AlphaStrike.Battlefield
         {
             if (!Active || ChoosingFacing || ApproachStaged) return false;
             if (intent != PhysicalAttackIntent.None &&
-                (Unit.Definition.Profile?.AllowsPhysical(intent) != true || !(intent switch
+                (Dismounting || Unit.Definition.Profile?.AllowsPhysical(intent) != true || !(intent switch
                 {
                     PhysicalAttackIntent.Charge => Mode == MovementMode.Ground,
                     PhysicalAttackIntent.Dfa => Mode == MovementMode.Jump,
@@ -361,7 +363,7 @@ namespace AlphaStrike.Battlefield
             }
 
             // Minimum movement is a whole activation. It never extends a normal route.
-            if (history.Count != 0 || Mode != MovementMode.Ground) return;
+            if (Dismounting || history.Count != 0 || Mode != MovementMode.Ground) return;
             for (int direction = 0; direction < 6; direction++)
             {
                 var next = Destination.Neighbor((HexDirection)direction);

@@ -15,6 +15,8 @@
   "armor": 2,
   "structure": 2,
   "sua": [
+    { "code": "CAR4", "explanation": "Requires four points of infantry transport capacity." },
+    { "code": "XMEC", "explanation": "External transport on a compatible ground unit. Non-Omni carriers lose 2 inches of Move." },
     {
       "code": "AM",
       "explanation": "Anti-Mech. Make a physical attack against a ground unit in contact."

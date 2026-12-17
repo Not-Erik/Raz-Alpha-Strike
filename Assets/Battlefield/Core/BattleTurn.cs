@@ -26,6 +26,10 @@ namespace AlphaStrike.Battlefield
         public event Action<UnitState> UnitDestroyed;
         public event Action<UnitState> VtolCrashed;
         public event Action<AttackResult> AttackResolved;
+        public event Action<UnitState> PassengerChanged;
+        public UnitState DismountCarrier { get; private set; }
+        public UnitState FollowingDismount { get; private set; }
+        private TransportBay dismountedFrom;
         private readonly List<AttackResult> results = new();
         private readonly Func<UnitState, bool> eligible;
         private readonly HashSet<UnitState> movers = new();
@@ -94,16 +98,115 @@ namespace AlphaStrike.Battlefield
         }
 
         public bool CanMove(UnitState unit) => Conclusion == BattleConclusion.Ongoing && Phase == TurnPhase.Movement && unit != null &&
-            ActiveTeam == unit.Team && Remaining > 0 && !unit.HasActed && movers.Contains(unit);
+            ActiveTeam == unit.Team && Remaining > 0 &&
+            (DismountCarrier != null ? unit == FollowingDismount : !unit.HasActed && movers.Contains(unit));
         public bool IsPending(UnitState unit) => Phase == TurnPhase.Movement && movers.Contains(unit);
         public bool Hold(UnitState unit)
         {
-            if (!CanMove(unit) || !roster.Hold(unit)) return false;
+            if (!CanMove(unit)) return false;
+            if (unit == FollowingDismount)
+            {
+                FollowingDismount = null;
+                ContinueDismount();
+                return true;
+            }
+            if (!roster.Hold(unit)) return false;
             Logged?.Invoke($"{unit.Team} {unit.Definition.DisplayName} held at {unit.Position.ToOffset()}.");
             return true;
         }
 
+        public bool CanEmbark(MovementPlan plan, UnitState carrier, TransportBay bay)
+        {
+            if (plan == null || !plan.Active || plan.Dismounting || plan.ApproachStaged || plan.ChoosingFacing ||
+                plan.CommittedMode is MovementMode.Minimum or MovementMode.Sprint || plan.AttackIntent != PhysicalAttackIntent.None ||
+                plan.Remaining < TransportRules.BoardingCost || carrier == null || !roster.Owns(carrier) ||
+                carrier.HasActed || !CanMove(plan.Unit)) return false;
+            return TransportRules.Fits(carrier, plan.Unit, bay) &&
+                TransportRules.Contact(roster.Map, carrier, plan.Unit, plan.Destination);
+        }
+
+        public bool Embark(MovementPlan plan, UnitState carrier, TransportBay bay)
+        {
+            if (!CanEmbark(plan, carrier, bay)) return false;
+            var passenger = plan.Unit;
+            roster.Embark(passenger, carrier, bay);
+            Logged?.Invoke($"{BattleDamage.Name(passenger)} boards {carrier.Definition.DisplayName} ({bay}).");
+            PassengerChanged?.Invoke(passenger);
+            CompleteMovementSlot(passenger);
+            return true;
+        }
+
+        private bool CanLeave(UnitState carrier, UnitState passenger) => passenger.Carrier == carrier &&
+            !passenger.IsDestroyed && !carrier.LoadedThisTurn && carrier.Movement != MovementMode.Sprint &&
+            (passenger.Bay != TransportBay.Mech || carrier.MechDoorUses < 2L * carrier.Definition.Transport.MechDoors) &&
+            (!carrier.Airborne || TransportRules.CanDropFromAir(passenger));
+
+        public bool CanDisembark(UnitState passenger, Hex hex) => DismountCarrier != null && FollowingDismount == null &&
+            passenger != null && CanLeave(DismountCarrier, passenger) && !roster.TryGet(hex, out _) &&
+            TransportRules.Contact(roster.Map, DismountCarrier, passenger, hex);
+
+        public bool Disembark(UnitState passenger, Hex hex)
+        {
+            if (!CanDisembark(passenger, hex)) return false;
+            var carrier = DismountCarrier;
+            dismountedFrom = passenger.Bay;
+            roster.Disembark(passenger, hex, carrier.Airborne);
+            Logged?.Invoke($"{BattleDamage.Name(passenger)} leaves {carrier.Definition.DisplayName}.");
+            PassengerChanged?.Invoke(passenger);
+
+            if (!carrier.Airborne && passenger.CanMove)
+            {
+                FollowingDismount = passenger;
+                if (DismountAllowance(MovementMode.Ground) >= 2 || DismountAllowance(MovementMode.Jump) >= 2) return true;
+                FollowingDismount = null;
+            }
+            ContinueDismount();
+            return true;
+        }
+
+        internal int DismountAllowance(MovementMode mode) => mode switch
+        {
+            MovementMode.Ground => FollowingDismount?.GroundMove / 2 ?? 0,
+            MovementMode.Jump when dismountedFrom == TransportBay.External => FollowingDismount?.JumpMove / 2 ?? 0,
+            _ => 0
+        };
+
+        public bool FinishUnloading()
+        {
+            if (DismountCarrier == null) return false;
+            var carrier = DismountCarrier;
+            FollowingDismount = null;
+            DismountCarrier = null;
+            CompleteMovementSlot(carrier);
+            return true;
+        }
+
+        private void ContinueDismount()
+        {
+            foreach (var passenger in DismountCarrier.Passengers)
+            for (int side = 0; side < 6; side++)
+                if (CanDisembark(passenger, DismountCarrier.Position.Neighbor((HexDirection)side))) return;
+            FinishUnloading();
+        }
+
         internal void Moved(UnitState unit)
+        {
+            if (unit == FollowingDismount)
+            {
+                FollowingDismount = null;
+                ContinueDismount();
+                return;
+            }
+            if (!unit.IsDestroyed && unit.Passengers.Count > 0)
+            {
+                DismountCarrier = unit;
+                ContinueDismount();
+                return;
+            }
+            CompleteMovementSlot(unit);
+        }
+
+        private void CompleteMovementSlot(UnitState unit)
         {
             movers.Remove(unit);
             quota[(int)unit.Team]--;
@@ -148,7 +251,7 @@ namespace AlphaStrike.Battlefield
             damage.Crash(unit);
             VtolCrashed?.Invoke(unit);
             if (!unit.IsDestroyed) return;
-            damage.Remove(roster, unit, destroyed => UnitDestroyed?.Invoke(destroyed));
+            damage.Remove(roster, unit, destroyed => UnitDestroyed?.Invoke(destroyed), passenger => PassengerChanged?.Invoke(passenger));
             CheckConclusion(true);
         }
 
@@ -324,7 +427,7 @@ namespace AlphaStrike.Battlefield
                 var result = AttackResolution.Resolve(declaration, Method, CombatD6);
                 results.Add(result);
                 LogResult(result);
-                damage.Record(result);
+                damage.Record(result, CombatD6);
                 AttackResolved?.Invoke(result);
             }
             ResolveCombatSide?.Invoke(side, Array.AsReadOnly(batch));
@@ -339,7 +442,7 @@ namespace AlphaStrike.Battlefield
             {
                 case EndStep.CombatEffects:
                     End = EndStep.Heat;
-                    damage.Apply(roster, unit => UnitDestroyed?.Invoke(unit), unit => VtolCrashed?.Invoke(unit));
+                    damage.Apply(roster, unit => UnitDestroyed?.Invoke(unit), unit => VtolCrashed?.Invoke(unit), unit => PassengerChanged?.Invoke(unit));
                     ApplyCombatEffects?.Invoke();
                     Logged?.Invoke("End • combat effects step complete.");
                     break;
@@ -381,7 +484,7 @@ namespace AlphaStrike.Battlefield
                 fire.TryGetValue(attack.Attacker, out int used);
                 fire[attack.Attacker] = used + attack.Overheat;
             }
-            foreach (var unit in roster.Units)
+            foreach (var unit in roster.AllUnits)
             {
                 if (!unit.TracksHeat) continue;
                 int old = (int)unit.Readout.Heat;
@@ -409,7 +512,7 @@ namespace AlphaStrike.Battlefield
                 if (result.Declaration.Attacker.IsDestroyed || result.Declaration.Target?.IsDestroyed == true) loss = true;
             if (!loss) return;
             bool allied = false, enemy = false;
-            foreach (var unit in roster.Units)
+            foreach (var unit in roster.AllUnits)
                 if (unit.Team == Team.Allied) allied = true;
                 else enemy = true;
             Conclusion = allied && enemy ? BattleConclusion.Ongoing : allied ? BattleConclusion.AlliedVictory :

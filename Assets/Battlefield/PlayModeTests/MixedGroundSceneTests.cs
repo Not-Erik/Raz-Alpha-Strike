@@ -20,8 +20,9 @@ namespace AlphaStrike.Battlefield
             yield return null;
 
             var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
-            Assert.That(pieces.Length, Is.EqualTo(10));
-            var tank = pieces.Single(piece => piece.State.Definition.Profile.Motive == GroundMotive.Tracked);
+            Assert.That(pieces.Length, Is.EqualTo(12));
+            var tank = pieces.First(piece => piece.State.Definition.Profile.Motive == GroundMotive.Tracked &&
+                piece.State.Definition.Transport.Infantry == 0);
             var hover = pieces.Single(piece => piece.State.Definition.Profile.Motive == GroundMotive.Hover);
             var industrial = pieces.Single(piece => piece.State.Definition.Profile.Kind == UnitKind.IndustrialMech);
             Assert.That(tank.transform.Find("Model pivot/Hull"), Is.Not.Null);
@@ -78,11 +79,57 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Action Ground"), Is.Null);
             Assert.That(GameObject.Find("Action Dfa"), Is.Null);
             Assert.That(GameObject.Find("Armor counter"), Is.Not.Null);
-            for (int slot = 1; slot < 10; slot++) Assert.That(view.CombatShortcut(true), Is.True);
+            for (int slot = 1; slot < 12; slot++) Assert.That(view.CombatShortcut(true), Is.True);
 
             view.SelectUnit(infantry, 3);
             Assert.That(view.ExecuteAction(BattleAction.Physical), Is.True);
             Assert.That(GameObject.Find("Shot details").GetComponent<Text>().text, Does.Contain("Anti-Mech").And.Contain("TN "));
+        }
+
+        [UnityTest]
+        public IEnumerator TransportActionsBoardAndUnloadInfantryInThePlayableMixedFixture()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            Click("Menu");
+            Click("Mixed ground scenario");
+            yield return null;
+
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
+            var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
+            var passenger = pieces.Single(piece => piece.State.Definition.Id == "inf-test");
+            var carrier = pieces.Single(piece => piece.State.Definition.Id == "transport-test");
+            var exit = passenger.State.Position;
+            view.SelectUnit(passenger, 1);
+            Assert.That(view.Hud.PressAction(7), Is.True);
+            var aim = Camera.main.WorldToScreenPoint(carrier.transform.position + Vector3.up * 0.4f);
+            view.PressBoard(aim, 1, 2);
+            Assert.That(passenger.State.Carrier, Is.SameAs(carrier.State));
+            Assert.That(passenger.gameObject.activeSelf, Is.False);
+            Assert.That(carrier.State.UsedInfantryCapacity, Is.EqualTo(3));
+            Assert.That(view.Hud.PressAction(7), Is.False);
+
+            var phase = GameObject.Find("Turn and phase").GetComponent<Text>();
+            for (int i = 0; i < 24 && !phase.text.Contains("End"); i++)
+                Assert.That(view.CombatShortcut(true), Is.True);
+            Assert.That(phase.text, Does.Contain("End"));
+            var phaseAction = Object.FindObjectsByType<Button>(FindObjectsInactive.Include)
+                .Single(button => button.name == "Phase action");
+            for (int step = 0; step < 3; step++) phaseAction.onClick.Invoke();
+            Assert.That(phase.text, Does.Contain("Turn 2 / Movement"));
+
+            view.SelectUnit(carrier, 3);
+            Assert.That(view.CombatShortcut(true), Is.True);
+            Assert.That(view.Hud.PressAction(8), Is.True);
+            var map = BattlefieldMap.CreateGroundFixture();
+            var landing = Camera.main.WorldToScreenPoint(MovementOverlay.Position(map, exit, BattlefieldView.ElevationStep));
+            view.PressBoard(landing, 1, 4);
+            Assert.That(passenger.State.Carrier, Is.Null);
+            Assert.That(passenger.gameObject.activeSelf, Is.True);
+            Assert.That(passenger.State.Position, Is.EqualTo(exit));
+            Assert.That(view.Movement.Plan.Remaining, Is.EqualTo(3));
+            Assert.That(view.Hud.PressAction(9), Is.True);
+            Assert.That(carrier.State.Passengers, Is.Empty);
         }
 
         private static void Click(string name) => GameObject.Find(name).GetComponent<Button>().onClick.Invoke();

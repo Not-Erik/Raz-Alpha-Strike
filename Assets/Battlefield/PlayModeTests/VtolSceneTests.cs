@@ -105,7 +105,7 @@ namespace AlphaStrike.Battlefield
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             view.Animation.Speed = PlaybackSpeed.Instant;
-            for (int slot = 0; slot < 10; slot++) Assert.That(view.CombatShortcut(true), Is.True);
+            for (int slot = 0; slot < 12; slot++) Assert.That(view.CombatShortcut(true), Is.True);
             var utility = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None)
                 .Single(piece => piece.State.Definition.Id == "vtol-support-test");
             var model = utility.transform.Find("Model pivot");
@@ -128,7 +128,7 @@ namespace AlphaStrike.Battlefield
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             view.Animation.Speed = PlaybackSpeed.Instant;
-            for (int slot = 0; slot < 10; slot++) Assert.That(view.CombatShortcut(true), Is.True);
+            for (int slot = 0; slot < 12; slot++) Assert.That(view.CombatShortcut(true), Is.True);
             var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
             view.SelectUnit(pieces.Single(piece => piece.State.Definition.Id == "ground-tracked"), 5);
             var utility = pieces.Single(piece => piece.State.Definition.Id == "vtol-support-test");

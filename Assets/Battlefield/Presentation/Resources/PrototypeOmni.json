@@ -1,0 +1,27 @@
+{
+  "id": "omni-test",
+  "name": "Test Omni Carrier",
+  "variant": "OMNI-TST",
+  "kind": 2,
+  "motive": 1,
+  "groundMove": 10,
+  "pv": 0,
+  "skill": 4,
+  "size": 2,
+  "tmm": 2,
+  "shortDamage": "2",
+  "mediumDamage": "1",
+  "longDamage": "0",
+  "armor": 5,
+  "structure": 3,
+  "sua": [
+    {
+      "code": "OMNI",
+      "explanation": "Can carry one MEC or XMEC squad externally without the XMEC Move penalty."
+    },
+    {
+      "code": "IT4",
+      "explanation": "Carries up to four infantry cargo points internally."
+    }
+  ]
+}

@@ -68,3 +68,7 @@ The plan owns mode, route and facing. Jump checks a straight hex trajectory and 
 ### VTOL altitude and flight
 
 A unit keeps its occupied hex and optional absolute altitude separately. The movement planner uses a layered shortest-path search for VTOL edges, while keeping existing waypoint, facing, commitment and activation interfaces. Combat geometry reads committed level and movement use. Vehicle critical resolution invokes the same crash damage for motive loss and illegal landing at their respective rule boundaries. Flight playback animates the model above the ground-level base and uses independent visual picking colliders for each.
+
+### Ground transport
+
+A parsed capacity profile owns IT/CAR, CT conversion and MT bay doors. A passenger remains in the roster while leaving the map occupancy index. The turn owns the carrier's unload window and any half-MV continuation, so deployment consumes no additional initiative slot. Damage uses authoritative passenger links at allocation and cleanup. Unity consumes passenger lifecycle events to hide/reposition pieces and refreshes the existing action bar, contact overlay and roster.

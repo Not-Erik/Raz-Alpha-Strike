@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot, Charge, Dfa, Physical }
+    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot, Charge, Dfa, Physical, Load, Unload, FinishTransport }
 
     internal sealed class BattleActionBar
     {
@@ -26,6 +26,9 @@ namespace AlphaStrike.Battlefield
             new(BattleAction.Hold, TurnPhase.Movement, 4, "Hold — stay in place. VTOLs can adjust altitude before confirming."),
             new(BattleAction.Charge, TurnPhase.Movement, 5, "Charge (V with Ground). Choose a reachable contact hex, then an enemy."),
             new(BattleAction.Dfa, TurnPhase.Movement, 6, "DFA (V with Jump). Choose a reachable contact hex, then an enemy."),
+            new(BattleAction.Load, TurnPhase.Movement, 7, "Load. Press again to cycle available bays."),
+            new(BattleAction.Unload, TurnPhase.Movement, 8, "Unload. Press again to cycle passengers."),
+            new(BattleAction.FinishTransport, TurnPhase.Movement, 9, "Finish unloading and continue the turn."),
             new(BattleAction.Attack, TurnPhase.Combat, 1, "Attack — declare the selected legal attack (also Space)."),
             new(BattleAction.Next, TurnPhase.Combat, 2, "Next Target — cycle enemies (also Ctrl+Tab)."),
             new(BattleAction.Physical, TurnPhase.Combat, 3, "Melee (V) — select an enemy in physical range and arc."),
@@ -38,6 +41,7 @@ namespace AlphaStrike.Battlefield
         private readonly Func<BattleAction, bool> execute;
         private readonly Func<BattleAction, bool> selectedAction;
         private bool jumpVisible, physicalVisible, groundVisible, chargeVisible, dfaVisible, actingUnitSelected;
+        private bool loadVisible, unloadVisible, finishVisible;
         private readonly RectTransform root;
         private readonly Action<string> explain;
         private TurnPhase phase;
@@ -78,6 +82,7 @@ namespace AlphaStrike.Battlefield
                 BattleAction.Charge or BattleAction.Dfa => "charge",
                 BattleAction.Physical => "boxing-glove",
                 BattleAction.Skip => "skip-forward",
+                BattleAction.FinishTransport => "check",
                 _ => null
             };
             if (name == null)
@@ -117,10 +122,16 @@ namespace AlphaStrike.Battlefield
         internal void Refresh(TurnPhase value, bool canJump, bool canMelee, bool show,
             bool ground, bool charge, bool dfa, bool antiMech)
         {
-            if (phase != value || jumpVisible != canJump || physicalVisible != canMelee || actingUnitSelected != show ||
+            bool load = value == TurnPhase.Movement && reason(BattleAction.Load) == null;
+            bool unload = value == TurnPhase.Movement && reason(BattleAction.Unload) == null;
+            bool finish = value == TurnPhase.Movement && reason(BattleAction.FinishTransport) == null;
+            if (loadVisible != load || unloadVisible != unload || finishVisible != finish || phase != value || jumpVisible != canJump || physicalVisible != canMelee || actingUnitSelected != show ||
                 groundVisible != ground || chargeVisible != charge || dfaVisible != dfa)
             {
                 phase = value;
+                loadVisible = load;
+                unloadVisible = unload;
+                finishVisible = finish;
                 jumpVisible = canJump;
                 physicalVisible = canMelee;
                 groundVisible = ground;
@@ -158,6 +169,9 @@ namespace AlphaStrike.Battlefield
                 BattleAction.Charge => chargeVisible,
                 BattleAction.Dfa => dfaVisible,
                 BattleAction.Physical => physicalVisible,
+                BattleAction.Load => loadVisible,
+                BattleAction.Unload => unloadVisible,
+                BattleAction.FinishTransport => finishVisible,
                 _ => true
             });
 

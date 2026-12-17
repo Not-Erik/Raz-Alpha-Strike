@@ -123,3 +123,7 @@ VTOL Hold now plans vertical travel in place. Selecting terrain level requests l
 ## 2026-12-17 - Phase 2E.3 infantry
 
 Added conventional infantry and battle armor with infantry terrain, facing, combat and damage rules. Added Anti-Mech, applicable Short HT effects, battle armor stealth and two mixed-scenario fixtures. Unit cards and actions adapt to infantry profiles.
+
+## 2026-12-17 - Phase 2E.4 transport
+
+Added IT/CAR and MT capacity, CT prebattle conversion, and one external MEC/XMEC mount. Movement now supports contact boarding, carrier-timed dismounts, half-MV follow-up and eligible VTOL drops. Combat redirects eligible hits to external riders, removes internal casualties and evacuates surviving riders. The mixed fixture has a bay carrier and Omni proxy. Contextual actions, highlights and manifests reuse the battlefield HUD.

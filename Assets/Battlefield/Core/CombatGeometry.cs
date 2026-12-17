@@ -218,7 +218,7 @@ namespace AlphaStrike.Battlefield
 
         public static AttackPreview Preview(BattlefieldMap map, UnitState attacker, UnitState target)
         {
-            if (target == null || attacker == null || target.Team == attacker.Team || target.IsDestroyed || target.Definition.Profile == null)
+            if (target == null || attacker == null || target.Team == attacker.Team || target.Carrier != null || target.IsDestroyed || target.Definition.Profile == null)
                 return AttackPreview.Unavailable("Select an opposing unit.");
             return Evaluate(map, attacker, target.Position, target, false);
         }
@@ -288,7 +288,7 @@ namespace AlphaStrike.Battlefield
             unit.Movement == MovementMode.Jump ? 2 : unit.Movement == MovementMode.Standstill || !unit.CanMove ? -1 : 0;
 
         internal static int TargetModifier(UnitState unit) => MovementTargetModifier(unit) + (unit.Airborne ? 1 : 0) +
-            (unit.Definition.Profile?.Kind == UnitKind.BattleArmor ? 1 : 0);
+            (unit.Definition.Profile?.Kind == UnitKind.BattleArmor ? 1 : 0) + (unit.DroppedThisTurn ? 3 : 0);
 
         private static int StealthModifier(UnitProfile profile, WeaponRange range) =>
             profile?.Kind != UnitKind.BattleArmor || !profile.HasAbility("STL") ? 0 : range switch

@@ -123,6 +123,7 @@ namespace AlphaStrike.Battlefield
                 criticalCounts[i].color = tint;
                 criticalCounts[i].text = $"{received}/{profile.CriticalLimit(kind)?.ToString() ?? "—"}";
             }
+            if (state.Passengers.Count > 0) damageStats.text += $" · Aboard {state.Passengers.Count}";
             if (profile?.IsVtol == true) damageStats.text += state.Altitude is { } level ? $" · Level {level}" : " · Landed";
             if (profile?.IsVehicle == true)
             {
