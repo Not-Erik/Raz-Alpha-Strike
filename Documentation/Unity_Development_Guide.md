@@ -243,3 +243,11 @@ unity command test status --id 'REPLACE_WITH_TEST_ID'
 unity command build run --target StandaloneWindows64 --output-path D:/UnityDev/AlphaStrike-Artifacts/Phase2C/AlphaStrike.exe --confirm true
 unity command build status --id 'REPLACE_WITH_BUILD_ID'
 ```
+
+## Phase 2C.1 combat flow
+
+The upper-right overlay shows the latest five battle events. Menu > Log retains the full entries. The floating attack preview follows hovered or selected targets. Weapon odds use the battle's selected resolution method. MAR and Dual-Factor show the chance of one or more damage, the hit chance for each point and the damage range. Standard and physical attacks show hit odds and damage on a hit. Charge/DFA also show self-damage.
+
+For Charge or DFA select the action, then a moved opponent. Ctrl+Tab also selects an eligible contact target. Yellow borders identify legal destination hexes. Hover a hex to preview its route and facing. Click a destination, then click it again or press Space to commit. Undo returns to destination picking and Escape cancels. The actor faces the target across their shared hexside. Verified against AS:CE pp. 45–46 and 68 and errata v7.02 pp. 8–9.
+
+Combat hands off automatically after the acting side exhausts its legal actions. It checks weapons, buildings and Melee before skipping a unit. Queued Charge/DFA resolve at handoff. Hold remains available in Movement. The handoff stops at End so the existing End controls still apply. See Phase 2C above for Pipeline commands, using the Phase2C1 artifact path for this milestone.

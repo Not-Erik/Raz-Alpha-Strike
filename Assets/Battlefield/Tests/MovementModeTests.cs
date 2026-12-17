@@ -122,7 +122,8 @@ namespace AlphaStrike.Battlefield
             turn.ResolveCombatSide += (team, attacks) => { if (team == Team.Allied) allied.AddRange(attacks); };
             Assert.That(turn.FinishCombatSide(Team.Enemy), Is.True);
             Assert.That(turn.DeclareAttack(attacker, target), Is.False);
-            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(turn.AdvanceExhaustedCombat(), Is.True, "The pending physical attack still resolves during automatic handoff.");
+            Assert.That(turn.Phase, Is.EqualTo(TurnPhase.End));
             Assert.That(allied.Count, Is.EqualTo(1));
             Assert.That(allied[0].Physical.Value.Kind, Is.EqualTo(kind));
             var result = turn.CombatResults[1];

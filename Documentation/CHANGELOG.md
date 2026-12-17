@@ -70,3 +70,7 @@ Corrected compact MV to one hex value with a filled inline symbol and a lowercas
 Added seeded Standard, MAR and Dual-Factor combat rolls, single-roll physical attacks, exact hit previews, damage and critical-check results, and combat log entries. Standard is the default. Menu game settings select the method for the next fixture. The combat handoff resolves declarations while preserving simultaneous eligibility. Phase 2D owns damage application and critical effects.
 
 Pipeline passed 81 Edit Mode and 21 Play Mode tests. Windows x64 build succeeded with zero warnings and errors.
+
+## 2026-12-16 - Phase 2C.1 combat interface and flow
+
+Added a five-entry input-transparent log overlay, exact floating attack odds, and explicit Charge/DFA approach-hex selection. Combat now skips units without legal actions and hands off automatically while resolving queued declarations. The complete Log remains available from Menu.

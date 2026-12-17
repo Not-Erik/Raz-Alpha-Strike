@@ -64,8 +64,20 @@ namespace AlphaStrike.Battlefield
             Assert.That(line.startColor, Is.EqualTo((Color)new Color32(0xBC, 0x8F, 0xD8, 255)));
             Assert.That(enemy.transform.Find("Selection rim").GetComponent<MeshRenderer>().enabled, Is.True);
             GameObject.Find("Skip shot").GetComponent<Button>().onClick.Invoke();
-            Assert.That(view.CombatShortcut(true), Is.False);
-            GameObject.Find("Phase action").GetComponent<Button>().onClick.Invoke();
+            Assert.That(GameObject.Find("Turn and phase").GetComponent<Text>().text, Does.Contain("Combat  •  Enemy"));
+            var recent = GameObject.Find("Recent combat log");
+            Assert.That(recent.GetComponent<Image>().raycastTarget, Is.False);
+            Assert.That(recent.GetComponentInChildren<Text>().raycastTarget, Is.False);
+            Assert.That(view.Hud.Contains(ScreenCenter(recent)), Is.False);
+            Assert.That(recent.GetComponentInChildren<Text>().text.Split('\n').Length, Is.EqualTo(5));
+            view.Hud.ShowFloatingAttack(new Vector3(Screen.width / 2f, Screen.height / 2f, 1), "TN 7  ·  Hit 58.3%");
+            var floating = GameObject.Find("Floating attack preview");
+            Assert.That(floating.GetComponent<Image>().raycastTarget, Is.False);
+            Assert.That(floating.GetComponentInChildren<Text>().raycastTarget, Is.False);
+            var floatingCenter = ScreenCenter(floating);
+            bool blockedWhileVisible = view.Hud.Contains(floatingCenter);
+            view.Hud.ShowFloatingAttack(default, null);
+            Assert.That(view.Hud.Contains(floatingCenter), Is.EqualTo(blockedWhileVisible));
             GameObject.Find("Menu").GetComponent<Button>().onClick.Invoke();
             GameObject.Find("Log").GetComponent<Button>().onClick.Invoke();
             Assert.That(System.Array.Exists(Object.FindObjectsByType<Text>(FindObjectsSortMode.None),
@@ -94,6 +106,12 @@ namespace AlphaStrike.Battlefield
             GameObject.Find("Resolution method").GetComponent<Button>().onClick.Invoke();
             yield return null;
             Assert.That(GameObject.Find("Resolution method").GetComponentInChildren<Text>().text, Does.Contain("Dual-Factor"));
+        }
+
+        private static Vector2 ScreenCenter(GameObject overlay)
+        {
+            var rect = (RectTransform)overlay.transform;
+            return RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center));
         }
 
         private static UnitPiece Find(string name) => GameObject.Find(name).GetComponent<UnitPiece>();

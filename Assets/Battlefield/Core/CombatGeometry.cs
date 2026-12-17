@@ -57,12 +57,39 @@ namespace AlphaStrike.Battlefield
                 new DamagePotential(points), SubmergedTarget, RearBonus, HalveDamage, secondary, PartiallySubmerged, CoverBuilding);
 
         public int MaximumDamage => ModifyDamage((Damage.Minimal ? 1 : Damage.Points) + RearBonus);
+        public int MinimumDamageOnHit => Damage.Minimal ? ModifyDamage(RearBonus) : MaximumDamage;
         internal int RollCount(AttackMethod method) => method == AttackMethod.Standard ? 1 : Math.Max(1, MaximumDamage);
         internal int ModifyDamage(int points) => HalveDamage && points > 0 ? Math.Max(1, points / 2) : points;
 
         public double HitChance(AttackMethod method) => Legal
             ? AttackResolution.HitChance(Number, RollCount(method), method)
             : 0;
+
+        public double PointHitChance => Hits / 36.0;
+
+        public double DamageChance(AttackMethod method)
+        {
+            if (!Legal) return 0;
+            if (!Damage.Minimal) return HitChance(method);
+            if (method == AttackMethod.Standard) return PointHitChance * (RearBonus > 0 ? 1 : 0.5);
+            int otherPoints = RollCount(method) - 1;
+            if (method == AttackMethod.MultipleAttackRolls)
+                return 1 - (1 - PointHitChance / 2) * Math.Pow(1 - PointHitChance, otherPoints);
+            double chance = 0;
+            for (int pilot = 1; pilot <= 6; pilot++)
+            {
+                double hit = Math.Clamp(7.0 + pilot - Number, 0, 6) / 6;
+                chance += 1 - (1 - hit / 2) * Math.Pow(1 - hit, otherPoints);
+            }
+            return chance / 6;
+        }
+
+        public int MinimumDamage(AttackMethod method)
+        {
+            if (!Legal || Number > 2) return 0;
+            if (!Damage.Minimal) return MaximumDamage;
+            return method == AttackMethod.Standard ? ModifyDamage(RearBonus) : RollCount(method) - 1;
+        }
 
         internal static AttackPreview Unavailable(string reason) =>
             new AttackPreview(reason, 0, WeaponRange.Outside, 0, 0, 0, 0, 0, 0, 0);

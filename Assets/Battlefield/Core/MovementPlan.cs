@@ -147,12 +147,7 @@ namespace AlphaStrike.Battlefield
             for (int side = 0; side < 6; side++)
             {
                 var endpoint = target.Position.Neighbor((HexDirection)side);
-                if (endpoint.Equals(Unit.Position) || !IsReachable(endpoint) || (!IsJump && minimum[Index(endpoint)]))
-                    continue;
-                int cost = IsJump ? 2 * Unit.Position.Distance(endpoint) : distance[Index(endpoint)];
-                var towardTarget = (HexDirection)((side + 3) % 6);
-                if ((!found || cost < best.Cost) &&
-                    PhysicalCombat.TryPreview(map, Unit, target, AttackIntent, endpoint, towardTarget, cost, out var preview))
+                if (PreviewAttack(target, endpoint, out var preview) && (!found || preview.Cost < best.Cost))
                 {
                     best = preview;
                     found = true;
@@ -161,9 +156,30 @@ namespace AlphaStrike.Battlefield
             return found;
         }
 
-        public bool LockAttack(UnitState target)
+        public bool PreviewAttack(UnitState target, Hex endpoint, out PhysicalAttackPreview preview)
         {
-            if (AttackTarget != null || !PreviewAttack(target, out var preview) || !LockWaypoint(preview.Destination)) return false;
+            preview = default;
+            if (!Active || AttackIntent == PhysicalAttackIntent.None || ChoosingFacing ||
+                roster.Turn?.CanTargetWithMovement(Unit, target) != true ||
+                endpoint.Distance(target.Position) != 1 || endpoint.Equals(Unit.Position) ||
+                !IsReachable(endpoint) || (!IsJump && minimum[Index(endpoint)])) return false;
+
+            int cost = IsJump ? 2 * Unit.Position.Distance(endpoint) : distance[Index(endpoint)];
+            for (int side = 0; side < 6; side++)
+            {
+                var facing = (HexDirection)side;
+                if (endpoint.Neighbor(facing).Equals(target.Position))
+                    return PhysicalCombat.TryPreview(map, Unit, target, AttackIntent, endpoint, facing, cost, out preview);
+            }
+            return false;
+        }
+
+        public bool LockAttack(UnitState target) =>
+            PreviewAttack(target, out var preview) && LockAttack(target, preview.Destination);
+
+        public bool LockAttack(UnitState target, Hex endpoint)
+        {
+            if (AttackTarget != null || !PreviewAttack(target, endpoint, out _) || !LockWaypoint(endpoint)) return false;
             AttackTarget = target;
             return LockDestination();
         }

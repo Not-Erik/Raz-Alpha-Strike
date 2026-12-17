@@ -23,9 +23,12 @@ namespace AlphaStrike.Battlefield
             return true;
         }
         internal MovementPlan Plan => plan;
-        private UnitState hoveredAttack;
+        internal UnitState ContactTarget { get; private set; }
+        internal PhysicalAttackPreview? ContactPreview { get; private set; }
         internal bool IsAiming => facingPointerId.HasValue;
         private readonly List<Hex> path = new();
+        private readonly List<Hex> contactDestinations = new(6);
+        private UnitState hoveredContact;
         private MovementPlan plan;
         private UnitPiece ghost;
         private BattlefieldMap map;
@@ -65,38 +68,60 @@ namespace AlphaStrike.Battlefield
 
         internal bool PreviewContact(UnitState target) => plan != null && plan.PreviewAttack(target, out _);
 
-        internal void HoverContact(UnitState target)
+        internal void HoverContact(UnitState target, Hex? hex)
         {
-            if (!Active || plan.AttackTarget != null || hoveredAttack == target) return;
-            hoveredAttack = target;
-            if (plan.PreviewAttack(target, out var attack))
+            if (!Active || plan.ChoosingFacing || Nullable.Equals(lastHover, hex) && hoveredContact == target) return;
+            lastHover = hex;
+            hoveredContact = target;
+            ContactPreview = null;
+            PhysicalAttackPreview attack = default;
+            bool valid = ContactTarget == null ? plan.PreviewAttack(target, out attack) :
+                hex.HasValue && plan.PreviewAttack(ContactTarget, hex.Value, out attack);
+            if (valid)
             {
+                ContactPreview = attack;
                 plan.Preview(attack.Destination, path);
                 facing = attack.Facing;
                 ShowGhost(attack.Destination);
-                hud.ShowAction(ContactSummary(attack, "Click target"));
+                hud.ShowAction(ContactSummary(attack, ContactTarget == null ? "Click target" : "Click destination"));
             }
             else
             {
                 path.Clear();
                 HideGhost();
-                hud.ShowAction("Choose a reachable enemy that has moved");
+                hud.ShowAction(ContactTarget == null ? "Choose a reachable enemy that has moved" : "Choose a yellow destination");
             }
             overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.Definition.JumpMove : 0);
         }
 
-        internal bool LockContact(UnitState target)
+        internal bool SelectContact(UnitState target)
         {
-            if (!Active || !plan.PreviewAttack(target, out var attack) || !plan.LockAttack(target)) return false;
+            if (!Active || !plan.PreviewAttack(target, out _)) return false;
+            ContactTarget = target;
+            Refresh();
+            return true;
+        }
+
+        internal bool PressContact(Hex tile)
+        {
+            if (!Active || ContactTarget == null) return false;
+            if (plan.ChoosingFacing)
+            {
+                if (tile.Equals(plan.Destination)) return ConfirmPlanned();
+                if (!contactDestinations.Contains(tile)) return false;
+                Undo();
+            }
+            if (!plan.PreviewAttack(ContactTarget, tile, out var attack) || !plan.LockAttack(ContactTarget, tile)) return false;
             Refresh();
             facing = attack.Facing;
+            ContactPreview = attack;
             ShowGhost(attack.Destination);
-            hud.ShowAction(ContactSummary(attack, "Space to declare"));
+            hud.ShowAction(ContactSummary(attack, "Click again or Space"));
             return true;
         }
 
         internal static string ContactSummary(PhysicalAttackPreview attack, string instruction) =>
-            $"TN {attack.Number}  {attack.Hits / 36.0:P0}  ·  Damage {attack.TargetDamage}\nSelf {attack.SelfOnHit}/{attack.SelfOnMiss} hit/miss\n{instruction}";
+            $"TN {attack.Number}  {attack.Hits / 36.0:P1}  ·  Damage {attack.TargetDamage}\nSelf {attack.SelfOnHit}/{attack.SelfOnMiss} hit/miss\n{instruction}";
 
         internal void PositionBar()
         {
@@ -203,7 +228,12 @@ namespace AlphaStrike.Battlefield
         internal void Undo()
         {
             facingPointerId = null;
-            if (!Active || !plan.Undo()) return;
+            if (!Active) return;
+            if (!plan.Undo())
+            {
+                if (ContactTarget == null) return;
+                ContactTarget = null;
+            }
             Refresh();
         }
 
@@ -212,6 +242,8 @@ namespace AlphaStrike.Battlefield
             facingPointerId = null;
             plan?.Cancel();
             plan = null;
+            ContactTarget = null;
+            ContactPreview = null;
             if (ghost != null)
             {
                 HideGhost();
@@ -229,15 +261,30 @@ namespace AlphaStrike.Battlefield
         {
             path.Clear();
             lastHover = null;
-            hoveredAttack = null;
+            hoveredContact = null;
+            ContactPreview = null;
             facing = plan.ArrivalFacing();
             lastPointer = plan.ChoosingFacing ? facingPress : null;
-            hud.ShowAction(AttackIntent != PhysicalAttackIntent.None ? "Choose a reachable enemy that has moved" :
+            hud.ShowAction(AttackIntent != PhysicalAttackIntent.None ?
+                (ContactTarget == null ? "Choose a reachable enemy that has moved" : "Choose a yellow destination") :
                 plan.ChoosingFacing ? "Facing  /  Release to confirm" :
                 plan.Mode == MovementMode.Jump ? (plan.WaypointCount > 0 ? "Jump  /  Hold landing hex" : "Jump  /  Choose landing") :
                 plan.WaypointCount > 0 ? $"{plan.Remaining}″ left  /  Hold last waypoint" :
                 $"{plan.Remaining}″ left  /  Choose waypoint");
             overlay.DrawPlan(map, plan, elevationStep);
+            if (ContactTarget != null)
+            {
+                if (!plan.ChoosingFacing)
+                {
+                    contactDestinations.Clear();
+                    for (int side = 0; side < 6; side++)
+                    {
+                        var hex = ContactTarget.Position.Neighbor((HexDirection)side);
+                        if (plan.PreviewAttack(ContactTarget, hex, out _)) contactDestinations.Add(hex);
+                    }
+                }
+                overlay.DrawContact(map, contactDestinations, elevationStep);
+            }
             overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.Definition.JumpMove : 0);
             if (plan.WaypointCount > 0 || plan.ChoosingFacing) ShowGhost(plan.Destination);
             else

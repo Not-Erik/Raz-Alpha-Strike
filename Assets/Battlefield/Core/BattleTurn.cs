@@ -220,6 +220,38 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
+        public bool AdvanceExhaustedCombat()
+        {
+            bool changed = false;
+            // Combat has at most two side handoffs. Finish them normally, including queued physical attacks.
+            for (int step = 0; step < 2 && Phase == TurnPhase.Combat; step++)
+            {
+                bool available = false;
+                foreach (var unit in roster.Units)
+                {
+                    if (!IsCombatAttacker(unit)) continue;
+                    if (HasLegalCombatAction(unit)) available = true;
+                    else SkipAttack(unit);
+                }
+                if (available) break;
+                changed |= FinishCombatSide(ActiveTeam.Value);
+            }
+            return changed;
+        }
+
+        private bool HasLegalCombatAction(UnitState unit)
+        {
+            foreach (var target in roster.Units)
+                if (PreviewAttack(unit, target).Legal || PreviewMelee(unit, target, out _)) return true;
+            for (int row = 0; row < roster.Map.Height; row++)
+            for (int col = 0; col < roster.Map.Width; col++)
+            {
+                var hex = Hex.FromOffset(col, row);
+                if (roster.Map[hex].BuildingHeight > 0 && PreviewBuilding(unit, hex).Legal) return true;
+            }
+            return false;
+        }
+
         public bool FinishCombatSide(Team side)
         {
             if (Phase != TurnPhase.Combat || ActiveTeam != side) return false;

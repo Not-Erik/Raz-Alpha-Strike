@@ -46,6 +46,22 @@ namespace AlphaStrike.Battlefield
             DrawRoute(locked, map, plan.LockedPath, elevationStep, false, plan.Mode == MovementMode.Jump ? plan.Unit.Definition.JumpMove : 0);
         }
 
+        internal void DrawContact(BattlefieldMap map, IReadOnlyList<Hex> destinations, float step)
+        {
+            Reset();
+            foreach (var hex in destinations)
+            {
+                var center = Position(map, hex, step) + Vector3.up * 0.016f;
+                for (int edge = 0; edge < 6; edge++)
+                {
+                    var a = corners[edge];
+                    var b = corners[(edge + 1) % 6];
+                    Quad(center + a, center + b, center + b * 0.88f, center + a * 0.88f, new Color32(255, 210, 83, 255));
+                }
+            }
+            Upload(reach);
+        }
+
         internal void DrawPreview(BattlefieldMap map, IReadOnlyList<Hex> path, float elevationStep, int jumpMove = 0) =>
             DrawRoute(preview, map, path, elevationStep, true, jumpMove);
 
@@ -186,13 +202,14 @@ namespace AlphaStrike.Battlefield
             indices.Add(c);
         }
 
-        private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color32? tint = null)
         {
             int start = vertices.Count;
-            Vertex(a, Ink);
-            Vertex(b, Ink);
-            Vertex(c, Ink);
-            Vertex(d, Ink);
+            var color = tint ?? Ink;
+            Vertex(a, color);
+            Vertex(b, color);
+            Vertex(c, color);
+            Vertex(d, color);
             Triangle(start, start + 1, start + 2);
             Triangle(start, start + 2, start + 3);
         }

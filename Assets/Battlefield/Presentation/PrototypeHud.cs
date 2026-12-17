@@ -15,6 +15,7 @@ namespace AlphaStrike.Battlefield
 
         private readonly List<RectTransform> blocking = new();
         private readonly List<string> events = new();
+        private readonly Text recentLog, floatingAttack;
         private readonly List<RectTransform> drawerRows = new();
         private readonly RectTransform canvasRect, top, terrain, action, drawer, drawerScroll, drawerContent, hint;
         private readonly Text turnText, inspection, actionText, drawerTitle, hintText, shotText;
@@ -97,6 +98,10 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Fill(hintText.rectTransform, 7);
             hint.gameObject.SetActive(false);
 
+            recentLog = PassiveOverlay("Recent combat log", 0.66f);
+            HudWidgets.Anchor((RectTransform)recentLog.transform.parent, 1, 1);
+            floatingAttack = PassiveOverlay("Floating attack preview", 0.93f);
+
             drawer = Panel("Tactical drawer");
             HudWidgets.Anchor(drawer, 1, 1);
             drawerTitle = HudWidgets.Label(drawer, "Drawer title", "", 17, Amber);
@@ -143,6 +148,7 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place((RectTransform)skipShot.transform, (shotWidth + 4) * 0.5f, 115, (shotWidth - 12) * 0.5f, touch);
             HudWidgets.Place(hint, 0, topHeight + 14, Mathf.Min(440, width * 0.64f), 54);
             LayoutCard();
+            HudWidgets.Place((RectTransform)recentLog.transform.parent, -10, topHeight + 13, Mathf.Min(340, width * 0.39f), 112);
 
             drawerWidth = Mathf.Min(390, width * 0.57f);
             LayoutDrawer();
@@ -164,6 +170,7 @@ namespace AlphaStrike.Battlefield
         {
             pieces = units;
             events.Clear();
+            UpdateRecentLog();
             if (open == Drawer.Information || open == Drawer.Explanation) SetDrawer(Drawer.None);
             else if (open == Drawer.Roster || open == Drawer.Log) DrawDrawer();
         }
@@ -182,6 +189,7 @@ namespace AlphaStrike.Battlefield
         internal void RecordEvent(string message)
         {
             events.Add(message);
+            UpdateRecentLog();
             if (open == Drawer.Log) DrawDrawer();
         }
 
@@ -240,8 +248,7 @@ namespace AlphaStrike.Battlefield
             var (fc, fr) = from.ToOffset();
             var (tc, tr) = unit.Position.ToOffset();
             string movement = edges == 0 ? $"held ({fc},{fr})" : $"({fc},{fr}) → ({tc},{tr})  /  {edges} hex steps";
-            events.Add($"{unit.Definition.DisplayName} · {unit.Team}\n{unit.Movement}  /  {movement}  /  {unit.Facing}");
-            if (open == Drawer.Log) DrawDrawer();
+            RecordEvent($"{unit.Definition.DisplayName} · {unit.Team}\n{unit.Movement}  /  {movement}  /  {unit.Facing}");
         }
 
         internal void ShowShot(string target, AttackPreview? preview)
@@ -285,6 +292,69 @@ namespace AlphaStrike.Battlefield
         }
 
         private void LayoutCard() => card.Layout(Mathf.Min(257, width * 0.55f), Mathf.Max(135, height * 0.54f), touch);
+        private Text PassiveOverlay(string name, float opacity)
+        {
+            var rect = HudWidgets.Rect(canvasRect, name);
+            var color = HudWidgets.Graphite;
+            color.a = opacity;
+            HudWidgets.Surface(rect, color).raycastTarget = false;
+            var label = HudWidgets.Label(rect, name + " text", "", 13);
+            HudWidgets.Fill(label.rectTransform, 7);
+            rect.gameObject.SetActive(false);
+            return label;
+        }
+
+        private void UpdateRecentLog()
+        {
+            var entries = new System.Text.StringBuilder();
+            for (int i = Math.Max(0, events.Count - 5); i < events.Count; i++)
+            {
+                string line = events[i].Replace('\n', ' ');
+                if (entries.Length > 0) entries.AppendLine();
+                entries.Append(line.Length > 84 ? line.Substring(0, 83) + "…" : line);
+            }
+            recentLog.text = entries.ToString();
+            recentLog.resizeTextForBestFit = true;
+            recentLog.resizeTextMinSize = 9;
+            recentLog.resizeTextMaxSize = 13;
+            recentLog.transform.parent.gameObject.SetActive(events.Count > 0);
+        }
+
+        internal string AttackTip(AttackPreview attack)
+        {
+            if (!attack.Legal) return $"TN {attack.Number}  ·  {attack.Reason}";
+            if (turn.Method == AttackMethod.Standard)
+                return $"TN {attack.Number}  ·  Hit {attack.HitChance(turn.Method):P1}\nDamage on hit " +
+                    (attack.Damage.Minimal ? $"{attack.MinimumDamageOnHit}–{attack.MaximumDamage}" : attack.MaximumDamage.ToString());
+            return $"TN {attack.Number}  ·  ≥1 damage {attack.DamageChance(turn.Method):P1}\nPer point hit {attack.PointHitChance:P1}\nPossible damage {attack.MinimumDamage(turn.Method)}–{attack.MaximumDamage}";
+        }
+
+        internal void ShowFloatingAttack(Vector3 screen, string value, float clearancePixels = 28)
+        {
+            var rect = (RectTransform)floatingAttack.transform.parent;
+            bool visible = value != null && screen.z > 0 && screen.x >= 0 && screen.x <= Screen.width && screen.y >= 0 && screen.y <= Screen.height;
+            rect.gameObject.SetActive(visible);
+            if (!visible) return;
+            floatingAttack.text = value;
+            float tipWidth = Mathf.Min(218, width * 0.45f), tipHeight = 66;
+            float x = screen.x / canvas.scaleFactor, y = height - screen.y / canvas.scaleFactor;
+            float gap = clearancePixels / canvas.scaleFactor;
+            float tipX = x + gap;
+            float tipY = y - tipHeight / 2;
+            if (tipX + tipWidth > width - 4)
+            {
+                tipX = x - gap - tipWidth;
+                if (tipX < 4)
+                {
+                    tipX = x - tipWidth / 2;
+                    tipY = y - gap - tipHeight;
+                    if (tipY < 4) tipY = y + gap;
+                }
+            }
+            tipY = Mathf.Clamp(tipY, 4, height - tipHeight - 4);
+            HudWidgets.Place(rect, Mathf.Clamp(tipX, 4, width - tipWidth - 4), tipY, tipWidth, tipHeight);
+        }
+
         private RectTransform Panel(string name)
         {
             var rect = HudWidgets.Rect(canvasRect, name);

@@ -52,6 +52,10 @@ A unit gets one physical attack type per turn and cannot combine it with a weapo
 
 Phase 2B.1 validates an already-moved opposing BattleMech and reserves it when Space commits the approach. Choose the cheapest legal unoccupied adjacent hex, with stable direction tie breaking and facing toward the target. Standard uses adjacent contact within one elevation level. Phase 2C uses the same one-level contact limit for MEL. Same-hex stacking and other unit types remain future work. Standard/MEL also enters the combat queue. Phase 2C resolves typed declarations at the acting side’s combat handoff and stages the results for Phase 2D.
 
+### Phase 2C.1 contact selection and progression
+
+Choose the moved enemy first, then choose among legal unoccupied adjacent hexes. AS:CE pp. 45–46 and 68, with v7.02 pp. 8–9, still govern movement type, reach, contact, elevation, facing and binding declaration. The selected route still faces the contact hex. This replaces automatic cheapest-endpoint selection in the interface. Phase handoff scans weapon, building and Melee options regardless of selection. Pending Charge/DFA declarations resolve through the normal handoff even if the side has no further actions. MAR split-fire controls remain scheduled for 2G.
+
 ### Action bar dependencies
 
 - Indirect Fire and spotting (AS:CE p. 41, IF p. 78, v7.02 entries): select a spotter with LOS and legal availability, record its target and attack timing, and apply spotter firing and movement modifiers. Sprint cannot spot.

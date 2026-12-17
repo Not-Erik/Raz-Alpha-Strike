@@ -206,6 +206,51 @@ namespace AlphaStrike.Battlefield
             Assert.That(turn.CombatResults.Single().TargetDamage, Is.EqualTo(damage));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void MinimalDamageProbabilityIncludesCorrelatedRearPoint(bool rear)
+        {
+            var (turn, attacker, target) = Setup(AttackMethod.DualFactor, new int[0], "0*", rear: rear);
+            var preview = turn.PreviewAttack(attacker, target);
+            int successes = 0;
+            for (int pilot = 1; pilot <= 6; pilot++)
+            for (int rated = 1; rated <= 6; rated++)
+            for (int bonus = 1; bonus <= 6; bonus++)
+            for (int minimal = 1; minimal <= 6; minimal++)
+                if ((pilot + rated >= preview.Number && minimal >= 4) || (rear && pilot + bonus >= preview.Number))
+                    successes++;
+            Assert.That(preview.DamageChance(AttackMethod.DualFactor), Is.EqualTo(successes / 1296.0).Within(1e-12));
+            double p = preview.PointHitChance;
+            Assert.That(preview.DamageChance(AttackMethod.MultipleAttackRolls),
+                Is.EqualTo(1 - (1 - p/2) * (rear ? 1 - p : 1)).Within(1e-12));
+            Assert.That(preview.DamageChance(AttackMethod.Standard), Is.EqualTo(rear ? p : p/2));
+        }
+
+        [Test]
+        public void ProgressionKeepsMeleeOnlyUnitsAndStopsAtEnd()
+        {
+            var (turn, attacker, target) = Setup(AttackMethod.Standard, new[] { 6, 6 }, "0");
+            Assert.That(turn.AdvanceExhaustedCombat(), Is.False);
+            Assert.That(turn.DeclareMelee(attacker, target), Is.True);
+            Assert.That(turn.AdvanceExhaustedCombat(), Is.True);
+            Assert.That(turn.ActiveTeam, Is.EqualTo(target.Team));
+            Assert.That(turn.CombatResults.Count, Is.EqualTo(1));
+            Assert.That(turn.AdvanceExhaustedCombat(), Is.False);
+            Assert.That(turn.SkipAttack(target), Is.True);
+            Assert.That(turn.AdvanceExhaustedCombat(), Is.True);
+            Assert.That(turn.Phase, Is.EqualTo(TurnPhase.End));
+            Assert.That(turn.AdvanceExhaustedCombat(), Is.False);
+        }
+
+        [Test]
+        public void ProgressionPassesBothSidesWithNoLegalAttack()
+        {
+            var (turn, _, _) = Setup(AttackMethod.Standard, new int[0], "0", targetElevation: 2);
+            Assert.That(turn.AdvanceExhaustedCombat(), Is.True);
+            Assert.That(turn.Phase, Is.EqualTo(TurnPhase.End));
+            Assert.That(turn.CombatResults, Is.Empty);
+        }
+
         private static (BattleTurn turn, UnitState attacker, UnitState target) Setup(
             AttackMethod method, int[] combatDice, string damage = "3", bool mel = false, bool rear = false, int targetElevation = 0)
         {

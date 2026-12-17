@@ -31,7 +31,9 @@ namespace AlphaStrike.Battlefield
                 Assert.That(unit.State.HasActed, Is.True);
             }
             Assert.That(GameObject.Find("Turn and phase").GetComponent<Text>().text, Does.Contain("Combat"));
-            for (int i = 0; i < 5; i++) button.onClick.Invoke();
+            for (int i = 0; i < 4; i++) Assert.That(view.CombatShortcut(true), Is.True);
+            Assert.That(GameObject.Find("Turn and phase").GetComponent<Text>().text, Does.Contain("End"));
+            for (int i = 0; i < 3; i++) button.onClick.Invoke();
             Assert.That(GameObject.Find("Turn and phase").GetComponent<Text>().text, Does.Contain("Turn 2 / Movement"));
             Assert.That(enemy.State.HasActed || allied.State.HasActed, Is.False);
         }
