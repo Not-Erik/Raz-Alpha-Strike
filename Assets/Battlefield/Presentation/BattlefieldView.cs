@@ -76,7 +76,7 @@ namespace AlphaStrike.Battlefield
             highlight = CreateMaterial(PrototypeHud.Amber);
             hud = PrototypeHud.Create(transform, ShowMap,
                 piece => SelectUnit(piece, Time.unscaledTime), FocusUnit,
-                level => ShowMap(currentSize, 0, level), AdvanceTurnControl, skip => CombatShortcut(skip));
+                level => ShowMap(currentSize, 0, level), AdvanceTurnControl, skip => CombatShortcut(skip), CancelTarget);
             units = new BattlefieldUnits(mesh, terrainShader);
             movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep, animation, EnsureActingSelection);
             animation.Speed = (PlaybackSpeed)Mathf.Clamp(PlayerPrefs.GetInt("AlphaStrike.Animation", 1), 0, 3);
@@ -781,6 +781,14 @@ namespace AlphaStrike.Battlefield
             sightLine.enabled = true;
             shotLegal = preview.Legal;
             hud.ShowShot(label, preview);
+        }
+
+        private void CancelTarget()
+        {
+            if (animation.Busy) return;
+            movement.ClearContact();
+            ClearShot();
+            hud.RefreshActions();
         }
 
         private void ClearShot()

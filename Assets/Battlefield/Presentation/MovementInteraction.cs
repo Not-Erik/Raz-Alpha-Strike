@@ -238,6 +238,14 @@ namespace AlphaStrike.Battlefield
             Refresh();
         }
 
+        internal void ClearContact()
+        {
+            if (!Active || ContactTarget == null) return;
+            if (plan.ChoosingFacing) plan.Undo();
+            ContactTarget = null;
+            Refresh();
+        }
+
         internal void Cancel()
         {
             facingPointerId = null;

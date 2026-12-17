@@ -21,7 +21,7 @@ namespace AlphaStrike.Battlefield
         private readonly Text turnText, inspection, actionText, drawerTitle, hintText, shotText;
         private readonly RectTransform shot;
         private readonly Button[] topButtons;
-        private readonly Button closeDrawer, phaseAction, declareShot, skipShot;
+        private readonly Button closeDrawer, phaseAction, declareShot, cancelShot;
         private BattleTurn turn;
         private BattleActionBar actions;
         private RectTransform actionBarRect;
@@ -45,7 +45,7 @@ namespace AlphaStrike.Battlefield
         private Button undoButton;
         private const string ScaleSetting = "AlphaStrike.TacticalUiScale";
 
-        private PrototypeHud(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select, Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn, Action<bool> combatAction)
+        private PrototypeHud(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select, Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn, Action<bool> combatAction, Action cancelTarget)
         {
             this.showMap = showMap;
             this.showElevationTest = showElevationTest;
@@ -83,12 +83,26 @@ namespace AlphaStrike.Battlefield
 
             shot = Panel("Attack preview");
             HudWidgets.Anchor(shot, 1, 0);
+            var stack = shot.gameObject.AddComponent<VerticalLayoutGroup>();
+            stack.padding = new RectOffset(5, 5, 3, 3);
+            stack.spacing = 2;
+            stack.childForceExpandHeight = false;
+            var fit = shot.gameObject.AddComponent<ContentSizeFitter>();
+            fit.horizontalFit = fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             shotText = HudWidgets.Label(shot, "Shot details", "", 12);
-            shotText.resizeTextForBestFit = true;
-            shotText.resizeTextMinSize = 10;
-            shotText.resizeTextMaxSize = 12;
-            declareShot = ShotButton("Declare shot", "check", Amber, "Declare (Space)", () => combatAction(false));
-            skipShot = ShotButton("Skip shot", "x", Color.white, "Skip (Shift+Space)", () => combatAction(true));
+            shotText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var measure = shotText.GetGenerationSettings(Vector2.zero);
+            var textMetrics = shotText.cachedTextGeneratorForLayout;
+            float headingWidth = textMetrics.GetPreferredWidth("AM-PRM-RH7 - 12 hexes - medium", measure);
+            float terrainWidth = textMetrics.GetPreferredWidth("Woods +0 - cover +0 - water +0", measure);
+            shotText.gameObject.AddComponent<LayoutElement>().minWidth =
+                Mathf.Ceil(Mathf.Max(headingWidth, terrainWidth) / shotText.pixelsPerUnit);
+            var controls = HudWidgets.Rect(shot, "Attack controls");
+            var row = controls.gameObject.AddComponent<HorizontalLayoutGroup>();
+            row.spacing = 3;
+            controls.gameObject.AddComponent<LayoutElement>().preferredHeight = 24;
+            declareShot = ShotButton(controls, "Declare shot", "check", Amber, "Declare (Space)", () => combatAction(false));
+            cancelShot = ShotButton(controls, "Cancel target", "x", Color.white, "Cancel target selection", cancelTarget);
             shot.gameObject.SetActive(false);
 
             card = new TacticalUnitCard(canvasRect, () => Toggle(Drawer.Information), ShowHint, ShowExplanation);
@@ -114,7 +128,7 @@ namespace AlphaStrike.Battlefield
         }
 
         internal static PrototypeHud Create(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select,
-            Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn, Action<bool> combatAction) => new PrototypeHud(parent, showMap, select, focus, showElevationTest, advanceTurn, combatAction);
+            Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn, Action<bool> combatAction, Action cancelTarget) => new PrototypeHud(parent, showMap, select, focus, showElevationTest, advanceTurn, combatAction, cancelTarget);
 
         internal void UpdateLayout()
         {
@@ -142,11 +156,8 @@ namespace AlphaStrike.Battlefield
             float actionWidth = Mathf.Min(284, width * 0.36f);
             HudWidgets.Place(action, -10, -10, actionWidth, touch + 6);
             HudWidgets.Place(actionText.rectTransform, 6, 0, actionWidth - 12, touch + 6);
-            float shotWidth = Mathf.Min(240, width - 20);
-            HudWidgets.Place(shot, -10, -10, shotWidth, 128);
-            HudWidgets.Place(shotText.rectTransform, 5, 2, shotWidth - 10, 96);
-            HudWidgets.Place((RectTransform)declareShot.transform, 4, 99, (shotWidth - 12) * 0.5f, 25);
-            HudWidgets.Place((RectTransform)skipShot.transform, (shotWidth + 4) * 0.5f, 99, (shotWidth - 12) * 0.5f, 25);
+            shot.anchoredPosition = new Vector2(-10, 10);
+            LayoutShot();
             HudWidgets.Place(hint, 0, topHeight + 14, Mathf.Min(440, width * 0.64f), 54);
             LayoutCard();
             HudWidgets.Place((RectTransform)recentLog.transform.parent, -10, topHeight + 13, Mathf.Min(340, width * 0.39f), 112);
@@ -266,11 +277,11 @@ namespace AlphaStrike.Battlefield
             string damage = turn.Method == AttackMethod.Standard
                 ? p.Damage.Minimal ? $"{p.MinimumDamageOnHit}–{p.MaximumDamage} (0*)" : p.MaximumDamage.ToString()
                 : $"{p.MinimumDamage(turn.Method)}–{p.MaximumDamage}";
-            shotText.text = $"{target}\n{p.Distance} hex  ·  {p.Range}\n" +
+            SetShotText($"{target} - {p.Distance} hex{(p.Distance == 1 ? "" : "es")} - {p.Range.ToString().ToLowerInvariant()}\n" +
                 $"SK {p.Skill}  Att {p.Attacker:+0;-0;0}  Tgt {p.Target:+0;-0;0}  Rng +{p.DistanceModifier}\n" +
                 $"Woods +{p.Woods}  Cover +{p.Cover}  Water +{p.Water}\n" +
                 $"TN {p.Number}  •  {odds}  •  Damage {damage}" +
-                (p.Legal ? "" : $"\n{p.Reason}");
+                (p.Legal ? "" : $"\n{p.Reason}"));
         }
 
         internal void ShowAction(string value)
@@ -323,9 +334,9 @@ namespace AlphaStrike.Battlefield
             recentLog.transform.parent.gameObject.SetActive(events.Count > 0);
         }
 
-        private Button ShotButton(string name, string icon, Color color, string tooltip, Action click)
+        private Button ShotButton(RectTransform controls, string name, string icon, Color color, string tooltip, Action click)
         {
-            var button = HudWidgets.Button(shot, name, "", click, label: false);
+            var button = HudWidgets.Button(controls, name, "", click, label: false);
             var glyph = HudWidgets.Rect(button.transform, "Icon");
             HudWidgets.Anchor(glyph, 0.5f, 0.5f);
             glyph.sizeDelta = new Vector2(22, 22);
@@ -343,14 +354,29 @@ namespace AlphaStrike.Battlefield
         {
             shot.gameObject.SetActive(true);
             declareShot.interactable = confirm;
-            shotText.text = $"{target}\n{attack.Kind}\nTN {attack.Number}  ·  Hit {attack.Hits / 36.0:P1}\nDamage on hit {attack.TargetDamage}\nSelf damage {attack.SelfOnHit} on hit / {attack.SelfOnMiss} on miss";
+            SetShotText($"{target}\n{attack.Kind}\nTN {attack.Number}  ·  Hit {attack.Hits / 36.0:P1}\nDamage on hit {attack.TargetDamage}\nSelf damage {attack.SelfOnHit} on hit / {attack.SelfOnMiss} on miss");
         }
 
         internal void ShowUnavailablePhysicalShot(string target)
         {
             shot.gameObject.SetActive(true);
             declareShot.interactable = false;
-            shotText.text = $"{target}\nOutside physical range or arc.";
+            SetShotText($"{target}\nOutside physical range or arc.");
+        }
+
+        private void SetShotText(string content)
+        {
+            bool changed = shotText.text != content;
+            if (changed) shotText.text = content;
+            LayoutShot(changed);
+        }
+
+        private void LayoutShot(bool rebuild = true)
+        {
+            if (!shot.gameObject.activeSelf) return;
+            if (rebuild) LayoutRebuilder.ForceRebuildLayoutImmediate(shot);
+            float scale = Mathf.Min(1, (width - 20) / Mathf.Max(1, shot.rect.width));
+            shot.localScale = new Vector3(scale, scale, 1);
         }
 
         internal void SetShotConfirm(bool canConfirm) => declareShot.interactable = canConfirm;
@@ -394,8 +420,10 @@ namespace AlphaStrike.Battlefield
             var candidate = new Rect(tipX, tipY, tipWidth, tipHeight);
             if (shot.gameObject.activeSelf)
             {
-                var panel = new Rect(width + shot.anchoredPosition.x - shot.rect.width,
-                    height - shot.anchoredPosition.y - shot.rect.height, shot.rect.width, shot.rect.height);
+                float panelWidth = shot.rect.width * shot.localScale.x;
+                float panelHeight = shot.rect.height * shot.localScale.y;
+                var panel = new Rect(width + shot.anchoredPosition.x - panelWidth,
+                    height - shot.anchoredPosition.y - panelHeight, panelWidth, panelHeight);
                 if (candidate.Overlaps(panel))
                 {
                     tipY = panel.yMin - tipHeight - 5;

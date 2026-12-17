@@ -78,3 +78,5 @@ Added a five-entry input-transparent log overlay, exact floating attack odds, an
 Phase 2C.1 refinement: Kept both attack previews, reduced the floating preview to odds and damage, and switched detailed panel controls to Lucide icons. Improved action contrast and added pre-confirmation Charge/DFA deselection and mode switching.
 
 Phase 2C.1 HUD refinement: Compact 240 × 128 attack details, model-only target labels, selection-driven camera focus, amber attack mode and combat hotkeys 1–4. Removed the Combat context/Focus panel.
+
+Phase 2C.1 responsive HUD: Replaced fixed attack detail sizing with measured Unity layout. The white X now cancels target selection without spending the action.
