@@ -115,3 +115,7 @@ Added altitude-aware VTOL routes, takeoff and landing, crash effects and vehicle
 ### Phase 2E.2 FLK completion
 
 Added FLK damage for Standard and exclusive FLK roll designations for MAR and the approved Dual-Factor adaptation. Air-movement history, split-fire budgets, exact damage odds, expected damage and combat logs share the authoritative attack preview. The mixed fixture's tracked tank carries test FLK.
+
+### Phase 2E.2 final controls
+
+VTOL Hold now plans vertical travel in place. Selecting terrain level requests landing, with the existing movement costs and crash checks. Space or a second click confirms. Short right-click navigates back and right-drag rotates the camera.

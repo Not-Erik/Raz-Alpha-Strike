@@ -37,7 +37,7 @@ namespace AlphaStrike.Battlefield
         internal static bool SafeLanding(Tile tile, UnitProfile profile) => tile.BuildingHeight == 0 &&
             (tile.TerrainId is "clear" or "rough" || (tile.TerrainId == "water" && profile.HasAbility("AMP")));
 
-        internal void Search(FlightStep start, int budget)
+        internal void Search(FlightStep start, int budget, bool verticalOnly)
         {
             origin = start;
             routes.Clear();
@@ -55,6 +55,7 @@ namespace AlphaStrike.Battlefield
                 Offer(new FlightStep(from.Hex, level + 1), from, cost);
                 if (!from.Altitude.HasValue) continue;
                 Offer(new FlightStep(from.Hex, level - 1), from, cost);
+                if (verticalOnly) continue;
                 for (int side = 0; side < 6; side++)
                     Offer(new FlightStep(from.Hex.Neighbor((HexDirection)side), level), from, cost);
             }

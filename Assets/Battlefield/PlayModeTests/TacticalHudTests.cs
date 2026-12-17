@@ -15,6 +15,36 @@ namespace AlphaStrike.Battlefield
     public sealed class TacticalHudTests
     {
         [UnityTest]
+        public IEnumerator RightTapNavigatesBackAndDragOnlyRotates()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            var plan = view.Movement.Plan;
+            var origin = plan.Unit.Position;
+            Assert.That(plan.LockWaypoint(origin.Neighbor(HexDirection.North)), Is.True);
+            var board = new Vector2(Screen.width * 0.70f, Screen.height * 0.55f);
+            var drag = new Vector2(32, 10);
+            Assert.That(view.ReadRightGesture(board, Vector2.zero, true, true, false, false, true, 1, out var rotation), Is.True);
+            Assert.That(rotation, Is.EqualTo(Vector2.zero));
+            view.ReadRightGesture(board + drag, drag, false, true, false, false, true, 1.1f, out rotation);
+            Assert.That(rotation, Is.EqualTo(drag));
+            view.ReadRightGesture(board, -drag, false, false, true, false, true, 1.2f, out rotation);
+            Assert.That(rotation, Is.EqualTo(Vector2.zero));
+            Assert.That(plan.WaypointCount, Is.EqualTo(1), "A drag returning to its origin must never undo.");
+
+            Click("Menu");
+            view.ReadRightGesture(board, Vector2.zero, true, true, false, true, true, 2, out _);
+            view.ReadRightGesture(board, Vector2.zero, false, false, true, true, true, 2.1f, out _);
+            Assert.That(GameObject.Find("Close drawer"), Is.Null);
+            Assert.That(plan.WaypointCount, Is.EqualTo(1));
+
+            view.ReadRightGesture(board, Vector2.zero, true, true, false, false, true, 3, out _);
+            view.ReadRightGesture(board, Vector2.zero, false, false, true, false, true, 3.1f, out _);
+            Assert.That(plan.WaypointCount, Is.Zero);
+            Assert.That(plan.Unit.Position, Is.EqualTo(origin));
+        }
+
+        [UnityTest]
         public IEnumerator RosterSelectionInfoAndLogBindToTheActualUnit()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");

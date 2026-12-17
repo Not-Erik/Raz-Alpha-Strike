@@ -15,6 +15,7 @@ namespace AlphaStrike.Battlefield
         private readonly MovementAnimation animation;
         private readonly Action onCommitted;
         internal MovementMode Mode => plan?.Mode ?? MovementMode.None;
+        internal bool VerticalOnly => Active && plan.VerticalOnly;
         internal PhysicalAttackIntent AttackIntent => plan?.AttackIntent ?? PhysicalAttackIntent.None;
         internal bool SetAttackIntent(PhysicalAttackIntent intent)
         {
@@ -52,15 +53,15 @@ namespace AlphaStrike.Battlefield
             this.onCommitted = onCommitted;
             overlay = new MovementOverlay(parent);
             hud.CreateMovementBar(Undo, Cancel);
-            hud.CreateFlightControls(ChangeAltitude, ToggleLanding);
+            hud.CreateFlightControls(ChangeAltitude);
         }
 
         internal bool Active => plan != null && plan.Active;
-        internal bool CanFocusSelection => Active && plan.WaypointCount == 0 && !plan.ChoosingFacing;
+        internal bool CanFocusSelection => Active && !plan.VerticalOnly && plan.WaypointCount == 0 && !plan.ChoosingFacing;
 
-        internal void Begin(BattlefieldMap battlefield, MovementMode mode = MovementMode.Ground)
+        internal void Begin(BattlefieldMap battlefield, MovementMode mode = MovementMode.Ground, bool verticalOnly = false)
         {
-            plan = units.BeginMovement(mode);
+            plan = units.BeginMovement(mode, verticalOnly);
             if (plan == null) return;
             map = battlefield;
             facing = plan.Unit.Facing;
@@ -72,13 +73,6 @@ namespace AlphaStrike.Battlefield
         {
             if (!Active || !plan.IsFlight || animation.Busy) return;
             if (plan.SetFlightAltitude(plan.FlightLevel + delta)) Refresh();
-        }
-
-        internal void ToggleLanding()
-        {
-            if (!Active || !plan.IsFlight || animation.Busy) return;
-            if (plan.SetFlightAltitude(plan.FlightAltitude.HasValue ? null :
-                plan.FlightDestination.Value.Altitude ?? plan.FlightLevel + 1)) Refresh();
         }
 
         internal bool PreviewContact(UnitState target) => ContactPending &&
@@ -136,7 +130,11 @@ namespace AlphaStrike.Battlefield
 
         internal void PositionBar()
         {
-            if (!Active || ContactPending || (!plan.ChoosingFacing && plan.WaypointCount == 0)) return;
+            if (!Active || ContactPending || (!plan.ChoosingFacing && plan.WaypointCount == 0))
+            {
+                hud.HideMovementBar();
+                return;
+            }
             var point = plan.FlightDestination is { } end ?
                 MovementOverlay.FlightPosition(map, end, elevationStep, plan.Unit.Definition.Profile) : Position(plan.Destination);
             var anchor = camera.WorldToScreenPoint(parent.TransformPoint(point));
@@ -163,6 +161,7 @@ namespace AlphaStrike.Battlefield
                 return;
             }
 
+            if (plan.VerticalOnly) return;
             if (overUi) hex = null;
             if (Nullable.Equals(lastHover, hex)) return;
             lastHover = hex;
@@ -220,7 +219,9 @@ namespace AlphaStrike.Battlefield
             if (!Active) return false;
             if (AttackIntent != PhysicalAttackIntent.None) return false;
             if (IsAiming) return Commit(facing);
-            if (plan.WaypointCount == 0 || !plan.LockDestination()) return false;
+            if (plan.VerticalOnly && !plan.MatchesDestination(plan.Unit.Position) && !plan.LockWaypoint(plan.Unit.Position))
+                return false;
+            if ((!plan.VerticalOnly && plan.WaypointCount == 0) || !plan.LockDestination()) return false;
             if (Commit(plan.ArrivalFacing())) return true;
             Undo();
             return false;
@@ -295,9 +296,12 @@ namespace AlphaStrike.Battlefield
                 plan.CollectAttackDestinations(contactDestinations);
                 overlay.DrawContact(map, contactDestinations, elevationStep, plan.Unit.Definition.Profile);
             }
+            bool showVerticalPreview = plan.VerticalOnly && !plan.MatchesDestination(plan.Unit.Position) &&
+                plan.Preview(plan.Unit.Position, path, flightPath);
             DrawPreview();
-            hud.ShowFlightPlan(plan);
-            if (plan.WaypointCount > 0 || plan.ChoosingFacing) ShowGhost(plan.Destination);
+            hud.ShowFlightPlan(plan, showVerticalPreview ? plan.Unit.Position : null);
+            if (showVerticalPreview) ShowGhost(plan.Unit.Position, preview: true);
+            else if (plan.WaypointCount > 0 || plan.ChoosingFacing) ShowGhost(plan.Destination);
             else
             {
                 HideGhost();

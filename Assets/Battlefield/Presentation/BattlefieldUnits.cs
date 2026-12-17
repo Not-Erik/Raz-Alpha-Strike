@@ -215,7 +215,7 @@ namespace AlphaStrike.Battlefield
         }
 
         internal string MovementReason(MovementMode mode) => roster.MovementReason(selected != null ? selected.State : null, mode);
-        internal MovementPlan BeginMovement(MovementMode mode) => roster.BeginMovement(selected != null ? selected.State : null, mode);
+        internal MovementPlan BeginMovement(MovementMode mode, bool verticalOnly) => roster.BeginMovement(selected?.State, mode, verticalOnly);
 
         internal UnitPiece CreateGhost(Transform parent, UnitState unit)
         {

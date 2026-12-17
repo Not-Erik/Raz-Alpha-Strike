@@ -287,7 +287,7 @@ With the main Editor open, run the existing Pipeline recompile and Edit/Play Mod
 
 ## Phase 2E.2 VTOL testing
 
-Open Menu > Mixed ground scenario. Select the allied VTOL scout or the enemy amphibious VTOL on its activation. Use −/+ to set an absolute altitude, or tap the center readout to toggle landing. Amber cells are legal destinations. Red outlines and the crash label mark deliberate unsafe landings. Click a destination to lock the route, then Space or the normal press-and-release facing gesture to confirm. Hold preserves position and altitude. Select an airborne model in Combat or cycle targets to verify the LOS endpoint and airborne modifier.
+Open Menu > Mixed ground scenario and select an eligible VTOL. Use −/+ to set absolute altitude. Selecting a destination's terrain level requests landing. Amber cells mark legal destinations. Red outlines mark reachable crash landings. Choose Hold (4) to restrict movement to the current hex, then adjust altitude. Space confirms directly, or click the current hex to lock followed by a second click to confirm. Shift+Space spends the activation with the existing position and altitude. For horizontal flight, use Ground or Sprint, then lock destinations and confirm as usual. A short right-click closes a drawer, cancels a combat target, undoes a movement step or clears selection. Right-drag orbits the camera.
 
 Run the same Pipeline recompile and Edit/Play Mode suites with the `AlphaStrike.Battlefield` filter, then build `StandaloneWindows64` to `D:/UnityDev/AlphaStrike-Artifacts/Phase2E2/AlphaStrike.exe`.
 

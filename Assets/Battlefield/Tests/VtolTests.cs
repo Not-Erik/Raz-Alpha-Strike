@@ -53,7 +53,16 @@ namespace AlphaStrike.Battlefield
             var roster = new UnitRoster(map);
             Assert.That(roster.TryPlace(Vtol(), Team.Allied, Start, HexDirection.North, out var craft, altitude: 2), Is.True);
             var plan = roster.BeginMovement(craft);
-            Assert.That(plan.IsReachable(North), Is.False);
+            if (terrain == "clear" && building == 0)
+            {
+                var route = new List<FlightStep>();
+                Assert.That(plan.IsLandingDestination(North), Is.True);
+                Assert.That(plan.Preview(North, new List<Hex>(), route), Is.True);
+                Assert.That(route, Is.EqualTo(new[]
+                    { new FlightStep(Start, 2), new FlightStep(Start, 3), new FlightStep(North, 3), new FlightStep(North, null) }));
+                Assert.That(plan.FlightCost(North), Is.EqualTo(6));
+            }
+            else Assert.That(plan.IsReachable(North), Is.False);
             Assert.That(plan.SetFlightAltitude(3), Is.True);
             Assert.That(plan.IsReachable(North), Is.True);
             Assert.That(plan.FlightCost(North), Is.EqualTo(4));
@@ -61,6 +70,28 @@ namespace AlphaStrike.Battlefield
             Assert.That(plan.Undo(), Is.True);
             Assert.That(plan.FlightAltitude, Is.EqualTo(2));
             Assert.That(plan.LockedCost, Is.Zero);
+        }
+
+        [Test]
+        public void HoldAltitudeEditsReplaceThePendingRouteAndLandAtTheLocalSurface()
+        {
+            var map = BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 2));
+            var roster = new UnitRoster(map);
+            Assert.That(roster.TryPlace(Vtol(6), Team.Allied, Start, HexDirection.North, out var craft, altitude: 5), Is.True);
+            var plan = roster.BeginMovement(craft, verticalOnly: true);
+            Assert.That(plan.IsReachable(North), Is.False);
+            Assert.That(plan.SetFlightAltitude(1), Is.False);
+            Assert.That(plan.SetFlightAltitude(4), Is.True);
+            Assert.That(plan.LockWaypoint(Start), Is.True);
+            Assert.That(plan.LockedCost, Is.EqualTo(2));
+            Assert.That(plan.SetFlightAltitude(2), Is.True);
+            Assert.That(plan.LockWaypoint(Start), Is.True);
+            Assert.That(plan.LockedCost, Is.EqualTo(6));
+            Assert.That(plan.FlightDestination.Value.Altitude, Is.Null);
+            Assert.That(plan.LockDestination(), Is.True);
+            Assert.That(plan.Confirm(craft.Facing), Is.True);
+            Assert.That(craft.Altitude, Is.Null);
+            Assert.That(craft.UsedVtolMovement, Is.True);
         }
 
         [Test]
@@ -108,7 +139,7 @@ namespace AlphaStrike.Battlefield
             turn.VtolCrashed += crashes.Add;
             turn.RollInitiative();
             var plan = roster.BeginMovement(craft);
-            Assert.That(plan.SetFlightAltitude(null), Is.True);
+            Assert.That(plan.SetFlightAltitude(0), Is.True);
             Assert.That(plan.IsReachable(North), Is.EqualTo(!crash));
             Assert.That(plan.CanPreviewFlight(North), Is.True);
             Assert.That(plan.LockWaypoint(North), Is.True);

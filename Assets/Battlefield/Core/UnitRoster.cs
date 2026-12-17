@@ -261,12 +261,13 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        public MovementPlan BeginMovement(UnitState unit, MovementMode mode = MovementMode.Ground)
+        public MovementPlan BeginMovement(UnitState unit, MovementMode mode = MovementMode.Ground, bool verticalOnly = false)
         {
             if (stagedApproach != null || mode == MovementMode.Standstill || MovementReason(unit, mode) != null) return null;
+            if (verticalOnly && (mode != MovementMode.Ground || unit.Definition.Profile?.IsVtol != true)) return null;
             int allowance = mode == MovementMode.Jump ? unit.JumpMove : unit.GroundMove;
             if (mode == MovementMode.Sprint) allowance += allowance / 2 + allowance % 2;
-            return new MovementPlan(this, map, unit, allowance, mode);
+            return new MovementPlan(this, map, unit, allowance, mode, verticalOnly);
         }
 
         internal bool CanPlan(UnitState unit) => unit != null && Owns(unit) && !unit.HasActed && unit.CanMove &&

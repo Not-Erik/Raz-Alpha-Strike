@@ -46,7 +46,7 @@ namespace AlphaStrike.Battlefield
         private int screenWidth, screenHeight;
         private float screenDpi;
         private RectTransform movementBar, flightBar;
-        private Button flightDown, flightLand, flightUp;
+        private Button flightDown, flightUp;
         private Text flightCaption;
         private Button undoButton;
         private const string ScaleSetting = "AlphaStrike.TacticalUiScale";
@@ -523,6 +523,13 @@ namespace AlphaStrike.Battlefield
 
         private void Toggle(Drawer target) => SetDrawer(open == target ? Drawer.None : target);
 
+        internal bool CloseOpenDrawer()
+        {
+            if (open == Drawer.None) return false;
+            SetDrawer(Drawer.None);
+            return true;
+        }
+
         private void SetDrawer(Drawer target)
         {
             open = target;
@@ -710,15 +717,14 @@ namespace AlphaStrike.Battlefield
             return text.ToString();
         }
 
-        internal void CreateFlightControls(Action<int> altitude, Action landing)
+        internal void CreateFlightControls(Action<int> altitude)
         {
             flightBar = Panel("VTOL altitude controls");
             HudWidgets.Anchor(flightBar, 0.5f, 0);
             flightDown = HudWidgets.Button(flightBar, "Lower altitude", "−", () => altitude(-1));
-            flightLand = HudWidgets.Button(flightBar, "Toggle landing", "", landing, Amber);
             flightUp = HudWidgets.Button(flightBar, "Raise altitude", "+", () => altitude(1));
-            flightCaption = flightLand.GetComponentInChildren<Text>();
-            flightCaption.fontSize = 13;
+            flightCaption = HudWidgets.Label(flightBar, "Altitude readout", "", 13, Amber);
+            flightCaption.alignment = TextAnchor.MiddleCenter;
             flightBar.gameObject.SetActive(false);
             LayoutFlightControls();
         }
@@ -728,15 +734,13 @@ namespace AlphaStrike.Battlefield
             bool visible = plan?.IsFlight == true;
             flightBar.gameObject.SetActive(visible);
             if (!visible) return;
-            string mode = plan.FlightAltitude is { } level ? $"Level {level}" : "Land";
+            string mode = plan.IsLandingDestination(hover ?? plan.Destination) ? "Land" : $"Level {plan.FlightLevel}";
             bool unsafeLanding = hover.HasValue ? plan.IsUnsafeFlightLanding(hover.Value) : plan.CrashLanding;
             int cost = hover.HasValue ? plan.FlightCost(hover.Value) : plan.LockedCost;
             flightCaption.text = $"{(unsafeLanding ? "Crash landing" : mode)} · {cost}″";
             flightCaption.color = unsafeLanding ? HudWidgets.Damage : Amber;
             flightDown.interactable = plan.CanSetFlightAltitude(plan.FlightLevel - 1);
             flightUp.interactable = plan.CanSetFlightAltitude(plan.FlightLevel + 1);
-            flightLand.interactable = plan.CanSetFlightAltitude(plan.FlightAltitude.HasValue ? null :
-                plan.FlightDestination.Value.Altitude ?? plan.FlightLevel + 1);
         }
 
         private void LayoutFlightControls()
@@ -746,7 +750,7 @@ namespace AlphaStrike.Battlefield
             flightBar.sizeDelta = new Vector2(2 * touch + labelWidth + 16, touch + 8);
             flightBar.anchoredPosition = new Vector2(0, 23 + touch);
             HudWidgets.Place((RectTransform)flightDown.transform, 4, 4, touch, touch);
-            HudWidgets.Place((RectTransform)flightLand.transform, touch + 8, 4, labelWidth, touch);
+            HudWidgets.Place(flightCaption.rectTransform, touch + 8, 4, labelWidth, touch);
             HudWidgets.Place((RectTransform)flightUp.transform, touch + labelWidth + 12, 4, touch, touch);
         }
 

@@ -34,7 +34,10 @@ namespace AlphaStrike.Battlefield
         private Hex? previousHover, previousTerrainSelection;
         private float lastUnitClick = float.NegativeInfinity;
         private Vector2 rightPress;
-        private bool rightDragged;
+        private bool rightCaptured, rightDragged;
+        private float rightPressedAt;
+        private const float RightClickSeconds = 0.35f;
+        private const float RightDragThresholdSquared = 16f;
         private bool rightStartedOverUi, middleStartedOverUi;
         private const int UnitPickingLayer = 2; // Ignore Raycast unless the unit mask is explicit.
         private GameObject terrainRoot;
@@ -219,6 +222,7 @@ namespace AlphaStrike.Battlefield
             RefreshContactHighlights();
             if (animation.Busy)
             {
+                rightCaptured = false;
                 hud.ShowFloatingAttack(default, null);
                 return;
             }
@@ -226,15 +230,18 @@ namespace AlphaStrike.Battlefield
             Vector2 pan = Vector2.zero;
             float orbit = 0, pitch = 0, scroll = 0;
             var keys = Keyboard.current;
+            var mouse = Mouse.current;
+            bool rightInput = rightCaptured || mouse?.rightButton.wasPressedThisFrame == true;
+            bool escape = keys?.escapeKey.wasPressedThisFrame == true;
             if (keys != null)
             {
                 pan.x = Axis(keys.dKey.isPressed || keys.rightArrowKey.isPressed, keys.aKey.isPressed || keys.leftArrowKey.isPressed);
                 pan.y = Axis(keys.wKey.isPressed || keys.upArrowKey.isPressed, keys.sKey.isPressed || keys.downArrowKey.isPressed);
                 orbit = Axis(keys.eKey.isPressed, keys.qKey.isPressed) * 90 * Time.unscaledDeltaTime;
                 if (keys.fKey.wasPressedThisFrame) FocusMap();
-                if (keys.escapeKey.wasPressedThisFrame) ClearSelection();
+                if (escape && !hud.CloseOpenDrawer()) ClearSelection();
                 var events = UnityEngine.EventSystems.EventSystem.current;
-                if ((events == null || events.currentSelectedGameObject == null) &&
+                if (!escape && !rightInput && (events == null || events.currentSelectedGameObject == null) &&
                     !keys.altKey.isPressed && !keys.leftMetaKey.isPressed && !keys.rightMetaKey.isPressed)
                 {
                     if (keys.tabKey.wasPressedThisFrame && !keys.shiftKey.isPressed)
@@ -255,35 +262,22 @@ namespace AlphaStrike.Battlefield
                     }
                 }
             }
-            var mouse = Mouse.current;
+            bool rightGesture = false;
             if (mouse != null)
             {
                 Vector2 cursor = mouse.position.ReadValue();
                 bool mouseOverUi = hud.Contains(cursor);
-                if (mouse.rightButton.wasPressedThisFrame)
-                {
-                    rightPress = cursor;
-                    rightDragged = false;
-                    rightStartedOverUi = mouseOverUi;
-                }
+                Vector2 delta = mouse.delta.ReadValue();
+                rightGesture = ReadRightGesture(cursor, delta, mouse.rightButton.wasPressedThisFrame, mouse.rightButton.isPressed,
+                    mouse.rightButton.wasReleasedThisFrame, mouseOverUi, !escape, Time.unscaledTime, out var rotation);
+                orbit += rotation.x * 0.25f;
+                pitch -= rotation.y * 0.2f;
                 if (mouse.middleButton.wasPressedThisFrame) middleStartedOverUi = mouseOverUi;
                 if (!mouseOverUi)
                 {
-                    Vector2 delta = mouse.delta.ReadValue();
-                    if (mouse.rightButton.isPressed && !rightStartedOverUi)
-                    {
-                        orbit += delta.x * 0.25f;
-                        pitch -= delta.y * 0.2f;
-                    }
                     if (mouse.middleButton.isPressed && !middleStartedOverUi)
                         pan -= delta * (2 * zoom / Mathf.Max(1, Screen.height)) / Mathf.Max(0.001f, zoom * Time.unscaledDeltaTime);
                     scroll = Mathf.Clamp(mouse.scroll.y.ReadValue(), -3f, 3f);
-                }
-                if ((cursor - rightPress).sqrMagnitude > 16) rightDragged = true;
-                if (mouse.rightButton.wasReleasedThisFrame && !rightDragged && !rightStartedOverUi && !mouseOverUi)
-                {
-                    if (movement.Active) movement.Undo();
-                    else ClearSelection();
                 }
             }
             MoveCamera(pan, orbit, pitch, scroll);
@@ -307,11 +301,11 @@ namespace AlphaStrike.Battlefield
                 else movement.Hover(hovered, position, overUi);
                 UpdateAttackTip(hoveredUnit);
             }
-            if (facingPointer == null && !overUi && pointer.press.wasPressedThisFrame)
+            if (!rightGesture && !escape && facingPointer == null && !overUi && pointer.press.wasPressedThisFrame)
             {
                 if (PressBoard(position, pointer.deviceId, Time.unscaledTime)) facingPointer = pointer;
             }
-            if (facingPointer != null && pointer.press.wasReleasedThisFrame)
+            if (!rightGesture && !escape && facingPointer != null && pointer.press.wasReleasedThisFrame)
             {
                 ReleaseBoard(position, pointer.deviceId);
                 facingPointer = null;
@@ -441,12 +435,54 @@ namespace AlphaStrike.Battlefield
             facingPointer = null;
         }
 
-        private void OnApplicationFocus(bool focused)
+        internal bool ReadRightGesture(Vector2 cursor, Vector2 delta, bool pressed, bool held, bool released,
+            bool overUi, bool allowBack, float time, out Vector2 rotation)
         {
-            if (!focused) AbortFacingGesture();
+            rotation = Vector2.zero;
+            if (pressed)
+            {
+                rightCaptured = true;
+                rightPress = cursor;
+                rightPressedAt = time;
+                rightDragged = false;
+                rightStartedOverUi = overUi;
+            }
+            if (!rightCaptured) return false;
+
+            if ((cursor - rightPress).sqrMagnitude > RightDragThresholdSquared) rightDragged = true;
+            if (held)
+            {
+                if (rightDragged && !overUi && !rightStartedOverUi && !movement.IsAiming) rotation = delta;
+            }
+            else
+            {
+                rightCaptured = false;
+                if (released && allowBack && !rightDragged && time - rightPressedAt <= RightClickSeconds)
+                    NavigateBack();
+            }
+            return true;
         }
 
-        private void OnDisable() => AbortFacingGesture();
+        private void NavigateBack()
+        {
+            if (hud.CloseOpenDrawer() || movement.ContactPending) return;
+            if (shotTarget != null || shotBuilding.HasValue) CancelTarget();
+            else if (movement.Active && movement.Plan.CanUndo) movement.Undo();
+            else ClearSelection();
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused) ResetPointerGestures();
+        }
+
+        private void OnDisable() => ResetPointerGestures();
+
+        private void ResetPointerGestures()
+        {
+            rightCaptured = false;
+            AbortFacingGesture();
+        }
 
         internal MovementInteraction Movement => movement;
         internal PrototypeHud Hud => hud;
@@ -620,6 +656,15 @@ namespace AlphaStrike.Battlefield
         internal bool ExecuteAction(BattleAction action)
         {
             if (ActionReason(action) != null) return false;
+            if (action == BattleAction.Hold && units.Selected?.State.Definition.Profile?.IsVtol == true)
+            {
+                if (movement.VerticalOnly) return true;
+                movement.Cancel();
+                ClearShot();
+                movement.Begin(map, verticalOnly: true);
+                hud.RefreshActions();
+                return movement.Active;
+            }
             if (action == BattleAction.Hold || action == BattleAction.Skip) return CombatShortcut(true);
             if (action == BattleAction.Attack)
             {
@@ -671,11 +716,11 @@ namespace AlphaStrike.Battlefield
                 ClearShot();
                 return movement.SetAttackIntent(PhysicalAttackIntent.None);
             }
-            if (movement.Mode != mode ||
+            if (movement.VerticalOnly || movement.Mode != mode ||
                 (movement.AttackIntent != PhysicalAttackIntent.None && action != BattleAction.Charge && action != BattleAction.Dfa) ||
                 (movement.Plan?.WaypointCount > 0 && (action == BattleAction.Charge || action == BattleAction.Dfa)))
             {
-                Hex? destination = movement.Plan?.WaypointCount > 0 ? movement.Plan.Destination : null;
+                Hex? destination = !movement.VerticalOnly && movement.Plan?.WaypointCount > 0 ? movement.Plan.Destination : null;
                 movement.Cancel();
                 ClearShot();
                 movement.Begin(map, mode);
@@ -720,7 +765,8 @@ namespace AlphaStrike.Battlefield
 
         private bool IsActionSelected(BattleAction action) => action switch
         {
-            BattleAction.Ground or BattleAction.Sprint or BattleAction.Jump => movement.Mode == ModeFor(action),
+            BattleAction.Hold => movement.VerticalOnly,
+            BattleAction.Ground or BattleAction.Sprint or BattleAction.Jump => !movement.VerticalOnly && movement.Mode == ModeFor(action),
             BattleAction.Charge => movement.AttackIntent == PhysicalAttackIntent.Charge,
             BattleAction.Dfa => movement.AttackIntent == PhysicalAttackIntent.Dfa,
             BattleAction.Physical => physicalSelected,
