@@ -3,6 +3,8 @@ using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -53,7 +55,7 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
-        public IEnumerator ContextualArrowsSwitchTheLockedDestinationAndProtectBoardInput()
+        public IEnumerator ElevationActionAndPhysicalKeyCycleTheLockedDestinationWithoutConfirming()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Click("Menu");
@@ -65,24 +67,34 @@ namespace AlphaStrike.Battlefield
             var atlas = Object.FindObjectsByType<UnitPiece>().Single(piece => piece.State.Position.Equals(Hex.FromOffset(6, 7)));
             view.SelectUnit(atlas, 1);
             Assert.That(GameObject.Find("Bridge Below"), Is.Null);
-            Assert.That(GameObject.Find("Higher elevation"), Is.Null);
+            Assert.That(GameObject.Find("Destination elevation"), Is.Null);
+            Assert.That(GameObject.Find("Action Elevation"), Is.Null);
+
             var hex = Hex.FromOffset(7, 6);
             Assert.That(view.Movement.Press(hex, Vector2.zero, 1, false), Is.False);
-            var higher = GameObject.Find("Higher elevation").GetComponent<Button>();
-            var lower = GameObject.Find("Lower elevation").GetComponent<Button>();
-            Assert.That(higher.transform.position.y, Is.GreaterThan(lower.transform.position.y));
+            var action = GameObject.Find("Action Elevation").GetComponent<Button>();
+            Assert.That(action.transform.parent.name, Is.EqualTo("Battle actions"));
             var before = view.Movement.Plan.LockedBridge[^1].Altitude;
-            var enabled = before.HasValue ? lower : higher;
-            Assert.That(enabled.interactable, Is.True);
-            Assert.That((before.HasValue ? higher : lower).interactable, Is.False);
-            Assert.That(view.Hud.Contains(enabled.transform.position), Is.True);
-            Assert.That(view.PressBoard(enabled.transform.position, 1, 1.1f), Is.False);
-            enabled.onClick.Invoke();
-            Assert.That(view.Movement.Plan.LockedBridge[^1].Altitude, Is.EqualTo(before.HasValue ? (int?)null : 2));
+            var expected = before.HasValue ? (int?)null : 2;
+            Vector2 buttonCenter = action.transform.TransformPoint(((RectTransform)action.transform).rect.center);
+            Assert.That(view.Hud.Contains(buttonCenter), Is.True);
+            Assert.That(view.PressBoard(buttonCenter, 1, 1.1f), Is.False);
+            action.onClick.Invoke();
+            Assert.That(view.Movement.Plan.LockedBridge[^1].Altitude, Is.EqualTo(expected));
+
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Backquote));
+                yield return null;
+                Assert.That(view.Movement.Plan.LockedBridge[^1].Altitude, Is.EqualTo(before));
+            }
+            finally { InputSystem.RemoveDevice(keyboard); }
+
             Assert.That(atlas.State.Position, Is.EqualTo(Hex.FromOffset(6, 7)));
             Assert.That(view.CombatShortcut(false), Is.True);
             Assert.That(atlas.State.Position, Is.EqualTo(hex));
-            Assert.That(atlas.State.BridgeDeckLevel, Is.EqualTo(before.HasValue ? (int?)null : 2));
+            Assert.That(atlas.State.BridgeDeckLevel, Is.EqualTo(before));
         }
 
         [UnityTest]

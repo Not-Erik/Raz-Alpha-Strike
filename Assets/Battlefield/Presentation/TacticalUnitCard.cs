@@ -10,6 +10,11 @@ namespace AlphaStrike.Battlefield
     internal sealed class TacticalUnitCard
     {
         private readonly RectTransform root, body, content, abilities, abilityContent;
+        private readonly ScrollRect abilityScroll;
+        private const float AbilityRow = 23 * PrototypeHud.ButtonScale;
+        private const float AbilityRowGap = 2;
+        private const float AbilityViewportHeight = 3 * AbilityRow + 2 * AbilityRowGap;
+        internal const float Height = 216;
         private readonly Button identity;
         private readonly UnitNameHover nameHover;
         private readonly RectTransform portrait;
@@ -85,6 +90,8 @@ namespace AlphaStrike.Battlefield
                 hint.Show = showHint;
             }
             abilities = HudWidgets.Scroll(root, "Ability tags", out abilityContent);
+            abilityScroll = abilities.GetComponent<ScrollRect>();
+            abilityScroll.viewport.GetComponent<Image>().color = HudWidgets.Graphite;
             root.gameObject.SetActive(false);
         }
 
@@ -92,6 +99,11 @@ namespace AlphaStrike.Battlefield
         {
             bool tagsChanged = State?.Definition.Profile != state?.Definition.Profile ||
                 State?.PilotAbilitiesEnabled != state?.PilotAbilitiesEnabled;
+            if (State != state)
+            {
+                abilityScroll.StopMovement();
+                abilityContent.anchoredPosition = Vector2.zero;
+            }
             State = state;
             root.gameObject.SetActive(state != null);
             if (state == null) return;
@@ -142,7 +154,7 @@ namespace AlphaStrike.Battlefield
             if (tagsChanged || tags.Count == 0) BuildTags(profile);
         }
 
-        internal void Layout(float width, float maxHeight, float target, float minHeight = 0)
+        internal void Layout(float width, float target)
         {
             if (State == null) return;
             const float padding = 5, portraitMargin = 3, nameHeight = 22 * PrototypeHud.ButtonScale, pilotHeight = 16, statRowHeight = 15;
@@ -186,18 +198,17 @@ namespace AlphaStrike.Battlefield
             }
             content.sizeDelta = new Vector2(0, cursor);
 
-            float tagHeight = LayoutTags(inner);
-            float tagViewport = Mathf.Min(tagHeight, Mathf.Max(24, maxHeight * 0.27f));
-            float footerGap = tagViewport > 0 ? 2 : 0;
-            float bodyViewport = Mathf.Min(cursor, Mathf.Max(40, maxHeight - header - tagViewport - footerGap - 2 * padding));
-            root.sizeDelta = new Vector2(width, Mathf.Max(minHeight, header + bodyViewport + tagViewport + footerGap + 2 * padding));
+            LayoutTags(inner);
+            const float footerGap = 2;
+            float bodyViewport = Height - header - AbilityViewportHeight - footerGap - 2 * padding;
+            root.sizeDelta = new Vector2(width, Height);
             root.anchoredPosition = new Vector2(10, 10);
             HudWidgets.Place((RectTransform)identity.transform, padding, portraitMargin, inner - portraitSize - padding, nameHeight);
             HudWidgets.Place(pilot.rectTransform, padding + 2, portraitMargin + nameHeight, inner - portraitSize - padding, pilotHeight);
             HudWidgets.Place(portrait, width - portraitMargin - portraitSize, portraitMargin, portraitSize, portraitSize);
             FitTitle();
             HudWidgets.Place(body, padding, header, inner, bodyViewport);
-            HudWidgets.Place(abilities, padding, header + bodyViewport + footerGap, inner, tagViewport);
+            HudWidgets.Place(abilities, padding, header + bodyViewport + footerGap, inner, AbilityViewportHeight);
         }
 
         private void FitTitle()
@@ -276,7 +287,7 @@ namespace AlphaStrike.Battlefield
             AddTags("SUA", profile?.Sua);
             if (State.PilotAbilitiesEnabled)
                 AddTags("SPA", profile?.Spa, profile?.PilotTraining.Restriction);
-            abilities.gameObject.SetActive(tags.Count > 0);
+
         }
 
         private void AddTags(string group, IReadOnlyList<AbilityTag> abilitiesInGroup, string inactiveReason = null)
@@ -298,23 +309,19 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        private float LayoutTags(float width)
+        private void LayoutTags(float width)
         {
-            if (tags.Count == 0) return 0;
-            const float row = 23 * PrototypeHud.ButtonScale;
             float x = 0, y = 0;
             for (int i = 0; i < tags.Count; i++)
             {
                 var tag = tags[i];
                 float w = Mathf.Min(width, tag.Width);
                 float next = !tag.Button && i + 1 < tags.Count ? Mathf.Min(width, tags[i + 1].Width) + 3 : 0;
-                if (x > 0 && x + w + next > width) { x = 0; y += row + 2; }
-                HudWidgets.Place(tag.Rect, x, y, w, row);
+                if (x > 0 && x + w + next > width) { x = 0; y += AbilityRow + AbilityRowGap; }
+                HudWidgets.Place(tag.Rect, x, y, w, AbilityRow);
                 x += w + 3;
             }
-            float height = y + row;
-            abilityContent.sizeDelta = new Vector2(0, height);
-            return height;
+            abilityContent.sizeDelta = new Vector2(0, tags.Count == 0 ? 0 : y + AbilityRow);
         }
 
         private HudText StatLine(Transform parent, string name, string explanation)

@@ -145,7 +145,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(Camera.main.orthographicSize, Is.EqualTo(3));
             var selectedCard = (RectTransform)GameObject.Find("Selected unit").transform;
             Assert.That(selectedCard.rect.width, Is.LessThanOrEqualTo(257));
-            if (!PrototypeHud.UsesTouchSlots) Assert.That(selectedCard.rect.height, Is.InRange(155, 190));
+            Assert.That(selectedCard.rect.height, Is.EqualTo(TacticalUnitCard.Height));
             Assert.That(GameObject.Find("Unit identity").GetComponentInChildren<TMP_Text>().text, Is.EqualTo("Atlas"));
             var pilot = GameObject.Find("Pilot name").GetComponent<TMP_Text>();
             Assert.That(pilot.text, Is.EqualTo("Vale"));
@@ -277,6 +277,57 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
+        public IEnumerator UnitCardReservesThreeScrollableAbilityRowsAndLogMatchesAcrossUnitTypes()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            Click("Toggle combat log");
+            var log = (RectTransform)GameObject.Find("Recent combat log").transform;
+            var status = (RectTransform)GameObject.Find("Battle status").transform;
+            var card = (RectTransform)GameObject.Find("Selected unit").transform;
+            var abilities = card.Find("Ability tags").GetComponent<ScrollRect>();
+            float expectedHeight = card.rect.height;
+            var roster = new UnitRoster(BattlefieldMap.CreateFixture(MapSize.Small));
+            var infantry = new UnitProfile("I", UnitKind.ConventionalInfantry, true, 0, 4, 1, 1,
+                "1", "0", "0", 0, 0, 3, motive: GroundMotive.Foot);
+            roster.TryPlace(new UnitDefinition("infantry-test", "Infantry", 4, infantry), Team.Allied,
+                Hex.FromOffset(1, 1), HexDirection.North, out var empty);
+            var tags = Enumerable.Range(1, 24).Select(i => new AbilityTag($"TEST-{i:00}", "Overflow fixture")).ToArray();
+            var mech = new UnitProfile("M", UnitKind.BattleMech, true, 0, 4, 2, 2,
+                "3", "2", "1", 2, 40, 20, tags);
+            roster.TryPlace(new UnitDefinition("mech-test", "BattleMech", 8, mech), Team.Allied,
+                Hex.FromOffset(2, 2), HexDirection.North, out var full, pilotName: "Fixture pilot");
+            var corners = new Vector3[4];
+            foreach (var unit in new[] { empty, full })
+            {
+                view.Hud.ShowUnit(unit);
+                Canvas.ForceUpdateCanvases();
+                Assert.That(card.rect.height, Is.EqualTo(expectedHeight));
+                Assert.That(abilities.viewport.rect.height, Is.EqualTo(3 * 23 * PrototypeHud.ButtonScale + 4).Within(0.01f));
+                card.GetWorldCorners(corners);
+                float bottom = corners[0].y, top = corners[1].y;
+                status.GetWorldCorners(corners);
+                Assert.That(corners[0].y, Is.EqualTo(bottom).Within(0.01f));
+                log.GetWorldCorners(corners);
+                Assert.That(corners[1].y, Is.EqualTo(top).Within(0.01f));
+            }
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            Assert.That(abilities.content.rect.height, Is.GreaterThan(abilities.viewport.rect.height));
+            var cursor = RectTransformUtility.WorldToScreenPoint(null,
+                abilities.viewport.TransformPoint(abilities.viewport.rect.center));
+            Assert.That(view.Hud.Contains(cursor), Is.True);
+            Assert.That(view.ReadCameraWheel(cursor, -120, view.Hud.Contains(cursor)), Is.Zero);
+            var wheel = new PointerEventData(EventSystem.current) { position = cursor, scrollDelta = Vector2.down };
+            var hits = new List<RaycastResult>();
+            EventSystem.current.RaycastAll(wheel, hits);
+            Assert.That(hits.Count, Is.GreaterThan(0));
+            Assert.That(ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, wheel, ExecuteEvents.scrollHandler),
+                Is.EqualTo(abilities.gameObject));
+            Assert.That(abilities.content.anchoredPosition.y, Is.GreaterThan(0));
+        }
+
+        [UnityTest]
         public IEnumerator CombatLogWheelKeepsCameraStillAndHistoryStableUntilReturningToBottom()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
@@ -336,7 +387,7 @@ namespace AlphaStrike.Battlefield
                 var definition = new UnitDefinition("stat-fixture", "Atlas", 12, profile, jumpMove: 12);
                 Assert.That(roster.TryPlace(definition, Team.Allied, new Hex(3, 3), HexDirection.North, out var unit), Is.True);
                 card.Bind(unit);
-                card.Layout(257, 390, 48);
+                card.Layout(257, 48);
                 canvas.scaleFactor = scale;
                 Canvas.ForceUpdateCanvases();
 
@@ -373,7 +424,7 @@ namespace AlphaStrike.Battlefield
                 var hit = new UnitReadout(profile, 4, 4, movement: 1, weapon: 1, fireControl: 1);
                 roster.TryPlace(unit, Team.Allied, new Hex(3, 3), HexDirection.North, out var state, hit);
                 card.Bind(state);
-                card.Layout(250, 390, 48);
+                card.Layout(250, 48);
                 var statsRoot = card.Root.Find("Unit stats scroll/Viewport/Content");
                 string Stat(string name) => statsRoot.Find(name).GetComponent<TMP_Text>().text;
                 Assert.That(Stat("Unit damage statistics"),
@@ -403,7 +454,7 @@ namespace AlphaStrike.Battlefield
                 roster.TryPlace(new UnitDefinition("fixture", "Fixture", 12, profile, jumpMove: 12), Team.Allied,
                     new Hex(0, 0), HexDirection.North, out var unit, snapshot);
                 card.Bind(unit);
-                card.Layout(280, 390, 48);
+                card.Layout(280, 48);
                 var armor = obj.transform.Find("Selected unit/Unit stats scroll/Viewport/Content/Armor segments")
                     .GetComponent<SegmentTrack>();
                 Assert.That(armor.Capacity, Is.EqualTo(capacity));

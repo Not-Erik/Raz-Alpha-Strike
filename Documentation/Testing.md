@@ -65,7 +65,7 @@ Run both complete project suites through Pipeline. Build StandaloneWindows64 to 
 ## Phase 2F.5 bridge and water acceptance
 
 - **River crossing scenario** — Inspect the water at column 12, rows 2, 4, 5 and 7 (0″, 3″, 11″ and 16″). Check the common surface, color progression and the color clamp at 11″. Select the Atlas at (11, 7), cross using the deck on row 8. Compare shallow and deep underpasses and inspect the deep channel span on row 6.
-- **Urban overpass scenario** — Use the entrances at (6, 7) and (10, 7) for the deck. Click an overpass hex and use the contextual chevrons to compare the ground and deck routes when both are legal. Use the Foundry and Command post rooftops for the skybridge. Confirm that the deck does not block a shot across it, then target the structure and verify shared CF, collapse and the detailed log.
+- **Urban overpass scenario** — Use the entrances at (6, 7) and (10, 7) for the deck. Click an overpass hex and use the elevation-cycle button or the physical key left of 1 to compare the ground and deck routes when both are legal. Use the Foundry and Command post rooftops for the skybridge. Confirm that the deck does not block a shot across it, then target the structure and verify shared CF, collapse and the detailed log.
 - Run the complete Edit and Play Mode suites through Pipeline. Build Windows x64 to `D:/UnityDev/AlphaStrike-Artifacts/Phase2F5/AlphaStrike.exe`.
 
 ## Street and bridge kit acceptance
@@ -84,4 +84,6 @@ Validation used native 1920×1080 gameplay-camera captures of the street catalog
 
 From **Menu > Scenarios**, open Urban combat. Use Load (7) with the Allied Atlas at (5, 9) to enter the Warehouse at (7, 10). Compare the movement cost and CF loss, then use Unload (8) on its next activation to choose a legal exterior hex. Try a normal Ground or Jump selection on the Warehouse rooftop and confirm with Space. The unit stays selectable and the roof uses its actual elevation. Transport in the mixed fixture remains on the same hotkeys.
 
-Open the water and urban bridge showcases and orbit at deck height. Check the two halves of each ramp meet at the same height, the straight road lines up with both neighboring hexes, and intersections stay on flat deck tiles. Cross a ramp with a ground unit and select the lower surface with the contextual down arrow where clearance permits. In the submenu, Back returns to the main menu.
+Open the water and urban bridge showcases and orbit at deck height. Check the two halves of each ramp meet at the same height, the straight road lines up with both neighboring hexes, and intersections stay on flat deck tiles. Cross a ramp with a ground unit and cycle to the lower surface where clearance permits. In the submenu, Back returns to the main menu.
+
+At the default HUD scale, compare a unit with few abilities to one with enough abilities to overflow. The unit sheet and expanded log stay aligned. The ability viewport reserves three rows and scrolls without zooming the camera.

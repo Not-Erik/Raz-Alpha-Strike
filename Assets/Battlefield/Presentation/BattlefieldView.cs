@@ -317,6 +317,7 @@ namespace AlphaStrike.Battlefield
                     }
                     if (!keys.ctrlKey.isPressed)
                     {
+                        if (keys.backquoteKey.wasPressedThisFrame) ExecuteAction(BattleAction.Elevation);
                         if (keys.digit1Key.wasPressedThisFrame) hud.PressAction(1);
                         if (keys.digit2Key.wasPressedThisFrame) hud.PressAction(2);
                         if (keys.digit3Key.wasPressedThisFrame) hud.PressAction(3);
@@ -371,8 +372,6 @@ namespace AlphaStrike.Battlefield
                 else movement.Hover(hovered, position, overUi);
                 UpdateAttackTip(hoveredUnit);
             }
-            if (loadingBay == null && unloadingPassenger == null && supportAim == SupportAim.None) movement.PositionElevationArrows();
-            else hud.ShowElevationArrows(default);
             if (!rightGesture && !escape && facingPointer == null && !overUi && pointer.press.wasPressedThisFrame)
             {
                 if (PressBoard(position, pointer.deviceId, Time.unscaledTime)) facingPointer = pointer;
@@ -871,6 +870,9 @@ namespace AlphaStrike.Battlefield
             if (movement.IsAiming) return "Release or undo the facing gesture first.";
             var turn = units.Turn;
             if (aimBsp || turn.SupportDefender.HasValue) return "Finish or cancel the battlefield support choice first.";
+            if (action == BattleAction.Elevation) return movement.CanCycleElevation && !hud.HasOpenDrawer &&
+                loadingBay == null && unloadingPassenger == null && supportAim == SupportAim.None
+                ? null : "Choose a destination with more than one legal elevation.";
             if (action == BattleAction.Load) return movement.Plan?.BuildingEntry == true || CanLoadTransport() ||
                 movement.Plan?.CanChooseBuildingEntry(true) == true
                 ? null : "No reachable building interior or compatible carrier in contact.";
@@ -916,6 +918,7 @@ namespace AlphaStrike.Battlefield
         internal bool ExecuteAction(BattleAction action)
         {
             if (ActionReason(action) != null) return false;
+            if (action == BattleAction.Elevation) return movement.CycleElevation();
             if (action == BattleAction.Load)
             {
                 var plan = movement.Plan;

@@ -241,3 +241,7 @@ Building interiors share the contextual Load and Unload actions. Ordinary moveme
 ### Phase 2F.5 bridge clearance and elevation selection
 
 Movement routes keep each reachable surface distinct and verify headroom along the committed path. Contextual chevrons select among legal heights for the destination. The urban showcase has a stacked crossing over the existing overpass.
+
+### Phase 2F.5 elevation action and fixed HUD dock height
+
+Moved elevation cycling to the movement action bar and bound it to the physical key left of 1. The unit sheet uses a fixed height with three visible ability rows. The expanded combat log shares the sheet height and stays aligned with the turn header.

@@ -211,6 +211,8 @@ namespace AlphaStrike.Battlefield
             if (open != Drawer.None) DrawDrawer(keepLogScroll: true);
         }
 
+        internal bool HasOpenDrawer => open != Drawer.None;
+
         internal bool Contains(Vector2 position)
         {
             foreach (var rect in blocking)
@@ -446,14 +448,11 @@ namespace AlphaStrike.Battlefield
             inspection.text = label ?? "";
         }
 
-        private float dockHeight;
         internal static bool UsesTouchSlots => Application.isMobilePlatform || UnityEngine.InputSystem.Touchscreen.current != null;
 
         private void LayoutCard()
         {
-            const float minHeight = 140;
-            card.Layout(Mathf.Min(257, width * 0.28f), Mathf.Max(minHeight, height * 0.54f), touch, minHeight);
-            dockHeight = card.State == null ? Mathf.Max(minHeight, 160) : card.Root.rect.height;
+            card.Layout(Mathf.Min(257, width * 0.28f), touch);
             float logWidth = Mathf.Clamp(width * 0.26f, 188, 320);
             HudWidgets.Place(turnPanel, -DockMargin - DockGap - touch, -DockMargin, logWidth, touch);
             HudWidgets.Place((RectTransform)phaseAction.transform, -DockMargin, -DockMargin, touch, touch);
@@ -508,7 +507,7 @@ namespace AlphaStrike.Battlefield
             if (!logExpanded) return;
             var rect = (RectTransform)recentLog.transform.parent;
             float logWidth = turnPanel.rect.width;
-            recentLogHeight = Mathf.Max(0, dockHeight - turnPanel.rect.height - DockGap);
+            recentLogHeight = Mathf.Max(0, TacticalUnitCard.Height - turnPanel.rect.height - DockGap);
             HudWidgets.Place(rect, 0, -recentLogHeight - DockGap, logWidth, recentLogHeight);
             float available = recentLog.rectTransform.rect.height;
             int end = DockLogCount - recentLogOffset;
@@ -711,7 +710,7 @@ namespace AlphaStrike.Battlefield
             float leftEdge = card.Root.gameObject.activeSelf ? 20 + card.Root.rect.width : 10;
             float rightEdge = width + turnPanel.anchoredPosition.x - turnPanel.rect.width - 10;
             bool fits = width * 0.5f - barWidth * 0.5f >= leftEdge && width * 0.5f + barWidth * 0.5f <= rightEdge;
-            float bottom = fits ? 10 : dockHeight + 18;
+            float bottom = fits ? 10 : TacticalUnitCard.Height + 18;
             float top = bottom + rowHeight;
             actionBarRect.anchoredPosition = new Vector2(0, bottom);
             if (expanded)
@@ -843,7 +842,7 @@ namespace AlphaStrike.Battlefield
             bool overStatus = tipX + tipWidth > width + turnPanel.anchoredPosition.x - turnPanel.rect.width;
             bool overCard = card.Root.gameObject.activeSelf && tipX < card.Root.rect.width + 10;
             float occupiedHeight = overStatus ? touch + (logExpanded ? recentLogHeight + DockGap : 0) : 0;
-            if (overCard) occupiedHeight = Mathf.Max(occupiedHeight, dockHeight);
+            if (overCard) occupiedHeight = Mathf.Max(occupiedHeight, TacticalUnitCard.Height);
             if (occupiedHeight > 0)
                 tipY = Mathf.Min(tipY, Mathf.Max(4, height - occupiedHeight - DockMargin - tipHeight - 5));
             if (actionBarRect != null && actionBarRect.gameObject.activeSelf)
