@@ -187,6 +187,7 @@ namespace AlphaStrike.Battlefield
             ResetTransportChoice();
             ClearShot();
             previousHover = previousTerrainSelection = null;
+            DetachMapVisualEvents();
             if (terrainRoot != null)
             {
                 terrainRoot.SetActive(false);
@@ -268,12 +269,10 @@ namespace AlphaStrike.Battlefield
                 else bounds.Encapsulate(renderer.bounds);
                 if (tile.TerrainId == "water") CreateWater(hex, tile);
             }
-            map.TerrainChanged += OnTerrainChanged;
             CreateUrbanVolumes();
             CreateBridgeVolumes();
             CreateStreets();
-            units.Turn.BridgeChanged += OnBridgeChanged;
-            units.Turn.BuildingChanged += OnBuildingChanged;
+            AttachMapVisualEvents();
             CancelBsp();
             units.Turn.SupportMinefieldsChanged += DrawBspMines;
             DrawBspMines();
@@ -1615,6 +1614,7 @@ namespace AlphaStrike.Battlefield
 
         private void OnDestroy()
         {
+            DetachMapVisualEvents();
             foreach (var material in materials.Values) Destroy(material);
             foreach (var material in urbanMaterials) Destroy(material);
             DisposeBridgeMaterials();

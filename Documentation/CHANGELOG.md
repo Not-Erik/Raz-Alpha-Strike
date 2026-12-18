@@ -305,3 +305,7 @@ Added session-only pilot identities, callsigns, original modular placeholder por
 ## 2026-12-18 - Phase 3F army persistence
 
 Added named army saves, load, rename, duplicate, recoverable delete and JSON exchange. Stable roster entry and pilot IDs survive round trips. Current catalog repricing, eligibility and battle settings are reapplied to loaded forces, retaining blocked rows with their configuration. Army Builder equips supported weapon and artillery ammunition before deployment. The existing sandbox planning-target setting round-trips with other army restrictions.
+
+## 2026-12-18 - Terrain notification startup fix
+
+Renamed the custom hex terrain subscriber to avoid Unity's reserved Terrain callback. Terrain, building and bridge view subscriptions now follow the active battlefield and detach during replacement or teardown.

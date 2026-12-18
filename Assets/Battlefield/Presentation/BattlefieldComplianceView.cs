@@ -32,7 +32,23 @@ namespace AlphaStrike.Battlefield
                 _ => new Tile("clear", 0)
             }, environment);
 
-        private void OnTerrainChanged(Hex hex)
+        private void AttachMapVisualEvents()
+        {
+            map.TerrainChanged += RefreshChangedHex;
+            units.Turn.BridgeChanged += OnBridgeChanged;
+            units.Turn.BuildingChanged += OnBuildingChanged;
+        }
+
+        private void DetachMapVisualEvents()
+        {
+            if (map != null) map.TerrainChanged -= RefreshChangedHex;
+            if (units?.Turn is not { } turn) return;
+            turn.BridgeChanged -= OnBridgeChanged;
+            turn.BuildingChanged -= OnBuildingChanged;
+        }
+
+        // Unity reserves OnTerrainChanged for its native Terrain message.
+        private void RefreshChangedHex(Hex hex)
         {
             if (!evolvingTerrain.TryGetValue(hex, out var renderer)) return;
             var tile = map[hex];
