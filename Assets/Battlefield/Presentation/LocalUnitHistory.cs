@@ -108,6 +108,9 @@ namespace AlphaStrike.Battlefield
             public int start, end;
         }
 
+        private const int MercenaryFactionId = 34;
+        internal const string MercenaryFactionKey = "mul:34";
+        private readonly Dictionary<string, int> mercenaryEarliestListing = new(StringComparer.Ordinal);
         private readonly Era[] calendar;
         private readonly Dictionary<string, CatalogAvailability> history = new(StringComparer.Ordinal);
         private readonly Dictionary<int, string> nativeFactions = new();
@@ -158,6 +161,14 @@ namespace AlphaStrike.Battlefield
             {
                 if (row?.variantId == null || !variants.ContainsKey(row.variantId) || !history.TryAdd(row.variantId, row))
                     throw new InvalidDataException("Invalid or duplicate unit availability reference.");
+                int introduced = variants[row.variantId].Year;
+                if (!row.nativeKnown || introduced <= 0) continue;
+                foreach (var period in row.eraRows ?? Array.Empty<EraMembership>())
+                {
+                    if (period?.era == null || Array.IndexOf(period.factionIds ?? Array.Empty<int>(), MercenaryFactionId) < 0) continue;
+                    if (!mercenaryEarliestListing.TryGetValue(period.era, out int earliest) || introduced < earliest)
+                        mercenaryEarliestListing[period.era] = introduced;
+                }
             }
         }
 
@@ -171,9 +182,18 @@ namespace AlphaStrike.Battlefield
             return factionHistory.ContainsKey(parent);
         }
 
-        internal bool? NativeFactionActivity(string key, int year) =>
-            HasNativeFaction(key) && exactNativeHistories.TryGetValue(int.Parse(key.AsSpan(4)), out var faction)
-                ? FactionActivity(faction, year, year) : null;
+        internal bool? NativeFactionActivity(string key, int year)
+        {
+            if (!HasNativeFaction(key)) return null;
+            int id = int.Parse(key.AsSpan(4));
+            // Mercenary is a native availability list, with no polity dates in the export.
+            if (id == MercenaryFactionId && string.Equals(NativeFactionName(id), "Mercenary", StringComparison.OrdinalIgnoreCase))
+            {
+                string era = EraForYear(year);
+                return era != null && mercenaryEarliestListing.TryGetValue(era, out int earliest) && earliest <= year ? true : null;
+            }
+            return exactNativeHistories.TryGetValue(id, out var faction) ? FactionActivity(faction, year, year) : null;
+        }
 
         public string EraForYear(int year) => Array.Find(calendar, entry => year >= entry.start && year <= entry.end)?.id;
 

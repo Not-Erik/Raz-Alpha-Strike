@@ -74,6 +74,7 @@ namespace AlphaStrike.Battlefield
         private (bool Historical, int? Year)? battleScope;
         private Button toggleFilters;
         private RectTransform modalParent;
+        private Func<string, (string Blue, string Red)> dropBlocks;
         private float modalWidth, modalHeight;
         private float width, height, scaleTouch;
         private float refreshAt = float.PositiveInfinity;
@@ -151,9 +152,13 @@ namespace AlphaStrike.Battlefield
             model.Hide();
         }
 
-        internal void Embed(RectTransform overlay, ArmyDragSurface drag, Func<CatalogUnit, PointerEventData, bool> begin)
+        internal void Embed(RectTransform overlay, ArmyDragSurface drag, Func<CatalogUnit, PointerEventData, bool> begin,
+            Func<string, (string Blue, string Red)> blocks, Action<string> showHint)
         {
             embedded = true;
+            dropBlocks = blocks;
+            locked.gameObject.SetActive(false);
+            list.EnableHints(RowHint, showHint);
             modalParent = overlay;
             HudWidgets.Anchor(root, 0, 1);
             toggleFilters = HudWidgets.Button(root, "Toggle catalog filters", "Filters", () =>
@@ -176,10 +181,12 @@ namespace AlphaStrike.Battlefield
         internal void SetBattleScope(bool historical, int? battleYear)
         {
             var scope = (Historical: historical, Year: historical ? battleYear : null);
-            if (battleScope == scope) return;
-            battleScope = scope;
-            ShowBattleScope();
-            Refresh();
+            if (battleScope != scope)
+            {
+                battleScope = scope;
+                ShowBattleScope();
+            }
+            list.Refresh();
         }
 
         private void ShowBattleScope()
@@ -202,12 +209,10 @@ namespace AlphaStrike.Battlefield
         {
             const float pad = 5, tool = 68;
             float w = width - 2 * pad, row = Mathf.Clamp(scaleTouch, 30, 38);
-            HudWidgets.Place((RectTransform)search.transform, pad, pad, Mathf.Max(85, w - 2 * tool - 10), row);
-            Place(toggleFilters, width - pad - 2 * tool - 5, pad, tool, row);
-            Place(locked, width - pad - tool, pad, tool, row);
-            lockedLabel.text = showLocked ? "Locked ✓" : "Locked";
+            HudWidgets.Place((RectTransform)search.transform, pad, pad, Mathf.Max(85, w - tool - 5), row);
+            Place(toggleFilters, width - pad - tool, pad, tool, row);
             toggleFilters.GetComponentInChildren<HudText>().text = filtersOpen ? "Results" : "Filters";
-            foreach (var button in new[] { toggleFilters, locked, reset })
+            foreach (var button in new[] { toggleFilters, reset })
                 button.GetComponentInChildren<HudText>().fontSize = 13;
             float top = row + 2 * pad, available = Mathf.Max(20, height - top - pad);
             filterColumn.gameObject.SetActive(filtersOpen);
@@ -329,7 +334,7 @@ namespace AlphaStrike.Battlefield
         internal void ToggleLocked()
         {
             showLocked = !showLocked;
-            lockedLabel.text = embedded ? showLocked ? "Locked ✓" : "Locked" : showLocked ? "Show Locked: on" : "Show Locked: off";
+            lockedLabel.text = showLocked ? "Show Locked: on" : "Show Locked: off";
             lockedLabel.color = showLocked ? HudWidgets.Amber : HudWidgets.Ink;
             Refresh();
         }
@@ -347,7 +352,7 @@ namespace AlphaStrike.Battlefield
             }
             ShowBattleScope();
             showLocked = false;
-            lockedLabel.text = embedded ? "Locked" : "Show Locked: off";
+            lockedLabel.text = "Show Locked: off";
             lockedLabel.color = HudWidgets.Ink;
             expanded.Clear();
             resetting = false;
@@ -368,9 +373,6 @@ namespace AlphaStrike.Battlefield
             string problem = null;
             if (catalog == null) problem = "Local catalog unavailable";
             else if (!ReadFilters()) problem = "Check the numeric filters";
-            else if (battleScope is { Historical: true } scope &&
-                (!scope.Year.HasValue || catalog.EraForYear(scope.Year.Value) == null))
-                problem = "Set a year covered by the MUL calendar.";
             else
             {
                 sorted.AddRange(catalog.Query(query));
@@ -415,19 +417,18 @@ namespace AlphaStrike.Battlefield
                 ReadNumber(damage.text, out int? minDamage) & ReadRange(size.text, out int? minSize, out int? maxSize) &
                 ReadRange(pv.text, out int? minPv, out int? maxPv);
             query.Search = search.text.Trim();
-            if (battleScope is { } scope)
+            if (embedded)
             {
-                query.Year = scope.Historical ? scope.Year : null;
+                query.Year = null;
                 query.Era = null;
                 query.FactionId = null;
-                query.ApplyCutoff = scope.Historical;
             }
             else
             {
                 query.Year = pickerYear ?? historicalYear;
                 query.Era = pickerYear.HasValue ? null : era.Key;
                 query.FactionId = pickerYear.HasValue ? pickerFaction : faction.Key;
-                query.ApplyCutoff = !embedded && (pickerSelect == null || pickerYear.HasValue);
+                query.ApplyCutoff = pickerSelect == null || pickerYear.HasValue;
             }
             query.TechnologyBase = technology.Key;
             query.UnitClass = unitClass.Key;
@@ -440,7 +441,7 @@ namespace AlphaStrike.Battlefield
             query.MinimumDamage = minDamage;
             query.DamageRange = Enum.Parse<CatalogDamageRange>(damageRange.Key);
             query.RequiredSua = sua.text;
-            query.PlayableOnly = !showLocked;
+            query.PlayableOnly = !embedded && !showLocked;
             return valid;
         }
 
@@ -488,11 +489,26 @@ namespace AlphaStrike.Battlefield
                 return ($"{marker}  {group.First.GroupName ?? group.First.Chassis}   ·   {group.Variants.Count}",
                     HudWidgets.Ink, false);
             }
-            bool permitted = catalog.GetEligibility(row.Unit.Id, query.ApplyCutoff).CanDeploy;
+            bool permitted;
+            if (embedded)
+            {
+                var blocks = dropBlocks(row.Unit.Id);
+                permitted = blocks.Blue == null || blocks.Red == null;
+            }
+            else permitted = catalog.GetEligibility(row.Unit.Id, query.ApplyCutoff).CanDeploy;
             string designation = string.IsNullOrWhiteSpace(row.Unit.Variant) ? row.Unit.Chassis : row.Unit.Variant;
             bool selected = selection.Id == row.Unit.Id;
             return ($"    {designation}   ·   PV {row.Unit.Pv?.ToString() ?? "—"}{(permitted ? "" : "   ·   Locked")}",
-                selected || permitted ? HudWidgets.Ink : HudWidgets.Secondary, selected);
+                permitted || selected && !embedded ? HudWidgets.Ink : HudWidgets.Secondary, selected);
+        }
+
+        private string RowHint(int index)
+        {
+            var row = rows[index];
+            if (row.Group != null) return null;
+            var (blue, red) = dropBlocks(row.Unit.Id);
+            if (blue == red) return blue;
+            return $"BLUFOR · {blue ?? "Available"}\nREDFOR · {red ?? "Available"}";
         }
 
         internal void SelectRow(int index)

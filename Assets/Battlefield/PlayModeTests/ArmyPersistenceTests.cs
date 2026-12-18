@@ -209,7 +209,7 @@ namespace AlphaStrike.Battlefield
         [Test]
         public void ArmyCardsStackCollapseSelectAndRecycleWithoutChangingDraft()
         {
-            var catalog = Catalog(35);
+            var catalog = Catalog(35, armor: 40);
             var draft = Draft(catalog, out var first);
             for (int i = 1; i < 18; i++) Assert.That(draft.TryDuplicate(first, out _), Is.Null);
             var canvas = new GameObject("Army grid test canvas", typeof(Canvas));
@@ -231,8 +231,15 @@ namespace AlphaStrike.Battlefield
                 Assert.That(firstPreview.texture, Is.TypeOf<RenderTexture>());
                 var secondPreview = cards[1].GetComponentsInChildren<RawImage>().Single(image => image.name == "Army miniature");
                 Assert.That(secondPreview.texture, Is.Not.SameAs(firstPreview.texture));
-                Assert.That(cards[0].GetComponentsInChildren<ScrollRect>().Single().viewport.rect.height,
-                    Is.EqualTo(UnitAbilityTags.ViewportHeight).Within(.01f));
+                var sua = cards[0].GetComponentsInChildren<ScrollRect>().Single();
+                Assert.That(sua.viewport.rect.height, Is.EqualTo(UnitAbilityTags.ViewportHeight).Within(.01f));
+                var stats = cards[0].GetComponentsInChildren<HudText>().Single(label => label.name == "Army movement statistics");
+                var armor = cards[0].GetComponentsInChildren<SegmentTrack>().Single(track => track.name == "Army Armor segments");
+                Assert.That(armor.Capacity, Is.EqualTo(40));
+                Assert.That(armor.RowCount, Is.EqualTo(1));
+                Assert.That(armor.rectTransform.rect.width, Is.LessThan(stats.rectTransform.rect.width));
+                Assert.That(((RectTransform)sua.transform).anchoredPosition.x,
+                    Is.GreaterThan(stats.rectTransform.anchoredPosition.x + stats.rectTransform.rect.width));
                 Click(cards[0], "Toggle unit card");
                 Assert.That(picked, Is.Null);
                 Assert.That(cards[0].rect.height, Is.EqualTo(ArmyUnitCard.HeaderHeight));
@@ -416,11 +423,11 @@ namespace AlphaStrike.Battlefield
             return army;
         }
 
-        private LocalUnitDatabase Catalog(int pv, bool lockSecond = false)
+        private LocalUnitDatabase Catalog(int pv, bool lockSecond = false, int armor = 5)
         {
             string variant = "{\"id\":\"one\",\"chassisId\":\"chassis\",\"unitClass\":\"BattleMech\",\"introductionYear\":3059," +
                 "\"metadata\":{\"chassis\":\"Test\"},\"card\":{\"TP\":\"BM\",\"PV\":" + pv +
-                ",\"SZ\":2,\"TMM\":2,\"OV\":1,\"Arm\":5,\"Str\":3,\"dmg\":{\"dmgS\":\"3\",\"dmgM\":\"2\",\"dmgL\":\"0\"}}," +
+                ",\"SZ\":2,\"TMM\":2,\"OV\":1,\"Arm\":" + armor + ",\"Str\":3,\"dmg\":{\"dmgS\":\"3\",\"dmgM\":\"2\",\"dmgL\":\"0\"}}," +
                 "\"movement\":[{\"mode\":\"\",\"inches\":10,\"primary\":true}],\"simulationAbilities\":[\"AC2/1/0\",\"ART-AIS\"]}";
             string second = variant.Replace("\"one\"", "\"two\"");
             if (lockSecond) second = second.Insert(1, "\"implementationBlock\":\"Incompatible profile\",");

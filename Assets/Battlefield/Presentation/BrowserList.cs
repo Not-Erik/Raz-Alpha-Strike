@@ -12,12 +12,14 @@ namespace AlphaStrike.Battlefield
         private const float RowHeight = 42;
         private readonly ScrollRect scroll;
         private readonly RectTransform content;
-        private readonly List<(Button Button, HudText Text)> pool = new();
+        private readonly List<(Button Button, HudText Text, HudHint Hint)> pool = new();
         private readonly Func<int, (string Text, Color Ink, bool Selected)> describe;
         private readonly Action<int> choose;
         private int count;
         private ArmyDragSurface dragSurface;
         private Func<int, PointerEventData, bool> beginDrag;
+        private Func<int, string> describeHint;
+        private Action<string> showHint;
         private int previousStart = -1;
 
         internal RectTransform Root => (RectTransform)scroll.transform;
@@ -27,6 +29,12 @@ namespace AlphaStrike.Battlefield
         {
             dragSurface = surface;
             beginDrag = start;
+        }
+
+        internal void EnableHints(Func<int, string> description, Action<string> show)
+        {
+            describeHint = description;
+            showHint = show;
         }
 
         internal BrowserList(RectTransform parent, string name,
@@ -106,7 +114,13 @@ namespace AlphaStrike.Battlefield
                         int row = previousStart + index;
                         return row >= 0 && row < count && beginDrag(row, data);
                     });
-                pool.Add((button, label));
+                HudHint hint = null;
+                if (describeHint != null)
+                {
+                    hint = button.gameObject.AddComponent<HudHint>();
+                    hint.Show = showHint;
+                }
+                pool.Add((button, label, hint));
             }
             previousStart = -1;
             Bind();
@@ -127,6 +141,7 @@ namespace AlphaStrike.Battlefield
                 var state = describe(index);
                 row.Text.text = state.Text;
                 row.Text.color = state.Ink;
+                if (row.Hint != null) row.Hint.Explanation = describeHint(index);
                 row.Button.targetGraphic.color = state.Selected ? HudWidgets.Title : HudWidgets.Background;
             }
         }

@@ -13,7 +13,8 @@ namespace AlphaStrike.Battlefield
 
         internal int Capacity => capacity;
         internal int Current => current;
-        internal int RowCount => Rows(capacity, rectTransform.rect.width);
+        internal bool SingleRow { get; set; }
+        internal int RowCount => SingleRow ? 1 : Rows(capacity, rectTransform.rect.width);
         internal static int Columns(float width) => Mathf.Max(1, Mathf.FloorToInt(width / MinimumSlot));
         internal static int Rows(int count, float width) => Mathf.Max(1, Mathf.CeilToInt((float)count / Columns(width)));
         internal static float RequiredHeight(int count, float width) => Rows(count, width) * Row;
@@ -40,13 +41,14 @@ namespace AlphaStrike.Battlefield
             vh.Clear();
             if (capacity <= 0) return;
             Rect bounds = rectTransform.rect;
-            int columns = Mathf.Min(capacity, Columns(bounds.width));
+            int columns = SingleRow ? capacity : Mathf.Min(capacity, Columns(bounds.width));
             float slot = bounds.width / columns;
+            float gap = SingleRow ? Mathf.Min(Gap, slot * .25f) : Gap;
             for (int i = 0; i < capacity; i++)
             {
                 float x = bounds.xMin + (i % columns) * slot;
                 float y = bounds.yMax - (i / columns) * Row;
-                Quad(vh, x, y - Row + Gap, x + slot - Gap, y - Gap, SegmentColor(i));
+                Quad(vh, x, y - Row + Gap, x + slot - gap, y - Gap, SegmentColor(i));
             }
         }
 

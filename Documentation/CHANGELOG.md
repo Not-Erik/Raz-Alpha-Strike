@@ -1,4 +1,8 @@
 # Changelog
+## 2026-12-18 - Army Builder card and availability refinements
+
+Army cards fit armor and structure within the statistics column and show SPA plus the three-line SUA pane beside it. New forces default to the Mercenary list. The shared browser retains unavailable variants with lock reasons, and drag eligibility is evaluated for each force. Fully locked variants stay in the browser and cannot start a unit drag.
+
 ## 2026-12-18 - Shared Army Builder configuration
 
 Year, PV cap, historical restrictions, budget enforcement and optional battle rules now apply to both forces. The browser uses the shared battle year with destination-specific faction checks on drop. Each force retains its own faction, organization, command, BSP and pilot settings. Loading a force keeps the current battle setup. Verified both drop zones, transfers in both directions and reordering at 1920×1080.

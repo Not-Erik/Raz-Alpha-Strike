@@ -21,6 +21,8 @@ namespace AlphaStrike.Battlefield
         private bool BeginCatalogDrag(CatalogUnit unit, PointerEventData data)
         {
             if (dragShield.gameObject.activeSelf || unit.Id == null) return false;
+            var blocks = CatalogDropBlocks(unit.Id);
+            if (blocks.Blue != null && blocks.Red != null) return false;
             catalogDrag = unit;
             BeginDrag(data);
             return true;
@@ -53,12 +55,17 @@ namespace AlphaStrike.Battlefield
             UpdateDrag(false);
         }
 
+        private string CatalogDropBlock(int destination, string id) => battle.Historical && invalidYear
+            ? "Enter a valid battle year." : drafts[destination].InsertBlock(id);
+
+        private (string Blue, string Red) CatalogDropBlocks(string id) =>
+            (CatalogDropBlock((int)Team.Allied, id), CatalogDropBlock((int)Team.Enemy, id));
+
         private string DropBlock(int destination)
         {
-            if (rosterDrag != null && destination == (int)dragSide) return null;
-            if (battle.Historical && invalidYear) return "Enter a valid battle year.";
-            var target = drafts[destination];
-            return rosterDrag == null ? target.InsertBlock(catalogDrag.Id) : target.TransferBlock(rosterDrag);
+            if (rosterDrag == null) return CatalogDropBlock(destination, catalogDrag.Id);
+            if (destination == (int)dragSide) return null;
+            return battle.Historical && invalidYear ? "Enter a valid battle year." : drafts[destination].TransferBlock(rosterDrag);
         }
 
         private bool OwnsDrag(PointerEventData data) => data.pointerId == dragPointerId && data.button == dragButton;

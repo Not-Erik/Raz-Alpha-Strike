@@ -330,19 +330,21 @@ namespace AlphaStrike.Battlefield
                 "\"dmg\":{\"dmgS\":\"3\",\"dmgM\":\"2\",\"dmgL\":\"0\"}}," +
                 "\"movement\":[{\"mode\":\"\",\"inches\":8,\"primary\":true}],\"simulationAbilities\":[]}";
             const string history = ",\"nativeAvailability\":{\"factions\":[{\"id\":30,\"name\":\"Free Worlds League\"}," +
-                "{\"id\":74,\"name\":\"Marik-Stewart Commonwealth (FWL)\"},{\"id\":5,\"name\":\"Capellan Confederation\"}]}," +
+                "{\"id\":74,\"name\":\"Marik-Stewart Commonwealth (FWL)\"},{\"id\":5,\"name\":\"Capellan Confederation\"},{\"id\":34,\"name\":\"Mercenary\"}]}," +
                 "\"historyFactions\":[{\"id\":\"FWL\",\"name\":\"Free Worlds League\",\"mulIds\":[30],\"periods\":[{\"start\":2271}]}," +
                 "{\"id\":\"MSC\",\"name\":\"Marik-Stewart Commonwealth\",\"mulIds\":[74],\"periods\":[{\"start\":3082,\"end\":3138}]}," +
                 "{\"id\":\"CC\",\"name\":\"Capellan Confederation\",\"mulIds\":[5],\"periods\":[{\"start\":2367}]}]," +
-                "\"availability\":[{\"variantId\":\"league\",\"nativeKnown\":true,\"eraRows\":[{\"era\":\"CLAN\",\"factionIds\":[30]}]}," +
+                "\"availability\":[{\"variantId\":\"league\",\"nativeKnown\":true,\"eraRows\":[{\"era\":\"CLAN\",\"factionIds\":[30,34]}]}," +
                 "{\"variantId\":\"successor\",\"nativeKnown\":true,\"eraRows\":[{\"era\":\"CLAN\",\"factionIds\":[74,5]}," +
                 "{\"era\":\"REP\",\"factionIds\":[74]}]}]";
             var successor = card.Replace("\"league\"", "\"successor\"").Replace("SYN-A", "SYN-B");
-            var future = card.Replace("\"league\"", "\"future\"").Replace("3058", "3062");
-            var locked = card.Replace("\"league\"", "\"locked\"")
+            var future = card.Replace("\"league\"", "\"future\"").Replace("3058", "3062").Replace("SYN-A", "SYN-F");
+            var locked = card.Replace("\"league\"", "\"locked\"").Replace("SYN-A", "SYN-Z")
                 .Replace("\"simulationAbilities\":[]", "\"simulationAbilities\":[],\"unsupportedAbilities\":[\"TEST\"]");
             var database = Read($"[{card},{successor},{future},{locked}]", extra: history);
-            Assert.That(database.HistoricalFactions(3061).Select(option => option.Key), Is.EquivalentTo(new[] { "mul:30", "mul:5" }));
+            Assert.That(database.HistoricalFactions(3061).Select(option => option.Key), Is.EquivalentTo(new[] { "mul:30", "mul:5", "mul:34" }));
+            Assert.That(database.HistoricalFactions(3057).Any(option => option.Key == "mul:34"), Is.False);
+            Assert.That(database.HistoricalFactions(3058).Any(option => option.Key == "mul:34"), Is.True);
             Assert.That(database.HistoricalFactions(3081).Any(option => option.Key == "mul:74"), Is.False);
             Assert.That(database.HistoricalFactions(3082).Any(option => option.Key == "mul:74"), Is.True);
             Assert.That(database.HistoricalFactions(3139).Any(option => option.Key == "mul:74"), Is.False);
@@ -377,18 +379,20 @@ namespace AlphaStrike.Battlefield
                 var builder = new ArmyBuilderView((RectTransform)screen.transform, database,
                     () => new ArmySetupRules(true, true, true, true), _ => true, () => { });
                 builder.Open(1280, 720, 42);
-                Assert.That(Results(), Does.StartWith("2 variants"));
+                foreach (string side in new[] { "BLUFOR", "REDFOR" })
+                    Assert.That(Find<UnityEngine.UI.Button>(side + " faction").GetComponentInChildren<HudText>().text, Is.EqualTo("Mercenary"));
+                Assert.That(Results(), Does.StartWith("4 variants"));
                 Faction("BLUFOR", "Free Worlds League");
                 Faction("REDFOR", "Capellan Confederation");
-                Assert.That(Results(), Does.StartWith("2 variants"));
+                Assert.That(Results(), Does.StartWith("4 variants"));
 
                 var input = Find<TMPro.TMP_InputField>("Battle year");
                 input.text = "3082";
-                Assert.That(Results(), Does.StartWith("1 variant"));
+                Assert.That(Results(), Does.StartWith("4 variants"));
                 Faction("REDFOR", "Marik-Stewart Commonwealth (FWL)");
-                Assert.That(Results(), Does.StartWith("1 variant"));
+                Assert.That(Results(), Does.StartWith("4 variants"));
                 input.text = "3061";
-                Assert.That(Results(), Does.StartWith("2 variants"));
+                Assert.That(Results(), Does.StartWith("4 variants"));
                 Assert.That(Find<UnityEngine.UI.Button>("REDFOR faction").GetComponentInChildren<HudText>().text,
                     Does.Contain("Unavailable"));
                 Faction("REDFOR", "Capellan Confederation");
@@ -404,7 +408,23 @@ namespace AlphaStrike.Battlefield
                     pointer.position = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center));
                     pointer.pointerDrag.GetComponent<ArmyDragSurface>().OnEndDrag(pointer);
                 }
+                void CheckLocked(string row, string reason)
+                {
+                    var handle = Find<ArmyDragHandle>(row);
+                    pointer.pointerDrag = handle.gameObject;
+                    Assert.That(Find<UnityEngine.UI.Button>(row).GetComponentInChildren<HudText>().color,
+                        Is.EqualTo(HudWidgets.Secondary));
+                    Assert.That(Find<HudHint>(row).Explanation, Does.Contain(reason));
+                    handle.OnBeginDrag(pointer);
+                    Assert.That(pointer.pointerDrag, Is.SameAs(handle.gameObject));
+                    handle.OnEndDrag(pointer);
+                }
+
                 Click("Unit list row 1");
+                CheckLocked("Unit list row 4", "introduction year");
+                CheckLocked("Unit list row 5", "SUA");
+                Assert.That(Find<HudHint>("Unit list row 2").Explanation,
+                    Does.Contain("BLUFOR · Available").And.Contain("REDFOR · Historical availability"));
                 Drop("Unit list row 2", "REDFOR");
                 Assert.That(Find<HudText>("REDFOR tally").text, Does.Contain("0 units"));
                 Assert.That(Find<HudText>("Message").text, Does.Contain("REDFOR").And.Contain("UnlistedInEra"));
@@ -418,16 +438,16 @@ namespace AlphaStrike.Battlefield
                 Assert.That(Find<HudText>("REDFOR PV").text, Is.EqualTo("35/25 PV"));
                 Assert.That(Find<UnityEngine.UI.Button>("Start army battle").interactable, Is.False);
                 Click("Selection mode");
-                Assert.That(Results(), Does.StartWith("3 variants"));
+                Assert.That(Results(), Does.StartWith("4 variants"));
                 Click("Sandbox PV limit");
                 Assert.That(Find<UnityEngine.UI.Button>("Start army battle").interactable, Is.True);
-                Click("Show Locked");
-                Assert.That(Results(), Does.StartWith("4 variants"));
+                Assert.That(Find<HudHint>("Unit list row 5").Explanation, Does.Contain("SUA"));
+                CheckLocked("Unit list row 5", "SUA");
                 Click("Toggle catalog filters");
                 Assert.That(Find<TMPro.TMP_InputField>("Historical year").interactable, Is.False);
                 Click("Reset browser filters");
                 Click("Toggle catalog filters");
-                Assert.That(Results(), Does.StartWith("3 variants"));
+                Assert.That(Results(), Does.StartWith("4 variants"));
             }
             finally { UnityEngine.Object.DestroyImmediate(screen); }
         }

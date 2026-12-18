@@ -10,8 +10,8 @@ namespace AlphaStrike.Battlefield
     internal sealed class ArmyUnitCard
     {
         internal const float HeaderHeight = 36;
-        private const float CardPadding = 6, DetailHeight = 158;
-        internal const float ExpandedHeight = HeaderHeight + DetailHeight + UnitAbilityTags.ViewportHeight + 12;
+        private const float CardPadding = 6, BodyHeight = 144, ColumnGap = 8, DetailTop = 34;
+        internal const float ExpandedHeight = HeaderHeight + BodyHeight;
 
         private readonly RectTransform body;
         private readonly Button header, selectHeader, edit;
@@ -85,6 +85,8 @@ namespace AlphaStrike.Battlefield
             armor = Health(HudIcon.Armor, HudWidgets.Secondary);
             structure = Health(HudIcon.Structure, HudWidgets.Amber);
             spa = Label(body, "Army pilot abilities", 13, HudWidgets.Amber);
+            spa.textWrappingMode = TextWrappingModes.Normal;
+            spa.alignment = TextAlignmentOptions.TopLeft;
             Hints(spa, "");
             abilities = new UnitAbilityTags(body, "Army SUA scroll", hint, explain, showScrollbar: true);
         }
@@ -158,10 +160,10 @@ namespace AlphaStrike.Battlefield
             }
             if (expanded)
             {
-                float detailsWidth = DetailsWidth(width);
-                LayoutHealth(armor, profileCapacity: definition?.Profile.Armor, detailsWidth, 104, HudWidgets.Secondary);
-                LayoutHealth(structure, profileCapacity: definition?.Profile.Structure, detailsWidth, 121, HudWidgets.Amber);
-                if (newProfile && !resized && previouslyExpanded) abilities.Layout(width - 2 * CardPadding - 14);
+                float statsWidth = StatsWidth(width);
+                LayoutHealth(armor, profileCapacity: definition?.Profile.Armor, statsWidth, 93, HudWidgets.Secondary);
+                LayoutHealth(structure, profileCapacity: definition?.Profile.Structure, statsWidth, 112, HudWidgets.Amber);
+                if (newProfile && !resized && previouslyExpanded) LayoutAbilities(width);
             }
             previouslyExpanded = expanded;
         }
@@ -182,20 +184,29 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(pv.rectTransform, width - 83, 0, 58, HeaderHeight);
             if (!expanded) return;
             HudWidgets.Place(body, 0, HeaderHeight, width, ExpandedHeight - HeaderHeight);
-            float left = PictureWidth(width), right = DetailsWidth(width), x = left + 14;
-            HudWidgets.Place(picture.rectTransform, CardPadding, 9, left, left);
-            HudWidgets.Place((RectTransform)edit.transform, x, 7, right, 28);
-            HudWidgets.Place(pilot.rectTransform, 5, 0, right - 30, 28);
-            HudWidgets.Place(type.rectTransform, x, 36, right, 18);
-            HudWidgets.Place(movement.rectTransform, x, 58, right, 19);
-            HudWidgets.Place(damage.rectTransform, x, 79, right, 19);
-            HudWidgets.Place(spa.rectTransform, x, 138, right, 22);
-            HudWidgets.Place(abilities.Root, CardPadding, DetailHeight + 5, width - 2 * CardPadding, UnitAbilityTags.ViewportHeight);
-            abilities.Layout(width - 2 * CardPadding - 14);
+            float left = PictureWidth(width), x = StatsX(width), details = width - x - CardPadding, stats = StatsWidth(width);
+            HudWidgets.Place(picture.rectTransform, CardPadding, 8, left, left);
+            HudWidgets.Place((RectTransform)edit.transform, x, 5, details, 26);
+            HudWidgets.Place(pilot.rectTransform, 5, 0, details - 30, 26);
+            HudWidgets.Place(type.rectTransform, x, DetailTop, stats, 18);
+            HudWidgets.Place(movement.rectTransform, x, 52, stats, 19);
+            HudWidgets.Place(damage.rectTransform, x, 72, stats, 19);
+            LayoutAbilities(width);
         }
 
-        private static float PictureWidth(float width) => Mathf.Clamp(width * 0.35f, 88, 147);
-        private static float DetailsWidth(float width) => width - PictureWidth(width) - 20;
+        private void LayoutAbilities(float width)
+        {
+            float x = StatsX(width) + StatsWidth(width) + ColumnGap;
+            float pane = Mathf.Max(1, width - x - CardPadding);
+            HudWidgets.Place(abilities.Root, x, DetailTop, pane, UnitAbilityTags.ViewportHeight);
+            abilities.Layout(Mathf.Max(1, pane - 14));
+            float top = DetailTop + UnitAbilityTags.ViewportHeight + 4;
+            HudWidgets.Place(spa.rectTransform, x, top, pane, BodyHeight - top - CardPadding);
+        }
+
+        private static float PictureWidth(float width) => Mathf.Clamp(width * .24f, 72, 128);
+        private static float StatsX(float width) => CardPadding + PictureWidth(width) + ColumnGap;
+        private static float StatsWidth(float width) => Mathf.Min(226, (width - StatsX(width) - CardPadding - ColumnGap) * .57f);
 
         private (RectTransform Icon, SegmentTrack Track, HudText Value) Health(HudIcon icon, Color color)
         {
@@ -205,6 +216,7 @@ namespace AlphaStrike.Battlefield
             HudIcons.Hint(graphic, icon.ToString(), hint);
             var track = HudWidgets.Rect(body, "Army " + icon + " segments").gameObject.AddComponent<SegmentTrack>();
             track.raycastTarget = false;
+            track.SingleRow = true;
             var value = Label(body, "Army " + icon + " value", 13, color);
             value.alignment = TextAlignmentOptions.MidlineRight;
             value.overflowMode = TextOverflowModes.Overflow;
@@ -215,10 +227,10 @@ namespace AlphaStrike.Battlefield
             float width, float y, Color color)
         {
             int count = profileCapacity.GetValueOrDefault();
-            float x = PictureWidth(Root.rect.width) + 14, trackWidth = width - 52;
+            float x = StatsX(Root.rect.width), trackWidth = Mathf.Max(1, width - 51);
             row.Icon.gameObject.SetActive(profileCapacity.HasValue);
             row.Value.gameObject.SetActive(profileCapacity.HasValue);
-            row.Track.gameObject.SetActive(count > 0 && count <= SegmentTrack.Columns(trackWidth));
+            row.Track.gameObject.SetActive(count > 0);
             if (row.Track.Capacity != count) row.Track.Bind(count, count, color);
             row.Value.text = count.ToString();
             HudWidgets.Place(row.Icon, x, y, 18, 16);

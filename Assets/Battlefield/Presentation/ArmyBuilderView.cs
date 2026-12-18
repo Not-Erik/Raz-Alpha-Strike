@@ -52,7 +52,7 @@ namespace AlphaStrike.Battlefield
             this.start = start;
             this.back = back;
             this.battleRules = battleRules;
-            drafts = new[] { new ArmyDraft(catalog), new ArmyDraft(catalog) };
+            drafts = new[] { NewForce(), NewForce() };
             var defaults = drafts[0];
             battle = (defaults.Year, defaults.Budget, defaults.Historical, defaults.AllowSandboxPvOverage);
             library = armyLibrary ?? new ArmyLibrary(Path.Combine(Application.persistentDataPath, "Armies"));
@@ -81,7 +81,7 @@ namespace AlphaStrike.Battlefield
             year.SetTextWithoutNotify(battle.Year.ToString(CultureInfo.InvariantCulture));
             budget.SetTextWithoutNotify(battle.Budget?.ToString(CultureInfo.InvariantCulture) ?? "");
             browser = new UnitBrowser(left, catalog, () => { });
-            browser.Embed(root, dragSurface, BeginCatalogDrag);
+            browser.Embed(root, dragSurface, BeginCatalogDrag, CatalogDropBlocks, ShowHint);
             columns = new[]
             {
                 new ArmyForceColumn(root, this, Team.Allied, catalog, dragSurface),
@@ -292,9 +292,11 @@ namespace AlphaStrike.Battlefield
             libraryView.RefreshAfterSave(saved);
         }
 
+        private ArmyDraft NewForce() => new(catalog) { FactionId = LocalUnitDatabase.MercenaryFactionKey };
+
         private void NewDraft(string name)
         {
-            SetDraft(librarySide, new ArmyDraft(catalog), Guid.NewGuid(), ArmyFile.CheckedName(name), null);
+            SetDraft(librarySide, NewForce(), Guid.NewGuid(), ArmyFile.CheckedName(name), null);
             libraryView.FinishNewDraft();
         }
 
