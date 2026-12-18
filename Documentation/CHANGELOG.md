@@ -259,3 +259,7 @@ Added the contextual MAR Multi-target editor, shared authoritative previews and 
 Added tracked/wheeled AMP surface movement from the replacement tables. Verified same-turn on-board Arrow IV homing through 42 inches with arrival-turn TAG. Corrected off-board scatter distance, unit-artillery blast elevation and passengers, and launch-turn heat handling. Added boundary regressions, an amphibious test unit in Mixed HUD review and a final tactical acceptance checklist.
 
 Applied the approved building adaptation. One infantry or BA unit can occupy the highest interior floor per footprint. Entry and exit use Load/Unload. Adjacent interior LOS requires matching absolute elevations. The HUD reports occupancy and keeps normal rooftop destinations available.
+
+## 2026-12-18 - Phase 2H.1 movement and End choices
+
+Added whole-route paved movement bonuses, deliberate End Phase overheating, active STL and depth-aware UMU swimming with separate shore transitions. Added a combined test scenario, HUD controls and rule readouts, deterministic regressions and a persistent reports directory convention.

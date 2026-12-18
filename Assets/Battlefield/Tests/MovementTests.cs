@@ -5,6 +5,88 @@ namespace AlphaStrike.Battlefield
 {
     public sealed class MovementTests
     {
+        [TestCase(true)]
+        [TestCase(false)]
+        public void PavementBonusRequiresTheWholeLockedRoute(bool enabled)
+        {
+            var start = new Hex(4, 4);
+            var far = new Hex(4, 9);
+            var mixed = new Hex(5, 8);
+            var map = BattlefieldMap.Create(MapSize.Small, hex => new Tile(hex.Q == 4 ? "paved" : "clear", 0));
+            var roster = new UnitRoster(map);
+            var profile = new UnitProfile("road", UnitKind.CombatVehicle, true, 0, 4, 2, 2, "2", "1", "0", 0, 6, 4,
+                motive: GroundMotive.Tracked);
+            Assert.That(roster.TryPlace(new UnitDefinition("road", "Road test", 8, profile), Team.Allied, start,
+                HexDirection.North, out var unit), Is.True);
+            var turn = new BattleTurn(roster, 1u, optionalRules: enabled ? OptionalBattleRules.All :
+                OptionalBattleRules.All & ~OptionalBattleRules.PavedBonus);
+            turn.RollInitiative();
+            var plan = roster.BeginMovement(unit);
+            Assert.That(plan.IsReachable(mixed), Is.False);
+            Assert.That(plan.LockWaypoint(new Hex(4, 8)), Is.True);
+            Assert.That(plan.LockWaypoint(far), Is.EqualTo(enabled));
+            if (!enabled) return;
+            Assert.That(plan.LockedCost, Is.EqualTo(10));
+            Assert.That(plan.IsReachable(new Hex(5, 9)), Is.False);
+            Assert.That(plan.LockDestination() && plan.Confirm(HexDirection.North), Is.True);
+        }
+
+        [TestCase(2, MovementMode.Minimum)]
+        [TestCase(4, MovementMode.Ground)]
+        public void PavementOnlyReplacesMinimumMovementIfItPaysTheFullSlopeCost(int allowance, MovementMode expected)
+        {
+            var start = new Hex(4, 4);
+            var uphill = new Hex(4, 5);
+            var beyond = new Hex(4, 6);
+            var map = BattlefieldMap.Create(MapSize.Small, hex => new Tile("paved", hex.R >= 5 ? 1 : 0));
+            var roster = new UnitRoster(map);
+            var profile = new UnitProfile("road", UnitKind.CombatVehicle, true, 0, 4, 2, 2,
+                "2", "1", "0", 0, 6, 4, motive: GroundMotive.Tracked);
+            Assert.That(roster.TryPlace(new UnitDefinition("road", "Road test", allowance, profile), Team.Allied, start,
+                HexDirection.North, out var unit), Is.True);
+            var turn = new BattleTurn(roster, 1u);
+            turn.RollInitiative();
+            var plan = roster.BeginMovement(unit);
+            Assert.That(plan.LockWaypoint(uphill), Is.True);
+            Assert.That(plan.PavedRemaining, Is.Zero);
+            Assert.That(plan.IsReachable(beyond), Is.False);
+            Assert.That(plan.LockDestination() && plan.Confirm(HexDirection.North), Is.True);
+            Assert.That(unit.Movement, Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void UmuUsesIndependentWetAndDryActivations()
+        {
+            var start = new Hex(4, 4);
+            var shore = new Hex(4, 5);
+            var deep = new Hex(4, 6);
+            var map = BattlefieldMap.Create(MapSize.Small, hex => hex.Equals(shore) ? new Tile("water", -2) :
+                hex.Equals(deep) ? new Tile("water", -4) : new Tile("clear", 0));
+            var roster = new UnitRoster(map);
+            var profile = new UnitProfile("umu", UnitKind.BattleArmor, true, 0, 4, 1, 1, "2", "1", "0", 0, 5, 3,
+                new[] { new AbilityTag("UMU", "") }, motive: GroundMotive.Foot);
+            var definition = new UnitDefinition("umu", "Swim test", 6, profile, jumpMove: 4, swimMove: 8);
+            Assert.That(roster.TryPlace(definition, Team.Allied, start, HexDirection.North, out var unit), Is.True);
+            Assert.That(roster.BeginMovement(unit, MovementMode.Swim), Is.Null);
+            var ground = roster.BeginMovement(unit);
+            Assert.That(ground.LockWaypoint(shore), Is.True);
+            Assert.That(ground.IsReachable(deep), Is.False);
+            Assert.That(ground.LockDestination() && ground.Confirm(HexDirection.North), Is.True);
+            Assert.That(unit.SubmergedLevel, Is.Null);
+            // Build a fresh activation at the shoreline with the same profile.
+            var swimRoster = new UnitRoster(map);
+            Assert.That(swimRoster.TryPlace(definition, Team.Allied, shore, HexDirection.North, out var swimmer), Is.True);
+            var swim = swimRoster.BeginMovement(swimmer, MovementMode.Swim);
+            Assert.That(swim.IsReachable(start), Is.False);
+            Assert.That(swim.ChooseDestinationElevation(deep, -4), Is.False, "A ten-inch path exceeds the printed swim allowance.");
+            Assert.That(swim.ChooseDestinationElevation(deep, -3), Is.True);
+            Assert.That(swim.LockWaypoint(deep), Is.True);
+            Assert.That(swim.LockedCost, Is.EqualTo(8));
+            Assert.That(swim.LockDestination() && swim.Confirm(HexDirection.North), Is.True);
+            Assert.That(swimmer.SubmergedLevel, Is.EqualTo(-3));
+            Assert.That(swimmer.Airborne, Is.False);
+        }
+
         [TestCase("clear", 0, 2)]
         [TestCase("rough", 0, 4)]
         [TestCase("woods", 2, 8)]

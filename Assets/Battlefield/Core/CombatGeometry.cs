@@ -538,8 +538,8 @@ namespace AlphaStrike.Battlefield
                 if (!spotterless && (spotter == null || spotter == attacker || spotter.Team != attacker.Team || !spotter.CanAttack || spotter.DiggingIn ||
                     spotter.Movement == MovementMode.Sprint || spotter.Position.Distance(target) > 21))
                     return AttackPreview.Unavailable("Indirect fire needs an eligible friendly spotter within 21 hexes.");
-                if (sight.Underwater || GroundMovement.WaterDepth(map[target], targetProfile) >= targetProfile.Height ||
-                    spotterless && !attacker.Airborne && GroundMovement.WaterDepth(map[attacker.Position], profile) >= profile.Height)
+                if (sight.Underwater || unit.WaterDepthOn(map[target]) >= targetProfile.Height ||
+                    spotterless && !attacker.Airborne && attacker.WaterDepthOn(map[attacker.Position]) >= profile.Height)
                     return AttackPreview.Unavailable("Indirect fire cannot engage a submerged unit.");
                 sight = spotterless ? new Sight(null) :
                     Trace(map, spotter.Position, target, attackerProfile: spotter.Definition.Profile, targetProfile: targetProfile,
@@ -630,7 +630,7 @@ namespace AlphaStrike.Battlefield
             int movement = AttackerMovementModifier(attacker);
             int shield = profile.HasAbility("SHLD") ? 1 : 0, rearMode = mode == WeaponMode.Rear ? 1 : 0;
             int attackModifier = movement + attacker.WeaponAttackPenalty + profile.FireControlPenalty + shield + rearMode + ammoModifier;
-            int stealth = StealthModifier(targetProfile, range);
+            int stealth = unit?.StealthActive == true ? StealthModifier(targetProfile, range) : 0;
             var targetFactors = building ? new TargetAttackFactors(-4, 0, 0, 0, 0, 0) : ReadTargetFactors(unit, rear > 0);
             int targetModifier = targetFactors.Total + stealth;
             var rangeFactors = PilotRules.RangeFactors(attacker, range, indirect);
@@ -730,14 +730,15 @@ namespace AlphaStrike.Battlefield
         private static int MovementTargetModifier(UnitState unit) => !unit.CanMove ? -4 :
             unit.HasStationaryDefense || unit.Movement == MovementMode.Standstill || unit.Movement == MovementMode.Minimum ? 0 :
             unit.Movement == MovementMode.Jump ?
-                unit.JumpTmm + 1 + unit.Definition.Profile.JumpTmmAdjustment : unit.GroundTmm;
+                unit.JumpTmm + 1 + unit.Definition.Profile.JumpTmmAdjustment :
+            unit.Movement == MovementMode.Swim ? unit.SwimTmm : unit.GroundTmm;
 
         public static bool HasAdjacentInteriorSight(BattlefieldMap map, UnitState attacker, UnitState target) =>
             attacker?.IsInteriorInfantry == true && target?.IsInteriorInfantry == true &&
             attacker.Position.Distance(target.Position) == 1 && attacker.LevelOn(map[attacker.Position]) == target.LevelOn(map[target.Position]);
 
         internal static int? SightAltitude(BattlefieldMap map, UnitState unit) => unit == null ? null :
-            unit.Altitude ?? unit.BridgeDeckLevel ?? (unit.BuildingPosition != BuildingPosition.Ground
+            unit.Altitude ?? unit.BridgeDeckLevel ?? unit.SubmergedLevel ?? (unit.BuildingPosition != BuildingPosition.Ground
                 ? unit.LevelOn(map[unit.Position]) : (int?)null);
 
         internal static bool CanJump(BattlefieldMap map, Hex from, Hex to, int jumpMove, UnitProfile profile = null,
@@ -801,8 +802,9 @@ namespace AlphaStrike.Battlefield
             }
             bool submerged = a.TerrainId == "water" && aEye <= a.WaterSurface;
             bool targetUnder = !targetPoint && !targetBuilding && b.TerrainId == "water" && bEye <= b.WaterSurface;
-            bool targetWet = !targetBuilding && !targetAltitude.HasValue && (torpedo ? b.TerrainId == "water" :
-                GroundMovement.WaterDepth(b, targetProfile) > 0);
+            bool targetWet = !targetBuilding && b.TerrainId == "water" && (torpedo ||
+                targetAltitude is { } waterLevel && waterLevel < b.WaterSurface ||
+                !targetAltitude.HasValue && GroundMovement.WaterDepth(b, targetProfile) > 0);
             bool canTakeCover = !targetHullDown && !targetPoint && !targetBuilding && !targetAltitude.HasValue && (targetProfile?.IsMech ?? true);
             if ((targetUnder && !submerged) || (submerged && (!targetWet || a.WaterSurface != b.WaterSurface)))
                 return new Sight("Water surface blocks line of sight.");

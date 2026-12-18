@@ -41,7 +41,7 @@ namespace AlphaStrike.Battlefield
         private RectTransform support;
         private HudText supportText;
         private Button supportTag, supportNarc, supportArtillery, supportProbe, supportHoming, supportGuide, modeEcm, modeEccm, modeSplit;
-        private Button artilleryAmmoChoice, splitFireAction, linkedFireAction;
+        private Button artilleryAmmoChoice, splitFireAction, linkedFireAction, deliberateHeatAction, stealthAction;
         private Button[] specialButtons, inspectionButtons;
         private RectTransform specialRow;
         private bool specialExpanded;
@@ -70,7 +70,7 @@ namespace AlphaStrike.Battlefield
         private IReadOnlyList<UnitPiece> pieces = Array.Empty<UnitPiece>();
         private Drawer open;
         private string explanation, lastHover, lastSelection;
-        private Action showGroundFixture, showAirSupportFixture, showOptionalFixture;
+        private Action showGroundFixture, showAirSupportFixture, showOptionalFixture, showRulesFollowup;
         private Func<OptionalBattleRules> nextOptionalRules;
         private Action<OptionalBattleRules> toggleOptionalRule;
         private static readonly (OptionalBattleRules Flag, string Name)[] optionalRules =
@@ -81,11 +81,14 @@ namespace AlphaStrike.Battlefield
             (OptionalBattleRules.HitTheDeck, "Hit the deck"),
             (OptionalBattleRules.DiggingIn, "Digging in"),
             (OptionalBattleRules.ExpandedRanges, "Expanded ground ranges"),
-            (OptionalBattleRules.Minefields, "Minefields")
+            (OptionalBattleRules.Minefields, "Minefields"),
+            (OptionalBattleRules.PavedBonus, "Paved route bonus"),
+            (OptionalBattleRules.DeliberateHeat, "Deliberate overheating"),
+            (OptionalBattleRules.ActiveStealth, "Active stealth")
         };
 
-        internal void ConfigureOptionalRules(Func<OptionalBattleRules> current, Action<OptionalBattleRules> toggle, Action scenario) =>
-            (nextOptionalRules, toggleOptionalRule, showOptionalFixture) = (current, toggle, scenario);
+        internal void ConfigureOptionalRules(Func<OptionalBattleRules> current, Action<OptionalBattleRules> toggle, Action scenario, Action followup) =>
+            (nextOptionalRules, toggleOptionalRule, showOptionalFixture, showRulesFollowup) = (current, toggle, scenario, followup);
         private float userScale, touch, width, height, drawerWidth, drawerCursor;
         private int screenWidth, screenHeight;
         private float screenDpi;
@@ -603,7 +606,7 @@ namespace AlphaStrike.Battlefield
         };
 
         internal void ConfigureSupport(Action tag, Action artillery, Action probe, Action narc, Action homing, Action guide,
-            Action<ElectronicMode> mode, Action cycleArtilleryAmmo, Action toggleSplitFire, Action toggleLinkedFire)
+            Action<ElectronicMode> mode, Action cycleArtilleryAmmo, Action toggleSplitFire, Action toggleLinkedFire, Action deliberateHeat, Action toggleStealth)
         {
             support = Panel("Electronic and artillery controls");
             supportText = IconText(support, "Electronic readout", "", 14, "Electronic and support action preview");
@@ -627,12 +630,17 @@ namespace AlphaStrike.Battlefield
             artilleryAmmoChoice = HudWidgets.Button(support, "Cycle artillery ammunition", "", cycleArtilleryAmmo);
             HintControl(artilleryAmmoChoice, "Cycle the artillery weapon's equipped ammunition");
             artilleryAmmoChoice.gameObject.SetActive(false);
-            inspectionButtons = new[] { supportProbe, modeEcm, modeEccm, modeSplit };
+            deliberateHeatAction = IconButton(support, "Deliberate overheat", HudIcon.Overheat, deliberateHeat,
+                "Deliberately add one heat after normal End Phase cooling.");
+            stealthAction = IconButton(support, "Toggle stealth", HudIcon.Ecm, toggleStealth,
+                "Toggle STL for this unit. Active stealth affects its own electronics.");
+            inspectionButtons = new[] { supportProbe, modeEcm, modeEccm, modeSplit, deliberateHeatAction, stealthAction };
             support.gameObject.SetActive(false);
         }
 
         internal void ShowSupport(string status, string details, bool tag, bool narc, bool artillery, bool probe,
-            ElectronicMode? mode, bool angel, bool homing, bool guide, HudIcon? active, string artilleryAmmunition, bool canSplitFire, bool splitFireSelected, bool canLinkFire, bool linkedFireSelected)
+            ElectronicMode? mode, bool angel, bool homing, bool guide, HudIcon? active, string artilleryAmmunition, bool canSplitFire, bool splitFireSelected, bool canLinkFire, bool linkedFireSelected,
+            bool canDeliberateHeat, bool canToggleStealth, bool stealthActive)
         {
             if (support == null) return;
             var message = status == null ? details ?? "" : details == null ? status : status + "\n" + details;
@@ -647,6 +655,9 @@ namespace AlphaStrike.Battlefield
             SetSupportButton(supportGuide, guide, ref changed);
             SetSupportButton(splitFireAction, canSplitFire, ref changed);
             SetSupportButton(linkedFireAction, canLinkFire, ref changed);
+            SetSupportButton(deliberateHeatAction, canDeliberateHeat, ref changed);
+            SetSupportButton(stealthAction, canToggleStealth, ref changed);
+            stealthAction.GetComponentInChildren<HudIconGraphic>().color = stealthActive ? Amber : Color.white;
             SetSupportButton(modeEcm, mode.HasValue && mode != ElectronicMode.Ecm, ref changed);
             SetSupportButton(modeEccm, mode.HasValue && mode != ElectronicMode.Eccm, ref changed);
             SetSupportButton(modeSplit, angel && mode.HasValue && mode != ElectronicMode.Split, ref changed);
@@ -1058,6 +1069,7 @@ namespace AlphaStrike.Battlefield
                     AddScenario("MAR split-fire scenario", showSplitFixture);
                     AddScenario("Mixed HUD review scenario", showUiFixture);
                     AddScenario("Optional rules scenario", showOptionalFixture);
+                    AddScenario("Pavement, heat, stealth and UMU", showRulesFollowup);
                     if (showStreets != null) AddScenario("Street tiles scenario", showStreets);
                     if (showRiver != null)
                     {

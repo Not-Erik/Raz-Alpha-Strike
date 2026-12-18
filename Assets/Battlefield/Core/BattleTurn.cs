@@ -37,6 +37,8 @@ namespace AlphaStrike.Battlefield
         private readonly Func<UnitState, bool> eligible;
         private readonly HashSet<UnitState> movers = new();
         private readonly HashSet<UnitState> declared = new();
+        private readonly HashSet<UnitState> deliberateHeat = new();
+        private readonly HashSet<UnitState> switchedStealth = new();
         private readonly List<AttackDeclaration> attacks = new();
         private readonly int[] quota = new int[2];
 
@@ -157,7 +159,7 @@ namespace AlphaStrike.Battlefield
         public bool CanEmbark(MovementPlan plan, UnitState carrier, TransportBay bay)
         {
             if (plan == null || !plan.Active || plan.Dismounting || plan.ApproachStaged || plan.ChoosingFacing ||
-                plan.Unit.HullDown || plan.HullDownAttempts > 0 || plan.Mode == MovementMode.Sprint || plan.CommittedMode == MovementMode.Minimum || plan.AttackIntent != PhysicalAttackIntent.None ||
+                plan.Unit.HullDown || plan.HullDownAttempts > 0 || plan.Mode is (MovementMode.Sprint or MovementMode.Swim) || plan.CommittedMode == MovementMode.Minimum || plan.AttackIntent != PhysicalAttackIntent.None ||
                 plan.Remaining < TransportRules.BoardingCost || carrier == null || !roster.Owns(carrier) ||
                 carrier.HasActed || !CanMove(plan.Unit)) return false;
             return TransportRules.Fits(carrier, plan.Unit, bay) &&
@@ -589,7 +591,7 @@ namespace AlphaStrike.Battlefield
         private bool CanFinishEndAutomatically()
         {
             foreach (var unit in roster.Units)
-                if (CanSwitchEcm(unit) || CanSwitchSearchlight(unit)) return false;
+                if (CanSwitchEcm(unit) || CanSwitchSearchlight(unit) || CanToggleStealth(unit) || CanDeliberatelyOverheat(unit)) return false;
             return true;
         }
 
@@ -714,12 +716,59 @@ namespace AlphaStrike.Battlefield
                     declared.Clear();
                     spotted.Clear();
                     ResetSpecialActions();
+                    deliberateHeat.Clear();
+                    switchedStealth.Clear();
                     results.Clear();
                     roster.ResetActivations();
                     Log($"Turn {Number} begins.");
                     break;
             }
             return true;
+        }
+
+        private bool CanChooseEndOption(UnitState unit) => Phase == TurnPhase.End && End == EndStep.Finish &&
+            Conclusion == BattleConclusion.Ongoing && unit != null && roster.Owns(unit) && !unit.IsDestroyed && unit.Carrier == null;
+
+        public bool CanDeliberatelyOverheat(UnitState unit) => roster.Map.HasRule(OptionalBattleRules.DeliberateHeat) &&
+            CanChooseEndOption(unit) && unit.TracksHeat && unit.Readout.Heat < HeatStage.Shutdown && !deliberateHeat.Contains(unit);
+
+        public bool DeliberatelyOverheat(UnitState unit)
+        {
+            if (!CanDeliberatelyOverheat(unit)) return false;
+            deliberateHeat.Add(unit);
+            var heat = unit.Readout.Heat;
+            var next = (HeatStage)((int)heat + 1);
+            unit.UpdateReadout(unit.Readout.Armor, unit.Readout.Structure, next);
+            Log($"{BattleDamage.Name(unit)} deliberately overheats: {(int)heat} → {(int)next}." +
+                (next == HeatStage.Shutdown ? " Shutdown." : ""),
+                detail: "End heat: deliberate +1 after cooling and external heat. Weapon damage is unchanged.");
+            return true;
+        }
+
+        public bool CanToggleStealth(UnitState unit) => roster.Map.HasRule(OptionalBattleRules.ActiveStealth) &&
+            CanChooseEndOption(unit) && ElectronicRules.Online(unit) && unit.Definition.Profile is { IsInfantry: false } profile &&
+            profile.HasAbility("STL") && !switchedStealth.Contains(unit);
+
+        public bool ToggleStealth(UnitState unit)
+        {
+            if (!CanToggleStealth(unit)) return false;
+            switchedStealth.Add(unit);
+            unit.StealthEnabled = !unit.StealthEnabled;
+            Log($"{BattleDamage.Name(unit)} sets STL {(unit.StealthEnabled ? "on" : "off")}.",
+                detail: unit.StealthEnabled ? "STL weapon defense restored. Own emissions jam conventional electronics; only Angel ECCM can project." :
+                    "STL weapon defense removed. Existing ECM/ECCM settings resume.");
+            return true;
+        }
+
+        internal void LogRouteDetails(MovementPlan plan)
+        {
+            if (plan.PavedAllowanceUsed)
+                Log($"{BattleDamage.Name(plan.Unit)} uses the paved-route bonus.",
+                    detail: $"The entire route stays on pavement or bridge decks. +2 inches of allowance; {plan.LockedCost} inches spent.");
+            if (plan.IsSwimming)
+                Log($"{BattleDamage.Name(plan.Unit)} swims to depth {plan.DestinationSwimDepth} inches.",
+                    detail: $"UMU: {plan.LockedCost} inches spent. Horizontal hexes and vertical depth levels cost 2 each. " +
+                        $"Swimming TMM {plan.Unit.GroundTmm} + SUBS/SUBW ({plan.Unit.SubmersibleTmmModifier:+0;-0;0}) → {plan.Unit.SwimTmm}.");
         }
 
         private void ApplyHeat()

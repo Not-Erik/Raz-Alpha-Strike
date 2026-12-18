@@ -28,7 +28,7 @@ namespace AlphaStrike.Battlefield
         private readonly HashSet<UnitState> switchedEcm = new();
 
         public bool CanSwitchEcm(UnitState unit) => Phase == TurnPhase.End && End == EndStep.Finish &&
-            Conclusion == BattleConclusion.Ongoing && unit != null && roster.Owns(unit) && !switchedEcm.Contains(unit) &&
+            Conclusion == BattleConclusion.Ongoing && unit != null && roster.Owns(unit) && !unit.SelfJammed && !switchedEcm.Contains(unit) &&
             (unit.Definition.Profile?.HasAnyAbility("ECM", "AECM", "WAT") == true && ElectronicRules.SuiteCount(unit) > 0);
 
         public bool SwitchEcm(UnitState unit, ElectronicMode mode)
@@ -132,7 +132,7 @@ namespace AlphaStrike.Battlefield
 
         private AttackPreview ApplyNarc(UnitState unit, UnitState target, AttackPreview preview)
         {
-            if (unit == null || target == null || preview.UsesMunitions || target.NarcMarkedBy != unit.Team ||
+            if (unit == null || target == null || preview.UsesMunitions || target.NarcMarkedBy != unit.Team || target.SelfJammed ||
                 ElectronicRules.Jamming(roster, unit.Team, target.Position, false) > 0)
                 return preview;
             var profile = unit.Definition.Profile;

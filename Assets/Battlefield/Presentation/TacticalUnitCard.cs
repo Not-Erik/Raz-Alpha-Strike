@@ -253,19 +253,25 @@ namespace AlphaStrike.Battlefield
                     GroundMotive.Motorized => "m",
                     _ => ""
                 };
-                return $"{Mark(HudIcon.Movement)} {ground}{symbol}{motive}";
+                string swim = definition.SwimMove > 0
+                    ? $"/{Changed($"{state.SwimMove / 2.0:0.#}", state.SwimMove != definition.SwimMove)}s" : "";
+                return $"{Mark(HudIcon.Movement)} {ground}{symbol}{motive}{swim}";
             }
-            if (compact && state.JumpMove == state.GroundMove && definition.JumpMove == definition.GroundMove)
+            if (compact && definition.SwimMove == 0 && state.JumpMove == state.GroundMove && definition.JumpMove == definition.GroundMove)
                 return $"{Mark(HudIcon.Movement)} {ground}{symbol}j";
             string jump = Changed($"{state.JumpMove / 2.0:0.#}", state.JumpMove != definition.JumpMove);
+            if (definition.SwimMove > 0)
+                return $"{Mark(HudIcon.Movement)} {ground}{symbol}/{jump}j/{Changed($"{state.SwimMove / 2.0:0.#}", state.SwimMove != definition.SwimMove)}s";
             return definition.GroundMove == 0 ? $"{Mark(HudIcon.Movement)} {jump}{symbol}j" : $"{Mark(HudIcon.Movement)} {ground}{symbol}/{jump}j";
         }
 
         internal static string TmmStats(UnitState state, bool includeJump = false)
         {
             int printed = state.Definition.Profile.Tmm;
-            int effective = state.HasStationaryDefense ? 0 : state.GroundTmm;
+            bool swimming = state.Movement == MovementMode.Swim;
+            int effective = state.HasStationaryDefense ? 0 : swimming ? state.SwimTmm : state.GroundTmm;
             string ground = Changed(effective, effective != printed);
+            if (swimming) return $"{Mark(HudIcon.Tmm)} {ground}s";
             return includeJump && state.Definition.JumpMove > 0
                 ? $"{Mark(HudIcon.Tmm)} {ground}/{Changed(state.JumpTmm, state.JumpTmm != printed)}j" : $"{Mark(HudIcon.Tmm)} {ground}";
         }

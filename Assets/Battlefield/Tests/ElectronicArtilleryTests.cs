@@ -11,6 +11,37 @@ namespace AlphaStrike.Battlefield
         private static readonly Hex Target = new(5, 9);
 
         [Test]
+        public void EndChoicesApplyOnceAndStealthRestoresElectronicsWhenDisabled()
+        {
+            var map = BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0));
+            var roster = new UnitRoster(map);
+            var stealth = Place(roster, Team.Allied, Start, "STL", "AECM", "PRB");
+            var enemy = Place(roster, Team.Enemy, Target);
+            var turn = Turn(roster);
+            Combat(turn, stealth, enemy);
+            Assert.That(stealth.StealthActive, Is.True);
+            Assert.That(CombatGeometry.Preview(map, enemy, stealth).Stealth, Is.EqualTo(1));
+            Assert.That(ElectronicRules.SuiteCount(stealth), Is.EqualTo(1));
+            Assert.That(ElectronicRules.ProbeRadius(stealth), Is.Zero);
+            Assert.That(turn.PreviewAttack(stealth, enemy).Legal, Is.True);
+            Assert.That(turn.DeliberatelyOverheat(stealth), Is.False);
+            Assert.That(turn.ToggleStealth(stealth), Is.False);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Enemy), Is.True);
+            Assert.That(turn.AdvanceWithoutInput(), Is.True);
+            Assert.That(turn.End, Is.EqualTo(EndStep.Finish));
+            Assert.That(turn.DeliberatelyOverheat(stealth), Is.True);
+            Assert.That(stealth.Readout.Heat, Is.EqualTo(HeatStage.One));
+            Assert.That(turn.DeliberatelyOverheat(stealth), Is.False);
+            Assert.That(turn.ToggleStealth(stealth), Is.True);
+            Assert.That(turn.ToggleStealth(stealth), Is.False);
+            Assert.That(stealth.StealthActive, Is.False);
+            Assert.That(CombatGeometry.Preview(map, enemy, stealth).Stealth, Is.Zero);
+            Assert.That(ElectronicRules.SuiteCount(stealth), Is.EqualTo(2));
+            Assert.That(ElectronicRules.ProbeRadius(stealth), Is.EqualTo(9));
+        }
+
+        [Test]
         public void EquipmentRangesFollowPrintedRules()
         {
             var roster = Roster();

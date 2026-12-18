@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot, Charge, Dfa, Physical, Load, Unload, FinishTransport, Menu, EndPhase, Elevation, HitTheDeck, DigIn, HullDown }
+    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot, Charge, Dfa, Physical, Load, Unload, FinishTransport, Menu, EndPhase, Elevation, HitTheDeck, DigIn, HullDown, Swim }
 
     internal sealed class BattleActionBar
     {
@@ -23,6 +23,7 @@ namespace AlphaStrike.Battlefield
             new(BattleAction.Ground, TurnPhase.Movement, 1, "Ground — plan terrain-costed waypoints."),
             new(BattleAction.Sprint, TurnPhase.Movement, 2, "Sprint — 1.5× ground MV, rounded up. No attacks or other actions."),
             new(BattleAction.Jump, TurnPhase.Movement, 3, "Jump — choose a legal landing directly."),
+            new(BattleAction.Swim, TurnPhase.Movement, 0, "UMU Swim. Stay in water and cycle the destination depth with the elevation control."),
             new(BattleAction.Hold, TurnPhase.Movement, 4, "Hold — stay in place. VTOLs can adjust altitude in place, then confirm with Hold again or Space."),
             new(BattleAction.Charge, TurnPhase.Movement, 5, "Charge (V with Ground). Choose a reachable contact hex, then an enemy."),
             new(BattleAction.Dfa, TurnPhase.Movement, 6, "DFA (V with Jump). Choose a reachable contact hex, then an enemy."),
@@ -45,7 +46,7 @@ namespace AlphaStrike.Battlefield
         private readonly Func<BattleAction, bool> execute;
         private readonly Func<BattleAction, bool> selectedAction;
         private bool jumpVisible, physicalVisible, groundVisible, chargeVisible, dfaVisible, actingUnitSelected;
-        private bool loadVisible, unloadVisible, finishVisible, elevationVisible, deckVisible, digVisible, hullVisible;
+        private bool loadVisible, unloadVisible, finishVisible, elevationVisible, deckVisible, digVisible, hullVisible, swimVisible;
         private readonly RectTransform root;
         private readonly Button specialToggle;
         private readonly RawImage specialChevron;
@@ -96,6 +97,7 @@ namespace AlphaStrike.Battlefield
 
         internal static Graphic CreateIcon(Transform parent, BattleAction action)
         {
+            if (action == BattleAction.Swim) return HudIconGraphic.Create(parent, HudIcon.Water);
             var rect = HudWidgets.Rect(parent, "Icon");
             string name = action switch
             {
@@ -154,10 +156,12 @@ namespace AlphaStrike.Battlefield
             bool deck = value == TurnPhase.Movement && reason(BattleAction.HitTheDeck) == null;
             bool dig = value == TurnPhase.Movement && reason(BattleAction.DigIn) == null;
             bool hull = value == TurnPhase.Movement && reason(BattleAction.HullDown) == null;
-            if (hullVisible != hull || deckVisible != deck || digVisible != dig || elevationVisible != elevation || loadVisible != load || unloadVisible != unload || finishVisible != finish || phase != value || jumpVisible != canJump || physicalVisible != canMelee || actingUnitSelected != show ||
+            bool swim = value == TurnPhase.Movement && reason(BattleAction.Swim) == null;
+            if (swimVisible != swim || hullVisible != hull || deckVisible != deck || digVisible != dig || elevationVisible != elevation || loadVisible != load || unloadVisible != unload || finishVisible != finish || phase != value || jumpVisible != canJump || physicalVisible != canMelee || actingUnitSelected != show ||
                 groundVisible != ground || chargeVisible != charge || dfaVisible != dfa)
             {
                 phase = value;
+                swimVisible = swim;
                 loadVisible = load;
                 unloadVisible = unload;
                 finishVisible = finish;
@@ -198,6 +202,7 @@ namespace AlphaStrike.Battlefield
             (item.Id switch
             {
                 BattleAction.Jump => jumpVisible,
+                BattleAction.Swim => swimVisible,
                 BattleAction.Ground or BattleAction.Sprint => groundVisible,
                 BattleAction.Charge => chargeVisible,
                 BattleAction.Dfa => dfaVisible,

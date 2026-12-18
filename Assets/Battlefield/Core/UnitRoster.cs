@@ -6,7 +6,7 @@ namespace AlphaStrike.Battlefield
     public enum Team { Allied, Enemy }
     public enum AirMovement { None, Vtol, WiGe, Thrust }
     public enum PhysicalAttackIntent { None, Charge, Dfa, Standard, Mel, AntiMech }
-    public enum MovementMode { None, Standstill, Ground, Minimum, Immobile, Sprint, Jump }
+    public enum MovementMode { None, Standstill, Ground, Minimum, Immobile, Sprint, Jump, Swim }
 
     public sealed class UnitDefinition
     {
@@ -14,6 +14,7 @@ namespace AlphaStrike.Battlefield
         public string DisplayName { get; }
         public int GroundMove { get; }
         public int JumpMove { get; }
+        public int SwimMove { get; }
         public UnitProfile Profile { get; }
         public TransportCapacity Transport { get; }
         public SpecialMunitions Munitions { get; }
@@ -31,13 +32,15 @@ namespace AlphaStrike.Battlefield
 
         public UnitDefinition(string id, string displayName, int groundMove = 0, UnitProfile profile = null, int jumpMove = 0, decimal cargoConvertedToInfantry = 0,
             SpecialMunitions munitions = SpecialMunitions.None, string network = null,
-            ArtilleryAmmo artilleryAmmunition = ArtilleryAmmo.Standard)
+            ArtilleryAmmo artilleryAmmunition = ArtilleryAmmo.Standard, int? swimMove = null)
         {
             if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(displayName))
                 throw new ArgumentException("Unit definitions require an ID and display name.");
             if (groundMove < 0) throw new ArgumentOutOfRangeException(nameof(groundMove));
             if (jumpMove < 0) throw new ArgumentOutOfRangeException(nameof(jumpMove));
+            if (swimMove < 0) throw new ArgumentOutOfRangeException(nameof(swimMove));
             GroundMove = groundMove;
+            SwimMove = profile?.HasAbility("UMU") == true ? swimMove ?? groundMove : 0;
             JumpMove = profile == null || profile.IsMech || profile.IsInfantry ? jumpMove : 0;
             Profile = profile;
             Transport = new TransportCapacity(profile, cargoConvertedToInfantry);
@@ -119,9 +122,11 @@ namespace AlphaStrike.Battlefield
         public int BuildingFloor { get; internal set; }
         public int? BridgeDeckLevel { get; internal set; }
         public bool OnBridgeDeck => BridgeDeckLevel.HasValue;
+        public int? SubmergedLevel { get; internal set; }
         internal bool IsInteriorInfantry => BuildingPosition == BuildingPosition.Interior && Definition.Profile?.IsInfantry == true;
-        public int LevelOn(Tile tile) => Altitude ?? BridgeDeckLevel ?? (GroundMovement.Level(tile, Definition.Profile) + BuildingFloor);
-        internal int WaterDepthOn(Tile tile) => OnBridgeDeck || Airborne ? 0 : GroundMovement.WaterDepth(tile, Definition.Profile);
+        public int LevelOn(Tile tile) => Altitude ?? BridgeDeckLevel ?? SubmergedLevel ?? (GroundMovement.Level(tile, Definition.Profile) + BuildingFloor);
+        internal int WaterDepthOn(Tile tile) => OnBridgeDeck || Airborne ? 0 : SubmergedLevel is { } level && tile.TerrainId == "water"
+            ? tile.WaterSurface - level : GroundMovement.WaterDepth(tile, Definition.Profile);
         internal void Crash() { Altitude = null; PermanentGroundMove = 0; JumpTmm = 0; }
         public bool HasActed { get; private set; }
         public UnitReadout Readout { get; private set; }
@@ -175,7 +180,11 @@ namespace AlphaStrike.Battlefield
         private int TsmMoveBonus => Readout.Heat != HeatStage.Cool && Definition.Profile?.HasAbility("TSM") == true
             ? Readout.Heat == HeatStage.One ? 4 : 2 : 0;
         internal int PermanentGroundMove { get; private set; }
-        private int permanentJumpMove;
+        private int permanentJumpMove, permanentSwimMove;
+        public int SwimMove => Math.Max(0, permanentSwimMove - TransportMovePenalty);
+        internal int SubmersibleTmmModifier => Definition.Profile == null ? 0 :
+            Definition.Profile.RangeAbility("SUBS", WeaponRange.Short).Points - Definition.Profile.RangeAbility("SUBW", WeaponRange.Short).Points;
+        public int SwimTmm => Math.Max(0, GroundTmm + SubmersibleTmmModifier);
         internal int NormalJumpMove => Math.Max(0, permanentJumpMove - TransportMovePenalty);
         public int JumpMove => Environment?.AdjustMove(this, NormalJumpMove, true) ?? NormalJumpMove;
         public int GroundTmm => Math.Max(0, JumpTmm - ((int)Readout.Heat >= 2 ? 1 : 0));
@@ -186,6 +195,11 @@ namespace AlphaStrike.Battlefield
         private bool pulseNextTurn;
         public bool MagneticPulseActive { get; private set; }
         private int weaponHitsBeforeEngine;
+        internal bool StealthEnabled { get; set; } = true;
+        public bool StealthActive => Definition.Profile is { } profile && profile.HasAbility("STL") &&
+            (profile.IsInfantry || StealthEnabled && ElectronicRules.Online(this));
+        internal bool SelfJammed => StealthActive && Definition.Profile.IsInfantry == false;
+
         public bool TracksHeat => Definition.Profile?.TracksHeat == true;
         public int WeaponAttackPenalty => (int)Readout.Heat + 2 * Readout.Received(CriticalKind.FireControl) + (MagneticPulseActive ? 1 : 0);
         public string PilotName { get; }
@@ -194,18 +208,20 @@ namespace AlphaStrike.Battlefield
         public bool ArmoredComponentsSpent { get; internal set; }
         internal bool Lethal => MaxStructure > 0 && Readout.Structure == 0;
         internal void Destroy() { IsDestroyed = true; UpdateReadout(0, 0); }
-        internal bool CanMove => CanAttack && (GroundMove > 0 || JumpMove > 0);
+        internal bool CanMove => CanAttack && (SubmergedLevel.HasValue ? SwimMove > 0 :
+            GroundMove > 0 || JumpMove > 0 || SwimMove > 0 && EnvironmentMap?[Position].TerrainId == "water");
         internal bool CanAttack => Carrier == null && !IsDestroyed && !CrewStunned && Readout.Heat != HeatStage.Shutdown;
         internal void StunCrew() => stunNextTurn = true;
         internal void ScheduleMagneticPulse() => pulseNextTurn = true;
         internal void ApplyMotiveHit(int roll)
         {
             MotiveHits++;
-            if (roll >= 12) { PermanentGroundMove = 0; JumpTmm = 0; }
+            if (roll >= 12) { PermanentGroundMove = 0; permanentSwimMove = 0; JumpTmm = 0; }
             else if (roll == 11) HalveMobility();
             else
             {
                 PermanentGroundMove = Math.Max(0, PermanentGroundMove - 2);
+                permanentSwimMove = Math.Max(0, permanentSwimMove - 2);
                 JumpTmm = Math.Max(0, JumpTmm - 1);
             }
         }
@@ -285,6 +301,7 @@ namespace AlphaStrike.Battlefield
         {
             PermanentGroundMove = Definition.GroundMove;
             permanentJumpMove = Definition.JumpMove;
+            permanentSwimMove = Definition.SwimMove;
             JumpTmm = Definition.Profile?.Tmm ?? 0;
             for (int i = HasSpa(PilotAbility.Hopper) ? 1 : 0; i < Readout.Received(CriticalKind.Movement); i++) HalveMobility();
             if (Definition.Profile?.IsVehicle == true && Readout.Received(CriticalKind.Engine) > 0) ApplyVehicleEngine();
@@ -293,12 +310,14 @@ namespace AlphaStrike.Battlefield
         {
             PermanentGroundMove = Math.Max(0, Math.Min(PermanentGroundMove / 2, PermanentGroundMove - 2));
             permanentJumpMove = Math.Max(0, Math.Min(permanentJumpMove / 2, permanentJumpMove - 2));
+            permanentSwimMove = Math.Max(0, Math.Min(permanentSwimMove / 2, permanentSwimMove - 2));
             JumpTmm /= 2;
         }
 
         private void ApplyVehicleEngine()
         {
             PermanentGroundMove /= 2;
+            permanentSwimMove /= 2;
             JumpTmm /= 2;
             weaponHitsBeforeEngine = Readout.Received(CriticalKind.Weapon);
         }
@@ -445,6 +464,7 @@ namespace AlphaStrike.Battlefield
             unit.BuildingPosition = BuildingPosition.Ground;
             unit.BuildingFloor = 0;
             unit.BridgeDeckLevel = null;
+            unit.SubmergedLevel = null;
             unit.Board(carrier, bay);
             if (Selected == unit) Selected = null;
             Revision++;
@@ -463,6 +483,15 @@ namespace AlphaStrike.Battlefield
         public string MovementReason(UnitState unit, MovementMode mode)
         {
             if (!CanPlan(unit)) return "Select an eligible unit on the acting side.";
+            if (mode == MovementMode.Swim)
+                return turn?.FollowingDismount != unit && !unit.OnBridgeDeck && unit.SwimMove >= 2 &&
+                    map[unit.Position] is { TerrainId: "water", WaterDepth: > 0 } && unit.ExternalPassenger == null
+                    ? null : "Swim requires an eligible UMU unit in water.";
+            if (unit.SubmergedLevel.HasValue && mode != MovementMode.Standstill)
+                return "Surface with Swim before using dry movement.";
+            if (unit.Definition.SwimMove > 0 && map[unit.Position].TerrainId == "water" &&
+                mode is (MovementMode.Jump or MovementMode.Sprint))
+                return "Use Ground to leave the shore or Swim to move in water.";
             if (turn?.FollowingDismount == unit && unit != null)
                 return turn.DismountAllowance(mode) >= 2 ? null : "This movement mode is unavailable after unloading.";
             if (unit.Definition.Profile?.IsVtol == true && unit.ExternalPassenger != null && mode != MovementMode.Standstill)
@@ -494,7 +523,7 @@ namespace AlphaStrike.Battlefield
             if (stagedApproach != null || mode == MovementMode.Standstill || MovementReason(unit, mode) != null) return null;
             if (verticalOnly && (mode != MovementMode.Ground || unit.Definition.Profile?.IsVtol != true)) return null;
             int allowance = turn?.FollowingDismount == unit ? turn.DismountAllowance(mode) :
-                mode == MovementMode.Jump ? unit.JumpMove : unit.GroundMove;
+                mode == MovementMode.Swim ? unit.SwimMove : mode == MovementMode.Jump ? unit.JumpMove : unit.GroundMove;
             if (mode == MovementMode.Sprint) allowance = unit.SprintAllowance;
             return new MovementPlan(this, map, unit, allowance, mode, verticalOnly, dismounting: turn?.FollowingDismount == unit);
         }
@@ -518,7 +547,7 @@ namespace AlphaStrike.Battlefield
                 (turn == null || !plan.TryLockedAttack(facing, out var attack) ||
                     !turn.QueueMovementAttack(unit, plan.AttackTarget, attack))) return false;
             stagedApproach = null;
-            int normal = unit.MovementWithoutGravity(plan.Mode);
+            int normal = (plan.IsSwimming ? unit.SwimMove : unit.MovementWithoutGravity(plan.Mode)) + plan.PavedBonus;
             if (plan.Dismounting) normal /= 2;
             turn?.RecordExtremeDepth(plan);
             turn?.ResolveSupportMines(plan);
@@ -527,6 +556,13 @@ namespace AlphaStrike.Battlefield
             int floor = plan.DestinationBuildingLevel;
             unit.ApplyMove(destination, facing, plan.CommittedMode, plan.CommittedIntent, plan.FlightDestination);
             unit.BridgeDeckLevel = plan.DestinationBridgeLevel;
+            if (plan.IsSwimming)
+            {
+                int? depthLevel = plan.LockedBridge[^1].Altitude;
+                if (unit.SubmergedLevel != depthLevel) unit.HitTheDeck = false;
+                unit.SubmergedLevel = depthLevel;
+            }
+            else if (plan.CommittedMode != MovementMode.Standstill) unit.SubmergedLevel = null;
             var building = map.BuildingAt(destination);
             unit.BuildingFloor = building is { Collapsed: false } && !unit.Airborne && !unit.OnBridgeDeck ? floor : 0;
             unit.BuildingPosition = building is not { Collapsed: false } || unit.Airborne || unit.OnBridgeDeck ? BuildingPosition.Ground :
@@ -540,6 +576,7 @@ namespace AlphaStrike.Battlefield
             turn?.ResolveHullDown(plan);
             if (plan.CrashLanding) turn?.CrashDuringMovement(unit);
             turn?.Moved(unit);
+            turn?.LogRouteDetails(plan);
             if (plan.AttackTarget != null) turn.RecordMovementAttack(unit, plan.AttackTarget);
             return true;
         }

@@ -13,7 +13,8 @@ namespace AlphaStrike.Battlefield
             profile.HasAbility("AMP");
 
         private static bool UsesWaterSurface(UnitProfile profile) =>
-            profile?.Motive is GroundMotive.Hover or GroundMotive.Vtol || AmphibiousGround(profile);
+            profile?.Motive is GroundMotive.Hover or GroundMotive.Vtol || AmphibiousGround(profile) ||
+            profile?.HasAbility("UMU") == true;
 
         public static int Level(Tile tile, UnitProfile profile) =>
             tile.TerrainId == "water" && UsesWaterSurface(profile) ? tile.WaterSurface : tile.Elevation;

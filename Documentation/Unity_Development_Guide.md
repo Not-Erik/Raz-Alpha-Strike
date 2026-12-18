@@ -404,3 +404,7 @@ Build with the open Editor Pipeline after Edit and Play Mode tests. Phase 2G out
 ## Phase 2H validation
 
 Run the full AlphaStrike.Battlefield Edit and Play suites from the live Editor through Pipeline. Build StandaloneWindows64 to `D:/UnityDev/AlphaStrike-Artifacts/Phase2H/AlphaStrike.exe`. For manual review use [the Phase 2H acceptance checklist](Testing.md#phase-2h-manual-acceptance).
+
+## Reports
+
+Write all generated reports under `D:/UnityDev/Reports`. Keep the existing Desktop shortcut and update its target when publishing a validated local build.

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup }
 
     internal sealed class BattlefieldUnits
     {
@@ -72,6 +72,22 @@ namespace AlphaStrike.Battlefield
                 battlefieldSupport: battlefieldSupport, alliedBsp: bsp, enemyBsp: bsp, optionalRules: optionalRules);
             visuals.Clear();
             selected = null;
+
+            if (fixture == BattlefieldFixture.RulesFollowup)
+            {
+                var vehicle = new UnitProfile("ROAD-TST", UnitKind.CombatVehicle, true, 0, 4, 2, 2,
+                    "2", "2", "1", 0, 6, 4, motive: GroundMotive.Tracked);
+                var swimmer = new UnitProfile("UMU-TST", UnitKind.BattleArmor, true, 0, 4, 1, 1,
+                    "2", "1", "0", 0, 5, 3, new[] { new AbilityTag("UMU", "Submersible movement through water.") }, motive: GroundMotive.Foot);
+                var mech = new UnitProfile("STL-TST", UnitKind.BattleMech, true, 0, 3, 2, 2,
+                    "3", "3", "2", 2, 8, 5, new[] { new AbilityTag("STL", "Toggle this stealth system in End."),
+                        new AbilityTag("AECM", ""), new AbilityTag("TSM", "") });
+                Place(3, 4, 60, map, elevationStep, HexDirection.North, new UnitDefinition("road-test", "Pavement Test Tank", 8, vehicle));
+                Place(7, 4, 62, map, elevationStep, HexDirection.NorthEast, new UnitDefinition("swim-test", "UMU Test Squad", 6, swimmer, swimMove: 8));
+                Place(6, 9, 64, map, elevationStep, HexDirection.NorthEast, new UnitDefinition("stealth-test", "Stealth Heat Test Mech", 10, mech));
+                Place(13, 9, 65, map, elevationStep, HexDirection.SouthWest);
+                return;
+            }
 
             if (fixture == BattlefieldFixture.OptionalRules)
             {

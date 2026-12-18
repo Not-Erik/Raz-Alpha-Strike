@@ -76,7 +76,7 @@ namespace AlphaStrike.Battlefield
         internal int SmokeAt(Hex hex) => (At(hex) & EnvironmentalHex.HeavySmoke) != 0 ? 2 :
             (At(hex) & EnvironmentalHex.LightSmoke) != 0 ? 1 : 0;
         internal bool Sheltered(UnitState unit, Tile tile) => tile.BuildingHeight > 0 && unit.BuildingPosition != BuildingPosition.Roof ||
-            GroundMovement.WaterDepth(tile, unit.Definition.Profile) >= (unit.Definition.Profile?.Height ?? 2) && !unit.Airborne;
+            unit.WaterDepthOn(tile) >= (unit.Definition.Profile?.Height ?? 2);
 
         internal bool WindUnderMinimum(UnitState unit) => Enabled && !unit.EnvironmentSheltered &&
             WindLoss(unit, false) > 0 && AdjustMove(unit, unit.NormalGroundMove, false, minimumWind: false) == 0;

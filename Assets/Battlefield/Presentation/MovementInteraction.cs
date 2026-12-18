@@ -43,6 +43,7 @@ namespace AlphaStrike.Battlefield
         private UnitPiece ghost;
         private BattlefieldMap map;
         private Hex? lastHover;
+        internal Hex? HoveredHex => lastHover;
         private HexDirection facing;
         private Vector2? lastPointer;
         private Vector2 facingPress;
@@ -369,7 +370,7 @@ namespace AlphaStrike.Battlefield
             SetStationaryGhost(hex.Equals(plan.Unit.Position));
             ghost.transform.localPosition = Position(hex) + Vector3.up * elevationStep *
                 (preview ? plan.PreviewBuildingLevel(hex) : plan.DestinationBuildingLevel);
-            if ((preview ? plan.PreviewSurfaceElevation(hex) : plan.DestinationBridgeLevel) is { } deck)
+            if ((preview ? plan.PreviewSurfaceElevation(hex) : plan.IsSwimming ? plan.LockedBridge[^1].Altitude : plan.DestinationBridgeLevel) is { } deck)
             {
                 var pos = ghost.transform.localPosition;
                 pos.y = deck * elevationStep;

@@ -25,7 +25,19 @@ namespace AlphaStrike.Battlefield
                     if (!units.Turn.SwitchEcm(units.Selected?.State, mode)) return;
                     EnsureActingSelection();
                     RefreshSupport();
-                }, CycleArtilleryAmmo, () => ToggleSplitFire(false), () => ToggleSplitFire(true));
+                }, CycleArtilleryAmmo, () => ToggleSplitFire(false), () => ToggleSplitFire(true),
+                () => ApplyEndOption(stealth: false), () => ApplyEndOption(stealth: true));
+        }
+
+        private void ApplyEndOption(bool stealth)
+        {
+            if (animation.Busy) return;
+            var turn = units.Turn;
+            var unit = units.Selected?.State;
+            if (!(stealth ? turn.ToggleStealth(unit) : turn.DeliberatelyOverheat(unit))) return;
+            hud.ShowTurn(turn);
+            RefreshSupport();
+            EnsureActingSelection();
         }
 
         private void RefreshSupport()
@@ -44,7 +56,20 @@ namespace AlphaStrike.Battlefield
             }
             int index = NextArtillery(unit, supportAim == SupportAim.Artillery ? artilleryIndex : 0);
             bool canSwitch = turn.CanSwitchEcm(unit);
-            string status = radius == 0 ? null : $"{ModeLabel(unit.ElectronicMode)} · {radius} hexes";
+            string status = radius == 0 ? null :
+                $"{(unit.StealthActive ? "ECCM" : ModeLabel(unit.ElectronicMode))} · {radius} hexes";
+            if (unit?.Definition.Profile?.HasAbility("STL") == true)
+                status = JoinStatus(status, unit.StealthActive ? "STL on" : "STL off");
+            if (movement.Plan is { Active: true } plan)
+            {
+                if (plan.IsSwimming)
+                {
+                    if (movement.HoveredHex is { } hover && plan.TrySwimPreview(hover, out int depth, out int cost))
+                        status = JoinStatus(status, $"UMU preview · Depth {depth}″ · {cost}″");
+                    else status = JoinStatus(status, $"UMU · Depth {plan.DestinationSwimDepth}″ · {plan.LockedCost}″ spent");
+                }
+                if (plan.PavedRemaining > plan.Remaining) status = JoinStatus(status, $"Paved route · {plan.PavedRemaining}″ remaining");
+            }
             hud.ShowSupport(status, supportDetails, turn.CanTag(unit), turn.CanNarc(unit), index >= 0, ElectronicRules.ProbeRadius(unit) > 0,
                 canSwitch ? unit.ElectronicMode : null, ElectronicRules.SuiteCount(unit) == 2,
                 NextArtillery(unit, 0, homing: true) >= 0, turn.CanGuideHoming(unit), supportAim switch
@@ -56,8 +81,11 @@ namespace AlphaStrike.Battlefield
                     SupportAim.Homing => HudIcon.Homing,
                     SupportAim.Guide => HudIcon.Guide,
                     _ => null
-                }, CanCycleArtilleryAmmo(unit) ? artilleryAmmo.ToString() : null, CanSplitFire(), splitFire && !linkedFire, CanSplitFire(linked: true), linkedFire);
+                }, CanCycleArtilleryAmmo(unit) ? artilleryAmmo.ToString() : null, CanSplitFire(), splitFire && !linkedFire, CanSplitFire(linked: true), linkedFire, turn.CanDeliberatelyOverheat(unit),
+                turn.CanToggleStealth(unit), unit?.StealthActive == true);
         }
+
+        private static string JoinStatus(string current, string message) => current == null ? message : current + "\n" + message;
 
         private static string ModeLabel(ElectronicMode mode) =>
             mode == ElectronicMode.Split ? "ECM + ECCM" : mode == ElectronicMode.Eccm ? "ECCM" : "ECM";

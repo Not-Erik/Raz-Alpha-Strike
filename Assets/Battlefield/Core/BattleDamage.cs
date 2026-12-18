@@ -231,7 +231,7 @@ namespace AlphaStrike.Battlefield
                             Crash(unit);
                             crashed(unit);
                         }
-                        else if (GroundMovement.WaterDepth(roster.Map[unit.Position], unit.Definition.Profile) >= unit.Definition.Profile.Height)
+                        else if (unit.WaterDepthOn(roster.Map[unit.Position]) >= unit.Definition.Profile.Height)
                             ExtraDamage(unit, "motive system sinking", true);
                     }
                 }

@@ -49,10 +49,11 @@ namespace AlphaStrike.Battlefield
             {
                 for (int i = 1; i < plan.LockedPath.Count; i++)
                 {
-                    if (plan.HasBridgeRouting && plan.LockedBridge[i].Altitude.HasValue) continue;
+                    if (plan.HasBridgeRouting && !plan.IsSwimming && plan.LockedBridge[i].Altitude.HasValue) continue;
                     Hex from = plan.LockedPath[i - 1], to = plan.LockedPath[i];
                     var before = conditions.At(from);
-                    GroundMovement.TryUnitCost(roster.Map[from], roster.Map[to], unit, out int cost);
+                    int cost = 2;
+                    if (!plan.IsSwimming) GroundMovement.TryUnitCost(roster.Map[from], roster.Map[to], unit, out cost);
                     ReadHazard(unit, to, conditions.At(to), cost, (before & EnvironmentalHex.CorrosivePool) != 0);
                 }
             }

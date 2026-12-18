@@ -107,7 +107,8 @@ namespace AlphaStrike.Battlefield
             ConfigureBsp();
             ConfigureEnvironment();
             hud.ConfigureOptionalRules(() => nextOptionalRules, flag => nextOptionalRules ^= flag,
-                () => ShowMap(MapSize.Large, 0, scenario: BattlefieldFixture.OptionalRules));
+                () => ShowMap(MapSize.Large, 0, scenario: BattlefieldFixture.OptionalRules),
+                () => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.RulesFollowup));
             ConfigureUrban();
             ConfigureBridges();
             hud.ConfigureStreets(ShowStreetFixture);
@@ -193,6 +194,14 @@ namespace AlphaStrike.Battlefield
             map = scenario switch
             {
                 BattlefieldFixture.Regular => BattlefieldMap.CreateFixture(size, normal),
+                BattlefieldFixture.RulesFollowup => BattlefieldMap.Create(size, hex =>
+                {
+                    var (col, row) = hex.ToOffset();
+                    if (col == 3 && row is >= 4 and <= 10) return new Tile("paved", 0);
+                    if (col is >= 8 and <= 11 && row is >= 3 and <= 6)
+                        return new Tile("water", col == 9 ? -4 : -2);
+                    return new Tile("clear", 0);
+                }, normal),
                 BattlefieldFixture.OptionalRules => BattlefieldMap.Create(size, hex =>
                     new Tile(hex.ToOffset() is (4, 6) or (5, 6) ? "woods" :
                         hex.ToOffset() is (5, 8) or (6, 8) or (7, 8) ? "planted-fields" : "clear", 0), normal),
@@ -622,7 +631,8 @@ namespace AlphaStrike.Battlefield
         internal PrototypeHud Hud => hud;
 
         private bool Eligible(UnitPiece piece) => piece != null &&
-            (units.Turn.CanMove(piece.State) || units.Turn.IsCombatAttacker(piece.State) || units.Turn.HasSupportAction(piece.State) || units.Turn.CanGuideHoming(piece.State));
+            (units.Turn.CanMove(piece.State) || units.Turn.IsCombatAttacker(piece.State) || units.Turn.HasSupportAction(piece.State) || units.Turn.CanGuideHoming(piece.State) ||
+                units.Turn.CanDeliberatelyOverheat(piece.State) || units.Turn.CanToggleStealth(piece.State));
 
         private void EnsureActingSelection()
         {
@@ -707,8 +717,9 @@ namespace AlphaStrike.Battlefield
         }
 
         private void BeginDefaultMovement(UnitState unit) =>
-            movement.Begin(map, units.MovementReason(MovementMode.Ground) != null && unit.JumpMove > 0
-                ? MovementMode.Jump : MovementMode.Ground);
+            movement.Begin(map, unit.SubmergedLevel.HasValue ? MovementMode.Swim :
+                units.MovementReason(MovementMode.Ground) != null && unit.JumpMove > 0
+                    ? MovementMode.Jump : MovementMode.Ground);
 
         private void SelectTarget(UnitPiece piece, bool preferLegalWeapon = false)
         {
@@ -911,7 +922,7 @@ namespace AlphaStrike.Battlefield
             if (action == BattleAction.Charge && units.Selected?.State.Definition.Profile?.AllowsPhysical(PhysicalAttackIntent.Charge) != true ||
                 action == BattleAction.Dfa && units.Selected?.State.Definition.Profile?.AllowsPhysical(PhysicalAttackIntent.Dfa) != true)
                 return "Unit type does not support this physical attack.";
-            if (action <= BattleAction.Hold || action == BattleAction.Charge || action == BattleAction.Dfa)
+            if (action <= BattleAction.Hold || action is BattleAction.Charge or BattleAction.Dfa or BattleAction.Swim)
                 return units.MovementReason(ModeFor(action));
             var selected = units.Selected;
             if (selected == null) return "Select an attacker.";
@@ -1061,7 +1072,7 @@ namespace AlphaStrike.Battlefield
                 movement.Cancel();
                 ClearShot();
                 movement.Begin(map, mode);
-                if (!special && destination.HasValue) movement.Press(destination, default, 0, false);
+                if (!special && destination.HasValue && mode != MovementMode.Swim) movement.Press(destination, default, 0, false);
             }
             if (!special) movement.ChooseBuildingEntry(null);
             if (action == BattleAction.Charge) movement.SetAttackIntent(PhysicalAttackIntent.Charge);
@@ -1107,7 +1118,7 @@ namespace AlphaStrike.Battlefield
             BattleAction.HullDown => movement.Plan?.HullDownAttempts > 0,
             BattleAction.Load => loadingBay.HasValue || movement.Plan?.BuildingEntry == true,
             BattleAction.Unload => unloadingPassenger != null || movement.Plan?.BuildingEntry == false,
-            BattleAction.Ground or BattleAction.Sprint or BattleAction.Jump => !movement.VerticalOnly && movement.Mode == ModeFor(action),
+            BattleAction.Ground or BattleAction.Sprint or BattleAction.Jump or BattleAction.Swim => !movement.VerticalOnly && movement.Mode == ModeFor(action),
             BattleAction.Charge => movement.AttackIntent == PhysicalAttackIntent.Charge,
             BattleAction.Dfa => movement.AttackIntent == PhysicalAttackIntent.Dfa,
             BattleAction.Physical => physicalSelected,
@@ -1118,6 +1129,7 @@ namespace AlphaStrike.Battlefield
         private static MovementMode ModeFor(BattleAction action) => action switch
         {
             BattleAction.Sprint => MovementMode.Sprint,
+            BattleAction.Swim => MovementMode.Swim,
             BattleAction.Jump or BattleAction.Dfa => MovementMode.Jump,
             BattleAction.Hold => MovementMode.Standstill,
             _ => MovementMode.Ground
@@ -1215,9 +1227,9 @@ namespace AlphaStrike.Battlefield
             var attacker = units.Selected.State;
             var targetProfile = building ? null : shotTarget?.State.Definition.Profile;
             var sightOrigin = preview.Spotter ?? attacker;
-            Vector3 start = MovementOverlay.FlightPosition(map, new FlightStep(sightOrigin.Position, sightOrigin.Altitude ?? sightOrigin.BridgeDeckLevel),
+            Vector3 start = MovementOverlay.FlightPosition(map, new FlightStep(sightOrigin.Position, sightOrigin.Altitude ?? sightOrigin.BridgeDeckLevel ?? sightOrigin.SubmergedLevel),
                 ElevationStep, sightOrigin.Definition.Profile);
-            Vector3 end = MovementOverlay.FlightPosition(map, new FlightStep(target, building ? map.LiveBridgeAt(target)?.DeckLevel : shotTarget?.State.Altitude ?? shotTarget?.State.BridgeDeckLevel), ElevationStep, targetProfile);
+            Vector3 end = MovementOverlay.FlightPosition(map, new FlightStep(target, building ? map.LiveBridgeAt(target)?.DeckLevel : shotTarget?.State.Altitude ?? shotTarget?.State.BridgeDeckLevel ?? shotTarget?.State.SubmergedLevel), ElevationStep, targetProfile);
             Vector3 origin = start + Vector3.up * ((sightOrigin.BuildingFloor + sightOrigin.Definition.Profile.Height) * ElevationStep + UnitPiece.BaseHeight);
             Vector3 destination = end + Vector3.up * (building ? map[target].BuildingHeight * ElevationStep :
                 ((targetProfile?.Height ?? 2) + (shotTarget?.State.BuildingFloor ?? 0)) * ElevationStep + UnitPiece.BaseHeight);

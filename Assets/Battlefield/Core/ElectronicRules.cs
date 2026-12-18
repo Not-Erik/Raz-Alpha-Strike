@@ -15,6 +15,7 @@ namespace AlphaStrike.Battlefield
         {
             if (!Online(unit)) return 0;
             var profile = unit.Definition.Profile;
+            if (unit.SelfJammed) return profile.HasAbility("AECM") ? 1 : 0;
             return profile?.HasAbility("AECM") == true ? 2 :
                 profile?.HasAnyAbility("ECM", "LECM", "WAT", "NOVA") == true ? 1 : 0;
         }
@@ -41,7 +42,7 @@ namespace AlphaStrike.Battlefield
             {
                 if (!Covers(unit, hex)) continue;
                 int count = SuiteCount(unit);
-                int ecm = unit.ElectronicMode == ElectronicMode.Eccm ? 0 :
+                int ecm = unit.SelfJammed || unit.ElectronicMode == ElectronicMode.Eccm ? 0 :
                     unit.ElectronicMode == ElectronicMode.Split ? 1 : count;
                 if (unit.Team == team)
                 {
@@ -65,6 +66,7 @@ namespace AlphaStrike.Battlefield
             if (!Online(unit) || unit.CrewStunned || unit.Movement == MovementMode.Sprint ||
                 unit.Environment?.EmiAt(unit.Position) == true) return 0;
             var profile = unit.Definition.Profile;
+            if (unit.SelfJammed && profile?.HasAbility("BH") != true) return 0;
             return profile?.HasAbility("BH") == true ? 13 : profile?.HasAbility("PRB") == true ? 9 :
                 profile?.HasAnyAbility("LPRB", "WAT") == true ? 6 : 0;
         }
@@ -103,6 +105,7 @@ namespace AlphaStrike.Battlefield
             if (kind == 1 && !Online(master)) return actual;
 
             bool Linked(UnitState a, UnitState b) => Online(a) && Online(b) &&
+                (!a.SelfJammed || Boosted(a) && Boosted(b)) && (!b.SelfJammed || Boosted(a) && Boosted(b)) &&
                 !CombatGeometry.AnyOnLine(roster.Map, a.Position, b.Position,
                     hex => Jamming(roster, source.Team, hex, Boosted(a) && Boosted(b)) > 0);
 

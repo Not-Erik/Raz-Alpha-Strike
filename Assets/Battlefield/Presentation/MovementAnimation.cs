@@ -121,7 +121,7 @@ namespace AlphaStrike.Battlefield
                 piece.transform.SetLocalPositionAndRotation(position,
                     Quaternion.Slerp(before, Heading(a, b), Mathf.SmoothStep(0, 1, Mathf.Min(1, t * 2))));
             }
-            if (points.Length > 1 && elapsed < travel && elapsed >= nextTrail)
+            if (mode != MovementMode.Swim && points.Length > 1 && elapsed < travel && elapsed >= nextTrail)
             {
                 Feedback?.Trail(piece, mode, rate);
                 nextTrail = elapsed + 0.065f;

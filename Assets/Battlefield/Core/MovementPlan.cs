@@ -24,7 +24,7 @@ namespace AlphaStrike.Battlefield
         public int DestinationBuildingLevel => locked.Count == 1 ? StartingBuildingLevel :
             DestinationBridgeLevel == null && lockedBridge[^1].Altitude is { } level &&
             (map.RoofLevel(Destination) == level || EnteringInterior) ? level - map[Destination].Elevation : 0;
-        public int? DestinationBridgeLevel => lockedBridge[^1].Altitude is { } level &&
+        public int? DestinationBridgeLevel => !IsSwimming && lockedBridge[^1].Altitude is { } level &&
             map.LiveBridgeAt(Destination, level) != null ? level : null;
         private FlightStep? elevationChoice;
         private readonly Dictionary<Hex, FlightStep> preferredSurfaces = new();
@@ -44,6 +44,14 @@ namespace AlphaStrike.Battlefield
             preferredSurfaces.Clear();
             if (!Active || !HasElevatedRouting || ChoosingFacing || AttackIntent != PhysicalAttackIntent.None || BuildingEntry.HasValue) return 0;
             int maximum = 0;
+            if (IsSwimming)
+            {
+                for (int i = 0; i < map.Count; i++)
+                {
+                    var hex = HexAt(i);
+                    if (map[hex].TerrainId == "water") Read(hex);
+                }
+            }
             foreach (var building in map.Buildings)
                 if (!building.Collapsed)
                     foreach (var hex in building.Footprint) Read(hex);
@@ -69,6 +77,14 @@ namespace AlphaStrike.Battlefield
             output.Clear();
             if (!Active || !HasElevatedRouting || ChoosingFacing || ApproachStaged || !map.Contains(hex) || !CanStop(hex)) return;
             var previous = elevationChoice;
+            if (IsSwimming && map[hex].TerrainId == "water")
+            {
+                var tile = map[hex];
+                int at = lockedBridge[^1].Altitude ?? map[Destination].WaterSurface;
+                long lowest = Math.Max(tile.Elevation, (long)at - Remaining / 2);
+                long highest = Math.Min((long)tile.WaterSurface - 1, (long)at + Remaining / 2);
+                for (long level = lowest; level <= highest; level++) Consider((int)level);
+            }
             Consider(null);
             if (map.RoofLevel(hex) is { } roof) Consider(roof);
             var spans = map.BridgesAt(hex);
@@ -105,8 +121,26 @@ namespace AlphaStrike.Battlefield
         }
         public BridgeRoutePreference BridgePreference { get; private set; }
         public bool HasBridgeRouting => map.Bridges.Count > 0 && !IsFlight;
-        public bool HasElevatedRouting => HasBridgeRouting || map.Buildings.Count > 0 && !IsFlight;
-        private readonly BridgeRoutes bridgeRoutes;
+        public bool HasElevatedRouting => IsSwimming || HasBridgeRouting || map.Buildings.Count > 0 && !IsFlight;
+        public bool IsSwimming => Mode == MovementMode.Swim;
+        private readonly BridgeRoutes bridgeRoutes, pavedRoutes;
+        private bool CanClaimPavement => pavedRoutes != null && !usedMinimum && lockedBridge.TrueForAll(pavedRoutes.IsPaved);
+        public int PavedRemaining => CanClaimPavement ? Math.Max(0, allowance + 2 - spent) : 0;
+        internal bool PavedAllowanceUsed => CanClaimPavement && spent > allowance;
+        internal int PavedBonus => CanClaimPavement && locked.Count > 1 ? 2 : 0;
+        public int? DestinationSwimDepth => IsSwimming
+            ? map[Destination].WaterSurface - (lockedBridge[^1].Altitude ?? map[Destination].WaterSurface) : null;
+
+        public bool TrySwimPreview(Hex hex, out int depth, out int cost)
+        {
+            depth = cost = 0;
+            if (!IsSwimming || !Active || !map.Contains(hex) || map[hex].TerrainId != "water" || !CanStop(hex)) return false;
+            if (!TryPlannedGroundRoute(hex, null, out int next, out _)) return false;
+            int surface = map[hex].WaterSurface;
+            depth = surface - (PreviewSurfaceElevation(hex) ?? surface);
+            cost = LockedCost + next;
+            return true;
+        }
         private readonly List<FlightStep> lockedBridge = new(), bridgeSegment = new(), roofSegment = new();
         public IReadOnlyList<FlightStep> LockedBridge => lockedBridge;
         private readonly IReadOnlyList<Hex> lockedView;
@@ -196,6 +230,7 @@ namespace AlphaStrike.Battlefield
                 Destination.Equals(destination) && CanStop(destination) : IsReachable(destination)) &&
             (BuildingEntry != true || EnteringInterior && roster.CanEnterBuilding(destination, Unit.Definition.Profile)) &&
             (Unit.BuildingPosition != BuildingPosition.Interior || locked.Count == 1 || BuildingEntry == false) &&
+            (usedMinimum || spent <= allowance || CanClaimPavement && spent <= allowance + 2) &&
             HasRouteClearance() && (!IsJump || CombatGeometry.CanJump(map, Unit.Position, destination, allowance,
                 Unit.Definition.Profile, roof: DestinationBuildingLevel > 0,
                 originLevel: Unit.LevelOn(map[Unit.Position]) - map[Unit.Position].Elevation, bridgeDeck: DestinationBridgeLevel)) &&
@@ -244,7 +279,7 @@ namespace AlphaStrike.Battlefield
                     if (!toRoof) Spend(next);
                 }
             }
-            return cost + HullDownAttempts * Unit.HullDownMovementCost <= allowance;
+            return cost + HullDownAttempts * Unit.HullDownMovementCost <= allowance + (CanClaimPavement ? 2 : 0);
 
             bool IsProjectedRubble(BattlefieldBuilding building) =>
                 building != null && remainingCf.TryGetValue(building, out int cf) && cf <= 0;
@@ -284,7 +319,7 @@ namespace AlphaStrike.Battlefield
         public int WaypointCount => history.Count;
         internal MovementMode CommittedMode => usedMinimum ? MovementMode.Minimum :
             locked.Count > 1 ? Mode : MovementMode.Standstill;
-        public int Remaining => usedMinimum ? 0 : allowance - spent;
+        public int Remaining => usedMinimum ? 0 : Math.Max(0, allowance - spent);
         public bool ChoosingFacing { get; private set; }
         public bool Active => !cancelled && roster.Revision == revision && roster.CanPlan(Unit);
         public bool CanUndo => ChoosingFacing || history.Count != 0;
@@ -308,7 +343,7 @@ namespace AlphaStrike.Battlefield
             lockedView = locked.AsReadOnly();
             lockedFlightView = lockedFlight.AsReadOnly();
             locked.Add(unit.Position);
-            lockedBridge.Add(new FlightStep(unit.Position, unit.BridgeDeckLevel ??
+            lockedBridge.Add(new FlightStep(unit.Position, unit.SubmergedLevel ?? unit.BridgeDeckLevel ??
                 (unit.BuildingPosition == BuildingPosition.Roof ? unit.LevelOn(map[unit.Position]) : (int?)null)));
             if (unit.Definition.Profile?.IsVtol == true)
             {
@@ -316,7 +351,16 @@ namespace AlphaStrike.Battlefield
                 lockedFlight.Add(new FlightStep(unit.Position, unit.Altitude));
                 flight = new VtolRoutes(map, roster, unit);
             }
-            else if (map.Bridges.Count > 0 && !IsJump) bridgeRoutes = new BridgeRoutes(map, roster, unit, TryGroundStep);
+            else if (!IsJump)
+            {
+                if (!dismounting && allowance > 0 && map.HasRule(OptionalBattleRules.PavedBonus) &&
+                    (mode is MovementMode.Ground or MovementMode.Sprint) &&
+                    unit.Definition.Profile is { IsVehicle: true, Motive: GroundMotive.Tracked or GroundMotive.Wheeled } &&
+                    (unit.OnBridgeDeck || map[unit.Position].TerrainId == "paved"))
+                    pavedRoutes = new BridgeRoutes(map, roster, unit, TryGroundStep, pavementOnly: true);
+                if (map.Bridges.Count > 0 || pavedRoutes != null || IsSwimming)
+                    bridgeRoutes = new BridgeRoutes(map, roster, unit, TryGroundStep, swimming: IsSwimming);
+            }
             if (!IsJump) Search();
         }
 
@@ -394,7 +438,12 @@ namespace AlphaStrike.Battlefield
         {
             if (!Active || !HasElevatedRouting || !map.Contains(hex)) return null;
             if (TryElevationChoice(hex, out var choice)) return choice.Altitude;
-            if (!IsJump) return bridgeRoutes?.DestinationElevation(hex, RouteFor(hex));
+            if (!IsJump)
+            {
+                if (CanClaimPavement && !GroundSearchHasRoute(hex))
+                    return pavedRoutes.DestinationElevation(hex, RouteFor(hex));
+                return bridgeRoutes?.DestinationElevation(hex, RouteFor(hex));
+            }
             var spans = map.BridgesAt(hex);
             for (int i = 0; i < spans.Count; i++)
                 if (!spans[i].Collapsed && BridgePreference != BridgeRoutePreference.Below && CanJumpTo(hex, spans[i].DeckLevel))
@@ -410,13 +459,25 @@ namespace AlphaStrike.Battlefield
 
         private bool JumpReachable(Hex hex) => CanJumpTo(hex, PreviewBridgeElevation(hex));
 
+        private bool GroundSearchHasRoute(Hex hex) => bridgeRoutes?.TryPath(hex, RouteFor(hex), null,
+            out _, out bool minimum) == true && !minimum;
+
         private bool TryPlannedGroundRoute(Hex hex, List<FlightStep> output, out int cost, out bool minimum)
         {
             if (TryElevationChoice(hex, out var choice))
-                return bridgeRoutes != null
-                    ? bridgeRoutes.TryPath(choice, output, out cost, out minimum)
-                    : TryGroundRoute(hex, BridgeRoutePreference.Below, out cost, out minimum, output) && !choice.Altitude.HasValue;
-            return TryGroundRoute(hex, RouteFor(hex), out cost, out minimum, output);
+            {
+                if (bridgeRoutes == null)
+                    return TryGroundRoute(hex, BridgeRoutePreference.Below, out cost, out minimum, output) && !choice.Altitude.HasValue;
+                bool found = bridgeRoutes.TryPath(choice, output, out cost, out minimum);
+                if (found && !minimum || !CanClaimPavement) return found;
+                if (!pavedRoutes.TryPath(choice, null, out _, out _)) return found;
+                return pavedRoutes.TryPath(choice, output, out cost, out minimum);
+            }
+            var preference = RouteFor(hex);
+            bool reachable = TryGroundRoute(hex, preference, out cost, out minimum, output);
+            if (reachable && !minimum || !CanClaimPavement) return reachable;
+            if (!pavedRoutes.TryPath(hex, preference, null, out _, out _)) return reachable;
+            return pavedRoutes.TryPath(hex, preference, output, out cost, out minimum);
         }
 
         private bool RoofStep(Hex target, out int level, out int cost, out bool minimumMove, List<FlightStep> route = null)
@@ -424,7 +485,7 @@ namespace AlphaStrike.Battlefield
             level = cost = 0;
             minimumMove = false;
             if (BuildingEntry.HasValue || Unit.BuildingPosition == BuildingPosition.Interior ||
-                AttackIntent != PhysicalAttackIntent.None || IsFlight || Mode == MovementMode.Sprint ||
+                AttackIntent != PhysicalAttackIntent.None || IsFlight || IsSwimming || Mode == MovementMode.Sprint ||
                 Unit.Definition.Profile is not { } profile || (!profile.IsMech && !profile.IsInfantry) ||
                 map.BuildingAt(target) is not { Collapsed: false } structure) return false;
             level = structure.Height;
@@ -536,6 +597,7 @@ namespace AlphaStrike.Battlefield
 
         private bool GroundEndpoint(Hex hex)
         {
+            if (IsSwimming) return map[hex].TerrainId == "water";
             if (hex.Equals(Unit.Position) && locked.Count == 1) return true;
             if (Unit.BuildingPosition == BuildingPosition.Interior && BuildingEntry != false) return false;
             if (map.BuildingAt(hex) is not { Collapsed: false }) return true;
@@ -653,7 +715,8 @@ namespace AlphaStrike.Battlefield
             history.Push((locked.Count, spent, usedMinimum));
             if (bridgeRoutes != null)
             {
-                if (!TryPlannedGroundRoute(target, bridgeSegment, out int cost, out usedMinimum)) return false;
+                if (!TryPlannedGroundRoute(target, bridgeSegment, out int cost, out bool minimumGroundMove)) return false;
+                usedMinimum = minimumGroundMove;
                 spent += cost;
                 for (int i = 1; i < bridgeSegment.Count; i++)
                 {
@@ -839,6 +902,7 @@ namespace AlphaStrike.Battlefield
             {
                 bridgeRoutes.Search(lockedBridge[^1], Remaining,
                     !Dismounting && hullDownExitCost == 0 && history.Count == 0 && Mode == MovementMode.Ground, locked.Count == 1);
+                if (CanClaimPavement) pavedRoutes.Search(lockedBridge[^1], PavedRemaining, false, locked.Count == 1);
                 return;
             }
             Array.Fill(distance, int.MaxValue);
@@ -898,6 +962,13 @@ namespace AlphaStrike.Battlefield
         {
             var start = map[from];
             int stairs = 0;
+            if (Unit.Definition.SwimMove > 0 &&
+                (start.TerrainId == "water" && (map[to].TerrainId == "water" || !from.Equals(Unit.Position)) ||
+                 map[to].TerrainId == "water" && Mode != MovementMode.Ground))
+            {
+                cost = 0;
+                return false;
+            }
             if (map.BuildingAt(to) is { Collapsed: false })
             {
                 cost = 0;

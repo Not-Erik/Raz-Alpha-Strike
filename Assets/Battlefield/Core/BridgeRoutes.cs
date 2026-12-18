@@ -15,19 +15,24 @@ namespace AlphaStrike.Battlefield
         private readonly SortedSet<(int Cost, int Order)> frontier = new();
         private readonly List<FlightStep> queued = new();
         private FlightStep origin;
+        private int searchBudget;
+        private readonly bool swimming, pavementOnly;
 
 
-        internal BridgeRoutes(BattlefieldMap map, UnitRoster roster, UnitState unit, GroundEdge groundEdge)
+        internal BridgeRoutes(BattlefieldMap map, UnitRoster roster, UnitState unit, GroundEdge groundEdge, bool swimming = false, bool pavementOnly = false)
         {
             this.map = map;
             this.roster = roster;
             this.unit = unit;
             this.groundEdge = groundEdge;
+            this.swimming = swimming;
+            this.pavementOnly = pavementOnly;
         }
 
         internal void Search(FlightStep start, int budget, bool minimumEnabled, bool actualOrigin)
         {
             origin = start;
+            searchBudget = budget;
             routes.Clear();
             frontier.Clear();
             queued.Clear();
@@ -48,12 +53,23 @@ namespace AlphaStrike.Battlefield
         }
 
         private BattlefieldBridge AtDeck(FlightStep step) =>
-            step.Altitude is { } level ? map.LiveBridgeAt(step.Hex, level) : null;
+            !swimming && step.Altitude is { } level ? map.LiveBridgeAt(step.Hex, level) : null;
+
+        internal bool IsPaved(FlightStep step) => AtDeck(step) != null ||
+            !step.Altitude.HasValue && map[step.Hex].TerrainId == "paved";
 
         private int Level(FlightStep step) => step.Altitude ?? GroundMovement.Level(map[step.Hex], unit.Definition.Profile);
 
         private void OfferNeighbors(FlightStep from, int prior, int budget, bool minimum)
         {
+            if (swimming)
+            {
+                int level = Level(from);
+                OfferWater(from.Hex, (long)level + 1);
+                OfferWater(from.Hex, (long)level - 1);
+                for (int side = 0; side < 6; side++) OfferWater(from.Hex.Neighbor((HexDirection)side), level);
+                return;
+            }
             for (int side = 0; side < 6; side++)
             {
                 var next = from.Hex.Neighbor((HexDirection)side);
@@ -65,11 +81,19 @@ namespace AlphaStrike.Battlefield
                 for (int i = 0; i < spans.Count; i++)
                     if (!spans[i].Collapsed) Offer(from, new FlightStep(next, spans[i].DeckLevel), prior, budget, minimum);
             }
+
+            void OfferWater(Hex hex, long level)
+            {
+                if (!map.Contains(hex)) return;
+                var tile = map[hex];
+                if (tile.TerrainId != "water" || level < tile.Elevation || level > tile.WaterSurface) return;
+                Offer(from, new FlightStep(hex, level == tile.WaterSurface ? null : (int)level), prior, budget, false);
+            }
         }
 
         private void Offer(FlightStep from, FlightStep to, int prior, int budget, bool minimum)
         {
-            if (!TryEdge(from, to, out int cost) || !minimum && cost > budget - prior) return;
+            if (pavementOnly && !IsPaved(to) || !TryEdge(from, to, out int cost) || !minimum && cost > budget - prior) return;
             int total = minimum ? budget : prior + cost;
             if (routes.TryGetValue(to, out var existing) && (minimum || existing.Cost <= total)) return;
             routes[to] = (total, from, minimum);
@@ -96,6 +120,11 @@ namespace AlphaStrike.Battlefield
                 int other = occupant.LevelOn(map[to.Hex]);
                 if ((long)level + height > other && (long)other + (occupant.Definition.Profile?.Height ?? 2) > level)
                     return false;
+            }
+            if (swimming)
+            {
+                cost = 2;
+                return true;
             }
             if (!from.Altitude.HasValue && !to.Altitude.HasValue) return groundEdge(from.Hex, to.Hex, out cost);
             if ((!from.Altitude.HasValue && map.BuildingAt(from.Hex) is { Collapsed: false }) ||
@@ -151,9 +180,20 @@ namespace AlphaStrike.Battlefield
             int bestCost = hasGround ? ground.Cost : int.MaxValue;
             bool bestMinimum = hasGround && ground.Minimum;
             if (map.IsRooftopConnection(target) && map.RoofLevel(target) is { } roof) Consider(roof);
-            var spans = map.BridgesAt(target);
-            for (int i = 0; i < spans.Count; i++)
-                if (!spans[i].Collapsed) Consider(spans[i].DeckLevel);
+            if (swimming)
+            {
+                var tile = map[target];
+                if (tile.TerrainId == "water")
+                    for (long level = (long)tile.WaterSurface - 1;
+                        level >= Math.Max(tile.Elevation, (long)Level(origin) - searchBudget / 2); level--)
+                        Consider((int)level);
+            }
+            else
+            {
+                var spans = map.BridgesAt(target);
+                for (int i = 0; i < spans.Count; i++)
+                    if (!spans[i].Collapsed) Consider(spans[i].DeckLevel);
+            }
             return best;
 
             void Consider(int level)

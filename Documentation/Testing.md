@@ -114,3 +114,12 @@ Use the Phase 2H Windows player. Leave the detailed combat log enabled for the f
 | SPA, ammunition and BSP | In their dedicated fixtures, compare Human TRO, Swordsman and passive SPA effects, fit/disable alternate ammunition, and confirm its roll designations. Buy support, place a minefield, resolve a strike, artillery and Air Cover, and compare submerged immunity and the independent BSP elevation rule. |
 | Environment and optional rules | Run Storm, Low gravity, Urban fire and Optional rules scenarios. Inspect TN, smoke/fire, minefield effects, expanded range, hull down, fieldworks and extreme-depth checks. Confirm the next-battle toggles work in a fresh battle. |
 | UI and detailed log | Check effective values, disabled actions and hotkeys, ammo and pilot selectors, overlays and split markers. At 1080p, check HUD scale, tooltips and scrolling. Compare detailed modifier sources, actual dice, hit/miss, damage, criticals, heat and supported interactions to the corresponding on-screen previews. |
+
+## Phase 2H.1 manual acceptance
+
+Open Menu → Scenarios → **Pavement, heat, stealth and UMU**.
+
+- Select the tracked test tank at (3,4). A route up the paved lane reaches (3,9) at 10″ with its 8″ rating and the +2″ bonus. Check that the same extra movement cannot end off pavement, that a mixed waypoint removes the extension, and that undo restores the available road allowance. Try a bridge deck in the bridge fixture.
+- Select the UMU squad at (7,4) and enter water at (8,4) with Ground. Confirm the activation stops at shore. On its next activation choose Swim and cycle the elevation button or apostrophe key. Aim for a destination at depth 2″ one hex away and verify the 6″ cost. Try a level below the bed. Surface near the bank and use Ground to leave on a later activation.
+- Select STL-TST in End. Toggle stealth and deliberately overheat once. Confirm the card and log changes, that Angel ECCM alone is active with stealth on, and that the next-turn button preserves the choice. Compare a Medium-range weapon preview before and after the toggle. Use repeat turns to check that deliberate heat must be chosen again.
+- In Menu, disable each rules toggle before starting a fresh scenario. Verify a disabled road allowance and the absence of the corresponding End control. Check ordinary movement and the Phase 2H regression fixture.

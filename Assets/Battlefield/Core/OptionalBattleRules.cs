@@ -14,7 +14,11 @@ namespace AlphaStrike.Battlefield
         HullDown = 16,
         PlantedFields = 32,
         ExtremeDepth = 64,
-        All = HitTheDeck | DiggingIn | ExpandedRanges | Minefields | HullDown | PlantedFields | ExtremeDepth
+        PavedBonus = 128,
+        DeliberateHeat = 256,
+        ActiveStealth = 512,
+        All = HitTheDeck | DiggingIn | ExpandedRanges | Minefields | HullDown | PlantedFields | ExtremeDepth |
+            PavedBonus | DeliberateHeat | ActiveStealth
     }
 
     public sealed partial class BattleTurn
@@ -28,8 +32,10 @@ namespace AlphaStrike.Battlefield
             for (int i = start; i < plan.LockedBridge.Count; i++)
             {
                 var step = plan.LockedBridge[i];
-                if (!step.Altitude.HasValue && GroundMovement.WaterDepth(roster.Map[step.Hex], plan.Unit.Definition.Profile) >= 11)
-                    enteredExtremeDepth.Add(plan.Unit);
+                var tile = roster.Map[step.Hex];
+                int depth = plan.IsSwimming && step.Altitude is { } level ? tile.WaterSurface - level :
+                    !step.Altitude.HasValue ? GroundMovement.WaterDepth(tile, plan.Unit.Definition.Profile) : 0;
+                if (depth >= 11) enteredExtremeDepth.Add(plan.Unit);
             }
         }
 
