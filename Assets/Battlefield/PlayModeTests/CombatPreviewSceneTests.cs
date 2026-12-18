@@ -101,11 +101,12 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.CycleTarget(), Is.True, "Cancel must keep the acting unit available.");
             Assert.That(view.Hud.PressAction(4), Is.True);
             Assert.That(GameObject.Find("Turn and phase").GetComponent<Text>().text, Does.Contain("Combat · Enemy"));
+            GameObject.Find("Toggle combat log").GetComponent<Button>().onClick.Invoke();
             var recent = GameObject.Find("Recent combat log");
             Assert.That(recent.GetComponent<Image>().raycastTarget, Is.False);
             Assert.That(recent.GetComponentInChildren<Text>().raycastTarget, Is.True);
             Assert.That(view.Hud.Contains(ScreenCenter(recent)), Is.False);
-            Assert.That(recent.GetComponentInChildren<Text>().text.Split('\n').Length, Is.EqualTo(5));
+            Assert.That(recent.GetComponentInChildren<Text>().text, Does.Contain("<size=18><b><color=#FFFFFF>"));
             view.Hud.ShowFloatingAttack(new Vector3(Screen.width / 2f, Screen.height / 2f, 1), "TN 7  ·  Hit 58.3%");
             var floating = GameObject.Find("Floating attack preview");
             Assert.That(floating.GetComponent<Image>().raycastTarget, Is.False);

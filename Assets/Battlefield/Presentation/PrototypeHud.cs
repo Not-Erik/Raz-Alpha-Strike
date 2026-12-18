@@ -18,11 +18,15 @@ namespace AlphaStrike.Battlefield
         private readonly List<CombatHistoryEntry> events = new();
         private readonly Text recentLog, floatingAttack;
         private int recentLogOffset;
-        private bool logExpanded = true;
+        private bool logExpanded;
+        private float recentLogHeight;
         private readonly Button logToggle;
         private readonly RawImage logChevron;
         private readonly HudHint logToggleHint;
         private const int RecentLogRows = 5;
+        internal const float ButtonScale = 0.8f;
+        private const float DockMargin = 10;
+        private const float DockGap = 4;
         private readonly List<RectTransform> drawerRows = new();
         private readonly RectTransform canvasRect, turnPanel, terrain, drawer, drawerHeader, drawerScroll, drawerContent, hint;
         private readonly HudIconGraphic phaseIcon;
@@ -143,9 +147,7 @@ namespace AlphaStrike.Battlefield
             shotText.gameObject.AddComponent<LayoutElement>().minWidth =
                 Mathf.Ceil(Mathf.Max(headingWidth, terrainWidth) / shotText.pixelsPerUnit);
             var controls = HudWidgets.Rect(shot, "Attack controls");
-            var row = controls.gameObject.AddComponent<HorizontalLayoutGroup>();
-            row.spacing = 3;
-            controls.gameObject.AddComponent<LayoutElement>().preferredHeight = 24;
+            ConfigureButtonRow(controls, 24);
             declareShot = ShotButton(controls, "Declare shot", "check", Amber, "Declare (Space)", () => combatAction(false));
             cancelShot = ShotButton(controls, "Cancel target", "x", Color.white, "Cancel target selection", cancelTarget);
             shot.gameObject.SetActive(false);
@@ -192,7 +194,8 @@ namespace AlphaStrike.Battlefield
             scaler.scaleFactor = scale;
             width = screenWidth / scale;
             height = screenHeight / scale;
-            touch = Mathf.Max(48, 48 * Mathf.Max(1, screenDpi / 160f) / scale);
+            float target = 48 * ButtonScale;
+            touch = Mathf.Max(target, target * Mathf.Max(1, screenDpi / 160f) / scale);
             HudWidgets.Place(terrain, 10, 8, Mathf.Min(300, width * 0.42f), 30);
             HudWidgets.Place((RectTransform)menuButton.transform, -10, 8, touch, touch);
             HudWidgets.Place(hint, 0, 8, Mathf.Min(440, width * 0.54f), 54);
@@ -202,7 +205,7 @@ namespace AlphaStrike.Battlefield
             LayoutDrawer();
             HudWidgets.Place(drawerHeader, 0, 0, drawerWidth, touch + 8);
             HudWidgets.Place(drawerTitle.rectTransform, 10, 0, drawerWidth - touch - 30, touch + 8);
-            HudWidgets.Place((RectTransform)closeDrawer.transform, drawerWidth - touch - 18, 4, touch + 12, touch);
+            HudWidgets.Place((RectTransform)closeDrawer.transform, drawerWidth - touch - 16, 4, touch + 9.6f, touch);
             actions?.Layout(touch);
             PositionActions();
             if (support != null) LayoutSupport();
@@ -226,7 +229,8 @@ namespace AlphaStrike.Battlefield
             pieces = units;
             events.Clear();
             recentLogOffset = 0;
-            UpdateRecentLog();
+            logExpanded = false;
+            UpdateLogExpansion();
             if (open == Drawer.Information || open == Drawer.Explanation) SetDrawer(Drawer.None);
             else if (open == Drawer.Roster || open == Drawer.Log) DrawDrawer();
         }
@@ -400,12 +404,11 @@ namespace AlphaStrike.Battlefield
             const float minHeight = 140;
             card.Layout(Mathf.Min(257, width * 0.28f), Mathf.Max(minHeight, height * 0.54f), touch, minHeight);
             dockHeight = card.State == null ? Mathf.Max(minHeight, 160) : card.Root.rect.height;
-            float headerHeight = UsesTouchSlots ? touch : 26;
-            float logWidth = Mathf.Clamp(width * 0.26f, 166, 320);
-            HudWidgets.Place(turnPanel, -14 - touch, -10, logWidth, dockHeight);
-            HudWidgets.Place((RectTransform)phaseAction.transform, -10, -(10 + dockHeight - touch), touch, touch);
-            HudWidgets.Place((RectTransform)logToggle.transform, 0, 0, logWidth, headerHeight);
-            HudWidgets.Place((RectTransform)recentLog.transform.parent, 0, headerHeight, logWidth, dockHeight - headerHeight);
+            float logWidth = Mathf.Clamp(width * 0.26f, 188, 320);
+            HudWidgets.Place(turnPanel, -DockMargin - DockGap - touch, -DockMargin, logWidth, touch);
+            HudWidgets.Place((RectTransform)phaseAction.transform, -DockMargin, -DockMargin, touch, touch);
+            HudWidgets.Place((RectTransform)logToggle.transform, 0, 0, logWidth, touch);
+            if (logExpanded) UpdateRecentLog();
             PositionActions();
         }
         private Text PassiveOverlay(string name, float opacity)
@@ -425,7 +428,7 @@ namespace AlphaStrike.Battlefield
             var rect = (RectTransform)recentLog.transform.parent;
             if (!rect.gameObject.activeInHierarchy || !RectTransformUtility.RectangleContainsScreenPoint(rect, pointer))
                 return false;
-            int offset = Mathf.Clamp(recentLogOffset + (wheel > 0 ? 1 : -1), 0, Mathf.Max(0, events.Count - RecentLogRows));
+            int offset = Mathf.Clamp(recentLogOffset + (wheel > 0 ? 1 : -1), 0, Mathf.Max(0, events.Count - 1));
             if (offset != recentLogOffset)
             {
                 recentLogOffset = offset;
@@ -443,25 +446,36 @@ namespace AlphaStrike.Battlefield
         private void UpdateLogExpansion()
         {
             recentLog.transform.parent.gameObject.SetActive(logExpanded);
-            logChevron.rectTransform.localRotation = Quaternion.Euler(0, 0, logExpanded ? 90 : -90);
+            logChevron.rectTransform.localRotation = Quaternion.Euler(0, 0, logExpanded ? -90 : 90);
             logToggleHint.Explanation = logExpanded ? "Collapse combat log" : "Expand combat log";
+            if (logExpanded) UpdateRecentLog();
+            else recentLogHeight = 0;
+            if (open != Drawer.None) LayoutDrawer();
         }
 
         private void UpdateRecentLog()
         {
-            var entries = new System.Text.StringBuilder();
+            if (!logExpanded) return;
+            var rect = (RectTransform)recentLog.transform.parent;
+            float logWidth = turnPanel.rect.width;
+            float maxHeight = height * 0.38f;
+            // Measure at the final width before choosing the visible records. Dice never shrink to fit.
+            HudWidgets.Place(rect, 0, 0, logWidth, maxHeight);
             int end = events.Count - recentLogOffset;
-            for (int i = Math.Max(0, end - RecentLogRows); i < end; i++)
+            string visible = "";
+            float measuredHeight = 0;
+            for (int i = end - 1; i >= Math.Max(0, end - RecentLogRows); i--)
             {
-                string line = events[i].Compact;
-                if (entries.Length > 0) entries.AppendLine();
-                entries.Append(line);
+                string candidate = visible.Length == 0 ? events[i].Compact : events[i].Compact + "\n" + visible;
+                recentLog.text = candidate;
+                float preferred = recentLog.preferredHeight + 16;
+                if (visible.Length > 0 && preferred > maxHeight) break;
+                visible = candidate;
+                measuredHeight = preferred;
             }
-            recentLog.text = entries.ToString();
-            recentLog.resizeTextForBestFit = true;
-            recentLog.resizeTextMinSize = 9;
-            recentLog.resizeTextMaxSize = 13;
-            recentLog.transform.parent.gameObject.SetActive(logExpanded);
+            recentLog.text = visible;
+            recentLogHeight = Mathf.Min(Mathf.Max(42, measuredHeight), height - touch - DockMargin - 20);
+            HudWidgets.Place(rect, 0, -recentLogHeight - DockGap, logWidth, recentLogHeight);
         }
 
         private MovementGlyphText IconText(Transform parent, string name, string value, int size, string explanation = null)
@@ -491,28 +505,42 @@ namespace AlphaStrike.Battlefield
         private Button ShotButton(RectTransform controls, string name, string icon, Color color, string tooltip, Action click)
         {
             var button = HudWidgets.Button(controls, name, "", click, label: false);
-            var glyph = HudWidgets.Rect(button.transform, "Icon");
-            HudWidgets.Anchor(glyph, 0.5f, 0.5f);
-            glyph.sizeDelta = new Vector2(22, 22);
-            var image = glyph.gameObject.AddComponent<RawImage>();
-            image.texture = Resources.Load<Texture2D>("Lucide/" + icon);
+            var image = HudWidgets.Lucide(button.transform, icon);
+            image.rectTransform.sizeDelta = Vector2.one * (22 * ButtonScale);
             image.color = color;
-            image.raycastTarget = false;
+            SquareButton(button, controls.GetComponent<LayoutElement>().preferredHeight);
             var hint = button.gameObject.AddComponent<HudHint>();
             hint.Show = ShowHint;
             hint.Explanation = tooltip;
             return button;
         }
 
+        private static void ConfigureButtonRow(RectTransform row, float originalHeight)
+        {
+            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 3;
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.childForceExpandWidth = false;
+            row.gameObject.AddComponent<LayoutElement>().preferredHeight = originalHeight * ButtonScale;
+        }
+
+        private static void SquareButton(Button button, float size)
+        {
+            var layout = button.gameObject.AddComponent<LayoutElement>();
+            layout.minWidth = layout.preferredWidth = size;
+            layout.minHeight = layout.preferredHeight = size;
+        }
+
         internal void ConfigureWeaponChoices(Action cycle, Action heat, Action flak)
         {
             weaponRow = HudWidgets.Rect(shot, "Weapon choices");
             weaponRow.SetSiblingIndex(1);
-            weaponRow.gameObject.AddComponent<HorizontalLayoutGroup>().spacing = 3;
-            weaponRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 26;
+            ConfigureButtonRow(weaponRow, 26);
             weaponChoice = IconButton(weaponRow, "Cycle weapon", HudIcon.Combat, cycle);
             heatChoice = CountButton(weaponRow, "Assign heat rolls", heat, HudIcon.Heat);
             flakChoice = CountButton(weaponRow, "Assign flak rolls", flak, HudIcon.Target);
+            foreach (var button in new[] { weaponChoice, heatChoice, flakChoice })
+                SquareButton(button, weaponRow.GetComponent<LayoutElement>().preferredHeight);
             weaponRow.gameObject.SetActive(false);
         }
 
@@ -537,7 +565,7 @@ namespace AlphaStrike.Battlefield
         private Button CountButton(Transform parent, string name, Action click, HudIcon icon)
         {
             var button = HudWidgets.Button(parent, name, "", click, label: false);
-            var text = IconText(button.transform, "Value", Mark(icon), 13);
+            var text = IconText(button.transform, "Value", Mark(icon), 11);
             text.alignment = TextAnchor.MiddleCenter;
             HudWidgets.Fill(text.rectTransform);
             HintControl(button, name);
@@ -694,14 +722,16 @@ namespace AlphaStrike.Battlefield
         {
             overheatRow = HudWidgets.Rect(shot, "Overheat");
             overheatRow.SetSiblingIndex(1);
-            var row = overheatRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            row.spacing = 3;
-            overheatRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 23;
+            ConfigureButtonRow(overheatRow, 23);
             overheatMinus = HudWidgets.Button(overheatRow, "Decrease overheat", "−", () => change(-1));
             overheatLabel = IconText(overheatRow, "Overheat value", "", 12, "Overheat selected / available");
             overheatLabel.color = Amber;
             overheatLabel.alignment = TextAnchor.MiddleCenter;
             overheatPlus = HudWidgets.Button(overheatRow, "Increase overheat", "+", () => change(1));
+            float size = overheatRow.GetComponent<LayoutElement>().preferredHeight;
+            SquareButton(overheatMinus, size);
+            SquareButton(overheatPlus, size);
+            overheatLabel.gameObject.AddComponent<LayoutElement>().minWidth = 50;
             HintControl(overheatMinus, "Decrease overheat");
             HintControl(overheatPlus, "Increase overheat");
             overheatRow.gameObject.SetActive(false);
@@ -727,8 +757,8 @@ namespace AlphaStrike.Battlefield
             battleEnd.sizeDelta = new Vector2(250, 105);
             battleEndLabel = HudWidgets.Label(battleEnd, "Battle outcome", "", 24, Amber);
             HudWidgets.Place(battleEndLabel.rectTransform, 10, 6, 230, 42);
-            HudWidgets.Place((RectTransform)HudWidgets.Button(battleEnd, "Return to battlefield", "Return", HideBattleEnd).transform, 8, 50, 112, 46);
-            HudWidgets.Place((RectTransform)HudWidgets.Button(battleEnd, "Restart battle", "Restart", restart).transform, 130, 50, 112, 46);
+            HudWidgets.Place((RectTransform)HudWidgets.Button(battleEnd, "Return to battlefield", "Return", HideBattleEnd).transform, 32, 50, 112 * ButtonScale, 46 * ButtonScale);
+            HudWidgets.Place((RectTransform)HudWidgets.Button(battleEnd, "Restart battle", "Restart", restart).transform, 128, 50, 112 * ButtonScale, 46 * ButtonScale);
             HideBattleEnd();
         }
 
@@ -835,10 +865,12 @@ namespace AlphaStrike.Battlefield
             }
             tipY = Mathf.Clamp(tipY, 4, height - tipHeight - 4);
             tipX = Mathf.Clamp(tipX, 4, width - tipWidth - 4);
-            float dockTop = height - dockHeight - 10;
             bool overStatus = tipX + tipWidth > width + turnPanel.anchoredPosition.x - turnPanel.rect.width;
             bool overCard = card.Root.gameObject.activeSelf && tipX < card.Root.rect.width + 10;
-            if ((overStatus || overCard) && tipY + tipHeight > dockTop) tipY = dockTop - tipHeight - 5;
+            float occupiedHeight = overStatus ? touch + (logExpanded ? recentLogHeight + DockGap : 0) : 0;
+            if (overCard) occupiedHeight = Mathf.Max(occupiedHeight, dockHeight);
+            if (occupiedHeight > 0)
+                tipY = Mathf.Min(tipY, Mathf.Max(4, height - occupiedHeight - DockMargin - tipHeight - 5));
             if (actionBarRect != null && actionBarRect.gameObject.activeSelf)
             {
                 var bar = new Rect((width - actionBarRect.rect.width) * 0.5f,
@@ -932,7 +964,7 @@ namespace AlphaStrike.Battlefield
                     break;
                 case Drawer.Log:
                     if (events.Count == 0) Paragraph("No movement events yet.");
-                    foreach (var entry in events) Paragraph(entry.Full);
+                    foreach (var entry in events) Paragraph(CombatHistoryEntry.FormatDice(entry.Full));
                     break;
                 case Drawer.Objectives:
                     Paragraph("No objectives assigned to this prototype battlefield.");
@@ -998,7 +1030,7 @@ namespace AlphaStrike.Battlefield
         private void LayoutDrawer()
         {
             float header = touch + 8;
-            float maxHeight = Mathf.Clamp(height - dockHeight - touch - 36, header + 55, 415);
+            float maxHeight = Mathf.Clamp(height - recentLogHeight - 2 * touch - 36, header + 55, 415);
             float drawerHeight = Mathf.Min(maxHeight, header + Mathf.Max(42, drawerCursor) + 8);
             HudWidgets.Place(drawer, -10, touch + 15, drawerWidth, drawerHeight);
             HudWidgets.Place(drawerScroll, 8, header, drawerWidth - 16, drawerHeight - header - 8);
@@ -1023,7 +1055,7 @@ namespace AlphaStrike.Battlefield
         private Button AddButton(string name, string caption, Action activate, float x = 0, float proportion = 1)
         {
             float inner = drawerWidth - 16;
-            float buttonWidth = Mathf.Max(touch, inner * proportion);
+            float buttonWidth = Mathf.Max(touch, inner * proportion * ButtonScale);
             var button = HudWidgets.Button(drawerContent, name, caption, activate);
             HintControl(button, caption);
             var rect = (RectTransform)button.transform;

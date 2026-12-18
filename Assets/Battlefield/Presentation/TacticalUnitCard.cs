@@ -45,6 +45,10 @@ namespace AlphaStrike.Battlefield
             title = identity.GetComponentInChildren<Text>();
             title.alignment = TextAnchor.MiddleLeft;
             title.fontSize = 16;
+            title.verticalOverflow = VerticalWrapMode.Overflow;
+            HudWidgets.Fill(title.rectTransform);
+            title.rectTransform.offsetMin = new Vector2(2, 0);
+            title.rectTransform.offsetMax = new Vector2(-2, 0);
             nameHover = identity.gameObject.AddComponent<UnitNameHover>();
             nameHover.Bind(title);
             pilot = HudWidgets.Label(root, "Pilot name", "", 13);
@@ -140,7 +144,7 @@ namespace AlphaStrike.Battlefield
         internal void Layout(float width, float maxHeight, float target, float minHeight = 0)
         {
             if (State == null) return;
-            const float padding = 5, portraitMargin = 3, nameHeight = 22, pilotHeight = 16, statRowHeight = 14;
+            const float padding = 5, portraitMargin = 3, nameHeight = 22 * PrototypeHud.ButtonScale, pilotHeight = 16, statRowHeight = 14;
             bool hasPilot = portrait.gameObject.activeSelf;
             float header = portraitMargin + nameHeight + (hasPilot ? pilotHeight : 0);
             float portraitSize = hasPilot ? nameHeight + pilotHeight + statRowHeight : 0;
@@ -159,7 +163,7 @@ namespace AlphaStrike.Battlefield
             cursor = LayoutReadout(structure, inner, cursor);
             if (State.TracksHeat) cursor = LayoutReadout(heat, inner, cursor);
 
-            float criticalHeight = Mathf.Clamp(target, 32, 36);
+            float criticalHeight = Mathf.Clamp(target, 32, 36) * PrototypeHud.ButtonScale;
             if (State.Definition.Profile != null)
             {
                 int visible = 0;
@@ -277,7 +281,7 @@ namespace AlphaStrike.Battlefield
         private float LayoutTags(float width)
         {
             if (tags.Count == 0) return 0;
-            const float row = 23;
+            const float row = 23 * PrototypeHud.ButtonScale;
             float x = 0, y = 0;
             for (int i = 0; i < tags.Count; i++)
             {

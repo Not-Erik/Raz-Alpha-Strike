@@ -80,6 +80,7 @@ namespace AlphaStrike.Battlefield
             yield return null;
             Assert.That(Readout(), Does.Contain("requires TAG").And.Contain("Impact turn 2"));
             Assert.That(view.CombatShortcut(false), Is.True);
+            Click("Toggle combat log");
             var log = GameObject.Find("Recent combat log").GetComponentInChildren<Text>().text;
             Assert.That(log, Does.Contain("ART-LT").And.Contain("ART-AIS homing").And.Contain("impact turn 2"));
         }

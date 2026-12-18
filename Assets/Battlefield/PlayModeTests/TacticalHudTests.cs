@@ -119,9 +119,8 @@ namespace AlphaStrike.Battlefield
             var menuCenter = RectTransformUtility.WorldToScreenPoint(null, menu.TransformPoint(menu.rect.center));
             Assert.That(view.Hud.Contains(menuCenter), Is.True);
             float uiScale = menu.GetComponentInParent<Canvas>().scaleFactor;
-            Assert.That(menu.rect.width * uiScale, Is.GreaterThanOrEqualTo(47.99));
-            if (PrototypeHud.UsesTouchSlots)
-                Assert.That(menu.rect.height * uiScale, Is.GreaterThanOrEqualTo(47.99));
+            Assert.That(menu.rect.width * uiScale, Is.GreaterThanOrEqualTo(48 * PrototypeHud.ButtonScale - 0.01f));
+            Assert.That(menu.rect.height, Is.EqualTo(menu.rect.width).Within(0.01f));
             Assert.That(movement.Press(next, menuCenter, 1, view.Hud.Contains(menuCenter)), Is.False);
             Click("Menu");
             Click("Log");
@@ -141,34 +140,47 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
-        public IEnumerator BattleStatusAlignsWithUnitCardAndLogCollapsesIndependently()
+        public IEnumerator BottomRightControlsStayFixedWhenLogExpandsAndResetForNewBattles()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             var turn = GameObject.Find("Turn and phase").GetComponent<Text>();
             Assert.That(turn.text, Is.EqualTo("Turn 1 / Movement · Allied"));
             Assert.That(GameObject.Find("Tactical top bar"), Is.Null);
-            var card = GameObject.Find("Selected unit").GetComponent<RectTransform>();
             var status = GameObject.Find("Battle status").GetComponent<RectTransform>();
             Assert.That(GameObject.Find("Phase column"), Is.Null);
             Assert.That(GameObject.Find("Menu").GetComponent<RectTransform>().anchorMax, Is.EqualTo(Vector2.one));
-            Assert.That(status.rect.height, Is.EqualTo(card.rect.height).Within(0.1));
-            Assert.That(status.anchoredPosition.y, Is.EqualTo(card.anchoredPosition.y));
             var pass = GameObject.Find("Phase action").GetComponent<Button>();
+            var phaseRect = pass.GetComponent<RectTransform>();
+            Assert.That(status.anchoredPosition.y, Is.EqualTo(phaseRect.anchoredPosition.y));
+            Assert.That(status.rect.height, Is.EqualTo(phaseRect.rect.height).Within(0.01f));
+            Assert.That(phaseRect.rect.height, Is.EqualTo(phaseRect.rect.width).Within(0.01f));
+            Vector2 statusOrigin = status.anchoredPosition, phaseOrigin = phaseRect.anchoredPosition;
             var phaseIcon = pass.GetComponentInChildren<HudIconGraphic>();
             Assert.That(phaseIcon.Icon, Is.EqualTo(HudIcon.Movement));
-            Assert.That(GameObject.Find("Recent combat log").GetComponentInChildren<Text>().text, Does.Contain("initiative"));
-            Click("Toggle combat log");
             Assert.That(GameObject.Find("Recent combat log"), Is.Null);
-            Assert.That(turn.gameObject.activeInHierarchy && pass.gameObject.activeInHierarchy, Is.True);
             Click("Toggle combat log");
-            Assert.That(GameObject.Find("Recent combat log"), Is.Not.Null);
+            Canvas.ForceUpdateCanvases();
+            var log = GameObject.Find("Recent combat log").GetComponent<RectTransform>();
+            var logText = log.GetComponentInChildren<Text>();
+            Assert.That(logText.text, Does.Contain("initiative").And.Contain("<size=18><b><color=#FFFFFF>"));
+            var corners = new Vector3[4];
+            log.GetWorldCorners(corners);
+            float logBottom = corners[0].y;
+            status.GetWorldCorners(corners);
+            Assert.That(logBottom, Is.GreaterThan(corners[1].y));
+            Assert.That(status.anchoredPosition, Is.EqualTo(statusOrigin));
+            Assert.That(phaseRect.anchoredPosition, Is.EqualTo(phaseOrigin));
+            Assert.That(logText.preferredHeight, Is.LessThanOrEqualTo(logText.rectTransform.rect.height));
 
             while (turn.text.Contains("Movement"))
                 Assert.That(view.CombatShortcut(true), Is.True);
             Assert.That(pass.interactable, Is.True);
             Assert.That(phaseIcon.Icon, Is.EqualTo(HudIcon.Combat));
             Assert.That(GameObject.Find("Toggle special actions").GetComponent<Button>().interactable, Is.False);
+            Click("Menu");
+            Click("Small");
+            Assert.That(GameObject.Find("Recent combat log"), Is.Null);
         }
 
         [UnityTest]
@@ -177,6 +189,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             for (int entry = 0; entry < 25; entry++) view.Hud.RecordEvent($"New entry {entry}");
+            Click("Toggle combat log");
             var recent = (RectTransform)GameObject.Find("Recent combat log").transform;
             var point = RectTransformUtility.WorldToScreenPoint(null, recent.TransformPoint(recent.rect.center));
             var recentText = recent.GetComponentInChildren<Text>();
