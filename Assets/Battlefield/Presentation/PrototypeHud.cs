@@ -78,7 +78,12 @@ namespace AlphaStrike.Battlefield
         private Button flightDown, flightUp;
         private Text flightCaption;
         private static readonly string[] EffectiveWeaponCodes = { "REAR", "FLK", "LRM", "SRM", "TUR", "TOR", "HT", "IF", "AC" };
-        private const string ScaleSetting = "AlphaStrike.TacticalUiScale";
+        private const string LegacyScaleSetting = "AlphaStrike.TacticalUiScale";
+        private const string ScaleSetting = "AlphaStrike.HudScale";
+        private const float ReferenceHudScale = 0.8f;
+        private const float MinHudScale = 1;
+        private const float MaxHudScale = 1.625f;
+        private const float HudScaleStep = 0.125f;
 
         private PrototypeHud(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select, Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn, Action<bool> combatAction, Action cancelTarget)
         {
@@ -95,10 +100,11 @@ namespace AlphaStrike.Battlefield
             obj.transform.SetParent(parent, false);
             canvas = obj.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.pixelPerfect = true;
             canvasRect = (RectTransform)obj.transform;
             scaler = obj.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
-            userScale = Mathf.Clamp(PlayerPrefs.GetFloat(ScaleSetting, 0.8f), 0.8f, 1.3f);
+            userScale = ReadHudScale();
 
             turnPanel = HudWidgets.Rect(canvasRect, "Battle status");
             HudWidgets.Anchor(turnPanel, 1, 0);
@@ -196,7 +202,7 @@ namespace AlphaStrike.Battlefield
             screenWidth = Screen.width;
             screenHeight = Screen.height;
             screenDpi = Screen.dpi;
-            float scale = Mathf.Max(0.4f, Mathf.Min(screenWidth / 1280f, screenHeight / 720f) * userScale);
+            float scale = Mathf.Max(0.4f, Mathf.Min(screenWidth / 1280f, screenHeight / 720f) * (ReferenceHudScale * userScale));
             // CanvasScaler applies its value on Update. Measure this layout at the new scale now.
             canvas.scaleFactor = scaler.scaleFactor = scale;
             width = screenWidth / scale;
@@ -1011,8 +1017,8 @@ namespace AlphaStrike.Battlefield
                     drawerCursor += touch + 4;
                     AddButton("Log", "Log", () => SetDrawer(Drawer.Log));
                     drawerCursor += touch + 4;
-                    AddButton("Decrease UI scale", "UI −", () => ChangeScale(-0.1f), 0, 0.48f);
-                    AddButton("Increase UI scale", $"UI +   {userScale:P0}", () => ChangeScale(0.1f), 0.5f, 0.5f);
+                    AddButton("Decrease UI scale", "UI −", () => ChangeScale(-HudScaleStep), 0, 0.48f);
+                    AddButton("Increase UI scale", $"UI +   {userScale * 100:0.#}%", () => ChangeScale(HudScaleStep), 0.5f, 0.5f);
                     drawerCursor += touch + 4;
                     if (changeSpeed != null)
                     {
@@ -1121,9 +1127,20 @@ namespace AlphaStrike.Battlefield
             drawerCursor += rowHeight;
         }
 
+        private static float ReadHudScale()
+        {
+            if (PlayerPrefs.HasKey(ScaleSetting))
+                return Mathf.Clamp(PlayerPrefs.GetFloat(ScaleSetting, MinHudScale), MinHudScale, MaxHudScale);
+            if (!PlayerPrefs.HasKey(LegacyScaleSetting)) return MinHudScale;
+            float migrated = Mathf.Clamp(PlayerPrefs.GetFloat(LegacyScaleSetting, ReferenceHudScale) / ReferenceHudScale,
+                MinHudScale, MaxHudScale);
+            PlayerPrefs.SetFloat(ScaleSetting, migrated);
+            return migrated;
+        }
+
         private void ChangeScale(float amount)
         {
-            userScale = Mathf.Clamp(userScale + amount, 0.8f, 1.3f);
+            userScale = Mathf.Clamp(userScale + amount, MinHudScale, MaxHudScale);
             PlayerPrefs.SetFloat(ScaleSetting, userScale);
             screenWidth = 0;
             UpdateLayout();

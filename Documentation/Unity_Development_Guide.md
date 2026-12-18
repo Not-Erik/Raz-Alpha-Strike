@@ -333,6 +333,12 @@ Open Menu > Mixed ground scenario. The 32×17 board includes the Long Tom Artill
 
 Aim at (27,12) to test a delayed shot. The preview shows its impact turn. For Arrow IV Homing, choose Aim Arrow IV homing and use the Forward TAG Observer to paint a target near the reference point during the impact turn. If several eligible targets are painted, choose one with Guide Arrow IV. Check the launch, TAG and impact entries in the log. The water at (8,5) and (8,6) provides a depth −2 visual check beside the shallow bank.
 
+### Windows native rendering and HUD scale
+
+Windows starts borderless at the current display's native resolution. The validation shortcut opens on display 1, the Full HD primary monitor on this workstation. The desktop settings use 1920×1080, and the PC URP asset renders at 1.0 with 4× MSAA. The battlefield camera uses the display backbuffer with dynamic resolution and camera post-processing disabled. The HUD renders directly through the pixel-perfect overlay canvas. The former 80% UI dimensions now display as 100%. Saved values migrate once, preserving the old physical range from 80–130% as the new 100–162.5%.
+
+Validate Windows rendering with a graphics-enabled player and a framebuffer screenshot. Check the capture dimensions, camera target dimensions and DPI context. A windowed screenshot follows the actual client size.
+
 ### Phase 2E.7 mixed-unit acceptance
 
 Use Menu > Mixed ground scenario or Mixed air support scenario. Follow the [mixed-unit checklist](Testing.md#phase-2e7-mixed-unit-checklist) at 1920×1080 and 80% UI scale. Run full Edit and asynchronous Play Mode Pipeline tests, then build Windows x64 to D:/UnityDev/AlphaStrike-Artifacts/Phase2E7/AlphaStrike.exe.

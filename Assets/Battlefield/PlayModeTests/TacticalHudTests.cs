@@ -46,28 +46,71 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
-        public IEnumerator FreshHudUsesEightyPercentScaleAndRegularTypography()
+        public IEnumerator FreshHudUsesOneHundredPercentWithThePreviousDefaultDimensions()
         {
-            const string key = "AlphaStrike.TacticalUiScale";
-            bool hadPreference = PlayerPrefs.HasKey(key);
-            float previous = PlayerPrefs.GetFloat(key);
+            const string legacy = "AlphaStrike.TacticalUiScale", key = "AlphaStrike.HudScale";
+            float? previousLegacy = SavedFloat(legacy), previous = SavedFloat(key);
+            PlayerPrefs.DeleteKey(legacy);
             PlayerPrefs.DeleteKey(key);
             try
             {
                 yield return SceneManager.LoadSceneAsync("Battlefield");
                 var hud = GameObject.Find("Battlefield HUD");
-                float expected = Mathf.Max(0.4f, Mathf.Min(Screen.width / 1280f, Screen.height / 720f) * 0.8f);
-                Assert.That(hud.GetComponent<CanvasScaler>().scaleFactor, Is.EqualTo(expected).Within(0.001f));
+                Assert.That(hud.GetComponent<CanvasScaler>().scaleFactor, Is.EqualTo(ExpectedHudScale(0.8f)).Within(0.001f));
                 Click("Toggle combat log");
                 Assert.That(TextAt("Recent combat log text"), Does.Contain(HudIcons.Mark(HudIcon.Initiative)));
                 Assert.That(hud.GetComponentsInChildren<Text>().Select(label => label.fontStyle),
                     Is.All.EqualTo(FontStyle.Normal));
+                Click("Menu");
+                Assert.That(GameObject.Find("Increase UI scale").GetComponentInChildren<Text>().text, Does.EndWith("100%"));
             }
             finally
             {
-                if (hadPreference) PlayerPrefs.SetFloat(key, previous);
-                else PlayerPrefs.DeleteKey(key);
+                RestoreFloat(legacy, previousLegacy);
+                RestoreFloat(key, previous);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator LegacyHudPreferenceKeepsItsDimensionsAndMigratesOnlyOnce()
+        {
+            const string legacy = "AlphaStrike.TacticalUiScale", key = "AlphaStrike.HudScale";
+            float? previousLegacy = SavedFloat(legacy), previous = SavedFloat(key);
+            PlayerPrefs.SetFloat(legacy, 1.2f);
+            PlayerPrefs.DeleteKey(key);
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("Battlefield");
+                Assert.That(GameObject.Find("Battlefield HUD").GetComponent<CanvasScaler>().scaleFactor,
+                    Is.EqualTo(ExpectedHudScale(1.2f)).Within(0.001f));
+                Assert.That(PlayerPrefs.GetFloat(key), Is.EqualTo(1.5f).Within(0.001f));
+                PlayerPrefs.SetFloat(legacy, 0.8f);
+                yield return SceneManager.LoadSceneAsync("Battlefield");
+                Assert.That(GameObject.Find("Battlefield HUD").GetComponent<CanvasScaler>().scaleFactor,
+                    Is.EqualTo(ExpectedHudScale(1.2f)).Within(0.001f));
+                Click("Menu");
+                Click("Increase UI scale");
+                Click("Increase UI scale");
+                Assert.That(PlayerPrefs.GetFloat(key), Is.EqualTo(1.625f).Within(0.001f));
+                Assert.That(GameObject.Find("Battlefield HUD").GetComponent<CanvasScaler>().scaleFactor,
+                    Is.EqualTo(ExpectedHudScale(1.3f)).Within(0.001f));
+            }
+            finally
+            {
+                RestoreFloat(legacy, previousLegacy);
+                RestoreFloat(key, previous);
+            }
+        }
+
+        private static float ExpectedHudScale(float legacyScale) =>
+            Mathf.Max(0.4f, Mathf.Min(Screen.width / 1280f, Screen.height / 720f) * legacyScale);
+
+        private static float? SavedFloat(string key) => PlayerPrefs.HasKey(key) ? PlayerPrefs.GetFloat(key) : null;
+
+        private static void RestoreFloat(string key, float? value)
+        {
+            if (value.HasValue) PlayerPrefs.SetFloat(key, value.Value);
+            else PlayerPrefs.DeleteKey(key);
         }
 
         [UnityTest]
