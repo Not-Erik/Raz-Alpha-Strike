@@ -1,14 +1,20 @@
-﻿'use strict';
+'use strict';
 
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const [input, output, archiveSha256] = process.argv.slice(2);
+const [input, output, archiveSha256, policyPath] = process.argv.slice(2);
 assert.match(archiveSha256, /^[0-9a-f]{64}$/);
-const schemaVersion = 1;
-const cutoffYear = 3061;
+const schemaVersion = 2;
+const policy = JSON.parse(fs.readFileSync(policyPath, 'utf8').replace(/^\uFEFF/, ''));
+assert(Number.isSafeInteger(policy.latestIntroductionYear) && policy.latestIntroductionYear > 0 &&
+    policy.latestIntroductionYear <= 2147483647, 'Policy requires a positive latestIntroductionYear');
+assert(Array.isArray(policy.allowedUnitClasses) && policy.allowedUnitClasses.every(name => typeof name === 'string' && name.trim()) &&
+    new Set(policy.allowedUnitClasses).size === policy.allowedUnitClasses.length, 'Policy requires unique allowedUnitClasses');
+assert(typeof policy.allowGenericInfantry === 'boolean', 'Policy requires allowGenericInfantry');
+const policyHash = crypto.createHash('sha256').update(JSON.stringify(policy)).digest('hex');
 const readBytes = name => fs.readFileSync(path.join(input, name + '.json'));
 const read = name => JSON.parse(readBytes(name));
 const hash = (algorithm, value, encoding) => crypto.createHash(algorithm).update(value).digest(encoding);
@@ -16,8 +22,12 @@ const count = (counts, key) => counts[key] = (counts[key] ?? 0) + 1;
 const integer = value => Number.isSafeInteger(value) && value >= 0 && value <= 2147483647;
 const signedInteger = value => Number.isSafeInteger(value) && value >= -2147483648 && value <= 2147483647;
 const asDamage = value => typeof value === 'string' && /^(?:[0-9]+|0\*)$/.test(value);
-const playableTypes = new Set(['BM', 'IM', 'CV', 'SV', 'BA']);
-const nativeModes = new Set(['', 'f', 'm', 't', 'w', 'h', 'j', 'v', 's']);
+const supportedClasses = new Set(['BattleMech', 'IndustrialMech', 'CombatVehicle', 'SupportVehicle', 'Vtol', 'BattleArmor']);
+const classesByType = new Map(Object.entries({
+    BM: 'BattleMech', IM: 'IndustrialMech', BA: 'BattleArmor', CI: 'ConventionalInfantry', PM: 'ProtoMech',
+    AF: 'AerospaceFighter', CF: 'ConventionalFighter', DA: 'AerodyneDropShip', DS: 'SpheroidDropShip',
+    JS: 'JumpShip', SC: 'SmallCraft', SS: 'SpaceStation', WS: 'WarShip'
+}));
 const artillery = /^ART(?:-)?(AIS|AC|BA|LT|LTC|SC|S|TC|T)-?(\d+)$/;
 const artilleryCode = value => value.replace(artillery, 'ART-$1$2');
 
@@ -45,28 +55,25 @@ function verifySource() {
     return { summary, manifest, archiveSha256, provider: 'MekBay / MegaMek Data' };
 }
 
-function exclusion(unit) {
-    if (!integer(unit.year) || unit.year === 0) return 'Missing or invalid introduction year';
-    if (unit.year > cutoffYear) return 'Introduced after 3061';
-    if (unit.as.TP === 'CI') return 'Conventional infantry uses authored generic profiles';
-    if (unit.type === 'Naval' || ['n', 's'].includes(unit.as.MVp) && ['CV', 'SV'].includes(unit.as.TP)) return 'Naval';
-    if (unit.type === 'Aero' || unit.as.MVp === 'a' && ['CV', 'SV'].includes(unit.as.TP)) return 'Aerospace';
-    if (!playableTypes.has(unit.as.TP)) return 'Out-of-scope AS type ' + unit.as.TP;
-    if (!integer(unit.as.PV) || unit.as.PV === 0) return 'Missing or nonpositive AS PV';
-    return null;
-}
-
 function unitClass(unit) {
-    if (unit.as.TP === 'BM') return 'BattleMech';
-    if (unit.as.TP === 'IM') return 'IndustrialMech';
-    if (unit.as.TP === 'BA') return 'BattleArmor';
-    if (unit.type === 'VTOL' || unit.as.MVp === 'v') return 'Vtol';
-    return unit.as.TP === 'SV' ? 'SupportVehicle' : 'CombatVehicle';
+    const { TP, MVp } = unit.as ?? {};
+    if (classesByType.has(TP)) return classesByType.get(TP);
+    if (TP === 'CV' || TP === 'SV') {
+        if (unit.type === 'Naval' || MVp === 'n' || MVp === 's') return 'Naval';
+        if (unit.type === 'Aero' || MVp === 'a') return 'SupportAircraft';
+        if (unit.type === 'VTOL' || MVp === 'v') return 'Vtol';
+        if (unit.type === 'Tank') return TP === 'SV' ? 'SupportVehicle' : 'CombatVehicle';
+    }
+    if (TP === 'XX' && unit.type === 'Building') return 'Building';
+    if (TP === 'XX' && unit.type === 'Handheld Weapon') return 'HandheldWeapon';
+    return 'Unclassified';
 }
 
 function parseCard(unit) {
     const card = unit.as;
+    if (!card || typeof card !== 'object' || Array.isArray(card)) return ['as'];
     const errors = [];
+    if (typeof card.TP !== 'string' || !card.TP.trim()) errors.push('TP');
     for (const key of ['PV', 'SZ', 'TMM', 'OV', 'Arm', 'Str']) {
         if (!integer(card[key])) errors.push(key);
     }
@@ -85,7 +92,7 @@ function parseCard(unit) {
 // Coverage flags report codes with no verified adapter behavior in this milestone.
 // A covered family can still have deferred interactions per Action_Audit.md.
 const mapped = new Set(('AC AECM AFC AM AMP AMS ARS ARM BAR BFC BH CAR CASE CASEII CR CT DUN ECM EE ENE ENG FC FLK FR HT I-TSM IF ' +
-    'INARC IT JMPS JMPW LECM LG LPRB LRM LTAG MEC MEL MT OMNI ORO OVL PAR PNT PRB RAMS RCN REAR SAW SEAL SNARC SRCH SRM STL TAG TOR TRN TSM UMU XMEC').split(' '));
+    'BHJ CNARC INARC IRA IT JMPS JMPW LECM LG LPRB LRM LTAG MEC MEL MT OMNI ORO OVL PAR PNT PRB RAMS RCN REAR REL RFA SAW SEAL SHLD SLG SNARC SRCH SRM STL SUBS SUBW TAG TOR TRN TSM UMU VLG WAT XMEC').split(' '));
 
 function unverifiedAbilities(specials) {
     const unverified = new Set();
@@ -99,17 +106,24 @@ function unverifiedAbilities(specials) {
     return [...unverified].sort();
 }
 
-function classify(unit, problems) {
+function implementationBlock(unit, classification, problems) {
     const card = unit.as;
+    if (classification === 'ConventionalInfantry') return 'Use authored generic infantry';
+    if (!supportedClasses.has(classification)) return 'Unsupported unit type';
+    if (!unit.chassis?.trim()) return 'Missing chassis designation';
     if (problems.length) return 'Invalid or missing card fields: ' + problems.join(', ');
+    if (card.PV === 0) return 'Nonpositive Alpha Strike PV';
     if (unit.loadIssues?.length) return 'Source reported load issues';
     if (card.usesArcs || card.usesE || card.usesTh) return 'Unsupported arc, extreme range or threshold card';
     if (card.Str === 0 || card.SZ === 0) return 'Card lacks positive structure or size';
     if (unit.as.TP === 'BA' && card.MVp === 'v') return 'VTOL Battle Armor requires airborne infantry rules';
-    if (Object.keys(card.MVm).some(mode => !nativeModes.has(mode))) return 'Unsupported movement mode';
-    if (['CV', 'SV'].includes(card.TP) && Object.keys(card.MVm).some(mode => mode !== card.MVp)) {
-        return 'Unsupported alternate vehicle movement';
-    }
+    const supportedModes = {
+        BattleMech: ['', 'j'], IndustrialMech: ['', 'j'], BattleArmor: ['f', 'j', 's'],
+        CombatVehicle: ['t', 'w', 'h'], SupportVehicle: ['t', 'w', 'h'], Vtol: ['v']
+    };
+    const modes = Object.keys(card.MVm);
+    if (modes.some(mode => !supportedModes[classification].includes(mode))) return 'Unsupported movement mode';
+    if (['CV', 'SV'].includes(card.TP) && modes.length > 1) return 'Unsupported alternate vehicle movement';
     if (card.MVp === 's' && !card.specials.includes('UMU')) return 'Submerged movement without UMU';
     return null;
 }
@@ -118,14 +132,18 @@ const source = verifySource();
 const { units } = read('AlphaStrikeCards');
 const originalRows = read('unit-summaries');
 const originals = unique(originalRows, 'uuid');
-const nameIndex = unique(units, 'name');
+const nameCounts = Object.create(null);
+for (const unit of units) if (unit.name) count(nameCounts, unit.name);
 unique(units, 'uuid');
 assert.equal(units.length, originals.size);
 assert.equal(units.length, source.summary.totalUnits);
-assert.equal(units.filter(unit => unit.as.PV > 0).length, source.summary.positivePV);
-assert.equal(units.filter(unit => unit.as.PV > 0 && unit.year > 0 && unit.year <= cutoffYear).length,
+assert.equal(units.filter(unit => unit.as?.PV > 0).length, source.summary.positivePV);
+assert.equal(units.filter(unit => unit.as?.PV > 0 && unit.year > 0 && unit.year <= 3061).length,
     source.summary.introducedThrough3061PositivePV);
 assert.equal(units.filter(unit => unit.availableFactionIdsByEra !== null).length, source.summary.unitsWithNativeMULAvailability);
+const sourceTypeTotals = Object.create(null);
+for (const unit of units) count(sourceTypeTotals, unit.as?.TP ?? 'Unknown');
+assert.deepEqual({ ...sourceTypeTotals }, source.summary.byAlphaStrikeType);
 
 const native = read('mul-availability');
 const factionIndex = unique(native.factions, 'id');
@@ -141,13 +159,14 @@ const availability = [];
 const chassis = new Map();
 const modelReferences = new Map();
 const audit = {
-    input: units.length, included: Object.create(null), exclusions: Object.create(null), missingFields: Object.create(null),
-    deploymentBlocks: Object.create(null), unsupportedAbilities: Object.create(null), invalidCards: [],
-    duplicateNativeMulIdGroups: 0, duplicatePrintedDesignationGroups: 0,
+    input: units.length, policy, sourceTypeTotals, byUnitClass: {}, lockReasons: {}, implementationBlocks: {},
+    eraBlocks: {}, classPolicyBlocks: {}, missingFields: Object.create(null), unsupportedAbilities: Object.create(null),
+    invalidCards: [], nonpositivePv: 0, nativeMatches: 0, weightedMatches: 0, ambiguousWeightedMatches: 0,
+    sourceLoadIssues: 0, duplicateVariantIds: 0, duplicateCatalogueNameGroups: 0,
     duplicateWeightedNameGroups: [...weightsByName.values()].filter(matches => matches.length > 1).length,
-    weightedNamesWithoutCatalogueMatch: [...weightsByName.keys()].filter(name => !nameIndex.has(name)).length,
-    weightedMatches: 0, ambiguousWeightedMatches: 0, nativeMatches: 0, sourceLoadIssues: 0
+    weightedNamesWithoutCatalogueMatch: [...weightsByName.keys()].filter(name => !nameCounts[name]).length
 };
+const expectedMetadataFields = new Set(originalRows.flatMap(row => Object.keys(row).filter(key => key !== 'as' && key !== 'uuid')));
 const mulIds = Object.create(null);
 const designations = Object.create(null);
 
@@ -164,61 +183,73 @@ for (const unit of units) {
         for (const ids of Object.values(eras)) assert(ids.every(id => factionIndex.has(id)), unit.uuid + ' faction ID');
     }
 
-    const excluded = exclusion(unit);
-    if (excluded) {
-        count(audit.exclusions, excluded);
-        continue;
-    }
-
     const problems = parseCard(unit);
     if (problems.length) audit.invalidCards.push({ id: unit.uuid, fields: problems });
-    const { as: card, availableFactionIdsByEra: omitted, uuid: id, ...metadata } = unit;
+    const { as: card, uuid: id, ...metadata } = original;
     const className = unitClass(unit);
-    assert(typeof unit.baseChassis === 'string' && unit.baseChassis.trim(), id + ' baseChassis');
-    const chassisLabel = unit.baseChassis.normalize('NFC').trim();
-    const chassisId = 'mekbay-chassis:' + hash('sha256', JSON.stringify([className, chassisLabel]), 'hex');
+    const chassisLabel = unit.baseChassis?.trim().normalize('NFC') || unit.chassis?.trim().normalize('NFC') || null;
+    const chassisId = 'mekbay-chassis:' + hash('sha256', JSON.stringify([className, chassisLabel, ...(chassisLabel ? [] : [id])]), 'hex');
     const modelReferenceId = chassisId + ':model';
     chassis.set(chassisId, { id: chassisId, name: chassisLabel, unitClass: className, modelReferenceId });
     modelReferences.set(modelReferenceId, { id: modelReferenceId, assetKey: null });
-    const reasons = classify(unit, problems);
-    const unverified = unverifiedAbilities(Array.isArray(card.specials) && card.specials.every(x => typeof x === 'string') ? card.specials : []);
-    const movement = problems.includes('MV') ? [] : Object.entries(card.MVm)
+    const supportBlock = implementationBlock(unit, className, problems);
+    const eraBlock = !integer(unit.year) || unit.year === 0 ? 'Missing or invalid introduction year' :
+        unit.year > policy.latestIntroductionYear ? 'Past configured introduction year' : null;
+    const classPolicyBlock = !policy.allowedUnitClasses.includes(className) ? 'Unit class disabled by policy' : null;
+    const unverified = unverifiedAbilities(card?.specials?.filter?.(code => typeof code === 'string') ?? []);
+    const movement = problems.includes('as') || problems.includes('MV') ? [] : Object.entries(card.MVm)
         .map(([mode, inches]) => ({ mode, inches, primary: mode === card.MVp }));
-    const simulationAbilities = problems.includes('specials') ? [] : card.specials.map(artilleryCode);
-    variants.push({ id, chassisId, unitClass: className, deploymentBlock: reasons, metadata, card, movement,
+    const simulationAbilities = problems.includes('as') || problems.includes('specials') ? [] : card.specials.map(artilleryCode);
+    variants.push({ id, chassisId, unitClass: className, implementationBlock: supportBlock,
+        introductionYear: integer(unit.year) && unit.year > 0 ? unit.year : null, metadata, card, movement,
         simulationAbilities, unsupportedAbilities: unverified });
+    assert.deepEqual({ uuid: id, ...metadata, as: card }, original, id + ' summary round trip');
     const weighted = weightsByName.get(unit.name);
-    availability.push({ variantId: id, nativeFactionIdsByEra: eras, weightedByEra: weighted?.length === 1 ? weighted[0] : null,
-        weightedMatch: !weighted ? 'missing' : weighted.length === 1 ? 'exact' : 'ambiguous' });
+    const ambiguous = weighted && (weighted.length > 1 || nameCounts[unit.name] > 1);
+    availability.push({ variantId: id, nativeFactionIdsByEra: eras, weightedByEra: weighted && !ambiguous ? weighted[0] : null,
+        weightedMatch: !weighted ? 'missing' : ambiguous ? 'ambiguous' : 'exact' });
 
-    count(audit.included, className);
+    const totals = audit.byUnitClass[className] ??= { total: 0, unlocked: 0, locked: 0 };
+    totals.total++;
+    const lock = supportBlock ?? eraBlock ?? classPolicyBlock;
+    if (lock) {
+        totals.locked++;
+        count(audit.lockReasons, lock);
+    } else {
+        totals.unlocked++;
+    }
+    if (supportBlock) count(audit.implementationBlocks, supportBlock);
+    if (eraBlock) count(audit.eraBlocks, eraBlock);
+    if (classPolicyBlock) count(audit.classPolicyBlocks, classPolicyBlock);
     if (unit.loadIssues?.length) audit.sourceLoadIssues++;
-    if (reasons) count(audit.deploymentBlocks, reasons);
+    if (card?.PV <= 0) audit.nonpositivePv++;
     if (eras !== null) audit.nativeMatches++;
-    if (weighted?.length === 1) audit.weightedMatches++;
-    if (weighted?.length > 1) audit.ambiguousWeightedMatches++;
+    if (ambiguous) audit.ambiguousWeightedMatches++;
+    else if (weighted) audit.weightedMatches++;
     if (unit.mul2id) count(mulIds, unit.mul2id);
     count(designations, JSON.stringify([unit.chassis, unit.model]));
-    for (const key of Object.keys(metadata)) {
+    for (const key of expectedMetadataFields) {
         if (metadata[key] == null || metadata[key] === '') count(audit.missingFields, key);
     }
     for (const ability of unverified) count(audit.unsupportedAbilities, ability);
 }
 audit.duplicateNativeMulIdGroups = Object.values(mulIds).filter(n => n > 1).length;
 audit.duplicatePrintedDesignationGroups = Object.values(designations).filter(n => n > 1).length;
-assert.equal(variants.length + Object.values(audit.exclusions).reduce((a, b) => a + b, 0), units.length);
-assert(variants.length > 0, 'No eligible units');
+audit.duplicateCatalogueNameGroups = Object.values(nameCounts).filter(n => n > 1).length;
+assert.equal(variants.length, units.length);
+assert.equal(availability.length, units.length);
 const sortedRows = rows => [...rows].sort((a, b) => a.id < b.id ? -1 : a.id === b.id ? 0 : 1);
 variants.sort((a, b) => a.id < b.id ? -1 : 1);
 availability.sort((a, b) => a.variantId < b.variantId ? -1 : 1);
 
-const database = { schemaVersion, cutoffYear, source,
+const database = { schemaVersion, source,
     chassis: sortedRows(chassis.values()), variants, availability, modelReferences: sortedRows(modelReferences.values()),
-    nativeAvailabilityVersion: native.version, nativeFactions: native.factions, factionHistory: read('factions-lite'),
-    sourcebooks: read('sourcebooks') };
+    nativeAvailability: native, weightedAvailability: weightedRows,
+    factionHistory: read('factions-lite'), sourcebooks: read('sourcebooks') };
 audit.chassis = chassis.size;
 audit.variants = variants.length;
-audit.deployableProfiles = variants.filter(row => row.deploymentBlock === null).length;
+audit.unlocked = Object.values(audit.byUnitClass).reduce((total, row) => total + row.unlocked, 0);
+audit.locked = variants.length - audit.unlocked;
 audit.unknownNativeAvailability = variants.length - audit.nativeMatches;
 audit.unknownWeightedAvailability = variants.length - audit.weightedMatches;
 
@@ -238,6 +269,8 @@ function save(name, data) {
     }
 }
 save(filename, databaseText);
-save(filename.replace('.json', '.audit.json'), auditText);
+const auditName = filename.replace('.json', '.policy-' + policyHash + '.audit.json');
+save(auditName, auditText);
 console.log(path.join(output, filename));
-console.log(auditText);
+console.log(path.join(output, auditName));
+console.log(`${audit.variants} records. ${audit.unlocked} unlocked and ${audit.locked} locked under this policy.`);

@@ -67,4 +67,4 @@ Phase 2H.3 adds terrain hazards, tactical withdrawal and morale, and independent
 
 ## Phase 3A unit import
 
-[Unit database schema and offline import](Unit_Database.md). Historical eligibility validation, force-building integration and browser UI follow this milestone.
+The [complete local catalog and offline importer](Unit_Database.md) keep all source variants. Configurable battle unlocks use the current simulation support and introduction year. Historical eligibility validation, force-building integration and browser UI follow this milestone.

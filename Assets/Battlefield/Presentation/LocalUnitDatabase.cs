@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -8,12 +8,12 @@ namespace AlphaStrike.Battlefield
     /// <summary>Searchable snapshot of the private local catalog. Unit creation is opt-in by stable ID.</summary>
     public sealed class LocalUnitDatabase
     {
-        public const int SchemaVersion = 1;
+        public const int SchemaVersion = 2;
         public const string GenericInfantryId = "alphastrike:generic-rifle-infantry";
 
         [Serializable] private sealed class Snapshot
         {
-            public int schemaVersion, cutoffYear;
+            public int schemaVersion;
             public Chassis[] chassis;
             public Variant[] variants;
             public ModelReference[] modelReferences;
@@ -38,8 +38,7 @@ namespace AlphaStrike.Battlefield
 
         [Serializable] private sealed class Metadata
         {
-            public string chassis, model, techBase;
-            public int year;
+            public string chassis, model;
         }
 
         [Serializable] private sealed class Card
@@ -56,7 +55,8 @@ namespace AlphaStrike.Battlefield
 
         [Serializable] private sealed class Variant
         {
-            public string id, chassisId, unitClass, deploymentBlock;
+            public string id, chassisId, unitClass, implementationBlock;
+            public int introductionYear;
             public Movement[] movement;
             public Metadata metadata;
             public Card card;
@@ -68,15 +68,15 @@ namespace AlphaStrike.Battlefield
         private readonly Dictionary<string, ModelReference> models = new(StringComparer.Ordinal);
 
         public IEnumerable<string> VariantIds => variants.Keys;
-        public int CutoffYear { get; }
+        public UnitUnlockPolicy Policy { get; }
 
-        private LocalUnitDatabase(Snapshot snapshot)
+        private LocalUnitDatabase(Snapshot snapshot, UnitUnlockPolicy policy)
         {
-            if (snapshot == null || snapshot.schemaVersion != SchemaVersion || snapshot.cutoffYear != 3061 ||
+            if (snapshot == null || snapshot.schemaVersion != SchemaVersion ||
                 snapshot.variants == null || snapshot.chassis == null || snapshot.modelReferences == null)
-                throw new InvalidDataException("Expected a Phase 3A MekBay schema v1 catalog through 3061.");
+                throw new InvalidDataException("Expected a Phase 3A MekBay schema v2 catalog.");
 
-            CutoffYear = snapshot.cutoffYear;
+            Policy = policy;
             foreach (var model in snapshot.modelReferences)
             {
                 if (string.IsNullOrWhiteSpace(model?.id) || !models.TryAdd(model.id, model))
@@ -85,7 +85,7 @@ namespace AlphaStrike.Battlefield
 
             foreach (var entry in snapshot.chassis)
             {
-                if (string.IsNullOrWhiteSpace(entry?.id) || string.IsNullOrWhiteSpace(entry.name) ||
+                if (string.IsNullOrWhiteSpace(entry?.id) ||
                     entry.modelReferenceId == null || !models.ContainsKey(entry.modelReferenceId) || !chassis.TryAdd(entry.id, entry))
                     throw new InvalidDataException("Invalid or duplicate chassis reference.");
             }
@@ -95,23 +95,55 @@ namespace AlphaStrike.Battlefield
                 if (string.IsNullOrWhiteSpace(variant?.id) || variant.id == GenericInfantryId ||
                     variant.chassisId == null || !chassis.TryGetValue(variant.chassisId, out var entry) ||
                     entry.unitClass != variant.unitClass || variant.metadata == null ||
-                    variant.metadata.year <= 0 || variant.metadata.year > CutoffYear || !variants.TryAdd(variant.id, variant))
+                    !variants.TryAdd(variant.id, variant))
                     throw new InvalidDataException("Invalid or duplicate unit variant.");
             }
         }
 
-        public static LocalUnitDatabase Load(string path) =>
-            new(JsonUtility.FromJson<Snapshot>(File.ReadAllText(path)));
+        public static LocalUnitDatabase Load(string path, UnitUnlockPolicy policy = null) =>
+            new(JsonUtility.FromJson<Snapshot>(File.ReadAllText(path)), policy ?? UnitUnlockPolicy.LoadDefault());
 
         public string ModelReferenceIdFor(string id) => chassis[variants[id].chassisId].modelReferenceId;
         public string ModelAssetKeyFor(string id) => models[ModelReferenceIdFor(id)].assetKey;
         public IReadOnlyList<string> UnsupportedAbilitiesFor(string id) =>
             Array.AsReadOnly(variants[id].unsupportedAbilities ?? Array.Empty<string>());
 
+        public UnitCatalogEligibility GetEligibility(string id)
+        {
+            if (id == GenericInfantryId)
+                return new(null, null, Policy.AllowsGenericInfantry ? null : "Generic infantry disabled by policy.");
+            if (id == null || !variants.TryGetValue(id, out var variant))
+                return new("Unit ID is not in this catalog.", null, null);
+
+            string support = string.IsNullOrEmpty(variant.implementationBlock) ? null : variant.implementationBlock;
+            if (!TryGetSupportedKind(variant, out _)) support ??= "Unsupported unit type";
+            string era = variant.introductionYear <= 0 ? "Missing or invalid introduction year" :
+                variant.introductionYear > Policy.LatestIntroductionYear ? "Past configured introduction year" : null;
+            string scope = Policy.AllowsClass(variant.unitClass) ? null : "Unit class disabled by policy";
+            return new(support, era, scope);
+        }
+
+        private static bool TryGetSupportedKind(Variant variant, out UnitKind kind)
+        {
+            kind = variant.unitClass switch
+            {
+                "BattleMech" when variant.card?.TP == "BM" => UnitKind.BattleMech,
+                "IndustrialMech" when variant.card?.TP == "IM" => UnitKind.IndustrialMech,
+                "BattleArmor" when variant.card?.TP == "BA" => UnitKind.BattleArmor,
+                "CombatVehicle" when variant.card?.TP == "CV" => UnitKind.CombatVehicle,
+                "SupportVehicle" when variant.card?.TP == "SV" => UnitKind.SupportVehicle,
+                "Vtol" when variant.card?.TP is "CV" or "SV" => UnitKind.Vtol,
+                _ => UnitKind.ConventionalInfantry
+            };
+            return kind != UnitKind.ConventionalInfantry;
+        }
+
         public bool TryCreateDefinition(string id, int skill, out UnitDefinition definition, out string reason, string network = null)
         {
             definition = null;
             if (skill < 0 || skill > 7) throw new ArgumentOutOfRangeException(nameof(skill));
+            reason = GetEligibility(id).Block;
+            if (reason != null) return false;
             if (id == GenericInfantryId)
             {
                 var generic = PrototypeUnitData.Load("PrototypeInfantry");
@@ -124,19 +156,11 @@ namespace AlphaStrike.Battlefield
                 return true;
             }
 
-            if (id == null || !variants.TryGetValue(id, out var variant))
-            {
-                reason = "Unit ID is not in this catalog.";
-                return false;
-            }
-
-            reason = variant.deploymentBlock;
-            if (!string.IsNullOrEmpty(reason)) return false;
-
+            var variant = variants[id];
             var card = variant.card;
             if (card?.dmg == null || card.PV <= 0 || card.SZ <= 0 || card.Str <= 0 ||
                 card.Arm < 0 || card.OV < 0 || card.TMM < 0 || string.IsNullOrWhiteSpace(variant.metadata.chassis) ||
-                !Enum.TryParse(variant.unitClass, out UnitKind kind) ||
+                !TryGetSupportedKind(variant, out UnitKind kind) ||
                 !TryMovement(variant, kind, out GroundMotive motive, out int ground, out int jump, out int swim) ||
                 variant.simulationAbilities == null)
             {

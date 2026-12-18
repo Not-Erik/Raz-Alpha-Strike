@@ -75,4 +75,4 @@ A parsed capacity profile owns IT/CAR, CT conversion and MT bay doors. A passeng
 
 ## Phase 3A local catalog
 
-The offline MekBay import and simulation adapter are defined in [Unit_Database.md](Unit_Database.md). The versioned local snapshot uses JSON and stays outside Unity assets. Future historical eligibility and unit browsing will consume the separate variant, availability and model references. Existing fixtures retain their authored profiles.
+The offline MekBay import and simulation adapter are defined in [Unit_Database.md](Unit_Database.md). The versioned local JSON snapshot retains the complete export outside Unity assets. Battle eligibility applies a configurable introduction-year and class policy alongside implementation support. Historical era/faction data remains independent for future validation and browsing. Existing fixtures retain their authored profiles.

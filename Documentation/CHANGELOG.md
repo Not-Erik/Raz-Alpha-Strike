@@ -279,3 +279,7 @@ Added advanced vegetation and terrain hazards, route interruption and terrain ev
 ## 2026-12-18 - Phase 3A unit database import
 
 Added the private offline MekBay schema v1 import through 3061, including source reconciliation, independent historical availability, shared chassis model references and a catalog-to-simulation adapter. Entries with unsupported profile requirements remain indexed with deployment reasons. Existing fixtures retain their authored profiles. The local export and normalized data stay outside Git and player builds.
+
+### Phase 3A full-catalog revision
+
+Schema v2 retains all 10,213 MekBay records with complete source statistics and era data. The 3061 cutoff and enabled classes are configurable battle policy, evaluated alongside simulation support. The default unlocks 2,556 imported units, with 7,657 retained as locked entries. The separate generic rifle profile and existing scenarios remain available.

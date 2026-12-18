@@ -1,0 +1,5 @@
+{
+  "latestIntroductionYear": 3061,
+  "allowedUnitClasses": ["BattleMech", "IndustrialMech", "CombatVehicle", "SupportVehicle", "Vtol", "BattleArmor"],
+  "allowGenericInfantry": true
+}

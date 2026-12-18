@@ -1,9 +1,11 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Archive,
-    [string]$OutputDirectory = 'D:\UnityDev\PrivateData\MekBay'
+    [string]$OutputDirectory = 'D:\UnityDev\PrivateData\MekBay',
+    [string]$PolicyPath
 )
 $ErrorActionPreference = 'Stop'
+if (!$PolicyPath) { $PolicyPath = Join-Path $PSScriptRoot '../Assets/Battlefield/Presentation/Resources/UnitUnlockPolicy.json' }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $source = (Resolve-Path -LiteralPath $Archive).Path
 $hash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -26,7 +28,7 @@ try {
     if ($root -eq $project -or $root.StartsWith($project.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
         throw 'Store private database output outside the Unity project.'
     }
-    & node (Join-Path $PSScriptRoot 'Import-MekBay.cjs') $staging.FullName $root $hash
+    & node (Join-Path $PSScriptRoot 'Import-MekBay.cjs') $staging.FullName $root $hash (Resolve-Path -LiteralPath $PolicyPath).Path
     if ($LASTEXITCODE -ne 0) { throw "MekBay import failed ($LASTEXITCODE)." }
 } finally {
     foreach ($file in $files) {
