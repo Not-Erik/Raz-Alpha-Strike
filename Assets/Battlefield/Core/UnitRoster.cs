@@ -287,13 +287,20 @@ namespace AlphaStrike.Battlefield
         public DamagePotential AbilityDamage(string code, WeaponRange range) =>
             EffectiveWeaponDamage(Definition.Profile?.RangeAbility(code, range) ?? default);
 
-        internal DamagePotential EffectiveWeaponDamage(DamagePotential printed)
+        internal DamagePotential EffectiveWeaponDamage(DamagePotential printed) => EffectiveWeaponDamage(printed, out _);
+
+        internal DamagePotential EffectiveWeaponDamage(DamagePotential printed,
+            out (int Before, DamagePotential BeforeHalving, DamagePotential Halved, int After)? engineSteps)
         {
+            engineSteps = null;
             int hits = Readout.Received(CriticalKind.Weapon);
             if (Definition.Profile?.IsVehicle != true || Readout.Received(CriticalKind.Engine) == 0)
                 return ReduceDamage(printed, hits);
             var beforeEngine = ReduceDamage(printed, weaponHitsBeforeEngine);
-            return ReduceDamage(new DamagePotential(beforeEngine.Points / 2), hits - weaponHitsBeforeEngine);
+            var halved = new DamagePotential(beforeEngine.Points / 2);
+            int after = hits - weaponHitsBeforeEngine;
+            engineSteps = (weaponHitsBeforeEngine, beforeEngine, halved, after);
+            return ReduceDamage(halved, after);
         }
 
         internal void UpdateReadout(int armor, int structure, HeatStage? heat = null, CriticalKind? critical = null)

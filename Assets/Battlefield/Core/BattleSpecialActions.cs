@@ -74,7 +74,7 @@ namespace AlphaStrike.Battlefield
             designations.Add(unit, (target, hit));
             spotted[unit] = target;
             Log($"{BattleDamage.Name(unit)} TAG {BattleDamage.Name(target)} (TN {preview.Number}): {first}+{second} " +
-                (hit ? "designated." : "missed, target still spotted."));
+                (hit ? "designated." : "missed, target still spotted."), detail: AttackAudit.TargetNumber(preview));
             return true;
         }
 
@@ -117,7 +117,7 @@ namespace AlphaStrike.Battlefield
             bool hit = first + second >= preview.Number;
             if (hit) target.NarcMarkedBy = unit.Team;
             Log($"{BattleDamage.Name(unit)} Narc {BattleDamage.Name(target)} (TN {preview.Number}): {first}+{second} " +
-                (hit ? "beacon attached." : "missed."));
+                (hit ? "beacon attached." : "missed."), detail: AttackAudit.TargetNumber(preview) + $" Beacon: {key.Item2}.");
             return true;
         }
 
@@ -182,7 +182,11 @@ namespace AlphaStrike.Battlefield
                 unit.Definition.Artillery[index].SupportsAmmunition(ammunition));
 
         public ArtilleryPreview PreviewArtillery(UnitState unit, int index, Hex point, UnitState target = null,
-            bool homing = false, ArtilleryAmmo ammunition = ArtilleryAmmo.Standard)
+            bool homing = false, ArtilleryAmmo ammunition = ArtilleryAmmo.Standard) =>
+            PrepareArtillery(unit, index, point, target, homing, ammunition);
+
+        private ArtilleryPreview PrepareArtillery(UnitState unit, int index, Hex point, UnitState target,
+            bool homing, ArtilleryAmmo ammunition, Action<string> trace = null)
         {
             var map = roster.Map;
             if (ArtilleryRemaining(unit, index) <= 0 || !map.Contains(point))
@@ -209,6 +213,11 @@ namespace AlphaStrike.Battlefield
                 bool ranged = rangedIn.TryGetValue(key, out var prior) && prior.Point.Equals(point);
                 int numberAtLaunch = homing ? 4 : OffBoardNumber(unit, observer, unit.Airborne) -
                     (ranged && observer != null ? prior.Count : 0);
+                if (trace != null)
+                    trace(homing ? "Homing: fixed TN 4 on a TAG-designated target." :
+                        OffBoardAudit(unit, observer, unit.Airborne) +
+                        (prior.Locked && ranged ? " Ranged in: no attack roll on impact." :
+                            $" Prior adjustment −{(ranged && observer != null ? prior.Count : 0)} → launch preview TN {numberAtLaunch}."));
                 return new ArtilleryPreview(null, point, profile, ranged && prior.Locked && !homing ? 2 : numberAtLaunch,
                     distance, observer, inner, outer, flight, homing, ammunition);
             }
@@ -247,7 +256,28 @@ namespace AlphaStrike.Battlefield
                 (unit.Airborne ? 1 : 0) + (shooter.HasAbility("SHLD") ? 1 : 0) + indirect +
                 (sight.Woods ? 1 : 0) + (sight.Cover ? 1 : 0) + (target == null ? 0 : CombatGeometry.TargetModifier(target)) -
                 (spotter != null && unit.HasSpa(PilotAbility.ObliqueArtilleryman) ? 1 : 0);
-            number += sight.Smoke + (Environment?.AttackModifier(map, unit, unit.Position, point, weapon: true) ?? 0);
+            var environment = Environment?.AttackModifiers(map, unit, unit.Position, point, weapon: true) ?? default;
+            number += sight.Smoke + environment.Total;
+            if (trace != null)
+            {
+                var terms = new List<string> { $"base skill {shooter.Skill}" };
+                AttackAudit.Add(terms, "attacker heat", (int)unit.Readout.Heat);
+                AttackAudit.Add(terms, "fire control criticals", unit.Readout.Received(CriticalKind.FireControl) * 2);
+                AttackAudit.Add(terms, "fire control equipment", shooter.FireControlPenalty);
+                AttackAudit.Add(terms, "magnetic pulse", unit.MagneticPulseActive ? 1 : 0);
+                AttackAudit.Add(terms, "attacker movement", CombatGeometry.AttackerMovementModifier(unit));
+                AttackAudit.Add(terms, "artillery range", profile.IsCannon ? bracket : Math.Max(4, bracket));
+                AttackAudit.Add(terms, "artillery fire", 1);
+                AttackAudit.Add(terms, "airborne shooter", unit.Airborne ? 1 : 0);
+                AttackAudit.Add(terms, "SHLD", shooter.HasAbility("SHLD") ? 1 : 0);
+                AttackAudit.Add(terms, "woods", sight.Woods ? 1 : 0);
+                AttackAudit.Add(terms, "cover", sight.Cover ? 1 : 0);
+                if (target != null) CombatGeometry.ReadTargetFactors(target).Append(terms);
+                if (spotter != null) terms.Add(IndirectArtilleryAudit(spotter, point));
+                AttackAudit.Add(terms, "Oblique Artilleryman SPA", spotter != null && unit.HasSpa(PilotAbility.ObliqueArtilleryman) ? -1 : 0);
+                environment.Append(terms, sight.Smoke);
+                trace($"Artillery TN: {string.Join(", ", terms)} = {number}.");
+            }
             return new ArtilleryPreview(null, point, profile, number, distance, spotter, inner, outer, ammunition: ammunition);
         }
 
@@ -267,6 +297,15 @@ namespace AlphaStrike.Battlefield
             return 1 + (tag == true ? 0 : CombatGeometry.AttackerMovementModifier(spotter) +
                 (tag == false || HasWeaponDeclaration(spotter) && !spotter.HasSpa(PilotAbility.ForwardObserver) ? 1 : 0)) -
                 (range > 0 && spotter.Position.Distance(point) <= range ? 1 : 0);
+        }
+
+        private string IndirectArtilleryAudit(UnitState spotter, Hex point)
+        {
+            bool? tag = designations.TryGetValue(spotter, out var paint) && paint.Target.Position.Equals(point) ? paint.Hit : null;
+            int movement = tag == true ? 0 : CombatGeometry.AttackerMovementModifier(spotter);
+            int total = IndirectArtilleryModifier(spotter, point);
+            return $"indirect {total:+0;-0} (base +1, {BattleDamage.Name(spotter)} movement {movement:+0;-0;0}, " +
+                $"fire or failed TAG {total - 1 - movement:+0;-0;0}, TAG {tag?.ToString() ?? "unused"})";
         }
 
         private UnitState FindOffBoardSpotter(UnitState shooter, Hex point, bool firing)
@@ -300,10 +339,21 @@ namespace AlphaStrike.Battlefield
             return -1 - sensor + (HasWeaponDeclaration(unit) && !unit.HasSpa(PilotAbility.ForwardObserver) ? 1 : 0);
         }
 
+        private string OffBoardAudit(UnitState shooter, UnitState spotter, bool airborne)
+        {
+            int sensor = spotter == null ? 0 : ElectronicRules.ProbeRadius(spotter) > 0 ? -2 : spotter.Definition.Profile.HasAbility("RCN") ? -1 : 0;
+            int spotting = spotter == null ? 0 : -1, spotterTn = OffBoardSpotterModifier(spotter);
+            return $"Off-board TN: base skill {shooter.Definition.Profile.Skill} + 7, observer {spotting:+0;-0;0}, " +
+                $"probe/RCN {sensor:+0;-0;0}, observer also firing {spotterTn - spotting - sensor:+0;-0;0}, airborne {(airborne ? 1 : 0):+0;0}, " +
+                $"magnetic pulse {(shooter.MagneticPulseActive ? 1 : 0):+0;0}, Oblique Artilleryman {(shooter.HasSpa(PilotAbility.ObliqueArtilleryman) ? -1 : 0):+0;-0;0} " +
+                $"= {OffBoardNumber(shooter, spotter, airborne)}.";
+        }
+
         public bool DeclareArtillery(UnitState unit, int index, Hex point, UnitState target = null,
             bool homing = false, ArtilleryAmmo ammunition = ArtilleryAmmo.Standard)
         {
-            var preview = PreviewArtillery(unit, index, point, target, homing, ammunition);
+            string calculation = null;
+            var preview = PrepareArtillery(unit, index, point, target, homing, ammunition, value => calculation = value);
             if (!preview.Legal) return false;
             homing = preview.Homing;
             var key = (unit, index);
@@ -322,7 +372,9 @@ namespace AlphaStrike.Battlefield
                     preview.Spotter == null ? 0 : IndirectArtilleryModifier(preview.Spotter, point) });
             if (preview.Spotter != null) artillerySpots[preview.Spotter] = point;
             Log($"{ArtilleryName(preview)} at {point.ToOffset()}, " +
-                $"impact turn {Number + preview.FlightTurns} (TN {preview.Number}) — {BattleDamage.Name(unit)}.");
+                $"impact turn {Number + preview.FlightTurns} (TN {preview.Number}) — {BattleDamage.Name(unit)}.",
+                detail: $"{calculation}\nArtillery rating: {preview.Profile.Damage}/{preview.Profile.OuterDamage} printed → " +
+                    $"{preview.Inner}/{preview.Outer} effective (inner/outer); {preview.Ammunition} ammunition.");
             return true;
         }
 
@@ -369,7 +421,10 @@ namespace AlphaStrike.Battlefield
                 var shot = entry.Shot;
                 var key = (entry.Attacker, entry.Weapon);
                 if (entry.Fired == Number && shot.OffBoard && !shot.Homing)
+                {
                     entry.Shot = shot.WithNumber(OffBoardNumber(entry.Attacker, shot.Spotter, entry.AirborneLaunch));
+                    Log(null, detail: OffBoardAudit(entry.Attacker, shot.Spotter, entry.AirborneLaunch));
+                }
                 if (entry.Arrival != Number) continue;
                 if (shot.Homing)
                 {
@@ -392,17 +447,30 @@ namespace AlphaStrike.Battlefield
                     continue;
                 }
                 bool locked = shot.OffBoard && rangedIn.TryGetValue(key, out var prior) && prior.Point.Equals(shot.Point) && prior.Locked;
+                int initialNumber = shot.Number;
+                string correction = "";
                 if (shot.OffBoard && entry.PriorShots > 0 && FindOffBoardSpotter(entry.Attacker, shot.Point, firing: false) != null)
+                {
                     shot = shot.WithNumber(shot.Number - entry.PriorShots);
+                    correction = $"Prior shots −{entry.PriorShots}. ";
+                }
                 else if (!shot.OffBoard && shot.Spotter != null)
+                {
                     shot = shot.WithNumber(shot.Number - entry.SpotterModifier + IndirectArtilleryModifier(shot.Spotter, shot.Point));
+                    correction = $"Replaced launch spotter modifier {entry.SpotterModifier} with {IndirectArtilleryAudit(shot.Spotter, shot.Point)}. ";
+                }
                 int first = locked ? 0 : CombatD6(), second = locked ? 0 : CombatD6();
                 bool hit = locked || first + second >= shot.Number;
                 if (hit && shot.OffBoard && rangedIn.TryGetValue(key, out var previous) && previous.Point.Equals(shot.Point))
                     rangedIn[key] = (previous.Point, previous.Count, true);
-                Hex impact = hit ? shot.Point : shot.Scatter(first + second, (HexDirection)(CombatD6() - 1));
+                int? scatterDie = hit ? null : CombatD6();
+                Hex impact = scatterDie.HasValue ? shot.Scatter(first + second, (HexDirection)(scatterDie.Value - 1)) : shot.Point;
                 Log($"{ArtilleryName(shot)} impact turn {Number}: " + (locked ? "ranged in" : $"{first}+{second} vs TN {shot.Number}") +
-                    $", {(hit ? "hit" : "scatter")} at {impact.ToOffset()}.");
+                    $", {(hit ? "hit" : "scatter")} at {impact.ToOffset()}.",
+                    detail: $"{correction}TN {initialNumber} → {shot.Number}." +
+                        (scatterDie.HasValue ? $" Roll {first + second}, miss margin {shot.Number - first - second}, direction die {scatterDie.Value}: " +
+                            $"{shot.Point.ToOffset()} → {impact.ToOffset()} ({shot.Point.Distance(impact)} hexes)." :
+                            locked ? " Ranged-in automatic hit; no dice consumed." : $" {first}+{second} = {first + second}, hit."));
                 if (!roster.Map.Contains(impact)) continue;
                 ArtilleryImpact?.Invoke(impact, shot.Radius);
                 if (shot.Ammunition != ArtilleryAmmo.Standard)
@@ -413,13 +481,13 @@ namespace AlphaStrike.Battlefield
                         if (shot.Ammunition == ArtilleryAmmo.Flechette && target.Definition.Profile.Kind != UnitKind.ConventionalInfantry)
                             continue;
                         var rating = shot.DamageAt(target.Position.Distance(impact));
-                        int points = rating.Minimal && CombatD6() >= 4 ? 1 : rating.Points;
+                        int points = ResolveArtilleryDamage(rating, $"{ArtilleryName(shot)} at {BattleDamage.Name(target)}", rating.Points);
                         damage.RecordArtillery(target, points, hit && first == 6 && second == 6);
                     }
                     continue;
                 }
-                int inner = shot.Inner.Minimal ? (CombatD6() >= 4 ? 1 : 0) : shot.Inner.Points;
-                int outer = shot.Outer.Minimal ? (CombatD6() >= 4 ? 1 : 0) : shot.Outer.Points;
+                int inner = ResolveArtilleryDamage(shot.Inner, "Artillery inner ring");
+                int outer = ResolveArtilleryDamage(shot.Outer, "Artillery outer ring");
                 EnvironmentalBlast(impact, shot.Radius, inner, outer);
                 foreach (var target in roster.Units)
                 {
@@ -429,6 +497,14 @@ namespace AlphaStrike.Battlefield
                 }
             }
             artillery.RemoveAll(entry => entry.Attacker.Team == side && entry.Arrival == Number);
+        }
+
+        private int ResolveArtilleryDamage(DamagePotential rating, string source, int onFailedMinimal = 0)
+        {
+            if (!rating.Minimal) return rating.Points;
+            int die = CombatD6(), points = die >= 4 ? 1 : onFailedMinimal;
+            Log(null, detail: $"{source}: minimal damage d6 {die} vs 4 → {points} damage.");
+            return points;
         }
 
         private int SpottingPenalty(UnitState unit) =>

@@ -23,11 +23,36 @@ namespace AlphaStrike.Battlefield
             var result = turn.CombatResults.Single();
             Assert.That(result.Rolls.Count, Is.EqualTo(count));
             Assert.That(result.TargetDamage, Is.EqualTo(damage));
+            string calculations = string.Join("\n", result.Calculations);
+            Assert.That(calculations, Does.Contain("base skill 10").And.Contain("attacker movement -1")
+                .And.Contain("= 9.").And.Contain($"Resolved: {result.Hits}/{count} hits"));
+            if (method == AttackMethod.DualFactor)
+                Assert.That(calculations, Does.Contain("shared pilot die: 6")
+                    .And.Contain("pilot 6 + point die 2 = 8 vs TN 9 → miss"));
+            if (method == AttackMethod.MultipleAttackRolls)
+                Assert.That(calculations, Does.Contain("Point 2 (Standard): 1+1 = 2 vs TN 9 → miss; raw contribution 0"));
             Assert.That(result.Checks, Is.EqualTo(CriticalTrigger.NaturalTwelve));
             Assert.That(result.ChecksAfterAllocation(1, 1), Is.EqualTo(CriticalTrigger.NaturalTwelve | CriticalTrigger.Structure));
             Assert.That(target.Readout.Armor, Is.Zero);
             Assert.That(target.Readout.Structure, Is.Zero);
             Assert.That(target.IsDestroyed, Is.False, "Lethal pending damage permits return fire.");
+        }
+
+        [Test]
+        public void DetailedHistoryRecordsPreventedDamageAndKeepsTheOldEventPayload()
+        {
+            var (turn, attacker, target) = Setup(AttackMethod.Standard, new[] { 5, 5, 4 }, "0*", shield: true);
+            var detail = new List<string>();
+            var original = new List<string>();
+            turn.DetailedHistoryLogged += (_, _, line) => { if (line != null) detail.Add(line); };
+            turn.HistoryLogged += (line, _) => original.Add(line);
+            Assert.That(turn.DeclareAttack(attacker, target), Is.True);
+            Assert.That(turn.FinishCombatSide(attacker.Team), Is.True);
+            Assert.That(turn.CombatResults.Single().TargetDamage, Is.Zero);
+            Assert.That(target.Readout.Armor, Is.EqualTo(1));
+            Assert.That(string.Join("\n", detail), Does.Contain("d6 4 vs 4, passed")
+                .And.Contain("SHLD damage −1: 1 → 0").And.Contain("5+5 = 10 vs TN 9 → hit"));
+            Assert.That(original.Exists(line => line.Contains("SHLD damage −1")), Is.False);
         }
 
         [TestCase(AttackMethod.Standard, 1, 0)]
@@ -253,7 +278,8 @@ namespace AlphaStrike.Battlefield
         }
 
         private static (BattleTurn turn, UnitState attacker, UnitState target) Setup(
-            AttackMethod method, int[] combatDice, string damage = "3", bool mel = false, bool rear = false, int targetElevation = 0)
+            AttackMethod method, int[] combatDice, string damage = "3", bool mel = false, bool rear = false,
+            int targetElevation = 0, bool shield = false)
         {
             var origin = new Hex(4, 4);
             var destination = origin.Neighbor(HexDirection.North);
@@ -263,7 +289,9 @@ namespace AlphaStrike.Battlefield
                 0, 1, 1, mel ? new[] { new AbilityTag("MEL", "") } : null);
             var definition = new UnitDefinition("fixture", "Fixture", 12, profile);
             roster.TryPlace(definition, Team.Allied, origin, HexDirection.North, out var attacker);
-            roster.TryPlace(definition, Team.Enemy, destination, rear ? HexDirection.North : HexDirection.South, out var target);
+            var defender = shield ? new UnitDefinition("shield", "Shield", 12, new UnitProfile("shield", UnitKind.BattleMech,
+                true, 0, 4, 2, 2, "1", "1", "1", 0, 1, 1, new[] { new AbilityTag("SHLD", "") })) : definition;
+            roster.TryPlace(defender, Team.Enemy, destination, rear ? HexDirection.North : HexDirection.South, out var target);
             var turn = combatDice == null ? new BattleTurn(roster, 123u, method: method) :
                 new BattleTurn(roster, new Queue<int>(new[] { 1, 1, 6, 6 }).Dequeue,
                     method: method, combatDie: new Queue<int>(combatDice).Dequeue);

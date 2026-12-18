@@ -114,21 +114,24 @@ namespace AlphaStrike.Battlefield
             (!unit.WindMoveOnly || unit.StationaryThisTurn) &&
             (Wind != 4 || unit.Definition.Profile?.Kind != UnitKind.ConventionalInfantry || unit.EnvironmentSheltered);
 
-        internal int AttackModifier(BattlefieldMap map, UnitState attacker, Hex origin, Hex target, bool weapon)
+        internal int AttackModifier(BattlefieldMap map, UnitState attacker, Hex origin, Hex target, bool weapon) =>
+            AttackModifiers(map, attacker, origin, target, weapon).Total;
+
+        internal EnvironmentAttackFactors AttackModifiers(BattlefieldMap map, UnitState attacker, Hex origin, Hex target, bool weapon)
         {
-            if (!Enabled) return 0;
-            int result = Weather switch
+            if (!Enabled) return default;
+            int weather = Weather switch
             {
                 BattlefieldWeather.Downpour or BattlefieldWeather.Blizzard or BattlefieldWeather.Sand => 2,
                 BattlefieldWeather.Clear => 0,
                 _ => 1
             };
-            if (!Sheltered(attacker, map[origin])) result += Math.Max(0, Wind - 2);
-            if (Light != BattlefieldLight.Daylight && attacker.Definition.Profile?.Kind != UnitKind.BattleMech &&
-                attacker.Definition.Profile?.HasAbility("SRCH") != true && !map.IsIlluminated(target)) result += (int)Light;
-            if (weapon && attacker.Definition.Profile?.Kind != UnitKind.ConventionalInfantry &&
-                (GlobalEmi || zones.Count > 0 && CombatGeometry.AnyOnLine(map, origin, target, EmiAt))) result += 2;
-            return result;
+            int wind = Sheltered(attacker, map[origin]) ? 0 : Math.Max(0, Wind - 2);
+            int darkness = Light != BattlefieldLight.Daylight && attacker.Definition.Profile?.Kind != UnitKind.BattleMech &&
+                attacker.Definition.Profile?.HasAbility("SRCH") != true && !map.IsIlluminated(target) ? (int)Light : 0;
+            int emi = weapon && attacker.Definition.Profile?.Kind != UnitKind.ConventionalInfantry &&
+                (GlobalEmi || zones.Count > 0 && CombatGeometry.AnyOnLine(map, origin, target, EmiAt)) ? 2 : 0;
+            return new EnvironmentAttackFactors(Weather, weather, Wind, wind, Light, darkness, emi);
         }
 
         internal bool Ignite(Hex hex, int turn, bool inferno) => fires.TryAdd(hex, (turn, inferno));
@@ -140,8 +143,8 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
-        internal void AttackTerrain(BattlefieldMap map, Hex hex, int turn, Func<int> die, Action<string> log,
-            bool intentional = false, bool inferno = false, int modifier = 0)
+        internal void AttackTerrain(BattlefieldMap map, Hex hex, int turn, Func<int> die, Action<string, string> log,
+            bool intentional = false, bool inferno = false, int modifier = 0, string modifierSource = "attack")
         {
             if (!Enabled || !map.Contains(hex) || fires.ContainsKey(hex)) return;
             var tile = map[hex];
@@ -152,19 +155,24 @@ namespace AlphaStrike.Battlefield
             };
             if (inferno || number > 0)
             {
-                number += modifier + (Temperature == BattlefieldTemperature.Hot ? -2 : Temperature == BattlefieldTemperature.Cold ? 1 : 0) +
-                    (Atmosphere == BattlefieldAtmosphere.Thin ? 3 : Atmosphere == BattlefieldAtmosphere.Thick ? -2 : Atmosphere == BattlefieldAtmosphere.VeryThick ? -4 : 0) +
-                    (Wind == 4 ? 4 : Math.Max(0, Wind - 1)) +
-                    (Weather is BattlefieldWeather.Downpour or BattlefieldWeather.Blizzard ? 2 :
-                        Weather is BattlefieldWeather.Rain or BattlefieldWeather.Snow or BattlefieldWeather.Sleet ? 1 : 0);
+                int basis = number, temp = Temperature == BattlefieldTemperature.Hot ? -2 : Temperature == BattlefieldTemperature.Cold ? 1 : 0;
+                int air = Atmosphere == BattlefieldAtmosphere.Thin ? 3 : Atmosphere == BattlefieldAtmosphere.Thick ? -2 :
+                    Atmosphere == BattlefieldAtmosphere.VeryThick ? -4 : 0;
+                int wind = Wind == 4 ? 4 : Math.Max(0, Wind - 1);
+                int weather = Weather is BattlefieldWeather.Downpour or BattlefieldWeather.Blizzard ? 2 :
+                    Weather is BattlefieldWeather.Rain or BattlefieldWeather.Snow or BattlefieldWeather.Sleet ? 1 : 0;
+                number += modifier + temp + air + wind + weather;
                 int a = inferno ? 0 : die(), b = inferno ? 0 : die();
                 bool lit = (inferno || a + b >= number) && Ignite(hex, turn, inferno);
-                log($"Fire {hex.ToOffset()}: " + (inferno ? "Inferno auto-ignition" : $"{a}+{b} vs TN {number}") + (lit ? " · ignited." : " · no ignition."));
+                log($"Fire {hex.ToOffset()}: " + (inferno ? "Inferno auto-ignition" : $"{a}+{b} vs TN {number}") + (lit ? " · ignited." : " · no ignition."),
+                    inferno ? "Inferno ignition is automatic; no fire-starting dice consumed." :
+                        $"Fire TN: {tile.TerrainId} {basis}, {Temperature} {temp:+0;-0;0}, {Atmosphere} air {air:+0;-0;0}, " +
+                        $"wind {wind:+0;-0;0}, {Weather} {weather:+0;-0;0}, {modifierSource} {modifier:+0;-0;0} = {number}. Roll total {a + b}.");
                 if (lit) Revision++;
             }
         }
 
-        internal void AdvanceFire(BattlefieldMap map, int turn, Func<int> die, Action<string> log)
+        internal void AdvanceFire(BattlefieldMap map, int turn, Func<int> die, Action<string, string> log)
         {
             if (!Enabled || fires.Count == 0 && smoke.Count == 0) return;
             buffer.Clear();
@@ -178,7 +186,8 @@ namespace AlphaStrike.Battlefield
                     int a = die(), b = die(), wind = Wind == 4 ? 5 : Math.Max(0, Wind - 1);
                     bool dissipated = a + b + wind >= 10;
                     log($"Smoke {hex.ToOffset()}: {a}+{b} + wind {wind} vs TN 10" +
-                        (dissipated ? heavy ? " · thinned." : " · dispersed." : " · persists."));
+                        (dissipated ? heavy ? " · thinned." : " · dispersed." : " · persists."),
+                        $"Dissipation check: {a}+{b}+{wind} = {a + b + wind}, {(dissipated ? "passed" : "failed")}.");
                     if (dissipated && !heavy) { smoke.Remove(hex); continue; }
                     if (dissipated) heavy = false;
                 }
@@ -196,7 +205,8 @@ namespace AlphaStrike.Battlefield
                     for (int offset = -1; offset <= 1; offset++)
                     {
                         var adjoining = hex.Neighbor((HexDirection)(((int)direction + offset + 6) % 6));
-                        if (map.Contains(adjoining)) AttackTerrain(map, adjoining, turn, die, log, intentional: true, modifier: 1);
+                        if (map.Contains(adjoining))
+                            AttackTerrain(map, adjoining, turn, die, log, intentional: true, modifier: 1, modifierSource: "downwind spread");
                     }
                     for (int reach = 1; reach <= Math.Min(3, Wind); reach++)
                     {
@@ -210,7 +220,7 @@ namespace AlphaStrike.Battlefield
                 if (fires[hex].Started < turn)
                 {
                     fires.Remove(hex);
-                    log($"Fire {hex.ToOffset()} burned out.");
+                    log($"Fire {hex.ToOffset()} burned out.", "Fuel duration exhausted; smoke tracked separately.");
                 }
             Revision++;
         }

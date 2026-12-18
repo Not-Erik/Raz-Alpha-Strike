@@ -20,13 +20,14 @@ namespace AlphaStrike.Battlefield
         private readonly HudText recentLog, floatingAttack;
         private int recentLogOffset;
         private readonly List<string> detailedDockLines = new();
-        private int DockLogCount => detailedCombatLog ? detailedDockLines.Count : events.Count;
+        private readonly List<string> compactDockEntries = new();
+        private int DockLogCount => detailedCombatLog ? detailedDockLines.Count : compactDockEntries.Count;
         private bool logExpanded;
         private float recentLogHeight;
         private readonly Button logToggle;
         private readonly RawImage logChevron;
         private readonly HudHint logToggleHint;
-        private const int CombatLogFontSize = 15;
+        private const float CombatLogFontSize = 12.75f;
         private const float TextLineSpacing = 2f;
         internal const float ButtonScale = 0.8f;
         private const float DockMargin = 10;
@@ -226,6 +227,7 @@ namespace AlphaStrike.Battlefield
             pieces = units;
             events.Clear();
             detailedDockLines.Clear();
+            compactDockEntries.Clear();
             recentLogOffset = 0;
             logExpanded = false;
             UpdateLogExpansion();
@@ -245,14 +247,17 @@ namespace AlphaStrike.Battlefield
 
         internal void RecordEvent(string message) => RecordBattleEvent(message, null);
 
-        internal void RecordBattleEvent(string message, AttackResult result) => RecordHistory(CombatHistoryEntry.From(message, result));
+        internal void RecordBattleEvent(string message, AttackResult result, string detail = null) =>
+            RecordHistory(CombatHistoryEntry.From(message, result, detail));
 
         private void RecordHistory(CombatHistoryEntry entry)
         {
             events.Add(entry);
             var lines = entry.Detailed.Split('\n');
             detailedDockLines.AddRange(lines);
-            if (recentLogOffset > 0) recentLogOffset += detailedCombatLog ? lines.Length : 1;
+            if (entry.Compact.Length > 0) compactDockEntries.Add(entry.Compact);
+            if (!detailedCombatLog && entry.Compact.Length == 0) return;
+            if (recentLogOffset > 0) recentLogOffset += detailedCombatLog ? lines.Length : entry.Compact.Length > 0 ? 1 : 0;
             UpdateRecentLog();
             if (open == Drawer.Log) DrawDrawer(keepLogScroll: true);
         }
@@ -510,7 +515,7 @@ namespace AlphaStrike.Battlefield
             string visible = "";
             for (int i = end - 1; i >= 0; i--)
             {
-                string entry = detailedCombatLog ? detailedDockLines[i] : events[i].Compact;
+                string entry = detailedCombatLog ? detailedDockLines[i] : compactDockEntries[i];
                 string candidate = visible.Length == 0 ? entry : entry + "\n" + visible;
                 recentLog.text = candidate;
                 if (visible.Length > 0 && recentLog.preferredHeight > available) break;
@@ -526,6 +531,7 @@ namespace AlphaStrike.Battlefield
             text.lineSpacing = TextLineSpacing;
             text.alignment = TextAlignmentOptions.TopLeft;
             text.enableAutoSizing = false;
+            text.textWrappingMode = TextWrappingModes.Normal;
             text.color = Color.white;
         }
 
@@ -936,8 +942,12 @@ namespace AlphaStrike.Battlefield
                     foreach (var piece in pieces) AddRosterRow(piece);
                     break;
                 case Drawer.Log:
-                    if (events.Count == 0) Paragraph("No movement events yet.");
-                    foreach (var entry in events) Paragraph(HistoryText(entry));
+                    if (DockLogCount == 0) Paragraph("No movement events yet.");
+                    foreach (var entry in events)
+                    {
+                        string history = HistoryText(entry);
+                        if (history.Length > 0) Paragraph(history);
+                    }
                     break;
                 case Drawer.Objectives:
                     Paragraph("No objectives assigned to this prototype battlefield.");

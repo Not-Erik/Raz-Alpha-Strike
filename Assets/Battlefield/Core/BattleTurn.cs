@@ -55,11 +55,16 @@ namespace AlphaStrike.Battlefield
 
         public event Action<string> Logged;
         public event Action<string, AttackResult> HistoryLogged;
+        public event Action<string, AttackResult, string> DetailedHistoryLogged;
 
-        private void Log(string message, AttackResult result = null)
+        private void Log(string message, AttackResult result = null, string detail = null)
         {
-            Logged?.Invoke(message);
-            HistoryLogged?.Invoke(message, result);
+            if (message != null)
+            {
+                Logged?.Invoke(message);
+                HistoryLogged?.Invoke(message, result);
+            }
+            DetailedHistoryLogged?.Invoke(message, result, detail);
         }
         // Resolution subscribers stage effects. Only the End-phase hook applies them.
         public event Action<Team, IReadOnlyList<AttackDeclaration>> ResolveCombatSide;
@@ -90,7 +95,7 @@ namespace AlphaStrike.Battlefield
             AlternateAmmunitionEnabled = alternateAmmunition;
             PilotAbilitiesEnabled = pilotAbilities;
             this.combatDie = combatDie ?? SeededDie(0xCA55A017u);
-            damage = new BattleDamage(criticalDie ?? SeededDie(0x635194E3u), message => Log(message));
+            damage = new BattleDamage(criticalDie ?? SeededDie(0x635194E3u), (message, detail) => Log(message, detail: detail));
             ConfigureBattlefieldSupport(battlefieldSupport, alliedBsp, enemyBsp);
             CombatResults = results.AsReadOnly();
             SprintingEnabled = sprintingEnabled;
@@ -636,7 +641,7 @@ namespace AlphaStrike.Battlefield
                     Log("End • heat step complete.");
                     break;
                 default:
-                    Environment?.AdvanceFire(roster.Map, Number, CombatD6, message => Log(message));
+                    Environment?.AdvanceFire(roster.Map, Number, CombatD6, (message, detail) => Log(message, detail: detail));
                     EndTurn?.Invoke();
                     Number++;
                     Phase = TurnPhase.Initiative;
@@ -663,7 +668,10 @@ namespace AlphaStrike.Battlefield
                 if (result.TargetHeat > 0)
                 {
                     incomingHeat.TryGetValue(attack.Target, out int prior);
-                    incomingHeat[attack.Target] = Math.Min(2, prior + result.TargetHeat);
+                    int total = Math.Min(2, prior + result.TargetHeat);
+                    incomingHeat[attack.Target] = total;
+                    Log(null, detail: $"{BattleDamage.Name(attack.Target)} external heat: {prior} accumulated + {result.TargetHeat} from " +
+                        $"{BattleDamage.Name(attack.Attacker)} = {prior + result.TargetHeat} → {total} (turn cap 2).");
                 }
                 if (attack.Physical.HasValue) continue;
                 fire.TryGetValue(attack.Attacker, out int used);
@@ -688,13 +696,16 @@ namespace AlphaStrike.Battlefield
                 incomingHeat.TryGetValue(unit, out int appliedHeat);
                 heat += appliedHeat + hot + fireHeat;
                 int cold = heat > 0 && !unit.Airborne && Environment is { Enabled: true, Temperature: BattlefieldTemperature.Cold } ? 1 : 0;
-                heat = Math.Min((int)HeatStage.Shutdown, heat - cold);
+                int beforeCap = heat - cold;
+                heat = Math.Min((int)HeatStage.Shutdown, beforeCap);
                 unit.UpdateReadout(unit.Readout.Armor, unit.Readout.Structure, (HeatStage)heat);
                 if (heat != old || overheat > 0 || engine > 0 || appliedHeat > 0 || fireHeat > 0)
                     Log($"{BattleDamage.Name(unit)} heat {old} → {heat} (OV {overheat}, engine {engine}, external {appliedHeat})." +
                         (heat == 4 ? " Shutdown." : old == 4 ? " Restarted." : "") +
                         $"\nCooling {cooling}. External heat is capped at 2 per turn." +
-                        (hot + cold + fireHeat > 0 ? $" Environment heat: hot +{hot}, fire +{fireHeat}, cold −{cold}." : ""));
+                        (hot + cold + fireHeat > 0 ? $" Environment heat: hot +{hot}, fire +{fireHeat}, cold −{cold}." : ""),
+                        detail: $"End heat: start {old}, OV +{overheat}, engine +{engine}, cooling −{cooling}, " +
+                            $"external +{appliedHeat}, hot +{hot}, fire +{fireHeat}, cold −{cold} → {beforeCap} before shutdown cap → {heat}.");
             }
         }
 
@@ -763,7 +774,8 @@ namespace AlphaStrike.Battlefield
                 ? $" | pre-defense damage {result.DamageBeforeDefense} → {result.TargetDamage}" : "";
             if (result.HeatBeforeDefense != result.TargetHeat) defense += $" | pre-defense heat {result.HeatBeforeDefense} → {result.TargetHeat}";
             Log($"{attack.Attacker.Team} {attack.Attacker.Definition.DisplayName} → {target} ({kind}, TN {result.TargetNumber}){shared}\n" +
-                $"{modifiers}\n{string.Join(", ", dice)}{minimal}{flak}{hull}{heat}{ammo} | damage {result.TargetDamage}, self {result.SelfDamage} | checks {result.Checks}{selfChecks}{cover}{defense}{ruleEffects}", result);
+                $"{modifiers}\n{string.Join(", ", dice)}{minimal}{flak}{hull}{heat}{ammo} | damage {result.TargetDamage}, self {result.SelfDamage} | checks {result.Checks}{selfChecks}{cover}{defense}{ruleEffects}",
+                result, string.Join("\n", result.Calculations));
         }
 
         private int CombatD6()

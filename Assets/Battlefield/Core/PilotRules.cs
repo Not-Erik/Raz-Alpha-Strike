@@ -109,17 +109,23 @@ namespace AlphaStrike.Battlefield
 
         internal static int RangeModifier(UnitState attacker, WeaponRange range, bool indirect)
         {
+            var factors = RangeFactors(attacker, range, indirect);
+            return factors.Base + factors.Mastery + factors.Sniper;
+        }
+
+        internal static (int Base, int Mastery, int Sniper) RangeFactors(UnitState attacker, WeaponRange range, bool indirect)
+        {
             int ordinary = range is WeaponRange.Medium or WeaponRange.Long ? (int)range * 2 : 0;
             bool sniper = !indirect && attacker.HasSpa(PilotAbility.Sniper);
             var mastery = range == WeaponRange.Medium ? PilotAbility.RangeMasterMedium : PilotAbility.RangeMasterLong;
             if (range is WeaponRange.Medium or WeaponRange.Long && attacker.HasSpa(mastery))
-                return sniper ? 0 : ordinary - 2;
+                return (ordinary, -2, sniper ? -(ordinary - 2) : 0);
             if (range == WeaponRange.Short && (attacker.HasSpa(PilotAbility.RangeMasterMedium) ||
-                attacker.HasSpa(PilotAbility.RangeMasterLong))) return 2;
-            return sniper ? ordinary / 2 : ordinary;
+                attacker.HasSpa(PilotAbility.RangeMasterLong))) return (ordinary, 2, 0);
+            return (ordinary, 0, sniper ? ordinary / 2 - ordinary : 0);
         }
 
-        internal static int WeaponDamageBonus(UnitState unit, WeaponMode mode, WeaponRange range)
+        internal static (int Sandblaster, int ClusterHitter) WeaponDamageBonuses(UnitState unit, WeaponMode mode, WeaponRange range)
         {
             var profile = unit.Definition.Profile;
             bool Rated(string code) => profile.RangeAbility(code, range).Present;
@@ -127,7 +133,7 @@ namespace AlphaStrike.Battlefield
                 (profile.HasRatedAbility("AC") || profile.HasRatedAbility("FLK") || profile.HasRatedAbility("IATM") ||
                  profile.HasRatedAbility("LRM") || profile.HasRatedAbility("SRM") || profile.HasRatedAbility("TOR"))
                 ? range == WeaponRange.Short ? 2 : 1 : 0;
-            if (!unit.HasSpa(PilotAbility.ClusterHitter) || !unit.StationaryThisTurn) return bonus;
+            if (!unit.HasSpa(PilotAbility.ClusterHitter) || !unit.StationaryThisTurn) return (bonus, 0);
             bool qualifying = mode switch
             {
                 WeaponMode.Direct => Rated("FLK") || Rated("LRM") || Rated("SRM") || Rated("TOR"),
@@ -137,7 +143,7 @@ namespace AlphaStrike.Battlefield
                 WeaponMode.SemiGuidedLrm or WeaponMode.TandemCharge or WeaponMode.Inferno => true,
                 _ => false
             };
-            return bonus + (qualifying ? 1 : 0);
+            return (bonus, qualifying ? 1 : 0);
         }
     }
 }

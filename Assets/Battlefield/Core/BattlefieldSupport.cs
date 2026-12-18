@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace AlphaStrike.Battlefield
@@ -278,7 +278,9 @@ namespace AlphaStrike.Battlefield
                 int first = CombatD6(), second = CombatD6();
                 bool intercepted = first + second >= number;
                 Log($"{side} BSP {SupportRules.Profile(cover.Value).Name}: {first}+{second} vs TN {number} " +
-                    (intercepted ? "intercepted. Offensive support spent without a roll." : "failed to intercept."));
+                    (intercepted ? "intercepted. Offensive support spent without a roll." : "failed to intercept."),
+                    detail: $"{incoming.Shot.Profile.Name}: fixed Air Cover matchup TN {number}; {first}+{second} = {first + second}. " +
+                        (intercepted ? $"Prevents the attack's base {incoming.Shot.Profile.Damage} damage profile." : "Incoming attack proceeds."));
                 if (intercepted) return true;
             }
             else Log($"{side} declined BSP Air Cover.");
@@ -321,14 +323,22 @@ namespace AlphaStrike.Battlefield
                     impact = SupportRules.Offset(impact, (HexDirection)(direction - 1), distance);
                     scatter = $", scatter dice {direction} (direction), {distance} ({distance * 2} inches)";
                 }
-                Log($"{side} BSP {profile.Name}: {first}+{second} vs TN {profile.Number}{scatter}. Impact {impact.ToOffset()}.");
+                Log($"{side} BSP {profile.Name}: {first}+{second} vs TN {profile.Number}{scatter}. Impact {impact.ToOffset()}.",
+                    detail: $"Fixed support TN {profile.Number}; rolled {first + second} → {(hit ? "hit" : "scatter")}. " +
+                        $"Aim {shot.Point.ToOffset()}, impact {impact.ToOffset()}, damage profile {profile.Damage}/{profile.Fringe} (inner/outer).");
                 if (roster.Map.Contains(impact)) ArtilleryImpact?.Invoke(impact, profile.Radius);
                 EnvironmentalBlast(impact, profile.Radius, profile.Damage, profile.Fringe);
                 foreach (var target in roster.Units)
                 {
                     int distance = impact.Distance(target.Position);
-                    if (!SupportTargetEligible(target) || distance > profile.Radius) continue;
+                    if (distance > profile.Radius) continue;
+                    if (!SupportTargetEligible(target))
+                    {
+                        Log(null, detail: $"{BattleDamage.Name(target)} is within the BSP footprint and ineligible for its damage.");
+                        continue;
+                    }
                     int points = distance <= 1 ? profile.Damage : profile.Fringe;
+                    Log(null, detail: $"BSP blast against {BattleDamage.Name(target)}: {distance} hexes from impact → {points} base damage.");
                     DealSupportDamage(shot.Kind, target, points, hit && first == 6 && second == 6, area: true);
                 }
             }
@@ -340,7 +350,9 @@ namespace AlphaStrike.Battlefield
             int first = CombatD6(), second = CombatD6();
             bool hit = first + second >= shot.Profile.Number;
             Log($"BSP {shot.Profile.Name} against {BattleDamage.Name(target)}: {first}+{second} vs TN {shot.Profile.Number}, " +
-                (hit ? "hit." : "miss."));
+                (hit ? "hit." : "miss."),
+                detail: $"Fixed support TN {shot.Profile.Number}; {first}+{second} = {first + second}. " +
+                    $"Base {shot.Profile.Damage} damage on hit → {(hit ? shot.Profile.Damage : 0)} before defenses.");
             if (hit) DealSupportDamage(shot.Kind, target, shot.Profile.Damage, first == 6 && second == 6, area: false);
         }
 

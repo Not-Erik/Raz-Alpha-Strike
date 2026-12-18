@@ -249,7 +249,7 @@ namespace AlphaStrike.Battlefield
             var logText = log.GetComponentInChildren<TMP_Text>();
             Assert.That(logText.text, Does.Contain("initiative").And.Not.Contain("<size="));
             Assert.That(logText.enableAutoSizing, Is.False);
-            Assert.That(logText.fontSize, Is.EqualTo(15));
+            Assert.That(logText.fontSize, Is.EqualTo(12.75f));
             Assert.That(logText.alignment, Is.EqualTo(TextAlignmentOptions.TopLeft));
             var corners = new Vector3[4];
             log.GetWorldCorners(corners);

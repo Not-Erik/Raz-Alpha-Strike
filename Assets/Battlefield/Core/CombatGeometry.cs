@@ -23,6 +23,12 @@ namespace AlphaStrike.Battlefield
         public int Cover { get; }
         public int Water { get; }
         public int EnvironmentModifier { get; private set; }
+        internal EnvironmentAttackFactors EnvironmentFactors { get; private set; }
+        internal int SmokeModifier { get; private set; }
+        internal WeaponAttackFactors Audit { get; private set; }
+        internal (int Base, int Movement, int Activity) SpotterFactors { get; private set; }
+        internal (int Base, int Mastery, int Sniper) RangeFactors { get; private set; }
+        internal (int Sandblaster, int ClusterHitter) PilotBonuses { get; private set; }
         public int Secondary { get; private set; }
         public DamagePotential Damage { get; private set; }
         public DamagePotential FlakRating { get; }
@@ -112,10 +118,15 @@ namespace AlphaStrike.Battlefield
             return copy;
         }
 
-        internal AttackPreview WithEnvironment(int modifier, Hex? coverHex)
+        internal AttackPreview WithAudit(WeaponAttackFactors audit, EnvironmentAttackFactors environment, int smoke, Hex? coverHex,
+            (int Base, int Mastery, int Sniper) range)
         {
             var copy = this;
-            copy.EnvironmentModifier = modifier;
+            copy.Audit = audit;
+            copy.EnvironmentFactors = environment;
+            copy.SmokeModifier = smoke;
+            copy.RangeFactors = range;
+            copy.EnvironmentModifier = environment.Total + smoke;
             copy.CoverHex = coverHex;
             return copy;
         }
@@ -174,7 +185,12 @@ namespace AlphaStrike.Battlefield
         internal AttackPreview WithNetworkRange(UnitState attacker, WeaponRange range)
         {
             var copy = this;
-            if (range < Range) { copy.DistanceModifier = PilotRules.RangeModifier(attacker, range, false); copy.NetworkRange = range; }
+            if (range < Range)
+            {
+                copy.RangeFactors = PilotRules.RangeFactors(attacker, range, false);
+                copy.DistanceModifier = copy.RangeFactors.Base + copy.RangeFactors.Mastery + copy.RangeFactors.Sniper;
+                copy.NetworkRange = range;
+            }
             return copy;
         }
 
@@ -182,15 +198,17 @@ namespace AlphaStrike.Battlefield
         {
             var copy = this;
             copy.Spotter = spotter;
-            copy.IndirectModifier = (obliqueAttacker ? 0 : 1) + (tagged == true ? 0 : CombatGeometry.AttackerMovementModifier(spotter) +
-                (tagged == false || firing && !spotter.HasSpa(PilotAbility.ForwardObserver) ? 1 : 0));
+            copy.SpotterFactors = (obliqueAttacker ? 0 : 1, tagged == true ? 0 : CombatGeometry.AttackerMovementModifier(spotter),
+                tagged == true ? 0 : tagged == false || firing && !spotter.HasSpa(PilotAbility.ForwardObserver) ? 1 : 0);
+            copy.IndirectModifier = copy.SpotterFactors.Base + copy.SpotterFactors.Movement + copy.SpotterFactors.Activity;
             return copy;
         }
 
         internal AttackPreview WithPilotAttack(UnitState attacker)
         {
             var copy = this;
-            copy.PilotDamageBonus = HeatOnly || MagneticPulse || !Damage.Present ? 0 : PilotRules.WeaponDamageBonus(attacker, Mode, Range);
+            copy.PilotBonuses = HeatOnly || MagneticPulse || !Damage.Present ? default : PilotRules.WeaponDamageBonuses(attacker, Mode, Range);
+            copy.PilotDamageBonus = copy.PilotBonuses.Sandblaster + copy.PilotBonuses.ClusterHitter;
             copy.Marksman = attacker.StationaryThisTurn && attacker.HasSpa(PilotAbility.Marksman);
             copy.Sharpshooter = attacker.StationaryThisTurn && attacker.HasSpa(PilotAbility.Sharpshooter);
             copy.obliqueAttacker = attacker.HasSpa(PilotAbility.ObliqueAttacker);
@@ -279,10 +297,21 @@ namespace AlphaStrike.Battlefield
             HeatOnly ? Math.Max(1, heatRollLimit) : Math.Max(1, (PairedAmmunition || Mode == WeaponMode.AcFlechette
                 ? ModifyDamage(AmmunitionRating + BonusDamage) : RawMaximumDamage)
                 - discardedAmmunitionPoints);
-        internal int ModifyDamage(int points)
+        internal int ModifyDamage(int points, Action<string> trace = null)
         {
-            if (HalveDamage && points > 0) points = Math.Max(1, points / 2);
-            return Marksman && points > 0 ? Math.Max(1, points / 2) : points;
+            if (HalveDamage && points > 0)
+            {
+                int next = Math.Max(1, points / 2);
+                trace?.Invoke($"Underwater non-ENE damage: {points} ÷ 2 → {next} (minimum 1).");
+                points = next;
+            }
+            if (Marksman && points > 0)
+            {
+                int next = Math.Max(1, points / 2);
+                trace?.Invoke($"Marksman SPA damage: {points} ÷ 2 → {next} (minimum 1).");
+                points = next;
+            }
+            return points;
         }
 
         public double HitChance(AttackMethod method)
@@ -478,7 +507,8 @@ namespace AlphaStrike.Battlefield
             bool halve = underwater && depth > 0 && !profile.HasAbility("ENE");
             int rear = building ? 0 : RearBonus(unit, attacker.Position);
             var range = RangeOf(distance, underwater);
-            var potential = code == null ? attacker.WeaponDamage(range) : attacker.AbilityDamage(code, range);
+            var printed = code == null ? attacker.Definition.PrintedWeaponDamage(range) : profile.RangeAbility(code, range);
+            var potential = attacker.EffectiveWeaponDamage(printed, out var engineSteps);
             var originalPotential = potential;
             var flak = mode == WeaponMode.Direct && unit?.QualifiesForFlak == true ? attacker.AbilityDamage("FLK", range) : default;
             var heat = mode == WeaponMode.Direct && !building ? attacker.AbilityDamage("HT", range) : default;
@@ -537,12 +567,14 @@ namespace AlphaStrike.Battlefield
             }
             bool heatOnly = !potential.Present && heat.Present && !building;
             if (heatOnly) { flak = default; rear = 0; }
-            int attackModifier = AttackerMovementModifier(attacker);
-            attackModifier += attacker.WeaponAttackPenalty + profile.FireControlPenalty +
-                (profile.HasAbility("SHLD") ? 1 : 0) + (mode == WeaponMode.Rear ? 1 : 0) + ammoModifier;
+            int movement = AttackerMovementModifier(attacker);
+            int shield = profile.HasAbility("SHLD") ? 1 : 0, rearMode = mode == WeaponMode.Rear ? 1 : 0;
+            int attackModifier = movement + attacker.WeaponAttackPenalty + profile.FireControlPenalty + shield + rearMode + ammoModifier;
             int stealth = StealthModifier(targetProfile, range);
-            int targetModifier = building ? -4 : TargetModifier(unit) + stealth;
-            int rangeModifier = PilotRules.RangeModifier(attacker, range, indirect);
+            var targetFactors = building ? new TargetAttackFactors(-4, 0, 0, 0, 0, 0) : ReadTargetFactors(unit);
+            int targetModifier = targetFactors.Total + stealth;
+            var rangeFactors = PilotRules.RangeFactors(attacker, range, indirect);
+            int rangeModifier = rangeFactors.Base + rangeFactors.Mastery + rangeFactors.Sniper;
             int woods = sight.Woods ? 1 : 0, cover = sight.Cover ? 1 : 0, water = underwater ? 1 : 0;
             string reason = sight.BlockedBy ?? ammoRestriction;
             if (reason == null)
@@ -560,7 +592,14 @@ namespace AlphaStrike.Battlefield
                 rangeModifier, woods, cover, water, potential, submerged, rear, halve,
                 partiallySubmerged: depth > 0 && !submerged, coverBuilding: sight.CoverBuilding, airborneTarget: unit?.Airborne == true, flak: flak, stealth: stealth)
                 .WithAbilities(mode, heat, heatOnly, defense)
-                .WithEnvironment(sight.Smoke + (map.Environment?.AttackModifier(map, attacker, attacker.Position, target, weapon: true) ?? 0), sight.CoverHex)
+                .WithAudit(new WeaponAttackFactors(printed, originalPotential, potential, code, ammunition, movement,
+                    (int)attacker.Readout.Heat, attacker.Readout.Received(CriticalKind.FireControl) * 2,
+                    attacker.MagneticPulseActive ? 1 : 0, profile.FireControlPenalty, shield, rearMode, ammoModifier,
+                    attacker.Readout.Received(CriticalKind.Weapon), attacker.Readout.Received(CriticalKind.Engine),
+                    targetFactors, rangeModifier, attacker.HasSpa(PilotAbility.JumpingJack) && attacker.Movement == MovementMode.Jump,
+                    engineSteps),
+                    map.Environment?.AttackModifiers(map, attacker, attacker.Position, target, weapon: true) ?? default, sight.Smoke,
+                    sight.CoverHex, rangeFactors)
                 .WithAmmunition(ammoRating, paired, extraCritical, pulse, ammunition == SpecialMunitions.Flechette && conventionalInfantry);
             if (!targetingOnly) preview = preview.WithPilotAttack(attacker);
             int tolerance = mode switch
@@ -606,8 +645,16 @@ namespace AlphaStrike.Battlefield
             unit.Movement == MovementMode.Jump ? unit.HasSpa(PilotAbility.JumpingJack) ? 1 : 2 :
             unit.Movement == MovementMode.Standstill || !unit.CanMove ? -1 : 0;
 
-        internal static int TargetModifier(UnitState unit) => MovementTargetModifier(unit) + (unit.Airborne ? 1 : 0) +
-            (unit.Definition.Profile?.Kind == UnitKind.BattleArmor ? 1 : 0) + (unit.DroppedThisTurn ? 3 : 0);
+        internal static int TargetModifier(UnitState unit) => ReadTargetFactors(unit).Total;
+
+        internal static TargetAttackFactors ReadTargetFactors(UnitState unit)
+        {
+            bool jump = unit.CanMove && unit.Movement == MovementMode.Jump;
+            int jumpJets = jump ? unit.Definition.Profile.JumpTmmAdjustment : 0;
+            return new TargetAttackFactors(MovementTargetModifier(unit) - (jump ? 1 + jumpJets : 0),
+                jump ? 1 : 0, jumpJets, unit.Airborne ? 1 : 0, unit.Definition.Profile?.Kind == UnitKind.BattleArmor ? 1 : 0,
+                unit.DroppedThisTurn ? 3 : 0);
+        }
 
         private static int StealthModifier(UnitProfile profile, WeaponRange range) =>
             profile?.HasAbility("STL") != true || profile.Kind == UnitKind.ConventionalInfantry ? 0 : range switch

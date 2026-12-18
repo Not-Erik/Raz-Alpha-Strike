@@ -210,3 +210,8 @@ Enabled SPAs and alternate ammunition by default, with independent next-battle t
 
 - Added optional environmental effects with normal conditions on the default maps. Added Storm and Corrosion and Low Gravity and Fire scenarios, an independent fire fixture switch, and terrain-aligned environment and searchlight overlays.
 - Connected verified weather, light, gravity, temperature, wind, smoke, EMI, solid ice and corrosive-pool effects to movement, previews, damage and detailed history. Building CF and advanced terrain mutation are deferred.
+
+### Detailed combat history refinement
+
+- Detailed history records modifier sources, actual attack and effect dice, per-point MAR/Dual-Factor outcomes, intermediate damage, defense and heat calculations, and applied armor, structure and critical changes. Fixed-TN support, artillery, ammunition and environmental rolls include their own calculation sources.
+- The dock and full history use 12.75-point Roboto Regular TMP/SDF text. Compact entries, scrolling and the persistent menu switch remain available.

@@ -10,9 +10,11 @@ namespace AlphaStrike.Battlefield
         private enum Effect { None, Ammo, Engine, FireControl, Movement, Weapon, CrewStunned, CrewKilled, MotiveLoss, MotiveHalf, MotiveStop, Destroy }
         private readonly List<(UnitState Unit, Effect Effect)> pending = new();
         private readonly Func<int> die;
-        private readonly Action<string> log;
+        private readonly Action<string, string> writeLog;
 
-        internal BattleDamage(Func<int> die, Action<string> log) { this.die = die; this.log = log; }
+        internal BattleDamage(Func<int> die, Action<string, string> log) { this.die = die; writeLog = log; }
+
+        private void Log(string summary, string detail = null) => writeLog(summary, detail);
 
         internal void Record(AttackResult result, Func<int> combatDie)
         {
@@ -25,12 +27,14 @@ namespace AlphaStrike.Battlefield
             if (rider != null && !rider.Lethal && result.Hits > 0)
             {
                 int redirect = combatDie();
-                log($"{Name(target)} mechanized passenger check: {redirect}.");
+                Log($"{Name(target)} mechanized passenger check: {redirect}.",
+                    $"MEC/XMEC: d6 {redirect} vs 5 → {(redirect >= 5 ? "redirect damage" : "carrier keeps damage")}.");
                 if (redirect >= 5 && remaining > 0)
                 {
                     int absorbed = Math.Min(remaining, rider.Readout.Armor + rider.Readout.Structure);
                     Allocate(rider, absorbed, CriticalTrigger.None);
                     remaining -= absorbed;
+                    Log(null, $"Mechanized damage split: incoming {result.TargetDamage} − passenger {absorbed} = carrier {remaining}.");
                     if (remaining == 0) checks &= result.TargetHeat > 0 ? CriticalTrigger.AntiMech : CriticalTrigger.None;
                 }
             }
@@ -63,7 +67,7 @@ namespace AlphaStrike.Battlefield
         {
             if (target.Definition.Profile == null || target.Lethal) return;
             var checks = AttackResolution.DamageChecks(target, points, depth, false, die, out var hull);
-            if (hull is { } save) log($"{Name(target)} hazard hull save: {save.First}+{save.Second}.");
+            if (hull is { } save) Log($"{Name(target)} hazard hull save: {save.First}+{save.Second}.");
             Allocate(target, points, checks, depth);
         }
 
@@ -72,6 +76,7 @@ namespace AlphaStrike.Battlefield
             if (points <= 0) return;
             int incoming = points;
             if (artillery) points = ArtilleryDamage(target, incoming);
+            Log(null, $"{(artillery ? "Artillery" : "BSP")} damage to {Name(target)}: {incoming} base → {points} after armor modifiers.");
             var trigger = natural ? CriticalTrigger.NaturalTwelve : CriticalTrigger.None;
             if (target.Definition.Profile.HasAbility("BAR")) trigger |= CriticalTrigger.BarrierArmor;
             if (target.ExternalPassenger is { } rider)
@@ -80,12 +85,14 @@ namespace AlphaStrike.Battlefield
                 else if (!rider.Lethal && combatDie != null)
                 {
                     int redirect = combatDie();
-                    log($"{Name(target)} mechanized passenger check: {redirect}.");
+                    Log($"{Name(target)} mechanized passenger check: {redirect}.",
+                        $"MEC/XMEC: d6 {redirect} vs 5 → {(redirect >= 5 ? "redirect damage" : "carrier keeps damage")}.");
                     if (redirect >= 5)
                     {
                         int redirected = Math.Min(points, rider.Readout.Armor + rider.Readout.Structure);
                         Allocate(rider, redirected, CriticalTrigger.None);
                         points -= redirected;
+                        Log(null, $"Mechanized damage split: passenger {redirected}, carrier {points}.");
                         if (points == 0) trigger = CriticalTrigger.None;
                     }
                 }
@@ -93,23 +100,39 @@ namespace AlphaStrike.Battlefield
             Allocate(target, points, trigger);
         }
 
-        private static int ArtilleryDamage(UnitState target, int damage)
+        private int ArtilleryDamage(UnitState target, int damage)
         {
-            if (target.HasArmorAbility("RCA")) damage = (damage + 1) / 2;
-            if (target.HasArmorAbility("RFA")) damage *= 2;
+            if (target.HasArmorAbility("RCA"))
+            {
+                int reduced = (damage + 1) / 2;
+                Log(null, $"{Name(target)} RCA artillery damage: {damage} ÷ 2 rounded up → {reduced}.");
+                damage = reduced;
+            }
+            if (target.HasArmorAbility("RFA"))
+            {
+                Log(null, $"{Name(target)} RFA artillery damage: {damage} × 2 → {damage * 2}.");
+                damage *= 2;
+            }
             return damage;
         }
 
         private void Allocate(UnitState unit, int damage, CriticalTrigger checks, int depth = 0, bool reengineered = false)
         {
-            if (unit?.Definition.Profile == null || unit.IsDestroyed || unit.Lethal) return;
+            if (unit?.Definition.Profile == null) return;
+            if (unit.IsDestroyed || unit.Lethal)
+            {
+                if (damage > 0) Log(null, $"{Name(unit)} cannot receive {damage} more damage: already has lethal damage.");
+                return;
+            }
             var before = unit.Readout;
             int armor = Math.Min(before.Armor, damage);
             int structure = Math.Min(before.Structure, damage - armor);
             if (damage > 0)
             {
                 unit.UpdateReadout(before.Armor - armor, before.Structure - structure);
-                log($"{Name(unit)} takes {damage}: {armor} armor, {structure} structure.");
+                Log($"{Name(unit)} takes {damage}: {armor} armor, {structure} structure.",
+                    $"{Name(unit)} allocation: armor {before.Armor} − {armor} = {unit.Readout.Armor}; " +
+                    $"structure {before.Structure} − {structure} = {unit.Readout.Structure}; excess {damage - armor - structure}.");
             }
             if (unit.Definition.Profile.IsInfantry) checks = CriticalTrigger.None;
             else if (structure > 0 && !unit.Lethal) checks |= CriticalTrigger.Structure;
@@ -119,7 +142,10 @@ namespace AlphaStrike.Battlefield
                 if ((checks & trigger) != 0) QueueCritical(unit, trigger.ToString(), reengineered);
             if (damage > 0 && !unit.Lethal && unit.Definition.Profile.IsVehicle) QueueMotive(unit);
             if (unit.Lethal || (depth >= 2 && damage > 0 && unit.Readout.Armor == 0))
+            {
                 pending.Add((unit, Effect.Destroy));
+                Log(null, $"{Name(unit)} destruction queued: {(unit.Lethal ? "structure depleted" : "submerged and armor depleted")}.");
+            }
         }
 
         private void QueueCritical(UnitState unit, string trigger, bool reengineered)
@@ -127,7 +153,7 @@ namespace AlphaStrike.Battlefield
             if (!unit.ArmoredComponentsSpent && unit.Definition.Profile.HasAbility("ARM"))
             {
                 unit.ArmoredComponentsSpent = true;
-                log($"{Name(unit)} ARM absorbs the {trigger} critical check.");
+                Log($"{Name(unit)} ARM absorbs the {trigger} critical check.");
                 return;
             }
             pending.Add((unit, Roll(unit, trigger, reengineered)));
@@ -137,8 +163,9 @@ namespace AlphaStrike.Battlefield
         private void QueueMotive(UnitState unit)
         {
             var profile = unit.Definition.Profile;
-            int modifier = (profile.IsVtol ? 2 : profile.Motive is GroundMotive.Wheeled or GroundMotive.Hover ? 1 : 0) -
-                (profile.HasAbility("ARS") ? 1 : 0);
+            int motive = profile.IsVtol ? 2 : profile.Motive is GroundMotive.Wheeled or GroundMotive.Hover ? 1 : 0;
+            int ars = profile.HasAbility("ARS") ? -1 : 0;
+            int modifier = motive + ars;
             int first = die(), second = die();
             var effect = (first + second + modifier) switch
             {
@@ -147,15 +174,17 @@ namespace AlphaStrike.Battlefield
                 9 or 10 => Effect.MotiveLoss,
                 _ => Effect.None
             };
-            log($"{Name(unit)} motive check: {first}+{second} ({modifier:+0;-0;0}) → {effect}.");
+            Log($"{Name(unit)} motive check: {first}+{second} ({modifier:+0;-0;0}) → {effect}.",
+                $"Motive total: {first}+{second}, motive type {motive:+0;-0;0}, ARS {ars:+0;-0;0} = {first + second + modifier}. Effect: {effect}.");
             pending.Add((unit, effect));
         }
 
         private Effect Roll(UnitState unit, string trigger, bool reengineered = false)
         {
             int first = die(), second = die();
-            int modifier = (unit.HasArmorAbility("IRA") ? 1 : 0) -
-                (unit.Definition.Profile.HasAbility("CR") ? reengineered ? 1 : 2 : 0);
+            int ira = unit.HasArmorAbility("IRA") ? 1 : 0;
+            int cr = unit.Definition.Profile.HasAbility("CR") ? reengineered ? -1 : -2 : 0;
+            int modifier = ira + cr;
             int total = first + second + modifier;
             var effect = unit.Definition.Profile.IsVehicle ? total switch
             {
@@ -167,7 +196,8 @@ namespace AlphaStrike.Battlefield
                 6 or 8 => Effect.Weapon, 7 => Effect.Movement, 12 => Effect.Destroy, _ => Effect.None
             };
             if (total > 12) effect = Effect.Engine;
-            log($"{Name(unit)} critical ({trigger}, {modifier:+0;-0;0}): {first}+{second} → {effect}.");
+            Log($"{Name(unit)} critical ({trigger}, {modifier:+0;-0;0}): {first}+{second} → {effect}.",
+                $"Critical table: {first}+{second}, IRA {ira:+0;-0;0}, CR{(reengineered ? " vs REL" : "")} {cr:+0;-0;0} = {total}. Effect: {effect}.");
             return effect;
         }
 
@@ -180,7 +210,9 @@ namespace AlphaStrike.Battlefield
                 if (!unit.IsDestroyed && !unit.Lethal && entry.Effect is Effect.MotiveLoss or Effect.MotiveHalf or Effect.MotiveStop)
                 {
                     bool wasMobile = unit.PermanentGroundMove > 0;
+                    int move = unit.GroundMove, tmm = unit.GroundTmm;
                     unit.ApplyMotiveHit(entry.Effect == Effect.MotiveStop ? 12 : entry.Effect == Effect.MotiveHalf ? 11 : 9);
+                    Log(null, $"{Name(unit)} {entry.Effect} applied: MV {move} → {unit.GroundMove}, TMM {tmm} → {unit.GroundTmm}.");
                     if (wasMobile && unit.PermanentGroundMove == 0)
                     {
                         if (unit.Airborne)
@@ -212,7 +244,7 @@ namespace AlphaStrike.Battlefield
                 if (armor > 0 && repair > 0 && armor < unit.MaxArmor)
                 {
                     unit.UpdateReadout(Math.Min(unit.MaxArmor, armor + repair), unit.Readout.Structure);
-                    log($"{Name(unit)} HarJel restores {unit.Readout.Armor - armor} armor.");
+                    Log($"{Name(unit)} HarJel restores {unit.Readout.Armor - armor} armor.");
                 }
             }
         }
@@ -220,7 +252,7 @@ namespace AlphaStrike.Battlefield
         internal void Crash(UnitState unit)
         {
             unit.Crash();
-            log($"{Name(unit)} crashes and is immobilized.");
+            Log($"{Name(unit)} crashes and is immobilized.");
             ExtraDamage(unit, "VTOL crash", true, barrierCheck: unit.Definition.Profile.HasAbility("BAR"));
         }
 
@@ -233,20 +265,25 @@ namespace AlphaStrike.Battlefield
                     TransportRules.EmergencyExit(roster, unit, passenger) is { } destination)
                 {
                     roster.Disembark(passenger, destination, unit.Airborne);
-                    log($"{Name(passenger)} evacuates the destroyed carrier.");
+                    Log($"{Name(passenger)} evacuates the destroyed carrier.");
                     passengerChanged(passenger);
                     continue;
                 }
                 passenger.Destroy();
                 Remove(roster, passenger, removed, passengerChanged);
             }
-            log($"{Name(unit)} destroyed.");
+            Log($"{Name(unit)} destroyed.");
             removed(unit);
         }
 
         private void ApplyEffect(UnitState unit, Effect effect)
         {
-            if (unit.IsDestroyed || effect == Effect.None) return;
+            if (effect == Effect.None) return;
+            if (unit.IsDestroyed)
+            {
+                Log(null, $"{Name(unit)}: queued {effect} has no effect on a destroyed unit.");
+                return;
+            }
             if (effect is Effect.Destroy or Effect.CrewKilled || (effect == Effect.Engine && unit.Readout.Received(CriticalKind.Engine) >= 1))
             {
                 if (effect == Effect.Engine)
@@ -254,18 +291,23 @@ namespace AlphaStrike.Battlefield
                 unit.Destroy();
                 return;
             }
-            if (unit.Lethal) return;
+            if (unit.Lethal)
+            {
+                Log(null, $"{Name(unit)}: queued {effect} has no effect once structure is depleted.");
+                return;
+            }
             if (effect == Effect.CrewStunned)
             {
                 unit.StunCrew();
-                log($"{Name(unit)} crew will be stunned next turn.");
+                Log($"{Name(unit)} crew will be stunned next turn.");
                 return;
             }
             if (effect == Effect.Ammo)
             {
                 var profile = unit.Definition.Profile;
                 if (CombatGeometry.HasAbility(profile, "ENE") || CombatGeometry.HasAbility(profile, "CASEII"))
-                    log($"{Name(unit)} ignores the ammo hit.");
+                    Log($"{Name(unit)} ignores the ammo hit.",
+                        $"{(CombatGeometry.HasAbility(profile, "ENE") ? "ENE" : "CASEII")} prevents ammunition damage.");
                 else if (CombatGeometry.HasAbility(profile, "CASE")) ExtraDamage(unit, "CASE", true);
                 else unit.Destroy();
                 return;
@@ -281,8 +323,11 @@ namespace AlphaStrike.Battlefield
                 Effect.Engine => CriticalKind.Engine, Effect.FireControl => CriticalKind.FireControl,
                 Effect.Movement => CriticalKind.Movement, _ => CriticalKind.Weapon
             };
+            int count = unit.Readout.Received(kind);
+            int move = unit.GroundMove, jump = unit.JumpMove, tmm = unit.GroundTmm;
             unit.UpdateReadout(unit.Readout.Armor, unit.Readout.Structure, critical: kind);
-            log($"{Name(unit)} suffers {kind} critical.");
+            Log($"{Name(unit)} suffers {kind} critical.",
+                $"{kind} count {count} → {unit.Readout.Received(kind)}. MV {move} → {unit.GroundMove}, jump {jump} → {unit.JumpMove}, TMM {tmm} → {unit.GroundTmm}.");
         }
 
         private static bool HasWeapon(UnitState unit)
@@ -298,7 +343,8 @@ namespace AlphaStrike.Battlefield
         private void ExtraDamage(UnitState unit, string source, bool checkStructure, bool barrierCheck = false)
         {
             var hp = unit.Readout;
-            log($"{Name(unit)} takes one extra damage ({source}).");
+            Log($"{Name(unit)} takes one extra damage ({source}).",
+                $"Armor {hp.Armor} → {Math.Max(0, hp.Armor - 1)}, structure {hp.Structure} → {Math.Max(0, hp.Structure - (hp.Armor > 0 ? 0 : 1))}.");
             if (hp.Armor > 0)
             {
                 unit.UpdateReadout(hp.Armor - 1, hp.Structure);

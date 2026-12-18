@@ -219,7 +219,7 @@ namespace AlphaStrike.Battlefield
             units.Turn.SupportMinefieldsChanged += DrawBspMines;
             DrawBspMines();
             hud.SetRoster(units.Visuals);
-            units.Turn.HistoryLogged += hud.RecordBattleEvent;
+            units.Turn.DetailedHistoryLogged += hud.RecordBattleEvent;
             combatFeedback.Clear();
             units.SetHeatPlayback(animation.Speed);
             units.Turn.AttackResolved += result => combatFeedback.Play(result, units.Find(result.Declaration.Target),

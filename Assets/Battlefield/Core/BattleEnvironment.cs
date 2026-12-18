@@ -128,7 +128,7 @@ namespace AlphaStrike.Battlefield
                 if (damagePoints >= 4 && conditions.Extinguish(cell))
                     Log($"Blast extinguished fire at {cell.ToOffset()}.");
                 else if (damagePoints > 0)
-                    conditions.AttackTerrain(map, cell, Number, CombatD6, message => Log(message));
+                    conditions.AttackTerrain(map, cell, Number, CombatD6, (message, detail) => Log(message, detail: detail));
             }
         }
 
@@ -138,14 +138,15 @@ namespace AlphaStrike.Battlefield
                 result.Declaration.Target is not { } target || target.Airborne) return;
             var shot = result.Declaration.Weapon;
             if (shot.Mode == WeaponMode.Inferno && result.Hits > 0 && !shot.SubmergedTarget)
-                conditions.AttackTerrain(roster.Map, target.Position, Number, CombatD6, message => Log(message), inferno: true);
+                conditions.AttackTerrain(roster.Map, target.Position, Number, CombatD6, (message, detail) => Log(message, detail: detail), inferno: true);
             if (shot.CoverHex is not { } cover) return;
             foreach (var roll in result.Rolls)
             {
                 if (roll.Hit || roll.TargetNumber - roll.First - roll.Second is not (1 or 2)) continue;
-                int modifier = (shot.Mode is WeaponMode.Indirect or WeaponMode.SemiGuidedIndirect ? 1 : 0) -
-                    (shot.HeatRating.Present ? 2 : 0);
-                conditions.AttackTerrain(roster.Map, cover, Number, CombatD6, message => Log(message), modifier: modifier);
+                int indirect = shot.Mode is WeaponMode.Indirect or WeaponMode.SemiGuidedIndirect ? 1 : 0;
+                int ht = shot.HeatRating.Present ? -2 : 0;
+                conditions.AttackTerrain(roster.Map, cover, Number, CombatD6, (message, detail) => Log(message, detail: detail),
+                    modifier: indirect + ht, modifierSource: $"weapon (IF {indirect:+0;-0;0}, HT {ht:+0;-0;0})");
                 break;
             }
         }

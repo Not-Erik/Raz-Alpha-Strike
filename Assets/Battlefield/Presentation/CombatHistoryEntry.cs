@@ -18,9 +18,11 @@ namespace AlphaStrike.Battlefield
             Compact = compact;
         }
 
-        internal static CombatHistoryEntry From(string full, AttackResult attack)
+        internal static CombatHistoryEntry From(string summary, AttackResult attack, string detail)
         {
-            if (attack == null) return new CombatHistoryEntry(full, CompactEvent(full));
+            if (summary == null) return new CombatHistoryEntry(detail, "");
+            string full = detail == null ? summary : summary + "\n" + detail;
+            if (attack == null) return new CombatHistoryEntry(full, CompactEvent(summary));
             var declaration = attack.Declaration;
             string attacker = declaration.Attacker.Definition.DisplayName;
             string target = declaration.Target?.Definition.DisplayName ?? declaration.Building?.ToOffset().ToString();

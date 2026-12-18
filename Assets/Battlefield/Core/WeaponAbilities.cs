@@ -71,30 +71,46 @@ namespace AlphaStrike.Battlefield
 
         internal bool ChangesDamage => Ballistic || Reactive || Reflective || Shield || Missile;
 
-        internal (int Damage, int Heat) Resolve(int damage, int nearFlak, int heat)
+        internal (int Damage, int Heat) Resolve(int damage, int nearFlak, int heat, Action<string> trace = null)
         {
-            if (FireResistant) heat = 0;
-            if (Reflective && heat > 0) heat = Math.Max(1, heat / 2);
+            if (FireResistant) heat = Step(heat, 0, "FR heat immunity", trace);
+            if (Reflective && heat > 0) heat = Step(heat, Math.Max(1, heat / 2), "RFA heat halved (minimum 1)", trace);
             bool heatAttack = heat > 0;
-            if (Reactive) nearFlak = HalfUp(nearFlak);
+            if (Reactive) nearFlak = Step(nearFlak, HalfUp(nearFlak), "RCA FLK damage halved (round up)", trace);
             int total = damage + nearFlak;
-            if (Ballistic) total = HalfUp(total);
-            if (Reflective && Energy && total > 0) total = Math.Max(1, total / 2);
+            trace?.Invoke($"Damage pool: {damage} ordinary + {nearFlak} FLK = {total}.");
+            if (Ballistic) total = Step(total, HalfUp(total), "BRA ballistic damage halved (round up)", trace);
+            if (Reflective && Energy && total > 0)
+                total = Step(total, Math.Max(1, total / 2), "RFA energy damage halved (minimum 1)", trace);
             // The HT component of a successful standard attack is separate from its regular damage.
-            if (!HeatScale) { total += heat; heat = 0; }
-            if (Reflective && !Energy && total > 0 && damage + nearFlak > 0) total = Math.Max(1, total - 1);
-            if (Missile && total > 0) total = Math.Max(1, total - 1);
-            if (Shield && !heatAttack) total = Math.Max(0, total - 1);
+            if (!HeatScale)
+            {
+                if (heat > 0) total = Step(total, total + heat, $"HT converted to {heat} damage (target has no heat scale)", trace);
+                heat = 0;
+            }
+            if (Reflective && !Energy && total > 0 && damage + nearFlak > 0)
+                total = Step(total, Math.Max(1, total - 1), "RFA non-energy damage −1 (minimum 1)", trace);
+            if (Missile && total > 0) total = Step(total, Math.Max(1, total - 1), "AMS damage −1 (minimum 1)", trace);
+            if (Shield && !heatAttack) total = Step(total, Math.Max(0, total - 1), "SHLD damage −1", trace);
             return (total, heat);
         }
 
-        internal static int Physical(UnitState target, int damage, bool selfDfa = false, bool otherSelf = false)
+        private static int Step(int before, int after, string source, Action<string> trace)
         {
-            if (damage == 0) return 0;
-            if (target.HasArmorAbility("RFA") && !selfDfa && !otherSelf) damage *= 2;
-            if (target.HasArmorAbility("IRA") && !otherSelf) damage = Math.Max(1, damage - 1);
-            if (target.Definition.Profile.HasAbility("SHLD") && !selfDfa && !otherSelf) damage = Math.Max(0, damage - 1);
-            return damage;
+            trace?.Invoke($"{source}: {before} → {after}.");
+            return after;
+        }
+
+        internal static int Physical(UnitState target, int damage, bool selfDfa = false, bool otherSelf = false)
+            => Physical(target, damage, out _, selfDfa, otherSelf);
+
+        internal static int Physical(UnitState target, int damage, out PhysicalDefenseSteps steps, bool selfDfa = false, bool otherSelf = false)
+        {
+            int reflective = damage != 0 && target.HasArmorAbility("RFA") && !selfDfa && !otherSelf ? damage * 2 : damage;
+            int impact = damage != 0 && target.HasArmorAbility("IRA") && !otherSelf ? Math.Max(1, reflective - 1) : reflective;
+            int shield = damage != 0 && target.Definition.Profile.HasAbility("SHLD") && !selfDfa && !otherSelf ? Math.Max(0, impact - 1) : impact;
+            steps = new PhysicalDefenseSteps(damage, reflective, impact, shield);
+            return shield;
         }
 
         private static int HalfUp(int points) => points / 2 + points % 2;

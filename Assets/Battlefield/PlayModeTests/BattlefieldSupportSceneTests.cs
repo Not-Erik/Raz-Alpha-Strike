@@ -63,11 +63,28 @@ namespace AlphaStrike.Battlefield
             {
                 PlayerPrefs.DeleteKey(key);
                 yield return SceneManager.LoadSceneAsync("Battlefield");
+                var view = Object.FindAnyObjectByType<BattlefieldView>();
+                view.Hud.RecordBattleEvent("Recorded attack", null, "Intermediate calculation");
+                view.Hud.RecordBattleEvent(null, null, "Detailed-only result");
+                Click("Toggle combat log");
+                var dock = GameObject.Find("Recent combat log");
+                var rect = (RectTransform)dock.transform;
+                var size = rect.sizeDelta;
+                var recent = dock.GetComponentInChildren<TMP_Text>();
+                Assert.That(recent.fontSize, Is.EqualTo(12.75f));
+                Assert.That(recent.text, Does.Contain("Detailed-only result"));
                 Click("Menu");
                 Assert.That(Caption("Detailed combat log"), Does.Contain("on"));
                 Click("Detailed combat log");
                 Assert.That(Caption("Detailed combat log"), Does.Contain("off"));
                 Assert.That(PlayerPrefs.GetInt(key), Is.Zero);
+                Assert.That(rect.sizeDelta, Is.EqualTo(size));
+                Assert.That(recent.fontSize, Is.EqualTo(12.75f));
+                Assert.That(recent.text, Does.Contain("Recorded attack").And.Not.Contain("Detailed-only result"));
+                Click("Log");
+                var entries = Object.FindObjectsByType<TMP_Text>().Where(text => text.name == "Entry").ToArray();
+                Assert.That(entries.Any(text => text.text == "Recorded attack" && text.fontSize == 12.75f), Is.True);
+                Assert.That(entries.Any(text => text.text.Contains("Intermediate calculation")), Is.False);
 
                 yield return SceneManager.LoadSceneAsync("Battlefield");
                 Click("Menu");
