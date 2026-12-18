@@ -229,3 +229,7 @@ Added shared-CF elevated spans, ground and rooftop access, below-deck clearance,
 ## 2026-12-18 - Phase 2F.5 street and bridge art
 
 Added a private STL import workflow for 13 reusable street patterns, a shared stylized paint texture, terrain-backed street tops, cropped bridge meshes, and a street catalog scenario. River and urban spans use the same connector geometry and retain their bridge rules. Licensed redistribution remains unverified, so the adapted meshes are local and the tracked project includes native fallbacks.
+
+## 2026-12-18 - Dedicated street and bridge showcases
+
+Added three selectable street, water bridge and urban bridge showcases with the private imported kit, playable opposing units and independent menu rows. Fixed overlapping rows for the earlier street and bridge fixtures.

@@ -29,11 +29,12 @@ namespace AlphaStrike.Battlefield
         {
             streetLayout.Clear();
             streetRenderers.Clear();
-            if (fixture == BattlefieldFixture.Streets)
+            if (fixture is BattlefieldFixture.Streets or BattlefieldFixture.StreetShowcase)
                 for (int i = 0; i < StreetTiles.Variants.Count; i++)
                 {
                     var hex = Hex.FromOffset(3 + 4 * (i % 5), 4 + 4 * (i / 5));
                     int ports = StreetTiles.Variants[i];
+                    if (fixture == BattlefieldFixture.StreetShowcase) ports = StreetTiles.Rotate(ports, i % 6);
                     AddStreet(hex, ports, map[hex].SurfaceElevation);
                     for (int side = 0; side < 6; side++)
                         if ((ports & (1 << side)) != 0)

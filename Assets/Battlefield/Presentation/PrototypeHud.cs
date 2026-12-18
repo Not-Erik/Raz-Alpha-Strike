@@ -961,6 +961,12 @@ namespace AlphaStrike.Battlefield
                     drawerCursor += touch + 4;
                     AddButton("Log", "Log", () => SetDrawer(Drawer.Log));
                     drawerCursor += touch + 4;
+                    if (showStreetShowcase != null)
+                    {
+                        AddScenario("Street showcase", showStreetShowcase);
+                        AddScenario("Water bridge showcase", showWaterShowcase);
+                        AddScenario("Urban bridge showcase", showUrbanShowcase);
+                    }
                     AddButton("Decrease UI scale", "UI −", () => ChangeScale(-HudScaleStep), 0, 0.48f);
                     AddButton("Increase UI scale", $"UI +   {userScale * 100:0.#}%", () => ChangeScale(HudScaleStep), 0.5f, 0.5f);
                     drawerCursor += touch + 4;
@@ -1012,14 +1018,13 @@ namespace AlphaStrike.Battlefield
                         drawerCursor += touch + 4;
                     }
                     Paragraph("Test maps");
-                    if (showStreets != null)
-                AddButton("Street tiles scenario", "Street tiles scenario", () => { showStreets(); SetDrawer(Drawer.None); });
-            if (showRiver != null)
-            {
-                AddButton("River crossing scenario", "River crossing scenario", () => { showRiver(); SetDrawer(Drawer.None); });
-                AddButton("Urban overpass scenario", "Urban overpass scenario", () => { showOverpass(); SetDrawer(Drawer.None); });
-            }
-            if (showUrban != null)
+                    if (showStreets != null) AddScenario("Street tiles scenario", showStreets);
+                    if (showRiver != null)
+                    {
+                        AddScenario("River crossing scenario", showRiver);
+                        AddScenario("Urban overpass scenario", showOverpass);
+                    }
+                    if (showUrban != null)
                     {
                         AddButton("Urban combat scenario", "Urban combat scenario", () => { showUrban(); SetDrawer(Drawer.None); });
                         drawerCursor += touch + 4;
@@ -1110,6 +1115,12 @@ namespace AlphaStrike.Battlefield
             text.color = unit == card.State ? Amber : HudWidgets.Ink;
             if (unit.Carrier != null) button.interactable = false;
             else AddButton("Focus " + key, "Focus", () => { select(piece); focus(piece); }, 0.72f, 0.28f);
+            drawerCursor += touch + 4;
+        }
+
+        private void AddScenario(string name, Action openScenario)
+        {
+            AddButton(name, name, () => { openScenario(); SetDrawer(Drawer.None); });
             drawerCursor += touch + 4;
         }
 

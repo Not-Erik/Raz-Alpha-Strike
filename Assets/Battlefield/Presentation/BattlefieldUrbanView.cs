@@ -19,12 +19,16 @@ namespace AlphaStrike.Battlefield
                 if (movement.Active && !animation.Busy) movement.SetBuildingLevel(level);
             });
 
-        private BattlefieldMap UrbanFixture(bool fire, bool overpass = false)
+        private BattlefieldMap UrbanFixture(bool fire, bool overpass = false, bool showcase = false)
         {
             var conditions = new BattlefieldEnvironment(nextEnvironmentEnabled,
                 wind: fire ? 1 : 0, windDirection: fire ? HexDirection.SouthEast : null, fireRules: fire && nextFireEnabled);
             var battlefield = BattlefieldMap.Create(MapSize.Standard, hex =>
-                new Tile("clear", overpass && hex.ToOffset() is (6, 6) or (10, 6) ? 1 : 0), conditions);
+            {
+                var point = hex.ToOffset();
+                bool ramp = overpass && point is (6, 6) or (10, 6) || showcase && point is (15, 5) or (20, 5);
+                return new Tile(showcase && point is (17, 5) or (18, 5) ? "rough" : "clear", ramp ? 1 : 0);
+            }, conditions);
             void Building(string name, BuildingKind kind, int height, Hex[] cells, int? cf = null, bool wall = false)
                 => battlefield.AddBuilding(new BattlefieldBuilding(name, kind, height, cells, cf, wall));
             Hex At(int x, int y) => Hex.FromOffset(x, y);
@@ -35,6 +39,10 @@ namespace AlphaStrike.Battlefield
             Building("Command post", BuildingKind.Hardened, 4, new[] { At(12, 10), At(12, 11) });
             Building("Bunker", BuildingKind.HeavyCastle, 4, new[] { At(16, 12), At(16, 13) });
             if (overpass) AddUrbanBridges(battlefield);
+            if (showcase)
+                battlefield.AddBridge(new BattlefieldBridge("North elevated road", 7, 2,
+                    new[] { At(16, 5), At(17, 5), At(18, 5), At(19, 5), At(18, 6) },
+                    new BridgeAccess(At(16, 5), At(15, 5)), new BridgeAccess(At(19, 5), At(20, 5))));
             if (conditions.FireRules) conditions.AddZone(At(7, 9), EnvironmentalHex.Fire);
             return battlefield;
         }

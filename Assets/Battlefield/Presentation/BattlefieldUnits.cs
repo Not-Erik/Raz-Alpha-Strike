@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase }
 
     internal sealed class BattlefieldUnits
     {
@@ -84,6 +84,12 @@ namespace AlphaStrike.Battlefield
                 return;
             }
 
+            if (fixture is BattlefieldFixture.StreetShowcase or BattlefieldFixture.WaterBridgeShowcase or BattlefieldFixture.UrbanBridgeShowcase)
+            {
+                PlaceShowcaseUnits(map, elevationStep, fixture);
+                return;
+            }
+
             if (fixture is not (BattlefieldFixture.Regular or BattlefieldFixture.Streets))
             {
                 var atlasStart = fixture switch
@@ -136,6 +142,30 @@ namespace AlphaStrike.Battlefield
             {
                 // Keep the camera and distribution fixed across all benchmark runs.
                 Place(4 + 2 * (i % 20), 2 + 3 * (i / 20), i, map, elevationStep);
+            }
+        }
+
+        private void PlaceShowcaseUnits(BattlefieldMap map, float step, BattlefieldFixture fixture)
+        {
+            switch (fixture)
+            {
+                case BattlefieldFixture.StreetShowcase:
+                    Place(10, 7, 0, map, step, HexDirection.NorthEast);
+                    Place(16, 7, 3, map, step, HexDirection.NorthWest);
+                    break;
+                case BattlefieldFixture.WaterBridgeShowcase:
+                    Place(11, 6, 0, map, step, HexDirection.NorthEast);
+                    Place(17, 6, 3, map, step, HexDirection.NorthWest);
+                    Place(11, 9, 4, map, step, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeHover"));
+                    Place(17, 11, 5, map, step, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeTracked"));
+                    break;
+                case BattlefieldFixture.UrbanBridgeShowcase:
+                    Place(6, 7, 0, map, step, HexDirection.NorthEast);
+                    Place(10, 7, 3, map, step, HexDirection.NorthWest);
+                    Place(8, 8, 4, map, step, definition: PrototypeUnitData.Load("PrototypeBattleArmor"));
+                    Place(15, 5, 6, map, step, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeTracked"));
+                    Place(20, 5, 7, map, step, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeWheeled"));
+                    break;
             }
         }
 

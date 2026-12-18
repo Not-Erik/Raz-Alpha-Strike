@@ -104,6 +104,10 @@ namespace AlphaStrike.Battlefield
             ConfigureUrban();
             ConfigureBridges();
             hud.ConfigureStreets(ShowStreetFixture);
+            hud.ConfigureShowcases(
+                () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.StreetShowcase),
+                () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.WaterBridgeShowcase),
+                () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.UrbanBridgeShowcase));
             hud.ConfigureBattleEnd(() => ShowMap(currentSize, 0, scenario: fixture));
             hud.ConfigureMixedFixtures(ShowGroundFixture, () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.AirSupport));
             hud.ConfigureAlternateAmmunition(() => nextAlternateAmmunition,
@@ -186,7 +190,9 @@ namespace AlphaStrike.Battlefield
                 BattlefieldFixture.Storm or BattlefieldFixture.LowGravity => EnvironmentalFixture(scenario),
                 BattlefieldFixture.Urban or BattlefieldFixture.UrbanFire => UrbanFixture(scenario == BattlefieldFixture.UrbanFire),
                 BattlefieldFixture.RiverBridges => BridgeFixture(),
-                BattlefieldFixture.Streets => StreetFixture(normal),
+                BattlefieldFixture.Streets or BattlefieldFixture.StreetShowcase => StreetFixture(normal),
+                BattlefieldFixture.WaterBridgeShowcase => WaterBridgeShowcase(normal),
+                BattlefieldFixture.UrbanBridgeShowcase => UrbanFixture(false, overpass: true, showcase: true),
                 BattlefieldFixture.UrbanOverpass => UrbanFixture(false, overpass: true),
                 _ => BattlefieldMap.CreateGroundFixture(normal)
             };

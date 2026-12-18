@@ -39,6 +39,25 @@ namespace AlphaStrike.Battlefield
             return field;
         }
 
+        private static BattlefieldMap WaterBridgeShowcase(BattlefieldEnvironment environment)
+        {
+            var field = BattlefieldMap.Create(MapSize.Standard, hex =>
+            {
+                var (column, row) = hex.ToOffset();
+                if (column is < 12 or > 16 || row is < 2 or > 13) return new Tile("clear", 0);
+                int depth = row <= 4 ? column - 12 : column switch { 12 => 1, 13 => 3, 14 => 6, 15 => 11, _ => 16 };
+                return new Tile("water", -depth);
+            }, environment);
+            Hex At(int column, int row) => Hex.FromOffset(column, row);
+            field.AddBridge(new BattlefieldBridge("Branching water deck", 8, 1,
+                new[] { At(12, 6), At(13, 6), At(14, 6), At(15, 6), At(16, 6), At(14, 7), At(14, 8) },
+                new BridgeAccess(At(12, 6), At(11, 6)), new BridgeAccess(At(16, 6), At(17, 6))));
+            field.AddBridge(new BattlefieldBridge("Deep water crossing", 6, 2,
+                new[] { At(12, 11), At(13, 11), At(14, 11), At(15, 11), At(16, 11) },
+                new BridgeAccess(At(12, 11), At(11, 11)), new BridgeAccess(At(16, 11), At(17, 11))));
+            return field;
+        }
+
         private void AddUrbanBridges(BattlefieldMap field)
         {
             Hex At(int column, int row) => Hex.FromOffset(column, row);
