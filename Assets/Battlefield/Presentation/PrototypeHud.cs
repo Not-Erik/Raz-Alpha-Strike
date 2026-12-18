@@ -98,7 +98,7 @@ namespace AlphaStrike.Battlefield
             canvasRect = (RectTransform)obj.transform;
             scaler = obj.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
-            userScale = Mathf.Clamp(PlayerPrefs.GetFloat(ScaleSetting, 1), 0.8f, 1.3f);
+            userScale = Mathf.Clamp(PlayerPrefs.GetFloat(ScaleSetting, 0.8f), 0.8f, 1.3f);
 
             turnPanel = HudWidgets.Rect(canvasRect, "Battle status");
             HudWidgets.Anchor(turnPanel, 1, 0);
@@ -319,7 +319,7 @@ namespace AlphaStrike.Battlefield
             turnText.text = $"Turn {turn.Number} / {turn.Phase}{active}";
             phaseIcon.Icon = turn.Phase switch
             {
-                TurnPhase.Initiative => HudIcon.Dice,
+                TurnPhase.Initiative => HudIcon.Initiative,
                 TurnPhase.Movement => HudIcon.Movement,
                 TurnPhase.Combat => HudIcon.Combat,
                 _ => HudIcon.End

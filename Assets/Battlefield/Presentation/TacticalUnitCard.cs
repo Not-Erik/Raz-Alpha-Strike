@@ -52,7 +52,6 @@ namespace AlphaStrike.Battlefield
             nameHover = identity.gameObject.AddComponent<UnitNameHover>();
             nameHover.Bind(title);
             pilot = HudWidgets.Label(root, "Pilot name", "", 13);
-            pilot.fontStyle = FontStyle.Bold;
             portrait = HudWidgets.Rect(root, "Pilot portrait placeholder");
             HudWidgets.Surface(portrait, Color.white).raycastTarget = false;
             var silhouette = HudWidgets.Rect(portrait, "Portrait artwork").gameObject.AddComponent<ActionGlyph>();

@@ -46,6 +46,31 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
+        public IEnumerator FreshHudUsesEightyPercentScaleAndRegularTypography()
+        {
+            const string key = "AlphaStrike.TacticalUiScale";
+            bool hadPreference = PlayerPrefs.HasKey(key);
+            float previous = PlayerPrefs.GetFloat(key);
+            PlayerPrefs.DeleteKey(key);
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("Battlefield");
+                var hud = GameObject.Find("Battlefield HUD");
+                float expected = Mathf.Max(0.4f, Mathf.Min(Screen.width / 1280f, Screen.height / 720f) * 0.8f);
+                Assert.That(hud.GetComponent<CanvasScaler>().scaleFactor, Is.EqualTo(expected).Within(0.001f));
+                Click("Toggle combat log");
+                Assert.That(TextAt("Recent combat log text"), Does.Contain(HudIcons.Mark(HudIcon.Initiative)));
+                Assert.That(hud.GetComponentsInChildren<Text>().Select(label => label.fontStyle),
+                    Is.All.EqualTo(FontStyle.Normal));
+            }
+            finally
+            {
+                if (hadPreference) PlayerPrefs.SetFloat(key, previous);
+                else PlayerPrefs.DeleteKey(key);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator RosterSelectionInfoAndLogBindToTheActualUnit()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
@@ -66,7 +91,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Unit identity").GetComponentInChildren<Text>().text, Is.EqualTo("Atlas"));
             var pilot = GameObject.Find("Pilot name").GetComponent<Text>();
             Assert.That(pilot.text, Is.EqualTo("Vale"));
-            Assert.That(pilot.fontStyle, Is.EqualTo(FontStyle.Bold));
+            Assert.That(pilot.fontStyle, Is.EqualTo(FontStyle.Normal));
             Assert.That(pilot.fontSize, Is.EqualTo(GameObject.Find("Unit statistics").GetComponent<Text>().fontSize));
             Assert.That(GameObject.Find("Pilot portrait placeholder").GetComponent<Image>().color, Is.EqualTo(Color.white));
             Assert.That(GameObject.Find("Information"), Is.Null);
@@ -366,7 +391,7 @@ namespace AlphaStrike.Battlefield
                 Assert.That(label.fontStyle, Is.EqualTo(FontStyle.Normal));
                 var data = new ExtendedPointerEventData(EventSystem.current) { device = mouse };
                 hover.OnPointerEnter(data);
-                Assert.That(label.fontStyle, Is.EqualTo(FontStyle.Bold));
+                Assert.That(label.fontStyle, Is.EqualTo(FontStyle.Normal));
                 Assert.That(underline.gameObject.activeSelf, Is.True);
                 Assert.That(((RectTransform)underline).rect.width, Is.GreaterThan(0));
                 hover.OnPointerExit(data);

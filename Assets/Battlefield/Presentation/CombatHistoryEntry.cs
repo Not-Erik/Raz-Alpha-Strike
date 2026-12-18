@@ -60,7 +60,7 @@ namespace AlphaStrike.Battlefield
         private static string CompactEvent(string message)
         {
             if (message.Contains(" initiative ", StringComparison.Ordinal))
-                return FormatDice(message.Replace(" initiative • ", $" {Mark(HudIcon.Dice)} initiative ", StringComparison.Ordinal));
+                return FormatDice(message.Replace(" initiative • ", $" {Mark(HudIcon.Initiative)} initiative ", StringComparison.Ordinal));
             return FormatDice(message
                 .Replace(" held at ", $" {Mark(HudIcon.Hold)} ", StringComparison.Ordinal)
                 .Replace(" skips its attack at ", $" {Mark(HudIcon.Skip)} ", StringComparison.Ordinal)

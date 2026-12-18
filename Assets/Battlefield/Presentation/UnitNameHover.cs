@@ -26,7 +26,6 @@ namespace AlphaStrike.Battlefield
         {
             if (eventData is not ExtendedPointerEventData { device: Mouse } || hovered) return;
             hovered = true;
-            title.fontStyle = FontStyle.Bold;
             line.gameObject.SetActive(true);
             Refresh();
             if (hand == null) hand = CreateHand();
@@ -60,7 +59,6 @@ namespace AlphaStrike.Battlefield
         {
             if (!hovered) return;
             hovered = false;
-            title.fontStyle = FontStyle.Normal;
             line.gameObject.SetActive(false);
             Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
         }

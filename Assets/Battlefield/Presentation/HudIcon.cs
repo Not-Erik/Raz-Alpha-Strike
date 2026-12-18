@@ -8,7 +8,7 @@ namespace AlphaStrike.Battlefield
     {
         Armor, Structure, Heat, Overheat, Damage, Movement, Skill, Tmm, Tag, Probe, Ecm, Eccm, Split,
         Dice, Hit, Miss, Range, Woods, Cover, Water, Target, Size, Score, Transport, Altitude, Hold, Artillery,
-        Homing, Narc, Guide, Combat, End, Skip, Critical, Confirm, Plus, Minus, Count
+        Homing, Narc, Guide, Combat, End, Skip, Critical, Confirm, Plus, Minus, Initiative, Count
     }
 
     [RequireComponent(typeof(CanvasRenderer))]
@@ -62,6 +62,11 @@ namespace AlphaStrike.Battlefield
             new(-.45f, .28f), new(-.20f, .62f)
         };
 
+        private static readonly Vector2[] InitiativePip =
+        {
+            new(0, .17f), new(.12f, .12f), new(.17f, 0), new(.12f, -.12f),
+            new(0, -.17f), new(-.12f, -.12f), new(-.17f, 0), new(-.12f, .12f)
+        };
         private static readonly Vector2[] SkillOutline = CreateSkillOutline();
 
         private static Vector2[] CreateSkillOutline()
@@ -93,6 +98,7 @@ namespace AlphaStrike.Battlefield
             HudIcon.Range => "Range or range modifier",
             HudIcon.Target => "Target or target modifier",
             HudIcon.Dice => "Dice or target number (TN)",
+            HudIcon.Initiative => "Initiative roll",
             HudIcon.Critical => "Critical checks or penalties",
             HudIcon.Combat => "Combat action or attacker modifier",
             HudIcon.Homing => "Arrow IV homing",
@@ -111,13 +117,13 @@ namespace AlphaStrike.Battlefield
 
         internal static void Draw(VertexHelper mesh, HudIcon icon, Vector2 center, float size, UIVertex vertex, Color color)
         {
-            const float edge = 0.135f;
-            void Line(float x, float y, float x2, float y2)
+            const float edge = 0.11f;
+            void Line(float x, float y, float x2, float y2, float weight = 1)
             {
                 Vector2 a = center + new Vector2(x, y) * size / 2;
                 Vector2 b = center + new Vector2(x2, y2) * size / 2;
                 Vector2 direction = (b - a).normalized;
-                Vector2 normal = new Vector2(-direction.y, direction.x) * (edge * size / 2);
+                Vector2 normal = new Vector2(-direction.y, direction.x) * (edge * weight * size / 2);
                 int index = mesh.currentVertCount;
                 vertex.color = color;
                 vertex.position = a - normal; mesh.AddVert(vertex);
@@ -166,6 +172,16 @@ namespace AlphaStrike.Battlefield
                 var pommelEnd = Point(-.73f, .10f);
                 Line(pommelStart.x, pommelStart.y, pommelEnd.x, pommelEnd.y);
             }
+            void CornerBrackets(float verticalInset = .39f)
+            {
+                for (int x = -1; x <= 1; x += 2)
+                for (int y = -1; y <= 1; y += 2)
+                {
+                    Line(.76f * x, verticalInset * y, .76f * x, .76f * y);
+                    Line(.76f * x, .76f * y, .39f * x, .76f * y);
+                }
+            }
+
             switch (icon)
             {
                 case HudIcon.Armor:
@@ -197,15 +213,14 @@ namespace AlphaStrike.Battlefield
                     }
                     break;
                 case HudIcon.Tag:
+                    CornerBrackets(.37f);
+                    Line(-.52f,0,.52f,0); break;
                 case HudIcon.Cover:
-                    for (int x = -1; x <= 1; x += 2)
-                    for (int y = -1; y <= 1; y += 2)
-                    {
-                        Line(.76f*x,.37f*y,.76f*x,.76f*y); Line(.76f*x,.76f*y,.39f*x,.76f*y);
-                    }
-                    if (icon == HudIcon.Tag) Line(-.52f,0,.52f,0);
-                    else Line(-.55f,-.45f,.55f,.47f);
-                    break;
+                    Line(-.81f,.64f,.81f,.64f); Line(-.81f,-.64f,.81f,-.64f);
+                    Line(-.81f,-.64f,-.81f,.64f); Line(.81f,-.64f,.81f,.64f);
+                    Line(-.81f,.21f,.81f,.21f); Line(-.81f,-.21f,.81f,-.21f);
+                    Line(0,.21f,0,.64f); Line(-.41f,-.21f,-.41f,.21f);
+                    Line(.41f,-.21f,.41f,.21f); Line(0,-.64f,0,-.21f); break;
                 case HudIcon.Probe:
                     Ring(.85f); Ring(.45f); Line(0,0,.62f,.56f); break;
                 case HudIcon.Ecm:
@@ -218,8 +233,14 @@ namespace AlphaStrike.Battlefield
                     if (icon == HudIcon.Split) Line(-.83f,.83f,.82f,-.68f);
                     break;
                 case HudIcon.Dice:
+                case HudIcon.Initiative:
                     Line(-.68f,-.68f,.68f,-.68f); Line(.68f,-.68f,.68f,.68f); Line(.68f,.68f,-.68f,.68f); Line(-.68f,.68f,-.68f,-.68f);
-                    Ring(.09f); Ring(.09f,-.34f,-.34f); Ring(.09f,.34f,.34f); break;
+                    if (icon == HudIcon.Initiative) Fill(InitiativePip);
+                    else
+                    {
+                        Ring(.09f); Ring(.09f,-.34f,-.34f); Ring(.09f,.34f,.34f);
+                    }
+                    break;
                 case HudIcon.Hit:
                     Ring(.8f);
                     Line(-.45f,-.03f,-.13f,-.33f); Line(-.13f,-.33f,.5f,.41f); break;
@@ -228,14 +249,16 @@ namespace AlphaStrike.Battlefield
                 case HudIcon.Miss:
                     Line(-.58f,-.58f,.58f,.58f); Line(-.58f,.58f,.58f,-.58f); break;
                 case HudIcon.Range:
-                    Line(-.78f,-.4f,.78f,-.4f);
-                    for (int i = -2; i <= 2; i++) Line(i*.39f,-.4f,i*.39f,i%2 == 0 ? .37f : .09f);
-                    break;
+                    Line(-.85f,0,.85f,0);
+                    Line(-.85f,0,-.49f,.36f); Line(-.85f,0,-.49f,-.36f);
+                    Line(.85f,0,.49f,.36f); Line(.85f,0,.49f,-.36f); break;
                 case HudIcon.Woods:
                     Line(-.62f,-.3f,0,.82f); Line(0,.82f,.62f,-.3f); Line(.62f,-.3f,-.62f,-.3f); Line(0,-.3f,0,-.85f); break;
                 case HudIcon.Water:
                     Fill(DropOutline); break;
-                case HudIcon.Target: Ring(.76f); Ring(.43f); Ring(.12f); break;
+                case HudIcon.Target:
+                    CornerBrackets();
+                    Line(-.43f,0,.43f,0,1.45f); Line(0,-.43f,0,.43f,1.45f); break;
                 case HudIcon.Size:
                     Line(-.68f,-.66f,.69f,-.66f); Line(-.68f,-.66f,-.68f,.66f); Line(-.68f,.66f,.69f,.66f); Line(.69f,.66f,.69f,-.66f); break;
                 case HudIcon.Score:
