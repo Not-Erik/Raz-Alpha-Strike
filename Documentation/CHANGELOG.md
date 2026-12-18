@@ -309,3 +309,7 @@ Added named army saves, load, rename, duplicate, recoverable delete and JSON exc
 ## 2026-12-18 - Terrain notification startup fix
 
 Renamed the custom hex terrain subscriber to avoid Unity's reserved Terrain callback. Terrain, building and bridge view subscriptions now follow the active battlefield and detach during replacement or teardown.
+
+## 2026-12-18 - Army Builder card grid
+
+Replaced the roster list with responsive cards, isolated interactive miniature previews, independent expansion and three scrollable SUA rows. The compact header and settings expose the existing PV, BSP, force and unit operations without changing their rules.

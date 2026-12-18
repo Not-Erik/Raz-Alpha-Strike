@@ -1,0 +1,248 @@
+using System;
+using System.Linq;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using static AlphaStrike.Battlefield.HudIcons;
+
+namespace AlphaStrike.Battlefield
+{
+    internal sealed class ArmyUnitCard
+    {
+        internal const float HeaderHeight = 36;
+        private const float CardPadding = 6, DetailHeight = 158;
+        internal const float ExpandedHeight = HeaderHeight + DetailHeight + UnitAbilityTags.ViewportHeight + 12;
+
+        private readonly RectTransform body;
+        private readonly Button header, selectHeader, edit;
+        private readonly RawImage chevron, check, picture;
+        private readonly RectTransform selectionBox;
+        private readonly HudText designation, pv, pilot, type, movement, damage, spa;
+        private readonly UnitAbilityTags abilities;
+        private readonly CatalogModelPreview preview;
+        private readonly (RectTransform Icon, SegmentTrack Track, HudText Value) armor, structure;
+        private readonly Action<string> hint;
+        private readonly Action<ArmySlot> choose, toggle, editPilot;
+        private Guid previewId;
+        private UnitDefinition shownDefinition, previewDefinition;
+        private bool previouslyExpanded;
+        private float previousWidth;
+
+        internal RectTransform Root { get; }
+        internal ArmySlot Slot { get; private set; }
+
+        internal ArmyUnitCard(Transform parent, Action<ArmySlot> choose, Action<ArmySlot> toggle,
+            Action<ArmySlot> editPilot, Action<string> hint, Action<string> explain)
+        {
+            this.choose = choose;
+            this.toggle = toggle;
+            this.editPilot = editPilot;
+            this.hint = hint;
+            Root = HudWidgets.Rect(parent, "Army unit card");
+            header = HudWidgets.Button(Root, "Toggle unit card", "", () => this.toggle(Slot), label: false);
+            Hints(header.targetGraphic, "Expand or collapse unit card");
+            designation = Label(header.transform, "Unit designation", 16);
+            pv = Label(header.transform, "Unit PV", 14);
+            pv.alignment = TextAlignmentOptions.MidlineRight;
+            chevron = HudWidgets.Lucide(header.transform, "chevron-right");
+            chevron.rectTransform.sizeDelta = new Vector2(14, 14);
+            HudWidgets.Anchor(chevron.rectTransform, 1, 0.5f);
+            chevron.rectTransform.anchoredPosition = new Vector2(-13, 0);
+
+            selectHeader = HudWidgets.Button(Root, "Select army unit", "", () => this.choose(Slot), label: false);
+            Hints(selectHeader.targetGraphic, "Select unit for roster changes");
+            var border = HudWidgets.Rect(selectHeader.transform, "Select unit box");
+            HudWidgets.Anchor(border, 0.5f, 0.5f);
+            border.sizeDelta = Vector2.one * 13;
+            selectionBox = border;
+            HudWidgets.Surface(border, HudWidgets.Secondary).raycastTarget = false;
+            var inset = HudWidgets.Rect(border, "Select unit box interior");
+            HudWidgets.Fill(inset, 1);
+            HudWidgets.Surface(inset, HudWidgets.Background).raycastTarget = false;
+            check = HudWidgets.Lucide(selectHeader.transform, "check");
+            check.rectTransform.sizeDelta = new Vector2(16, 16);
+
+            var bodySelection = HudWidgets.Button(Root, "Unit card body", "", () => this.choose(Slot), label: false);
+            body = (RectTransform)bodySelection.transform;
+            bodySelection.transition = Selectable.Transition.None;
+            bodySelection.targetGraphic.color = HudWidgets.Graphite;
+            var imageRect = HudWidgets.Rect(body, "Army miniature");
+            picture = imageRect.gameObject.AddComponent<RawImage>();
+            preview = imageRect.gameObject.AddComponent<CatalogModelPreview>();
+            preview.Initialize(picture, () => this.choose(Slot));
+            Hints(picture, "Drag to rotate miniature. Click to select unit.");
+            pilot = Label(body, "Army pilot name", 15);
+            edit = HudWidgets.Button(body, "Edit card pilot", "Edit pilot", () => this.editPilot(Slot), HudWidgets.Amber);
+            edit.GetComponentInChildren<HudText>().fontSize = 13;
+            type = Label(body, "Unit type and assignment", 13, HudWidgets.Secondary);
+            movement = StatLine("Army movement statistics", "Skill, target movement modifier and movement allowance");
+            damage = StatLine("Army damage statistics", "Size, short / medium / long damage and overheat");
+            armor = Health(HudIcon.Armor, HudWidgets.Secondary);
+            structure = Health(HudIcon.Structure, HudWidgets.Amber);
+            spa = Label(body, "Army pilot abilities", 13, HudWidgets.Amber);
+            Hints(spa, "");
+            abilities = new UnitAbilityTags(body, "Army SUA scroll", hint, explain, showScrollbar: true);
+        }
+
+        internal void Bind(ArmySlot slot, bool selected, bool expanded, bool trained, string group, string blocked,
+            LocalUnitDatabase catalog, float width)
+        {
+            Root.gameObject.SetActive(true);
+            bool newCard = Slot != slot;
+            bool resized = width != previousWidth;
+            var definition = slot.Definition;
+            bool newProfile = shownDefinition != definition || newCard;
+            Slot = slot;
+            shownDefinition = definition;
+            designation.text = slot.DisplayName;
+            designation.color = blocked == null ? HudWidgets.Ink : HudWidgets.Damage;
+            header.targetGraphic.color = selected ? HudWidgets.Title : HudWidgets.Graphite;
+            selectHeader.targetGraphic.color = selected ? HudWidgets.Title : HudWidgets.Background;
+            selectionBox.gameObject.SetActive(!selected);
+            check.enabled = selected;
+            check.color = HudWidgets.Amber;
+            header.GetComponent<HudHint>().Explanation = blocked == null ? slot.DisplayName : slot.DisplayName + "\n" + blocked;
+            pv.text = slot.Pv is long value ? $"{value} PV" : "— PV";
+            chevron.rectTransform.localRotation = Quaternion.Euler(0, 0, expanded ? 90 : -90);
+            body.gameObject.SetActive(expanded);
+            if (!expanded)
+            {
+                preview.Hide();
+            }
+            else
+            {
+                string pilotName = slot.Pilot.DisplayName;
+                pilot.text = string.IsNullOrEmpty(pilotName) ? "Unnamed pilot" : pilotName;
+                var profile = definition?.Profile;
+                string officer = slot.Officer == ArmyOfficer.None ? null : slot.Officer.ToString();
+                type.text = string.Join(" · ", new[] { profile == null ? "Profile unavailable" : TacticalUnitCard.UnitType(profile), group, officer }
+                    .Where(value => !string.IsNullOrEmpty(value)));
+                movement.text = $"{Mark(HudIcon.Skill)} {slot.Skill}";
+                damage.text = "";
+                if (profile != null)
+                {
+                    movement.text += $"  {Mark(HudIcon.Tmm)} {profile.Tmm}  {TacticalUnitCard.MovementStats(definition)}";
+                    damage.text = $"{Mark(HudIcon.Size)} {profile.Size}  {TacticalUnitCard.DamageStats(definition)}" +
+                        (profile.TracksHeat ? $"  {Mark(HudIcon.Overheat)} {profile.Overheat}" : "");
+                }
+                spa.text = slot.Training.Count == 0 ? "" : "SPA  " + string.Join(" · ", slot.Training.Select(tag => tag.Code));
+                spa.color = trained && profile?.PilotTraining.Restriction == null ? HudWidgets.Amber : HudWidgets.Secondary;
+                spa.GetComponent<HudHint>().Explanation = slot.Training.Count == 0 ? null :
+                    string.Join("\n", slot.Training.Select(tag => $"{tag.Code} · {tag.Explanation}"));
+                if (newProfile || !previouslyExpanded)
+                {
+                    abilities.Clear();
+                    abilities.Add("SUA", profile?.Sua);
+                    if (newCard) abilities.ResetScroll();
+                }
+
+                if (previewId != slot.Id || !ReferenceEquals(previewDefinition, definition))
+                {
+                    previewId = slot.Id;
+                    previewDefinition = definition;
+                    string key = definition == null ? null : catalog?.ModelAssetKeyFor(slot.VariantId);
+                    preview.Show(PreviewClass(profile), CatalogModelPreview.AssetKey(key,
+                        definition != null && slot.DisplayName.StartsWith("Atlas", StringComparison.OrdinalIgnoreCase)));
+                }
+                else if (!preview.IsShowing) preview.Reveal();
+            }
+            if (resized || expanded != previouslyExpanded)
+            {
+                Layout(width, expanded);
+                previousWidth = width;
+            }
+            if (expanded)
+            {
+                float detailsWidth = DetailsWidth(width);
+                LayoutHealth(armor, profileCapacity: definition?.Profile.Armor, detailsWidth, 104, HudWidgets.Secondary);
+                LayoutHealth(structure, profileCapacity: definition?.Profile.Structure, detailsWidth, 121, HudWidgets.Amber);
+                if (newProfile && !resized && previouslyExpanded) abilities.Layout(width - 2 * CardPadding - 14);
+            }
+            previouslyExpanded = expanded;
+        }
+
+        internal void Recycle()
+        {
+            Slot = null;
+            preview.Hide();
+            previouslyExpanded = false;
+            Root.gameObject.SetActive(false);
+        }
+
+        private void Layout(float width, bool expanded)
+        {
+            HudWidgets.Place((RectTransform)header.transform, 0, 0, width, HeaderHeight);
+            HudWidgets.Place((RectTransform)selectHeader.transform, 4, 4, 29, HeaderHeight - 8);
+            HudWidgets.Place(designation.rectTransform, 39, 0, width - 125, HeaderHeight);
+            HudWidgets.Place(pv.rectTransform, width - 83, 0, 58, HeaderHeight);
+            if (!expanded) return;
+            HudWidgets.Place(body, 0, HeaderHeight, width, ExpandedHeight - HeaderHeight);
+            float left = PictureWidth(width), right = DetailsWidth(width), x = left + 14;
+            HudWidgets.Place(picture.rectTransform, CardPadding, 9, left, left);
+            HudWidgets.Place(pilot.rectTransform, x, 7, right - 69, 27);
+            HudWidgets.Place((RectTransform)edit.transform, x + right - 65, 7, 65, 27);
+            HudWidgets.Place(type.rectTransform, x, 36, right, 18);
+            HudWidgets.Place(movement.rectTransform, x, 58, right, 19);
+            HudWidgets.Place(damage.rectTransform, x, 79, right, 19);
+            HudWidgets.Place(spa.rectTransform, x, 138, right, 22);
+            HudWidgets.Place(abilities.Root, CardPadding, DetailHeight + 5, width - 2 * CardPadding, UnitAbilityTags.ViewportHeight);
+            abilities.Layout(width - 2 * CardPadding - 14);
+        }
+
+        private static float PictureWidth(float width) => Mathf.Clamp(width * 0.35f, 88, 147);
+        private static float DetailsWidth(float width) => width - PictureWidth(width) - 20;
+
+        private (RectTransform Icon, SegmentTrack Track, HudText Value) Health(HudIcon icon, Color color)
+        {
+            var label = HudWidgets.Rect(body, "Army " + icon + " icon");
+            var graphic = HudIconGraphic.Create(label, icon, 14);
+            graphic.color = color;
+            HudIcons.Hint(graphic, icon.ToString(), hint);
+            var track = HudWidgets.Rect(body, "Army " + icon + " segments").gameObject.AddComponent<SegmentTrack>();
+            track.raycastTarget = false;
+            var value = Label(body, "Army " + icon + " value", 13, color);
+            value.alignment = TextAlignmentOptions.MidlineRight;
+            value.overflowMode = TextOverflowModes.Overflow;
+            return (label, track, value);
+        }
+
+        private void LayoutHealth((RectTransform Icon, SegmentTrack Track, HudText Value) row, int? profileCapacity,
+            float width, float y, Color color)
+        {
+            int count = profileCapacity.GetValueOrDefault();
+            float x = PictureWidth(Root.rect.width) + 14, trackWidth = width - 52;
+            row.Icon.gameObject.SetActive(profileCapacity.HasValue);
+            row.Value.gameObject.SetActive(profileCapacity.HasValue);
+            row.Track.gameObject.SetActive(count > 0 && count <= SegmentTrack.Columns(trackWidth));
+            if (row.Track.Capacity != count) row.Track.Bind(count, count, color);
+            row.Value.text = count.ToString();
+            HudWidgets.Place(row.Icon, x, y, 18, 16);
+            HudWidgets.Place(row.Track.rectTransform, x + 19, y + 3, trackWidth, 10);
+            HudWidgets.Place(row.Value.rectTransform, x + width - 30, y, 30, 16);
+        }
+
+        private HudText StatLine(string name, string description)
+        {
+            var text = Label(body, name, 14);
+            text.richText = true;
+            text.raycastTarget = true;
+            text.ShowHint = hint;
+            text.DefaultHint = description;
+            return text;
+        }
+
+        private static HudText Label(Transform parent, string name, int size, Color? color = null)
+        {
+            var text = HudWidgets.Label(parent, name, "", size, color);
+            text.richText = false;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.overflowMode = TextOverflowModes.Ellipsis;
+            return text;
+        }
+
+        private void Hints(Graphic graphic, string explanation) => HudIcons.Hint(graphic, explanation, hint);
+
+        private static string PreviewClass(UnitProfile profile) => profile?.IsVtol == true ? "Vtol" :
+            profile?.Kind.ToString();
+    }
+}

@@ -5,6 +5,7 @@ using NUnit.Framework;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
 namespace AlphaStrike.Battlefield
 {
@@ -170,8 +171,9 @@ namespace AlphaStrike.Battlefield
                     Assert.That(button.interactable, Is.True, name);
                     button.onClick.Invoke();
                 }
-                void Name(string value) => canvas.GetComponentsInChildren<TMP_InputField>()
-                    .Single(item => item.name == "Library value").text = value;
+                TMP_InputField NameField() => canvas.GetComponentsInChildren<TMP_InputField>()
+                    .Single(item => item.name == "Library value");
+                void Name(string value) => NameField().text = value;
 
                 Click("Open army library");
                 Click("New army draft");
@@ -191,12 +193,105 @@ namespace AlphaStrike.Battlefield
                 Click("Saved armies row 1");
                 Click("Load saved army");
                 Click("Cancel library operation");
-                Assert.That(canvas.GetComponentsInChildren<TMP_Text>().Any(label => label.text == "Army Builder · Enemy draft"), Is.True);
+                Click("Save army draft");
+                Assert.That(NameField().text, Is.EqualTo("Enemy draft"));
+                Click("Cancel library operation");
                 Click("Load saved army");
                 Click("Confirm library operation");
-                Assert.That(canvas.GetComponentsInChildren<TMP_Text>().Any(label => label.text == "Army Builder · Renamed"), Is.True);
+                Click("Open army library");
+                Click("Save army draft");
+                Assert.That(NameField().text, Is.EqualTo("Renamed"));
             }
             finally { UnityEngine.Object.DestroyImmediate(canvas); }
+        }
+
+        [Test]
+        public void ArmyCardsWrapCollapseSelectAndRecycleWithoutChangingDraft()
+        {
+            var catalog = Catalog(35);
+            var draft = Draft(catalog, out var first);
+            for (int i = 1; i < 18; i++) Assert.That(draft.TryDuplicate(first, out _), Is.Null);
+            var canvas = new GameObject("Army grid test canvas", typeof(Canvas));
+            try
+            {
+                ArmySlot picked = null, edited = null;
+                var grid = new ArmyCardGrid((RectTransform)canvas.transform, catalog, slot => picked = slot,
+                    slot => edited = slot, _ => { }, _ => { });
+                grid.Layout(0, 0, 1580, 500, 1920);
+                grid.Bind(draft, null, true, true);
+                Canvas.ForceUpdateCanvases();
+                var cards = ActiveCards();
+                Assert.That(cards.Length, Is.EqualTo(8));
+                Assert.That(cards.Take(4).Select(card => card.anchoredPosition.y), Is.All.EqualTo(0));
+                Assert.That(cards[4].anchoredPosition.y, Is.LessThan(0));
+                Assert.That(cards.Select(card => card.rect.width).Distinct().Count(), Is.EqualTo(1));
+                float cardWidth = cards[0].rect.width;
+                var firstPreview = cards[0].GetComponentsInChildren<RawImage>().Single(image => image.name == "Army miniature");
+                Assert.That(firstPreview.texture, Is.TypeOf<RenderTexture>());
+                var secondPreview = cards[1].GetComponentsInChildren<RawImage>().Single(image => image.name == "Army miniature");
+                Assert.That(secondPreview.texture, Is.Not.SameAs(firstPreview.texture));
+                Assert.That(cards[0].GetComponentsInChildren<ScrollRect>().Single().viewport.rect.height,
+                    Is.EqualTo(UnitAbilityTags.ViewportHeight).Within(.01f));
+                Click(cards[0], "Toggle unit card");
+                Assert.That(picked, Is.Null);
+                Assert.That(cards[0].rect.height, Is.EqualTo(ArmyUnitCard.HeaderHeight));
+                Assert.That(cards[0].rect.width, Is.EqualTo(cardWidth));
+                Assert.That(firstPreview.gameObject.activeInHierarchy, Is.False);
+                Click(cards[0], "Select army unit");
+                Assert.That(picked, Is.SameAs(first));
+                Click(cards[0], "Toggle unit card");
+                Click(cards[0], "Edit card pilot");
+                Assert.That(edited, Is.SameAs(first));
+                Assert.That(cards[0].rect.height, Is.EqualTo(ArmyUnitCard.ExpandedHeight));
+
+                var scroll = grid.Root.GetComponent<ScrollRect>();
+                scroll.verticalNormalizedPosition = 0;
+                scroll.onValueChanged.Invoke(scroll.normalizedPosition);
+                Assert.That(scroll.content.anchoredPosition.y, Is.GreaterThan(0));
+                Assert.That(ActiveCards().Any(card => card.anchoredPosition.y == 0), Is.False);
+                Assert.That(draft.Slots.First(), Is.SameAs(first));
+                Assert.That(draft.Slots.Count, Is.EqualTo(18));
+
+                grid.Layout(0, 0, 1170, 500, 1280);
+                grid.Bind(draft, first, true, true);
+                Assert.That(ActiveCards().Count(card => card.anchoredPosition.y == 0), Is.EqualTo(3));
+                Assert.That(ArmyCardGrid.ColumnCount(920, 960), Is.EqualTo(2));
+
+                RectTransform[] ActiveCards() => canvas.GetComponentsInChildren<RectTransform>()
+                    .Where(rect => rect.name == "Army unit card").ToArray();
+                void Click(RectTransform card, string name) =>
+                    card.GetComponentsInChildren<Button>().Single(button => button.name == name).onClick.Invoke();
+            }
+            finally { UnityEngine.Object.DestroyImmediate(canvas); }
+        }
+
+        [Test]
+        public void ArmyAbilityWheelIsHandledByItsOwnScrollRect()
+        {
+            var canvas = new GameObject("Army nested scroll canvas", typeof(Canvas));
+            var events = new GameObject("Army nested scroll events", typeof(EventSystem));
+            try
+            {
+                var outer = BrowserList.CreateScroll((RectTransform)canvas.transform, "Grid scroll", out var content);
+                HudWidgets.Place((RectTransform)outer.transform, 0, 0, 500, 280);
+                content.sizeDelta = new Vector2(0, 1000);
+                var tags = new UnitAbilityTags(content, "Army SUA scroll", _ => { }, _ => { }, showScrollbar: true);
+                HudWidgets.Place(tags.Root, 0, 16, 184, UnitAbilityTags.ViewportHeight);
+                tags.Add("SUA", Enumerable.Range(0, 15).Select(index => new AbilityTag("ABILITY" + index, "Test ability")).ToArray());
+                tags.Layout(170);
+                Canvas.ForceUpdateCanvases();
+                var child = tags.Root.GetComponentsInChildren<Button>().First().gameObject;
+                var target = ExecuteEvents.ExecuteHierarchy(child, new PointerEventData(events.GetComponent<EventSystem>())
+                    { scrollDelta = new Vector2(0, -3) }, ExecuteEvents.scrollHandler);
+                Assert.That(target, Is.SameAs(tags.Root.gameObject));
+                Assert.That(tags.Root.GetComponent<ScrollRect>().content.anchoredPosition.y, Is.GreaterThan(0));
+                Assert.That(content.anchoredPosition.y, Is.Zero);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(events);
+                UnityEngine.Object.DestroyImmediate(canvas);
+            }
         }
 
         private static ArmyDraft Draft(LocalUnitDatabase catalog, out ArmySlot slot)

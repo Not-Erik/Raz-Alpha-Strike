@@ -1,12 +1,17 @@
+using System;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
-    internal sealed class CatalogModelPreview : MonoBehaviour
+    internal sealed class CatalogModelPreview : MonoBehaviour, IPointerDownHandler, IPointerClickHandler, IDragHandler
     {
         private const int PreviewLayer = 29;
+        private static int nextStage;
+        private Action select;
+        private bool dragged;
         private Camera preview;
         private RenderTexture texture;
         private Transform stage;
@@ -16,12 +21,19 @@ namespace AlphaStrike.Battlefield
         private Material material;
         private RawImage image;
 
-        internal void Initialize(RawImage target)
+        internal void Initialize(RawImage target, Action selectOnClick = null)
         {
             image = target;
+            select = selectOnClick;
         }
 
-        internal bool Show(CatalogUnit unit, string assetKey)
+        internal bool Show(CatalogUnit unit, string assetKey) =>
+            Show(unit.UnitClass, AssetKey(assetKey, unit.GroupName == "Atlas"));
+
+        internal static string AssetKey(string assetKey, bool atlas) =>
+            string.IsNullOrWhiteSpace(assetKey) && atlas ? "Units/atlas/LOD0" : assetKey;
+
+        internal bool Show(string unitClass, string key)
         {
             if (stage == null) BuildStage();
             for (int index = model.childCount - 1; index >= 0; index--)
@@ -30,7 +42,7 @@ namespace AlphaStrike.Battlefield
                 old.gameObject.SetActive(false);
                 Destroy(old.gameObject);
             }
-            string key = string.IsNullOrWhiteSpace(assetKey) && unit.GroupName == "Atlas" ? "Units/atlas/LOD0" : assetKey;
+            model.localRotation = Quaternion.Euler(0, -20, 0);
             Mesh mesh = string.IsNullOrWhiteSpace(key) ? null : Resources.Load<Mesh>(key) ?? Resources.Load<Mesh>(key + "/LOD0");
             if (mesh != null && mesh.bounds.size.sqrMagnitude > 0.0001f)
             {
@@ -41,24 +53,58 @@ namespace AlphaStrike.Battlefield
             else
             {
                 mesh = null;
-                BuildProxy(unit.UnitClass);
+                BuildProxy(unitClass);
             }
+            Reveal();
+            return mesh != null;
+        }
+
+        internal bool IsShowing => stage != null && stage.gameObject.activeSelf;
+
+        internal void Reveal()
+        {
+            if (stage == null) return;
             stage.gameObject.SetActive(true);
             preview.enabled = true;
             image.enabled = true;
-            return mesh != null;
         }
 
         internal void Hide()
         {
-            if (stage != null) stage.gameObject.SetActive(false);
-            image.enabled = false;
+            StopStage();
+            if (image != null) image.enabled = false;
+        }
+
+        private void OnDisable() => StopStage();
+
+        private void StopStage()
+        {
+            if (stage == null) return;
+            preview.enabled = false;
+            stage.gameObject.SetActive(false);
+        }
+
+        public void OnPointerDown(PointerEventData eventData) => dragged = false;
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (!dragged && eventData.button == PointerEventData.InputButton.Left) select?.Invoke();
+        }
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (select == null || !isActiveAndEnabled || model == null || eventData.button != PointerEventData.InputButton.Left) return;
+            dragged = true;
+            model.Rotate(0, -eventData.delta.x * 0.6f, 0, Space.Self);
+            preview.enabled = true;
         }
 
         private void BuildStage()
         {
             stage = new GameObject("Catalog model stage").transform;
-            stage.position = new Vector3(20000, 0, 0);
+            // Preview cameras and lights share one layer but have disjoint frusta and light ranges.
+            int slot = nextStage++;
+            stage.position = new Vector3(300 + 18 * (slot % 32), -30, 300 + 18 * (slot / 32));
             model = new GameObject("Catalog model").transform;
             model.SetParent(stage, false);
             model.localRotation = Quaternion.Euler(0, -20, 0);
@@ -87,10 +133,21 @@ namespace AlphaStrike.Battlefield
             preview.targetTexture = texture;
             var light = new GameObject("Catalog model light").AddComponent<Light>();
             light.transform.SetParent(stage, false);
-            light.transform.localRotation = Quaternion.Euler(35, -40, 0);
-            light.type = LightType.Directional;
             light.cullingMask = 1 << PreviewLayer;
-            light.intensity = 1.65f;
+            light.shadows = LightShadows.None;
+            if (select == null)
+            {
+                light.type = LightType.Directional;
+                light.transform.localRotation = Quaternion.Euler(35, -40, 0);
+                light.intensity = 1.65f;
+            }
+            else
+            {
+                light.type = LightType.Point;
+                light.transform.localPosition = new Vector3(1.7f, 2.8f, 1.9f);
+                light.range = 8;
+                light.intensity = 4.5f;
+            }
             RenderPipelineManager.endCameraRendering += Rendered;
         }
 

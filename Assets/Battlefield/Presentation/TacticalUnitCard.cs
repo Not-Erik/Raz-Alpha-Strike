@@ -1,6 +1,5 @@
 using TMPro;
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using static AlphaStrike.Battlefield.HudIcons;
@@ -9,11 +8,9 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed class TacticalUnitCard
     {
-        private readonly RectTransform root, body, content, abilities, abilityContent;
-        private readonly ScrollRect abilityScroll;
-        private const float AbilityRow = 23 * PrototypeHud.ButtonScale;
-        private const float AbilityRowGap = 2;
-        private const float AbilityViewportHeight = 3 * AbilityRow + 2 * AbilityRowGap;
+        private readonly RectTransform root, body, content;
+        private readonly UnitAbilityTags abilities;
+        private const float AbilityViewportHeight = UnitAbilityTags.ViewportHeight;
         internal const float Height = 216;
         private readonly Button identity;
         private readonly UnitNameHover nameHover;
@@ -23,13 +20,12 @@ namespace AlphaStrike.Battlefield
         private readonly Button[] criticalButtons = new Button[4];
         private readonly CriticalIcon[] criticalIcons = new CriticalIcon[4];
         private readonly HudText[] criticalCounts = new HudText[4];
-        private readonly List<(RectTransform Rect, float Width, bool Button)> tags = new();
         private static readonly Color32[] heatColors =
         {
             new(0xF0, 0xA4, 0x44, 255), new(0xEC, 0x78, 0x3B, 255),
             new(0xDF, 0x54, 0x37, 255), new(0xC8, 0x32, 0x39, 255)
         };
-        private readonly Action<string> showHint, showExplanation;
+        private readonly Action<string> showHint;
 
         internal static Color HeatColor(HeatStage heat) => heat == HeatStage.Cool
             ? new Color32(0x99, 0x99, 0x99, 255) : heatColors[(int)heat - 1];
@@ -40,7 +36,6 @@ namespace AlphaStrike.Battlefield
         internal TacticalUnitCard(Transform parent, Action openInfo, Action<string> showHint, Action<string> showExplanation)
         {
             this.showHint = showHint;
-            this.showExplanation = showExplanation;
             root = HudWidgets.Rect(parent, "Selected unit");
             HudWidgets.Anchor(root, 0, 0);
             HudWidgets.Surface(root, HudWidgets.Graphite);
@@ -86,9 +81,7 @@ namespace AlphaStrike.Battlefield
                 hint.Explanation = Explanation(kind);
                 hint.Show = showHint;
             }
-            abilities = HudWidgets.Scroll(root, "Ability tags", out abilityContent);
-            abilityScroll = abilities.GetComponent<ScrollRect>();
-            abilityScroll.viewport.GetComponent<Image>().color = HudWidgets.Graphite;
+            abilities = new UnitAbilityTags(root, "Ability tags", showHint, showExplanation);
             root.gameObject.SetActive(false);
         }
 
@@ -96,11 +89,7 @@ namespace AlphaStrike.Battlefield
         {
             bool tagsChanged = State?.Definition.Profile != state?.Definition.Profile ||
                 State?.PilotAbilitiesEnabled != state?.PilotAbilitiesEnabled;
-            if (State != state)
-            {
-                abilityScroll.StopMovement();
-                abilityContent.anchoredPosition = Vector2.zero;
-            }
+            if (State != state) abilities.ResetScroll();
             State = state;
             root.gameObject.SetActive(state != null);
             if (state == null) return;
@@ -156,7 +145,7 @@ namespace AlphaStrike.Battlefield
                 else if (state.GroundMove == 0) damageStats.text += "  Immobile";
                 else if (state.MotiveHits > 0) damageStats.text += $"  Motive {state.MotiveHits}";
             }
-            if (tagsChanged || tags.Count == 0) BuildTags(profile);
+            if (tagsChanged || abilities.Empty) BuildTags(profile);
         }
 
         internal void Layout(float width, float target)
@@ -203,7 +192,7 @@ namespace AlphaStrike.Battlefield
             }
             content.sizeDelta = new Vector2(0, cursor);
 
-            LayoutTags(inner);
+            abilities.Layout(inner);
             const float footerGap = 2;
             float bodyViewport = Height - header - AbilityViewportHeight - footerGap - 2 * padding;
             root.sizeDelta = new Vector2(width, Height);
@@ -213,7 +202,7 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(portrait.Root, width - portraitMargin - portraitSize, portraitMargin, portraitSize, portraitSize);
             FitTitle();
             HudWidgets.Place(body, padding, header, inner, bodyViewport);
-            HudWidgets.Place(abilities, padding, header + bodyViewport + footerGap, inner, AbilityViewportHeight);
+            HudWidgets.Place(abilities.Root, padding, header + bodyViewport + footerGap, inner, AbilityViewportHeight);
         }
 
         private void FitTitle()
@@ -237,11 +226,16 @@ namespace AlphaStrike.Battlefield
 
         internal const string MovementSymbol = HudText.Symbol;
 
-        internal static string MovementStats(UnitState state, bool compact = false)
+        internal static string MovementStats(UnitState state, bool compact = false) =>
+            MovementStats(state.Definition, state.GroundMove, state.JumpMove, state.SwimMove, compact);
+
+        internal static string MovementStats(UnitDefinition definition) =>
+            MovementStats(definition, definition.GroundMove, definition.JumpMove, definition.SwimMove, compact: false);
+
+        private static string MovementStats(UnitDefinition definition, int groundMove, int jumpMove, int swimMove, bool compact)
         {
             const string symbol = MovementSymbol;
-            var definition = state.Definition;
-            string ground = Changed($"{state.GroundMove / 2.0:0.#}", state.GroundMove != definition.GroundMove);
+            string ground = Changed($"{groundMove / 2.0:0.#}", groundMove != definition.GroundMove);
             if (definition.JumpMove == 0)
             {
                 string motive = definition.Profile?.Motive switch
@@ -255,16 +249,19 @@ namespace AlphaStrike.Battlefield
                     _ => ""
                 };
                 string swim = definition.SwimMove > 0
-                    ? $"/{Changed($"{state.SwimMove / 2.0:0.#}", state.SwimMove != definition.SwimMove)}s" : "";
+                    ? $"/{Changed($"{swimMove / 2.0:0.#}", swimMove != definition.SwimMove)}s" : "";
                 return $"{Mark(HudIcon.Movement)} {ground}{symbol}{motive}{swim}";
             }
-            if (compact && definition.SwimMove == 0 && state.JumpMove == state.GroundMove && definition.JumpMove == definition.GroundMove)
+            if (compact && definition.SwimMove == 0 && jumpMove == groundMove && definition.JumpMove == definition.GroundMove)
                 return $"{Mark(HudIcon.Movement)} {ground}{symbol}j";
-            string jump = Changed($"{state.JumpMove / 2.0:0.#}", state.JumpMove != definition.JumpMove);
+            string jump = Changed($"{jumpMove / 2.0:0.#}", jumpMove != definition.JumpMove);
             if (definition.SwimMove > 0)
-                return $"{Mark(HudIcon.Movement)} {ground}{symbol}/{jump}j/{Changed($"{state.SwimMove / 2.0:0.#}", state.SwimMove != definition.SwimMove)}s";
+                return $"{Mark(HudIcon.Movement)} {ground}{symbol}/{jump}j/{Changed($"{swimMove / 2.0:0.#}", swimMove != definition.SwimMove)}s";
             return definition.GroundMove == 0 ? $"{Mark(HudIcon.Movement)} {jump}{symbol}j" : $"{Mark(HudIcon.Movement)} {ground}{symbol}/{jump}j";
         }
+
+        internal static string DamageStats(UnitDefinition definition) => $"{Mark(HudIcon.Damage)} " +
+            $"{definition.PrintedWeaponDamage(WeaponRange.Short)}/{definition.PrintedWeaponDamage(WeaponRange.Medium)}/{definition.PrintedWeaponDamage(WeaponRange.Long)}";
 
         internal static string TmmStats(UnitState state, bool includeJump = false)
         {
@@ -290,50 +287,10 @@ namespace AlphaStrike.Battlefield
 
         private void BuildTags(UnitProfile profile)
         {
-            foreach (var old in tags)
-            {
-                old.Rect.gameObject.SetActive(false);
-                UnityEngine.Object.Destroy(old.Rect.gameObject);
-            }
-            tags.Clear();
-            AddTags("SUA", profile?.Sua);
+            abilities.Clear();
+            abilities.Add("SUA", profile?.Sua);
             if (State.PilotAbilitiesEnabled)
-                AddTags("SPA", profile?.Spa, profile?.PilotTraining.Restriction);
-
-        }
-
-        private void AddTags(string group, IReadOnlyList<AbilityTag> abilitiesInGroup, string inactiveReason = null)
-        {
-            if (abilitiesInGroup == null || abilitiesInGroup.Count == 0) return;
-            var label = HudWidgets.Label(abilityContent, group, group, 12, HudWidgets.Secondary);
-            tags.Add((label.rectTransform, 27, false));
-            foreach (var tag in abilitiesInGroup)
-            {
-                if (string.IsNullOrWhiteSpace(tag.Code)) continue;
-                string explanation = inactiveReason == null ? tag.Explanation : $"{tag.Explanation}\nInactive: {inactiveReason}";
-                var button = HudWidgets.Button(abilityContent, tag.Code, tag.Code,
-                    () => showExplanation(explanation), inactiveReason == null ? HudWidgets.Amber : HudWidgets.Secondary);
-                button.GetComponentInChildren<HudText>().fontSize = 12;
-                var hint = button.gameObject.AddComponent<HudHint>();
-                hint.Explanation = explanation;
-                hint.Show = showHint;
-                tags.Add(((RectTransform)button.transform, Mathf.Max(30, tag.Code.Length * 8 + 10), true));
-            }
-        }
-
-        private void LayoutTags(float width)
-        {
-            float x = 0, y = 0;
-            for (int i = 0; i < tags.Count; i++)
-            {
-                var tag = tags[i];
-                float w = Mathf.Min(width, tag.Width);
-                float next = !tag.Button && i + 1 < tags.Count ? Mathf.Min(width, tags[i + 1].Width) + 3 : 0;
-                if (x > 0 && x + w + next > width) { x = 0; y += AbilityRow + AbilityRowGap; }
-                HudWidgets.Place(tag.Rect, x, y, w, AbilityRow);
-                x += w + 3;
-            }
-            abilityContent.sizeDelta = new Vector2(0, tags.Count == 0 ? 0 : y + AbilityRow);
+                abilities.Add("SPA", profile?.Spa, profile?.PilotTraining.Restriction);
         }
 
         private HudText StatLine(Transform parent, string name, string explanation)
