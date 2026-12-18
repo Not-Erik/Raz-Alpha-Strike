@@ -16,6 +16,7 @@ namespace AlphaStrike.Battlefield
         private const string Slot = "\u00A0\u25A0\u00A0";
         private const string MarkedSlot = "\u00A0<color=#01FBB9>\u25A0</color>\u00A0";
         private const float GlyphScale = 1.4f;
+        private const string InlineSlot = "\u2009■\u2009";
         private readonly List<(Rect Bounds, HudIcon Icon)> icons = new();
         internal Action<string> ShowHint { get; set; }
         internal string DefaultHint { get; set; }
@@ -30,8 +31,8 @@ namespace AlphaStrike.Battlefield
             {
                 int icon = value[i] - HudIcons.Start;
                 if (icon < 0 || icon >= (int)HudIcon.Count) output.Append(value[i]);
-                else if (!marked) output.Append("■");
-                else output.Append("<color=#01FB").Append((64 + icon).ToString("X2")).Append(">■</color>");
+                else if (!marked) output.Append(InlineSlot);
+                else output.Append("\u2009<color=#01FB").Append((64 + icon).ToString("X2")).Append(">■</color>\u2009");
             }
             return output.ToString();
         }
@@ -55,6 +56,28 @@ namespace AlphaStrike.Battlefield
         }
 
         public void OnPointerExit(PointerEventData eventData) => ShowHint?.Invoke(null);
+
+        private float InlineCenterY(VertexHelper mesh, int markerIndex, int vertexCount, float center)
+        {
+            // Use the nearby text's optical center and ignore spaces, punctuation and reserved icon glyphs.
+            for (int distance = 4; distance <= 16; distance += 4)
+            {
+                for (int direction = 1; direction >= -1; direction -= 2)
+                {
+                    int next = markerIndex + distance * direction;
+                    if (next < 0 || next + 2 >= vertexCount) continue;
+                    UIVertex top = default, bottom = default;
+                    mesh.PopulateUIVertex(ref top, next);
+                    mesh.PopulateUIVertex(ref bottom, next + 2);
+                    if (top.color.r == 1 && top.color.g == 251) continue;
+                    float height = top.position.y - bottom.position.y;
+                    float midpoint = (top.position.y + bottom.position.y) / 2;
+                    if (height >= fontSize * 0.46f && Mathf.Abs(midpoint - center) < fontSize * 0.35f)
+                        return midpoint;
+                }
+            }
+            return center;
+        }
 
         public override float preferredWidth => Measure(Vector2.zero, height: false);
         public override float preferredHeight => Measure(new Vector2(rectTransform.rect.width, 0), height: true);
@@ -88,12 +111,13 @@ namespace AlphaStrike.Battlefield
                 var center = (upperLeft.position + lowerRight.position) / 2;
                 if (!isMovementSymbol)
                 {
-                    float iconSize = Mathf.Min(fontSize + 1, upperLeft.position.y - lowerRight.position.y + 4);
+                    float iconSize = fontSize * 1.06f;
+                    center.y = InlineCenterY(mesh, index, vertexCount, center.y);
                     var marker = upperLeft;
                     marker.uv0 = (upperLeft.uv0 + lowerRight.uv0) / 2;
                     marker.position = center;
                     for (int corner = 0; corner < 4; corner++) mesh.SetUIVertex(marker, index + corner);
-                    HudIcons.Draw(mesh, (HudIcon)icon, center, iconSize, marker, color);
+                    HudIcons.Draw(mesh, (HudIcon)icon, center, iconSize, marker, Color.Lerp(color, Color.white, 0.25f));
                     icons.Add((new Rect((Vector2)center - Vector2.one * (iconSize * .55f), Vector2.one * (iconSize * 1.1f)), (HudIcon)icon));
                     continue;
                 }

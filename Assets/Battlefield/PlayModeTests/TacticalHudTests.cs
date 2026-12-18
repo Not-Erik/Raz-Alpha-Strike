@@ -22,6 +22,7 @@ namespace AlphaStrike.Battlefield
             var plan = view.Movement.Plan;
             var origin = plan.Unit.Position;
             Assert.That(plan.LockWaypoint(origin.Neighbor(HexDirection.North)), Is.True);
+            Assert.That(GameObject.Find("Movement actions"), Is.Null);
             var board = new Vector2(Screen.width * 0.70f, Screen.height * 0.55f);
             var drag = new Vector2(32, 10);
             Assert.That(view.ReadRightGesture(board, Vector2.zero, true, true, false, false, true, 1, out var rotation), Is.True);
@@ -163,7 +164,10 @@ namespace AlphaStrike.Battlefield
             Canvas.ForceUpdateCanvases();
             var log = GameObject.Find("Recent combat log").GetComponent<RectTransform>();
             var logText = log.GetComponentInChildren<Text>();
-            Assert.That(logText.text, Does.Contain("initiative").And.Contain("<size=18><b><color=#FFFFFF>"));
+            Assert.That(logText.text, Does.Contain("initiative").And.Not.Contain("<size="));
+            Assert.That(logText.resizeTextForBestFit, Is.False);
+            Assert.That(logText.fontSize, Is.EqualTo(15));
+            Assert.That(logText.alignment, Is.EqualTo(TextAnchor.UpperLeft));
             var corners = new Vector3[4];
             log.GetWorldCorners(corners);
             float logBottom = corners[0].y;
@@ -172,6 +176,11 @@ namespace AlphaStrike.Battlefield
             Assert.That(status.anchoredPosition, Is.EqualTo(statusOrigin));
             Assert.That(phaseRect.anchoredPosition, Is.EqualTo(phaseOrigin));
             Assert.That(logText.preferredHeight, Is.LessThanOrEqualTo(logText.rectTransform.rect.height));
+            float sheetHeight = GameObject.Find("Selected unit").GetComponent<RectTransform>().rect.height;
+            Assert.That(log.rect.height + status.rect.height + 4, Is.EqualTo(sheetHeight).Within(0.01f));
+            float expandedHeight = log.rect.height;
+            for (int i = 0; i < 30; i++) view.Hud.RecordEvent($"Added test entry {i}");
+            Assert.That(log.rect.height, Is.EqualTo(expandedHeight));
 
             while (turn.text.Contains("Movement"))
                 Assert.That(view.CombatShortcut(true), Is.True);

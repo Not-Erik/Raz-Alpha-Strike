@@ -40,9 +40,9 @@ namespace AlphaStrike.Battlefield
             Assert.That(piece.State.Position, Is.EqualTo(start));
             Assert.That(GameObject.Find("Locked route").GetComponent<MeshFilter>().sharedMesh.vertexCount, Is.GreaterThan(0));
             Assert.That(movement.Press(next, press, 1, false), Is.True);
-            var undo = GameObject.Find("Undo").GetComponent<Button>();
-            Assert.That(undo.GetComponentInChildren<Text>().rectTransform.rect.height, Is.GreaterThan(0));
-            undo.onClick.Invoke();
+            Assert.That(GameObject.Find("Movement actions"), Is.Null);
+            view.ReadRightGesture(press, Vector2.zero, true, true, false, false, true, 1, out _);
+            view.ReadRightGesture(press, Vector2.zero, false, false, true, false, true, 1.1f, out _);
             movement.Release(1, false);
             Assert.That(piece.State.Position, Is.EqualTo(start));
             Assert.That(piece.transform.position, Is.EqualTo(oldPosition));
@@ -87,7 +87,7 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
-        public IEnumerator CancelButtonDiscardsRouteAndSelectionCanResume()
+        public IEnumerator EscapeDiscardsRouteAndSelectionCanResume()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -99,7 +99,7 @@ namespace AlphaStrike.Battlefield
             var next = start.Neighbor(HexDirection.North);
             movement.Press(next, Vector2.zero, 1, false);
             Assert.That(movement.Press(next, Vector2.zero, 1, false), Is.True);
-            GameObject.Find("Cancel").GetComponent<Button>().onClick.Invoke();
+            view.CancelInput();
             movement.Release(1, false);
             Assert.That(movement.Active, Is.False);
             Assert.That(piece.State.Position, Is.EqualTo(start));

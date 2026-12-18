@@ -8,7 +8,6 @@ namespace AlphaStrike.Battlefield
     internal readonly struct CombatHistoryEntry
     {
         private static readonly Regex DicePair = new(@"(?<!\d)([1-6])\+([1-6])(?!\d)", RegexOptions.CultureInvariant);
-        private static readonly Regex InitiativeRoll = new(@"(?<=Allied )\d+(?=, Enemy)|(?<=Enemy )\d+", RegexOptions.CultureInvariant);
         internal readonly string Full;
         internal readonly string Compact;
 
@@ -42,7 +41,7 @@ namespace AlphaStrike.Battlefield
                     _ => ""
                 };
                 if (rolls.Length > 0) rolls.Append("  ·  ");
-                rolls.Append(Dice($"{roll.First}\u00A0+\u00A0{roll.Second}")).Append(type);
+                rolls.Append($"{roll.First}\u00A0+\u00A0{roll.Second}").Append(type);
             }
             int misses = attack.Rolls.Count - hits;
             if (hits > 0) text.Append($" · {Mark(HudIcon.Hit)} {hits}");
@@ -52,8 +51,8 @@ namespace AlphaStrike.Battlefield
             if (attack.SelfDamage > 0) text.Append($" · self {Mark(HudIcon.Damage)} {attack.SelfDamage}");
             if (attack.Checks != CriticalTrigger.None || attack.SelfChecks != CriticalTrigger.None)
                 text.Append($" · {Mark(HudIcon.Critical)}");
-            if (attack.MinimalDie is { } minimal) rolls.Append($"  ·  0* {Dice(minimal.ToString())}");
-            if (attack.FlakMinimalDie is { } flak) rolls.Append($"  ·  FLK 0* {Dice(flak.ToString())}");
+            if (attack.MinimalDie is { } minimal) rolls.Append($"  ·  0* {minimal}");
+            if (attack.FlakMinimalDie is { } flak) rolls.Append($"  ·  FLK 0* {flak}");
             if (rolls.Length > 0) text.AppendLine().Append(rolls);
             return new CombatHistoryEntry(full, text.ToString());
         }
@@ -81,11 +80,7 @@ namespace AlphaStrike.Battlefield
 
         internal static string FormatDice(string message)
         {
-            if (message.Contains(" initiative ", StringComparison.Ordinal))
-                return InitiativeRoll.Replace(message, match => Dice(match.Value));
-            return DicePair.Replace(message, match => Dice($"{match.Groups[1].Value}\u00A0+\u00A0{match.Groups[2].Value}"));
+            return DicePair.Replace(message, match => $"{match.Groups[1].Value}\u00A0+\u00A0{match.Groups[2].Value}");
         }
-
-        private static string Dice(string value) => $"<size=18><b><color=#FFFFFF>{value}</color></b></size>";
     }
 }

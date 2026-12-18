@@ -52,7 +52,6 @@ namespace AlphaStrike.Battlefield
             this.animation = animation;
             this.onCommitted = onCommitted;
             overlay = new MovementOverlay(parent);
-            hud.CreateMovementBar(Undo, Cancel);
             hud.CreateFlightControls(ChangeAltitude);
         }
 
@@ -108,7 +107,6 @@ namespace AlphaStrike.Battlefield
             if (!Active || !plan.StageAttackApproach(tile)) return false;
             HideGhost();
             overlay.Clear();
-            hud.HideMovementBar();
             animation.Start(units.Selected, plan.LockedPath, map, elevationStep, plan.Mode, plan.ArrivalFacing());
             return true;
         }
@@ -133,27 +131,12 @@ namespace AlphaStrike.Battlefield
             HideGhost();
             overlay.Clear();
             overlay.DrawContact(field, destinations, elevationStep, null);
-            hud.HideMovementBar();
         }
 
         internal void RestorePlan()
         {
             if (Active) Refresh();
             else overlay.Clear();
-        }
-
-        internal void PositionBar()
-        {
-            if (!Active || ContactPending || (!plan.ChoosingFacing && plan.WaypointCount == 0))
-            {
-                hud.HideMovementBar();
-                return;
-            }
-            var point = plan.FlightDestination is { } end ?
-                MovementOverlay.FlightPosition(map, end, elevationStep, plan.Unit.Definition.Profile) : Position(plan.Destination);
-            var anchor = camera.WorldToScreenPoint(parent.TransformPoint(point));
-            anchor.y -= 14 + Screen.height * 0.71f / (2 * camera.orthographicSize);
-            hud.PlaceMovementBar(anchor, plan.CanUndo);
         }
 
         internal void Hover(Hex? hex, Vector2 pointer, bool overUi)
@@ -289,7 +272,6 @@ namespace AlphaStrike.Battlefield
                 ghost = null;
             }
             overlay.Clear();
-            hud.HideMovementBar();
             hud.ShowFlightPlan(null);
         }
 
@@ -320,12 +302,7 @@ namespace AlphaStrike.Battlefield
             hud.ShowFlightPlan(plan, showVerticalPreview ? plan.Unit.Position : null);
             if (showVerticalPreview) ShowGhost(plan.Unit.Position, preview: true);
             else if (plan.WaypointCount > 0 || plan.ChoosingFacing) ShowGhost(plan.Destination);
-            else
-            {
-                HideGhost();
-                hud.HideMovementBar();
-            }
-            PositionBar();
+            else HideGhost();
         }
 
         private void ShowGhost(Hex hex, bool preview = false)

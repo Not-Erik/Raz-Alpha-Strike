@@ -77,12 +77,18 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.CycleTarget(), Is.True);
             var text = GameObject.Find("Shot details").GetComponent<Text>().text;
             Assert.That(text.Split('\n')[0], Is.EqualTo("ATLAS-TST-1 - 4 hexes - medium"));
-            var panelCenter = ScreenCenter(GameObject.Find("Attack preview"));
+            var panel = GameObject.Find("Attack preview").GetComponent<RectTransform>();
+            var panelCenter = ScreenCenter(panel.gameObject);
             Assert.That(panelCenter.x / Screen.width, Is.EqualTo(0.5f).Within(0.01f));
-            Assert.That(panelCenter.y / Screen.height, Is.EqualTo(0.35f).Within(0.01f));
+            Assert.That(panel.anchorMin.y, Is.EqualTo(1));
+            var corners = new Vector3[4];
+            panel.GetWorldCorners(corners);
+            float top = RectTransformUtility.WorldToScreenPoint(null, corners[1]).y;
+            Assert.That(top, Is.InRange(Screen.height - 16, Screen.height - 3));
             var details = GameObject.Find("Shot details").GetComponent<Text>();
-            Assert.That(details.rectTransform.rect.width, Is.GreaterThanOrEqualTo(details.GetComponent<LayoutElement>().minWidth - 0.01f));
-            Assert.That(details.rectTransform.rect.width, Is.GreaterThanOrEqualTo(details.preferredWidth - 0.01f));
+            Assert.That(details.fontSize, Is.EqualTo(15));
+            Assert.That(details.resizeTextForBestFit, Is.False);
+            Assert.That(details.preferredHeight, Is.LessThanOrEqualTo(details.rectTransform.rect.height));
             Assert.That(GameObject.Find("Action Physical").transform.Find("Hotkey").GetComponent<Text>().text, Is.EqualTo("3"));
             Assert.That(GameObject.Find("Action Skip").transform.Find("Hotkey").GetComponent<Text>().text, Is.EqualTo("4"));
             Assert.That(GameObject.Find("Focus selected"), Is.Null);
@@ -90,7 +96,11 @@ namespace AlphaStrike.Battlefield
             Assert.That(line.startColor, Is.EqualTo((Color)new Color32(0xBC, 0x8F, 0xD8, 255)));
             Assert.That(enemy.transform.Find("Selection rim").GetComponent<MeshRenderer>().enabled, Is.True);
             Assert.That(flank.State.Overheat, Is.EqualTo(2));
-            GameObject.Find("Increase overheat").GetComponent<Button>().onClick.Invoke();
+            var overheatPlus = GameObject.Find("Increase overheat").GetComponent<Button>();
+            Assert.That(overheatPlus.GetComponentInChildren<HudIconGraphic>().Icon, Is.EqualTo(HudIcon.Plus));
+            Assert.That(overheatPlus.GetComponentInChildren<HudIconGraphic>().rectTransform.rect.width,
+                Is.LessThan(overheatPlus.GetComponent<RectTransform>().rect.width));
+            overheatPlus.onClick.Invoke();
             Assert.That(GameObject.Find("Overheat value").GetComponent<Text>().text, Is.EqualTo($"{HudIcons.Mark(HudIcon.Overheat)} 1 / 2"));
             GameObject.Find("Cancel target").GetComponent<Button>().onClick.Invoke();
             view.TickTargetCamera(1);
@@ -106,7 +116,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(recent.GetComponent<Image>().raycastTarget, Is.False);
             Assert.That(recent.GetComponentInChildren<Text>().raycastTarget, Is.True);
             Assert.That(view.Hud.Contains(ScreenCenter(recent)), Is.False);
-            Assert.That(recent.GetComponentInChildren<Text>().text, Does.Contain("<size=18><b><color=#FFFFFF>"));
+            Assert.That(recent.GetComponentInChildren<Text>().text, Does.Contain("\u00A0+\u00A0"));
             view.Hud.ShowFloatingAttack(new Vector3(Screen.width / 2f, Screen.height / 2f, 1), "TN 7  ·  Hit 58.3%");
             var floating = GameObject.Find("Floating attack preview");
             Assert.That(floating.GetComponent<Image>().raycastTarget, Is.False);
@@ -149,13 +159,12 @@ namespace AlphaStrike.Battlefield
         [TestCase(1920, 1080)]
         [TestCase(800, 450)]
         [TestCase(720, 360)]
-        public void AttackPanelFitsAboveActionBarAtMultipleResolutions(int width, int height)
+        public void AttackPanelConstrainsTheDetailsInsteadOfShrinkingText(int width, int height)
         {
-            var viewport = new Vector2(width, height);
-            var panel = new Vector2(360, 144);
-            var scale = PrototypeHud.AttackPanelScale(viewport, panel, 48);
-            Assert.That(panel.x * scale, Is.LessThanOrEqualTo(width - 20));
-            Assert.That(height * 0.35f - panel.y * scale / 2, Is.GreaterThanOrEqualTo(71.99f));
+            Assert.That(PrototypeHud.AttackDetailWidth(width, 160, 48), Is.EqualTo(242));
+            Assert.That(PrototypeHud.AttackDetailWidth(width, 2000, 48), Is.LessThan(width - 100));
+            Assert.That(PrototypeHud.AttackDetailHeight(height, 68, 70), Is.EqualTo(68));
+            Assert.That(PrototypeHud.AttackDetailHeight(height, 600, 70) + 70, Is.LessThan(height / 2f));
         }
 
         private static Vector2 ScreenCenter(GameObject overlay)

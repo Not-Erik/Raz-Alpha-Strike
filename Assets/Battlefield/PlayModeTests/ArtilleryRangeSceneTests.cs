@@ -81,8 +81,11 @@ namespace AlphaStrike.Battlefield
             Assert.That(Readout(), Does.Contain("requires TAG").And.Contain("Impact turn 2"));
             Assert.That(view.CombatShortcut(false), Is.True);
             Click("Toggle combat log");
-            var log = GameObject.Find("Recent combat log").GetComponentInChildren<Text>().text;
-            Assert.That(log, Does.Contain("ART-LT").And.Contain("ART-AIS homing").And.Contain("impact turn 2"));
+            var log = GameObject.Find("Recent combat log").GetComponentInChildren<Text>();
+            Assert.That(log.text, Does.Contain("ART-AIS homing").And.Contain("impact turn 2"));
+            var logPoint = RectTransformUtility.WorldToScreenPoint(null, log.rectTransform.TransformPoint(log.rectTransform.rect.center));
+            for (int i = 0; i < 5 && !log.text.Contains("ART-LT"); i++) view.Hud.ScrollRecentLog(logPoint, 120);
+            Assert.That(log.text, Does.Contain("ART-LT"));
         }
 
         private static void ClickTarget(BattlefieldView view, UnitPiece target, float time)

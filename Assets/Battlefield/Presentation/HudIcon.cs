@@ -8,7 +8,7 @@ namespace AlphaStrike.Battlefield
     {
         Armor, Structure, Heat, Overheat, Damage, Movement, Skill, Tmm, Tag, Probe, Ecm, Eccm, Split,
         Dice, Hit, Miss, Range, Woods, Cover, Water, Target, Size, Score, Transport, Altitude, Hold, Artillery,
-        Homing, Narc, Guide, Combat, End, Skip, Critical, Confirm, Count
+        Homing, Narc, Guide, Combat, End, Skip, Critical, Confirm, Plus, Minus, Count
     }
 
     [RequireComponent(typeof(CanvasRenderer))]
@@ -80,7 +80,7 @@ namespace AlphaStrike.Battlefield
 
         internal static void Draw(VertexHelper mesh, HudIcon icon, Vector2 center, float size, UIVertex vertex, Color color)
         {
-            const float edge = 0.11f;
+            const float edge = 0.135f;
             void Line(float x, float y, float x2, float y2)
             {
                 Vector2 a = center + new Vector2(x, y) * size / 2;
@@ -126,9 +126,9 @@ namespace AlphaStrike.Battlefield
                     Line(0,-.83f,-.61f,-.49f); Line(-.61f,-.49f,-.57f,.1f); Line(-.57f,.1f,-.18f,-.11f);
                     Line(-.18f,-.11f,.16f,.88f); Line(.16f,.88f,.62f,.21f); Line(.62f,.21f,.62f,-.41f); Line(.62f,-.41f,0,-.83f); break;
                 case HudIcon.Damage:
-                    for (int i = 0; i < 16; i++)
+                    for (int i = 0; i < 12; i++)
                     {
-                        float a = i * Mathf.PI / 8, b = (i + 1) * Mathf.PI / 8;
+                        float a = i * Mathf.PI / 6, b = (i + 1) * Mathf.PI / 6;
                         float outer = i % 2 == 0 ? .91f : .42f, inner = i % 2 == 0 ? .42f : .91f;
                         Line(outer * Mathf.Cos(a), outer * Mathf.Sin(a), inner * Mathf.Cos(b), inner * Mathf.Sin(b));
                     }
@@ -216,6 +216,11 @@ namespace AlphaStrike.Battlefield
                     Line(.65f,.75f,.38f,.35f); Line(.38f,.35f,.65f,0); Line(.65f,0,-.61f,0); break;
                 case HudIcon.Skip:
                     Line(-.66f,-.67f,-.66f,.67f); Line(-.66f,.67f,.23f,0); Line(.23f,0,-.66f,-.67f); Line(.61f,-.67f,.61f,.67f); break;
+                case HudIcon.Plus:
+                    Line(0,-.58f,0,.58f);
+                    goto case HudIcon.Minus;
+                case HudIcon.Minus:
+                    Line(-.58f,0,.58f,0); break;
                 case HudIcon.Critical:
                     Line(-.75f,-.64f,.75f,-.64f); Line(.75f,-.64f,0,.79f); Line(0,.79f,-.75f,-.64f);
                     Line(0,-.23f,0,.29f); Ring(.06f,0,-.42f); break;

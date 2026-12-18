@@ -257,7 +257,7 @@ namespace AlphaStrike.Battlefield
                 pan.y = Axis(keys.wKey.isPressed || keys.upArrowKey.isPressed, keys.sKey.isPressed || keys.downArrowKey.isPressed);
                 orbit = Axis(keys.eKey.isPressed, keys.qKey.isPressed) * 90 * Time.unscaledDeltaTime;
                 if (keys.fKey.wasPressedThisFrame) FocusMap();
-                if (escape && !hud.CloseOpenDrawer() && !CancelSupport()) ClearSelection();
+                if (escape) CancelInput();
                 var events = UnityEngine.EventSystems.EventSystem.current;
                 if (!escape && !rightInput && (events == null || events.currentSelectedGameObject == null) &&
                     !keys.altKey.isPressed && !keys.leftMetaKey.isPressed && !keys.rightMetaKey.isPressed)
@@ -302,7 +302,6 @@ namespace AlphaStrike.Battlefield
                 }
             }
             MoveCamera(pan, orbit, pitch, scroll);
-            if (loadingBay == null && unloadingPassenger == null) movement.PositionBar();
             if (facingPointer != null && (!facingPointer.added || !facingPointer.enabled)) AbortFacingGesture();
             if (facingPointer != null && !movement.IsHolding(facingPointer.deviceId)) facingPointer = null;
             var pointer = facingPointer ?? Pointer.current;
@@ -506,6 +505,11 @@ namespace AlphaStrike.Battlefield
                     NavigateBack();
             }
             return true;
+        }
+
+        internal void CancelInput()
+        {
+            if (!hud.CloseOpenDrawer() && !CancelSupport()) ClearSelection();
         }
 
         private void NavigateBack()
