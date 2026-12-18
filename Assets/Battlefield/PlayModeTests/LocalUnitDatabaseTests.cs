@@ -425,6 +425,15 @@ namespace AlphaStrike.Battlefield
                 CheckLocked("Unit list row 5", "SUA");
                 Assert.That(Find<HudHint>("Unit list row 2").Explanation,
                     Does.Contain("BLUFOR · Available").And.Contain("REDFOR · Historical availability"));
+                Click("Hide illegal units");
+                Assert.That(Results(), Does.StartWith("2 variants"));
+                Assert.That(Find<HudHint>("Unit list row 2").Explanation, Does.Contain("BLUFOR · Available"));
+                Faction("REDFOR", "Free Worlds League");
+                Assert.That(Results(), Does.StartWith("1 variant"));
+                Faction("REDFOR", "Capellan Confederation");
+                Assert.That(Results(), Does.StartWith("2 variants"));
+                Click("Hide illegal units");
+                Assert.That(Results(), Does.StartWith("4 variants"));
                 Drop("Unit list row 2", "REDFOR");
                 Assert.That(Find<HudText>("REDFOR tally").text, Does.Contain("0 units"));
                 Assert.That(Find<HudText>("Message").text, Does.Contain("REDFOR").And.Contain("UnlistedInEra"));
@@ -443,6 +452,8 @@ namespace AlphaStrike.Battlefield
                 Assert.That(Find<UnityEngine.UI.Button>("Start army battle").interactable, Is.True);
                 Assert.That(Find<HudHint>("Unit list row 5").Explanation, Does.Contain("SUA"));
                 CheckLocked("Unit list row 5", "SUA");
+                Click("Hide illegal units");
+                Assert.That(Results(), Does.StartWith("3 variants"));
                 Click("Toggle catalog filters");
                 Assert.That(Find<TMPro.TMP_InputField>("Historical year").interactable, Is.False);
                 Click("Reset browser filters");

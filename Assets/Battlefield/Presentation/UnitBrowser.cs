@@ -70,9 +70,9 @@ namespace AlphaStrike.Battlefield
         private Action<CatalogUnit> pickerSelect;
         private int? pickerYear;
         private string pickerFaction;
-        private bool showLocked, resetting, embedded, filtersOpen;
-        private (bool Historical, int? Year)? battleScope;
-        private Button toggleFilters;
+        private bool showLocked, resetting, embedded, filtersOpen, hideIllegal;
+        private (bool Historical, int? Year, string Blue, string Red, bool BlueFull, bool RedFull)? battleScope;
+        private Button toggleFilters, hideIllegalButton;
         private RectTransform modalParent;
         private Func<string, (string Blue, string Red)> dropBlocks;
         private float modalWidth, modalHeight;
@@ -166,6 +166,12 @@ namespace AlphaStrike.Battlefield
                 filtersOpen = !filtersOpen;
                 LayoutCompact();
             });
+            hideIllegalButton = HudWidgets.Button(root, "Hide illegal units", "Hide illegal units", () =>
+            {
+                hideIllegal = !hideIllegal;
+                UpdateHideIllegal();
+                Refresh();
+            });
             header.gameObject.SetActive(false);
             detailColumn.gameObject.SetActive(false);
             year.interactable = era.Button.interactable = false;
@@ -178,15 +184,23 @@ namespace AlphaStrike.Battlefield
             Refresh();
         }
 
-        internal void SetBattleScope(bool historical, int? battleYear)
+        internal void SetBattleScope(bool historical, int? battleYear, ArmyDraft blue, ArmyDraft red)
         {
-            var scope = (Historical: historical, Year: historical ? battleYear : null);
+            var scope = (historical, historical ? battleYear : null, historical ? blue.FactionId : null,
+                historical ? red.FactionId : null, blue.Slots.Count >= ArmyDraft.MaxUnits, red.Slots.Count >= ArmyDraft.MaxUnits);
             if (battleScope != scope)
             {
                 battleScope = scope;
                 ShowBattleScope();
+                if (hideIllegal) { Refresh(); return; }
             }
             list.Refresh();
+        }
+
+        private void UpdateHideIllegal()
+        {
+            if (hideIllegalButton == null) return;
+            hideIllegalButton.GetComponentInChildren<HudText>().color = hideIllegal ? HudWidgets.Amber : HudWidgets.Ink;
         }
 
         private void ShowBattleScope()
@@ -209,10 +223,12 @@ namespace AlphaStrike.Battlefield
         {
             const float pad = 5, tool = 68;
             float w = width - 2 * pad, row = Mathf.Clamp(scaleTouch, 30, 38);
-            HudWidgets.Place((RectTransform)search.transform, pad, pad, Mathf.Max(85, w - tool - 5), row);
-            Place(toggleFilters, width - pad - tool, pad, tool, row);
+            float hideWidth = Mathf.Clamp(w * .31f, 114, 138), firstButton = width - pad - tool - hideWidth - 5;
+            HudWidgets.Place((RectTransform)search.transform, pad, pad, Mathf.Max(1, firstButton - pad - 5), row);
+            Place(toggleFilters, firstButton, pad, tool, row);
+            Place(hideIllegalButton, width - pad - hideWidth, pad, hideWidth, row);
             toggleFilters.GetComponentInChildren<HudText>().text = filtersOpen ? "Results" : "Filters";
-            foreach (var button in new[] { toggleFilters, reset })
+            foreach (var button in new[] { toggleFilters, hideIllegalButton, reset })
                 button.GetComponentInChildren<HudText>().fontSize = 13;
             float top = row + 2 * pad, available = Mathf.Max(20, height - top - pad);
             filterColumn.gameObject.SetActive(filtersOpen);
@@ -352,6 +368,8 @@ namespace AlphaStrike.Battlefield
             }
             ShowBattleScope();
             showLocked = false;
+            hideIllegal = false;
+            UpdateHideIllegal();
             lockedLabel.text = "Show Locked: off";
             lockedLabel.color = HudWidgets.Ink;
             expanded.Clear();
@@ -375,7 +393,8 @@ namespace AlphaStrike.Battlefield
             else if (!ReadFilters()) problem = "Check the numeric filters";
             else
             {
-                sorted.AddRange(catalog.Query(query));
+                var matches = catalog.Query(query);
+                sorted.AddRange(hideIllegal ? matches.Where(unit => CanDrop(unit.Id)) : matches);
                 sorted.Sort(Compare);
                 foreach (var unit in sorted)
                 {
@@ -489,17 +508,17 @@ namespace AlphaStrike.Battlefield
                 return ($"{marker}  {group.First.GroupName ?? group.First.Chassis}   ·   {group.Variants.Count}",
                     HudWidgets.Ink, false);
             }
-            bool permitted;
-            if (embedded)
-            {
-                var blocks = dropBlocks(row.Unit.Id);
-                permitted = blocks.Blue == null || blocks.Red == null;
-            }
-            else permitted = catalog.GetEligibility(row.Unit.Id, query.ApplyCutoff).CanDeploy;
+            bool permitted = embedded ? CanDrop(row.Unit.Id) : catalog.GetEligibility(row.Unit.Id, query.ApplyCutoff).CanDeploy;
             string designation = string.IsNullOrWhiteSpace(row.Unit.Variant) ? row.Unit.Chassis : row.Unit.Variant;
             bool selected = selection.Id == row.Unit.Id;
             return ($"    {designation}   ·   PV {row.Unit.Pv?.ToString() ?? "—"}{(permitted ? "" : "   ·   Locked")}",
                 permitted || selected && !embedded ? HudWidgets.Ink : HudWidgets.Secondary, selected);
+        }
+
+        private bool CanDrop(string id)
+        {
+            var blocks = dropBlocks(id);
+            return blocks.Blue == null || blocks.Red == null;
         }
 
         private string RowHint(int index)

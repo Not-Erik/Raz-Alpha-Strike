@@ -1,6 +1,6 @@
 # Phase 3F army persistence
 
-In **Menu > Army Builder**, edit the force name and click **Save** on the BLUFOR or REDFOR header. Click that force’s **Load** to open its library picker. Each button acts on its own force.
+In **Menu > Army Builder**, click **Save** on the BLUFOR or REDFOR header. The naming dialog starts with that force’s current name. Saving under a new name creates a separate entry. If the name matches an existing save, ignoring case, **Overwrite** replaces that entry. **Cancel** returns to the naming dialog and leaves the file intact. Empty and invalid filename-style names are rejected. If older saves share a name, load the intended copy first or choose a unique name. Each force’s **Load** opens its library picker.
 
 - **New draft** starts an empty named army on the force whose library is open after confirmation. **Save draft** saves the roster as it stands, even if it still has deployment blockers. Renaming through the library changes the saved name and leaves in-memory roster edits intact.
 - Select a saved army to **Load**, **Rename**, **Duplicate**, **Export JSON** or **Delete**. Load replaces that force’s draft after confirmation. Duplicate gives the copy a new army ID and new unit and pilot IDs. Delete moves the original JSON to the library's `Trash` directory. Restore it outside the game by importing that JSON.

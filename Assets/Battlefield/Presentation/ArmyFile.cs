@@ -28,6 +28,19 @@ namespace AlphaStrike.Battlefield
             return name;
         }
 
+        internal static string CheckedSaveName(string name)
+        {
+            name = CheckedName(name);
+            if (name.IndexOfAny("<>:\"/\\|?*".ToCharArray()) >= 0 || name.EndsWith(".", StringComparison.Ordinal))
+                throw new InvalidDataException("Use a name without filename punctuation or a trailing period.");
+            string device = name.Split('.')[0].TrimEnd().ToUpperInvariant();
+            if (device is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$" ||
+                device.Length == 4 && (device.StartsWith("COM", StringComparison.Ordinal) ||
+                    device.StartsWith("LPT", StringComparison.Ordinal)) && "123456789¹²³".Contains(device[3]))
+                throw new InvalidDataException("Choose a name that is not reserved by Windows.");
+            return name;
+        }
+
         internal void Validate()
         {
             if (ArmyId == Guid.Empty || Version != CurrentVersion || Name != CheckedName(Name) ||

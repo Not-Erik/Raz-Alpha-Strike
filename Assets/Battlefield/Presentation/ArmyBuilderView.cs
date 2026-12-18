@@ -22,7 +22,6 @@ namespace AlphaStrike.Battlefield
         private readonly ArmyLibrary library;
         private readonly ArmyLibraryView libraryView;
         private readonly ArmyLibrary.Entry?[] libraryEntries = new ArmyLibrary.Entry?[2];
-        private readonly Guid[] armyIds = { Guid.NewGuid(), Guid.NewGuid() };
         private readonly string[] armyNames = { "BLUFOR", "REDFOR" };
         private readonly ArmySlot[] selection = new ArmySlot[2];
         private (int Year, int? Budget, bool Historical, bool AllowSandboxPvOverage) battle;
@@ -115,7 +114,7 @@ namespace AlphaStrike.Battlefield
             ghost.gameObject.SetActive(false);
             pilotEditor = new PilotEditorView(root, rules, Changed, ShowHint);
             libraryView = new ArmyLibraryView(root, library, () => armyNames[(int)librarySide],
-                name => SaveDraft(librarySide, name), NewDraft, LoadDraft, LibraryEntryChanged);
+                () => libraryEntries[(int)librarySide], SaveDraft, NewDraft, LoadDraft, LibraryEntryChanged);
             root.gameObject.SetActive(false);
         }
 
@@ -254,56 +253,53 @@ namespace AlphaStrike.Battlefield
 
         internal void SaveForce(Team team)
         {
-            SetNoFocus();
-            try
-            {
-                var saved = Save(team, armyNames[(int)team]);
-                Changed("Saved " + saved.Name + ".");
-            }
-            catch (Exception error) when (ArmyLibrary.FileError(error)) { Changed(error.Message); }
+            OpenLibraryFor(team);
+            libraryView.OpenSave(SideName(team), width, height, touch);
         }
 
         internal void LoadForce(Team team)
+        {
+            OpenLibraryFor(team);
+            libraryView.Open(width, height, touch);
+        }
+
+        private void OpenLibraryFor(Team team)
         {
             ShowHint(null);
             ClosePopup();
             browser.DismissPopup();
             SetNoFocus();
             librarySide = team;
-            libraryView.Open(width, height, touch);
         }
 
-        private ArmyLibrary.Entry Save(Team team, string name)
+        private ArmyLibrary.Entry SaveDraft(string name, ArmyLibrary.Entry? overwrite)
         {
-            int side = (int)team;
             if (invalidBudget || invalidYear)
                 throw new InvalidDataException("Correct the year and PV fields before saving this draft.");
-            var file = drafts[side].ToFile(armyIds[side], name);
-            var saved = library.Save(file, libraryEntries[side]?.Revision);
+            int side = (int)librarySide;
+            if (overwrite is { } confirmed && libraryEntries[side] is { } attached &&
+                attached.Id == confirmed.Id && attached.Revision != confirmed.Revision)
+                throw new IOException("Army changed on disk. Load the current copy before overwriting.");
+            var file = drafts[side].ToFile(overwrite?.Id ?? Guid.NewGuid(), name);
+            var saved = library.SaveNamed(file, overwrite);
             libraryEntries[side] = saved;
             armyNames[side] = saved.Name;
+            Changed("Saved " + saved.Name + ".");
             return saved;
-        }
-
-        private void SaveDraft(Team team, string name)
-        {
-            var saved = Save(team, name);
-            Changed();
-            libraryView.RefreshAfterSave(saved);
         }
 
         private ArmyDraft NewForce() => new(catalog) { FactionId = LocalUnitDatabase.MercenaryFactionKey };
 
         private void NewDraft(string name)
         {
-            SetDraft(librarySide, NewForce(), Guid.NewGuid(), ArmyFile.CheckedName(name), null);
+            SetDraft(librarySide, NewForce(), ArmyFile.CheckedName(name), null);
             libraryView.FinishNewDraft();
         }
 
         private void LoadDraft(ArmyLibrary.Entry entry, ArmyFile file) =>
-            SetDraft(librarySide, ArmyDraft.FromFile(catalog, file), entry.Id, entry.Name, entry);
+            SetDraft(librarySide, ArmyDraft.FromFile(catalog, file), entry.Name, entry);
 
-        private void SetDraft(Team team, ArmyDraft draft, Guid id, string name, ArmyLibrary.Entry? entry)
+        private void SetDraft(Team team, ArmyDraft draft, string name, ArmyLibrary.Entry? entry)
         {
             int side = (int)team;
             if (removal is { } removed && removed.Draft == drafts[side])
@@ -313,7 +309,6 @@ namespace AlphaStrike.Battlefield
             }
             drafts[side] = draft;
             libraryEntries[side] = entry;
-            armyIds[side] = id;
             armyNames[side] = name;
             selection[side] = null;
             Refresh(team);
@@ -333,7 +328,6 @@ namespace AlphaStrike.Battlefield
                 else
                 {
                     libraryEntries[side] = null;
-                    armyIds[side] = Guid.NewGuid();
                 }
             }
             Changed();
@@ -570,7 +564,7 @@ namespace AlphaStrike.Battlefield
                 ready &= blockers.Count == 0;
             }
             launch.interactable = ready;
-            browser.SetBattleScope(battle.Historical, invalidYear ? null : battle.Year);
+            browser.SetBattleScope(battle.Historical, invalidYear ? null : battle.Year, drafts[0], drafts[1]);
             Caption(mode, battle.Historical ? "Historical selection" : "Unrestricted sandbox");
             Caption(budgetPolicy, !battle.Budget.HasValue ? "PV unlimited" :
                 !battle.Historical && battle.AllowSandboxPvOverage ? "PV planning target" : "PV limit enforced");

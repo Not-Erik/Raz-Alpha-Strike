@@ -1,4 +1,8 @@
 # Changelog
+## 2026-12-18 - Army Builder alignment, filtering and named saves
+
+Aligned the statistics and abilities pane to the miniature while keeping the card height and three-line SUA viewport. Added an optional filter for units unavailable to both forces. Each force now saves through a name prompt, with explicit overwrite confirmation and revision checks for existing files.
+
 ## 2026-12-18 - Army Builder card and availability refinements
 
 Army cards fit armor and structure within the statistics column and show SPA plus the three-line SUA pane beside it. New forces default to the Mercenary list. The shared browser retains unavailable variants with lock reasons, and drag eligibility is evaluated for each force. Fully locked variants stay in the browser and cannot start a unit drag.

@@ -65,6 +65,27 @@ namespace AlphaStrike.Battlefield
             return SaveLocked(file, expectedRevision);
         }
 
+        internal Entry? FindNamedSave(string name, Guid? preferred = null)
+        {
+            name = ArmyFile.CheckedSaveName(name);
+            var matches = List().Where(entry => entry.Error == null &&
+                string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase)).ToArray();
+            foreach (var entry in matches)
+                if (entry.Id == preferred) return entry;
+            if (matches.Length > 1)
+                throw new InvalidDataException("Multiple saved armies have this name. Load the intended copy first or choose a unique name.");
+            return matches.Length == 1 ? matches[0] : null;
+        }
+
+        internal Entry SaveNamed(ArmyFile file, Entry? overwrite)
+        {
+            using var locked = Lock();
+            var current = FindNamedSave(file.Name, overwrite?.Id);
+            if (current?.Id != overwrite?.Id || overwrite is { } confirmed && file.ArmyId != confirmed.Id)
+                throw new IOException("The save name changed in the library. Check the name again.");
+            return SaveLocked(file, overwrite?.Revision);
+        }
+
         internal Entry Rename(Entry entry, string name)
         {
             using var locked = Lock();

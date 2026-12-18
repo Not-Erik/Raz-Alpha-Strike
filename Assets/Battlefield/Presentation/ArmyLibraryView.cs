@@ -11,11 +11,13 @@ namespace AlphaStrike.Battlefield
     {
         private readonly ArmyLibrary library;
         private readonly Func<string> draftName;
-        private readonly Action<string> save, create;
+        private readonly Func<ArmyLibrary.Entry?> attached;
+        private readonly Func<string, ArmyLibrary.Entry?, ArmyLibrary.Entry> save;
+        private readonly Action<string> create;
         private readonly Action<ArmyLibrary.Entry, ArmyFile> load;
         private readonly Action<ArmyLibrary.Entry, ArmyLibrary.Entry?> entryChanged;
         private readonly RectTransform root, panel, header, prompt;
-        private readonly HudText heading, promptTitle, status;
+        private readonly HudText heading, promptTitle, promptError, status;
         private readonly TMP_InputField input;
         private readonly BrowserList list;
         private readonly Button back, confirm, cancel;
@@ -23,16 +25,20 @@ namespace AlphaStrike.Battlefield
         private ArmyLibrary.Entry[] entries = Array.Empty<ArmyLibrary.Entry>();
         private ArmyLibrary.Entry? selected;
         private Action<string> pending;
+        private Action returnPrompt;
+        private bool saveOnly;
         private float width, height, touch;
 
         internal bool IsOpen => root.gameObject.activeSelf;
 
         internal ArmyLibraryView(Transform parent, ArmyLibrary library, Func<string> draftName,
-            Action<string> save, Action<string> create, Action<ArmyLibrary.Entry, ArmyFile> load,
+            Func<ArmyLibrary.Entry?> attached, Func<string, ArmyLibrary.Entry?, ArmyLibrary.Entry> save,
+            Action<string> create, Action<ArmyLibrary.Entry, ArmyFile> load,
             Action<ArmyLibrary.Entry, ArmyLibrary.Entry?> entryChanged)
         {
             this.library = library;
             this.draftName = draftName;
+            this.attached = attached;
             this.save = save;
             this.create = create;
             this.load = load;
@@ -53,7 +59,7 @@ namespace AlphaStrike.Battlefield
                 HudWidgets.Button(panel, "New army draft", "New draft",
                     () => Ask("Replace this side’s draft with a new army?", "Army name", "New army", create)),
                 HudWidgets.Button(panel, "Save army draft", "Save draft",
-                    () => Ask("Save this side’s current draft", "Army name", draftName(), save), HudWidgets.Amber),
+                    () => AskSaveName(draftName()), HudWidgets.Amber),
                 HudWidgets.Button(panel, "Import army JSON", "Import JSON",
                     () => Ask("Import an army JSON file", "Absolute JSON path", "", Import, path: true))
             };
@@ -74,27 +80,52 @@ namespace AlphaStrike.Battlefield
             promptTitle = HudWidgets.Label(prompt, "Library prompt", "", 16);
             promptTitle.richText = false;
             input = HudWidgets.Input(prompt, "Library value", "Army name");
+            input.targetGraphic.color = HudWidgets.Graphite;
             confirm = HudWidgets.Button(prompt, "Confirm library operation", "Confirm", Confirm, HudWidgets.Amber);
-            cancel = HudWidgets.Button(prompt, "Cancel library operation", "Cancel", ClosePrompt);
+            cancel = HudWidgets.Button(prompt, "Cancel library operation", "Cancel", CancelPrompt);
+            promptError = HudWidgets.Label(prompt, "Library prompt error", "", 14, HudWidgets.Damage);
+            promptError.richText = false;
             prompt.gameObject.SetActive(false);
             root.gameObject.SetActive(false);
         }
 
         internal void Open(float w, float h, float t)
         {
-            root.SetAsLastSibling();
-            root.gameObject.SetActive(true);
-            status.text = "";
+            OpenPanel(false, "Army library");
             Layout(w, h, t);
             Refresh();
+        }
+
+        internal void OpenSave(string side, float w, float h, float t)
+        {
+            OpenPanel(true, "Save " + side);
+            Layout(w, h, t);
+            AskSaveName(draftName());
+        }
+
+        private void OpenPanel(bool compact, string title)
+        {
+            saveOnly = compact;
+            heading.text = title;
+            back.gameObject.SetActive(!compact);
+            list.Root.gameObject.SetActive(!compact);
+            status.gameObject.SetActive(!compact);
+            foreach (var button in draftButtons) button.gameObject.SetActive(!compact);
+            foreach (var button in libraryButtons) button.gameObject.SetActive(!compact);
+            status.text = "";
+            root.SetAsLastSibling();
+            root.gameObject.SetActive(true);
         }
 
         internal void Layout(float w, float h, float t)
         {
             if (!IsOpen) return;
             (width, height, touch) = (w, h, Mathf.Max(44, t));
-            float panelWidth = Mathf.Min(740, width - 22), panelHeight = Mathf.Min(580, height - 22);
-            float inner = panelWidth - 20, headerHeight = touch + 10;
+            float promptHeight = (input.gameObject.activeSelf ? touch : 0) + touch + 92;
+            float headerHeight = touch + 10;
+            float panelWidth = Mathf.Min(saveOnly ? 470 : 740, width - 22);
+            float panelHeight = Mathf.Min(saveOnly ? headerHeight + promptHeight + 10 : 580, height - 22);
+            float inner = panelWidth - 20;
             HudWidgets.Place(panel, (width - panelWidth) / 2, (height - panelHeight) / 2, panelWidth, panelHeight);
             HudWidgets.Place(header, 0, 0, panelWidth, headerHeight);
             HudWidgets.Place(heading.rectTransform, 10, 0, panelWidth - 106, headerHeight);
@@ -104,18 +135,18 @@ namespace AlphaStrike.Battlefield
             float listTop = headerHeight + touch + 16;
             HudWidgets.Place(list.Root, 10, listTop, inner, Mathf.Max(18, panelHeight - listTop - touch * 2 - 25));
             HudWidgets.Place(status.rectTransform, 10, panelHeight - touch - 10, inner, touch);
-            float promptHeight = touch * 2 + 54;
-            HudWidgets.Place(prompt, 10, panelHeight - promptHeight - touch - 12, inner, promptHeight);
+            HudWidgets.Place(prompt, 10, saveOnly ? headerHeight + 5 : panelHeight - promptHeight - touch - 12, inner, promptHeight);
             HudWidgets.Place(promptTitle.rectTransform, 8, 2, inner - 16, 41);
             HudWidgets.Place((RectTransform)input.transform, 8, 45, inner - 16, touch);
-            Put(cancel, inner - 96, 49 + touch, 88);
-            Put(confirm, inner - 192, 49 + touch, 88);
-            list.Refresh();
+            HudWidgets.Place(promptError.rectTransform, 8, promptHeight - touch - 45, inner - 16, 40);
+            Put(cancel, inner - 96, promptHeight - touch - 5, 88);
+            Put(confirm, inner - 192, promptHeight - touch - 5, 88);
+            if (!saveOnly) list.Refresh();
         }
 
         internal void Back()
         {
-            if (pending != null) ClosePrompt();
+            if (pending != null) CancelPrompt();
             else Close();
         }
 
@@ -227,15 +258,42 @@ namespace AlphaStrike.Battlefield
             });
         }
 
-        private void Ask(string title, string hint, string value, Action<string> action, bool path = false)
+        private void AskSaveName(string initial)
+        {
+            Ask("Save army as", "Army name", initial, value =>
+            {
+                string name = ArmyFile.CheckedSaveName(value);
+                var match = library.FindNamedSave(name, attached()?.Id);
+                if (match is { } existing)
+                {
+                    Ask("Overwrite “" + existing.Name + "”?", null, null, _ => CompleteSave(name, existing),
+                        onCancel: () => AskSaveName(name), confirmLabel: "Overwrite");
+                }
+                else CompleteSave(name, null);
+            }, confirmLabel: "Save");
+        }
+
+        private void CompleteSave(string name, ArmyLibrary.Entry? overwrite)
+        {
+            var saved = save(name, overwrite);
+            if (saveOnly) Close();
+            else Success("Saved " + saved.Name + ".", saved.Id);
+        }
+
+        private void Ask(string title, string hint, string value, Action<string> action, bool path = false,
+            Action onCancel = null, string confirmLabel = "Confirm")
         {
             pending = action;
+            returnPrompt = onCancel;
+            promptError.text = "";
+            confirm.GetComponentInChildren<HudText>().text = confirmLabel;
             promptTitle.text = title;
             input.gameObject.SetActive(hint != null);
             ((TMP_Text)input.placeholder).text = hint ?? "";
             input.characterLimit = path ? 1024 : 60;
             input.SetTextWithoutNotify(value ?? "");
             prompt.gameObject.SetActive(true);
+            Layout(width, height, touch);
             UpdateButtons();
         }
 
@@ -246,7 +304,7 @@ namespace AlphaStrike.Battlefield
             try
             {
                 action(input.text);
-                ClosePrompt();
+                if (pending == action) ClosePrompt();
             }
             catch (Exception error) when (ArmyLibrary.FileError(error))
             {
@@ -254,15 +312,22 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        private void CancelPrompt()
+        {
+            if (returnPrompt is { } previous) previous();
+            else if (saveOnly) Close();
+            else ClosePrompt();
+        }
+
         private void ClosePrompt()
         {
             pending = null;
+            returnPrompt = null;
             prompt.gameObject.SetActive(false);
             EventSystem.current?.SetSelectedGameObject(null);
             UpdateButtons();
         }
 
-        internal void RefreshAfterSave(ArmyLibrary.Entry entry) => Success("Saved " + entry.Name + ".", entry.Id);
         internal void FinishNewDraft() => Close();
 
         private void Success(string message, Guid? id = null)
@@ -274,8 +339,12 @@ namespace AlphaStrike.Battlefield
 
         private void ShowError(Exception error)
         {
-            status.text = error.Message;
-            status.color = HudWidgets.Damage;
+            if (pending != null) promptError.text = error.Message;
+            else
+            {
+                status.text = error.Message;
+                status.color = HudWidgets.Damage;
+            }
         }
 
         private void PutRow(Button[] buttons, float y, float rowWidth)

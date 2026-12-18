@@ -157,6 +157,23 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
+        public void NamedSaveRequiresConsentAndRejectsStaleConfirmation()
+        {
+            var draft = Draft(Catalog(35), out _);
+            var saved = library.SaveNamed(draft.ToFile(Guid.NewGuid(), "Patrol"), null);
+            Assert.That(library.FindNamedSave(" patrol ")?.Id, Is.EqualTo(saved.Id));
+            Assert.Throws<IOException>(() => library.SaveNamed(draft.ToFile(Guid.NewGuid(), "patrol"), null));
+            draft.Year = 3050;
+            var changed = library.Save(draft.ToFile(saved.Id, "Patrol"), saved.Revision);
+            draft.Year = 3040;
+            Assert.Throws<IOException>(() => library.SaveNamed(draft.ToFile(saved.Id, "PATROL"), saved));
+            Assert.That(library.Read(saved.Id).File.Restrictions.Year, Is.EqualTo(3050));
+            var replaced = library.SaveNamed(draft.ToFile(saved.Id, "PATROL"), changed);
+            Assert.That(replaced.Id, Is.EqualTo(saved.Id));
+            Assert.That(library.Read(saved.Id).File.Restrictions.Year, Is.EqualTo(3040));
+        }
+
+        [Test]
         public void BuilderSavesLoadsAndDistinguishesUnsavedDrafts()
         {
             var catalog = Catalog(35);
@@ -179,6 +196,19 @@ namespace AlphaStrike.Battlefield
                     .Single(item => item.name == side + " force name");
                 ForceName("BLUFOR").onEndEdit.Invoke("Saved");
                 Click("BLUFOR Save");
+                Assert.That(NameField().text, Is.EqualTo("Saved"));
+                Assert.That(library.List(), Is.Empty);
+                Name(" ");
+                Click("Confirm library operation");
+                Assert.That(library.List(), Is.Empty);
+                Name("bad/name");
+                Click("Confirm library operation");
+                Assert.That(library.List(), Is.Empty);
+                Name("NUL.json");
+                Click("Confirm library operation");
+                Assert.That(library.List(), Is.Empty);
+                Name("Saved");
+                Click("Confirm library operation");
                 Assert.That(library.List().Single().Name, Is.EqualTo("Saved"));
                 Click("BLUFOR Load");
                 Click("Saved armies row 1");
@@ -200,8 +230,22 @@ namespace AlphaStrike.Battlefield
                 Assert.That(ForceName("REDFOR").text, Is.EqualTo("Renamed"));
                 Assert.That(year.text, Is.EqualTo("3050"));
                 Assert.That(library.Read(library.List().Single().Id).File.Restrictions.Year, Is.EqualTo(3061));
+                var original = library.List().Single();
                 Click("REDFOR Save");
-                Assert.That(library.Read(library.List().Single().Id).File.Restrictions.Year, Is.EqualTo(3050));
+                Assert.That(NameField().text, Is.EqualTo("Renamed"));
+                Name("renamed");
+                Click("Confirm library operation");
+                Assert.That(library.List().Single().Revision, Is.EqualTo(original.Revision));
+                Click("Cancel library operation");
+                Assert.That(NameField().text, Is.EqualTo("renamed"));
+                Assert.That(library.List().Single().Revision, Is.EqualTo(original.Revision));
+                Click("Confirm library operation");
+                Click("Confirm library operation");
+                var replaced = library.List().Single();
+                Assert.That(replaced.Id, Is.EqualTo(original.Id));
+                Assert.That(library.Read(replaced.Id).File.Restrictions.Year, Is.EqualTo(3050));
+                Assert.That(ForceName("BLUFOR").text, Is.EqualTo("Renamed"));
+                Assert.That(ForceName("REDFOR").text, Is.EqualTo("renamed"));
             }
             finally { UnityEngine.Object.DestroyImmediate(canvas); }
         }
@@ -234,12 +278,24 @@ namespace AlphaStrike.Battlefield
                 var sua = cards[0].GetComponentsInChildren<ScrollRect>().Single();
                 Assert.That(sua.viewport.rect.height, Is.EqualTo(UnitAbilityTags.ViewportHeight).Within(.01f));
                 var stats = cards[0].GetComponentsInChildren<HudText>().Single(label => label.name == "Army movement statistics");
+                foreach (var line in cards[0].GetComponentsInChildren<HudText>()
+                    .Where(label => label.name is "Army movement statistics" or "Army damage statistics" or "Unit type and assignment"))
+                {
+                    line.ForceMeshUpdate();
+                    Assert.That(line.textInfo.characterInfo.Take(line.textInfo.characterCount).Any(character => character.isVisible),
+                        Is.True, line.name);
+                }
                 var armor = cards[0].GetComponentsInChildren<SegmentTrack>().Single(track => track.name == "Army Armor segments");
                 Assert.That(armor.Capacity, Is.EqualTo(40));
                 Assert.That(armor.RowCount, Is.EqualTo(1));
                 Assert.That(armor.rectTransform.rect.width, Is.LessThan(stats.rectTransform.rect.width));
-                Assert.That(((RectTransform)sua.transform).anchoredPosition.x,
+                var pane = (RectTransform)sua.transform.parent;
+                Assert.That(pane.anchoredPosition.x,
                     Is.GreaterThan(stats.rectTransform.anchoredPosition.x + stats.rectTransform.rect.width));
+                var structure = cards[0].GetComponentsInChildren<HudText>().Single(label => label.name == "Army Structure value");
+                float Bottom(RectTransform rect) => rect.TransformPoint(new Vector3(0, rect.rect.yMin, 0)).y;
+                Assert.That(Bottom(pane), Is.EqualTo(Bottom(firstPreview.rectTransform)).Within(.01f));
+                Assert.That(Bottom(structure.rectTransform), Is.EqualTo(Bottom(firstPreview.rectTransform)).Within(.01f));
                 Click(cards[0], "Toggle unit card");
                 Assert.That(picked, Is.Null);
                 Assert.That(cards[0].rect.height, Is.EqualTo(ArmyUnitCard.HeaderHeight));
