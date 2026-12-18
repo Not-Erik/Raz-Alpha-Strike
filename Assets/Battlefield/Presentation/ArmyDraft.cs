@@ -109,8 +109,7 @@ namespace AlphaStrike.Battlefield
             var eligibility = catalog.GetEligibility(id, applyCutoff: Historical);
             if (!eligibility.CanDeploy) return eligibility.Block;
             if (!Historical) return null;
-            if (!catalog.HasNativeFaction(FactionId)) return "Choose a faction for historical selection.";
-            if (catalog.EraForYear(Year) == null) return "Choose a year covered by the MUL era calendar.";
+            if (catalog.FactionSetupBlock(Year, FactionId) is string setup) return setup;
             var evidence = catalog.GetHistoricalAvailability(id, Year, factionId: FactionId);
             return evidence == HistoricalAvailability.ListedInEra ? null : "Historical availability: " + evidence + ".";
         }
@@ -393,8 +392,7 @@ namespace AlphaStrike.Battlefield
             long overage = PvOverage;
             if (!PvLimitWaived && overage > 0)
                 yield return $"Over the PV limit by {overage}.";
-            if (Historical && catalog?.HasNativeFaction(FactionId) != true) yield return "Set a historical faction.";
-            if (Historical && catalog?.EraForYear(Year) == null) yield return "Set a year covered by the MUL calendar.";
+            if (Historical && catalog?.FactionSetupBlock(Year, FactionId) is string setup) yield return setup;
             foreach (var slot in slots)
             {
                 string blocked = EntryBlock(slot);

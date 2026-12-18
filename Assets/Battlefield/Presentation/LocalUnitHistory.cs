@@ -143,7 +143,7 @@ namespace AlphaStrike.Battlefield
                 foreach (var candidate in factionHistory.Values)
                 {
                     if (Array.IndexOf(candidate.mulIds ?? Array.Empty<int>(), native.Key) < 0 ||
-                        !string.Equals(candidate.name, native.Value, StringComparison.OrdinalIgnoreCase)) continue;
+                        !MatchesNativeName(candidate.name, native.Value)) continue;
                     if (exact != null)
                     {
                         exact = null;
@@ -161,9 +161,26 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        private bool MatchesNativeName(string historical, string native)
+        {
+            if (string.Equals(historical, native, StringComparison.OrdinalIgnoreCase)) return true;
+            // MUL appends parent faction codes, for example "Marik-Stewart Commonwealth (FWL)".
+            if (historical == null || native == null || !native.StartsWith(historical + " (", StringComparison.OrdinalIgnoreCase) ||
+                !native.EndsWith(")", StringComparison.Ordinal)) return false;
+            string parent = native.Substring(historical.Length + 2, native.Length - historical.Length - 3);
+            return factionHistory.ContainsKey(parent);
+        }
+
+        internal bool? NativeFactionActivity(string key, int year) =>
+            HasNativeFaction(key) && exactNativeHistories.TryGetValue(int.Parse(key.AsSpan(4)), out var faction)
+                ? FactionActivity(faction, year, year) : null;
+
         public string EraForYear(int year) => Array.Find(calendar, entry => year >= entry.start && year <= entry.end)?.id;
 
         public string NativeFactionName(int id) => nativeFactions.GetValueOrDefault(id);
+
+        internal string NativeFactionLabel(string key) =>
+            HasNativeFaction(key) ? NativeFactionName(int.Parse(key.AsSpan(4))) : null;
 
         internal bool HasNativeFaction(string key) => key != null && key.StartsWith("mul:", StringComparison.Ordinal) &&
             int.TryParse(key.AsSpan(4), out int id) && nativeFactions.ContainsKey(id);
@@ -256,8 +273,7 @@ namespace AlphaStrike.Battlefield
                     var activity = FactionActivity(named, from, to);
                     if (activity == false) return HistoricalAvailability.FactionInactive;
                     if (activity != true || named.mulIds is not { Length: 1 } ||
-                        !nativeFactions.TryGetValue(named.mulIds[0], out var nativeName) ||
-                        !string.Equals(named.name, nativeName, StringComparison.OrdinalIgnoreCase))
+                        !exactNativeHistories.TryGetValue(named.mulIds[0], out var mapped) || mapped != named)
                         return HistoricalAvailability.Unknown;
                     faction = named.mulIds[0];
                 }

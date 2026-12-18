@@ -422,7 +422,13 @@ namespace AlphaStrike.Battlefield
         {
             if (catalog == null) return;
             var draft = drafts[(int)side];
-            Pick("Native MUL faction · " + SideName(side), catalog.BrowserFactions.Prepend(((string)null, "None")), draft.FactionId,
+            if (invalidYear[(int)side] || catalog.EraForYear(draft.Year) == null)
+            {
+                Changed("Set a year covered by the MUL calendar before choosing a faction.");
+                return;
+            }
+            Pick($"Native MUL faction · {SideName(side)} · {draft.Year}",
+                catalog.HistoricalFactions(draft.Year).Prepend(((string)null, "None")), draft.FactionId,
                 key => { draft.FactionId = key; Changed(); });
         }
 
@@ -551,6 +557,7 @@ namespace AlphaStrike.Battlefield
                 ready &= blockers.Count == 0;
             }
             launch.interactable = ready;
+            browser.SetForceScope(active, Draft.Historical, invalidYear[(int)active] ? null : Draft.Year, Draft.FactionId);
             allied.targetGraphic.color = active == Team.Allied ? new Color32(0x30, 0x5B, 0x91, 255) : HudWidgets.Background;
             enemy.targetGraphic.color = active == Team.Enemy ? new Color32(0x80, 0x2E, 0x35, 255) : HudWidgets.Background;
             Caption(mode, Draft.Historical ? "Historical selection" : "Unrestricted sandbox");
@@ -604,9 +611,13 @@ namespace AlphaStrike.Battlefield
             button.GetComponentInChildren<HudText>().text = caption;
             if (button.TryGetComponent<HudHint>(out var hint)) hint.Explanation = caption;
         }
-        private string FactionName(ArmyDraft draft) =>
-            catalog?.HasNativeFaction(draft.FactionId) == true &&
-            int.TryParse(draft.FactionId.AsSpan(4), out int id) ? catalog.NativeFactionName(id) : "Choose faction";
+        private string FactionName(ArmyDraft draft)
+        {
+            if (catalog?.HasNativeFaction(draft.FactionId) != true) return "Choose faction";
+            string name = catalog.NativeFactionLabel(draft.FactionId);
+            return draft.Historical && catalog.FactionSetupBlock(draft.Year, draft.FactionId) != null
+                ? "Unavailable · " + name : name;
+        }
 
         private static string OrganizationName(ArmyOrganization kind) => kind switch
         {

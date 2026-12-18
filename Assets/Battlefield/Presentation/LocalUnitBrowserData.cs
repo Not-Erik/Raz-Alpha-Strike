@@ -20,6 +20,22 @@ namespace AlphaStrike.Battlefield
         internal IEnumerable<(string Key, string Label)> BrowserFactions =>
             nativeFactions.OrderBy(f => f.Value).Select(f => ($"mul:{f.Key}", f.Value));
 
+        internal IEnumerable<(string Key, string Label)> HistoricalFactions(int year) =>
+            EraForYear(year) == null ? Enumerable.Empty<(string, string)>() :
+                BrowserFactions.Where(faction => NativeFactionActivity(faction.Key, year) == true);
+
+        internal string FactionSetupBlock(int? year, string faction)
+        {
+            if (!year.HasValue || EraForYear(year.Value) == null) return "Set a year covered by the MUL calendar.";
+            if (!HasNativeFaction(faction)) return "Choose a faction for historical selection.";
+            return NativeFactionActivity(faction, year.Value) switch
+            {
+                true => null,
+                false => $"Selected faction was inactive in {year}.",
+                _ => $"Selected faction’s activity in {year} is unverified."
+            };
+        }
+
         private static bool MatchesCard(Variant variant, CatalogUnit unit, UnitCatalogQuery filter, string[] required)
         {
             if (filter.TechnologyBase != null && !string.Equals(filter.TechnologyBase, variant.metadata.techBase, StringComparison.OrdinalIgnoreCase) ||

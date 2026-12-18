@@ -1,4 +1,8 @@
 # Changelog
+## 2026-12-18 - Army Builder historical filtering
+
+The embedded browser follows the active force’s year, faction and selection mode. The faction picker uses evidenced active periods. Free Worlds League has 439 deployable variants in 3061 in the local snapshot. Marik-Stewart Commonwealth is unavailable until 3082. Unrestricted selection retains implementation and class locks.
+
 ## 2026-12-18 - Three-column Army Builder
 
 - Embedded the full Unit Browser alongside independently managed BLUFOR and REDFOR rosters, with per-force names, PV, BSP, file actions and expandable validation.
