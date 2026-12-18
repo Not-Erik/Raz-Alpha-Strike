@@ -68,48 +68,56 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
-        public void PortraitsRespectDependenciesAndBindColoredSprites()
+        public void LegacySaveMigratesToModularEditorWithoutWritingTheOriginalFile()
         {
             var catalog = PortraitCatalog.Shared;
-            Assert.That(catalog.Layers.Count, Is.EqualTo(8));
-            var prior = new[]
+            if (catalog.Collection == null) Assert.Ignore("Local portrait collection is not imported.");
+            var draft = Draft(out var slot, out var units);
+            var legacy = new[]
             {
+                new PortraitLayerChoice("background", "field", "slate"),
+                new PortraitLayerChoice("face", "angular", null),
                 new PortraitLayerChoice("skin", "angular", "ebony"),
+                new PortraitLayerChoice("eyes", "narrow", "ice"),
                 new PortraitLayerChoice("hair", "swept", "ash"),
-                new PortraitLayerChoice("facial-hair", "beard", "ash"),
-                new PortraitLayerChoice("accessories", "headset", "blue"),
+                new PortraitLayerChoice("clothing", "dress", "olive"),
+                new PortraitLayerChoice("custom-part", "unknown", "teal")
             };
-            var resolved = catalog.Normalize(prior);
-            Assert.That(resolved.Single(p => p.LayerId == "skin").VariantId, Is.EqualTo("oval"));
-            Assert.That(resolved.Single(p => p.LayerId == "skin").ColorId, Is.EqualTo("ebony"));
-            Assert.That(resolved.Single(p => p.LayerId == "facial-hair").VariantId, Is.EqualTo("none"));
-            Assert.That(resolved.Single(p => p.LayerId == "accessories").VariantId, Is.EqualTo("none"));
-            var random = new System.Random(16);
-            for (int i = 0; i < 100; i++)
-            {
-                var rolled = catalog.Normalize(null, random);
-                Assert.That(catalog.Normalize(rolled), Is.EqualTo(rolled));
-                Assert.That(rolled.Count(part => catalog.Sprite(catalog.Find(part)) != null), Is.GreaterThanOrEqualTo(5));
-            }
-            Assert.That(PilotRandomizer.Name(new System.Random(13)),
-                Is.EqualTo(PilotRandomizer.Name(new System.Random(13))));
-
-            var background = catalog.Find(resolved[0]);
-            var stale = catalog.Sprite(background);
-            UnityEngine.Object.DestroyImmediate(stale);
-            Assert.That(catalog.Sprite(background) != null, Is.True);
-
-            var root = new GameObject("Portrait test", typeof(RectTransform));
+            slot.Pilot = new BattlePilot(slot.Pilot.Id, "Legacy", "Pilot", 4, portrait: legacy);
+            string folder = Path.Combine(Path.GetTempPath(), "AlphaStrike-PortraitMigration-" + Guid.NewGuid().ToString("N"));
+            var canvas = new GameObject("Migration test", typeof(RectTransform));
             try
             {
-                var view = new PilotPortraitView(root.transform);
-                view.Bind(resolved);
-                var images = view.Root.GetComponentsInChildren<Image>().Where(image => image.sprite != null && image.enabled).ToArray();
-                Assert.That(images.Length, Is.EqualTo(6));
-                Assert.That(images[3].color, Is.EqualTo(catalog.Tint("ebony")));
-                Assert.That(images.All(image => !image.raycastTarget && image.preserveAspect), Is.True);
+                var library = new ArmyLibrary(folder);
+                var entry = library.Save(draft.ToFile(Guid.NewGuid(), "Pre-modular army"));
+                var loaded = ArmyDraft.FromFile(units, library.Read(entry.Id).File);
+                var pilot = loaded.Slots[0].Pilot;
+                Assert.That(library.Read(entry.Id).Entry.Revision, Is.EqualTo(entry.Revision));
+                Assert.That(library.Read(entry.Id).File.Units[0].Pilot.ToPilot().Portrait, Is.EqualTo(legacy));
+                Assert.That(pilot.Id, Is.EqualTo(slot.Pilot.Id));
+                Assert.That(PortraitCatalog.FindChoice(pilot.Portrait, "Bases").VariantId, Is.EqualTo("head_m_002"));
+                Assert.That(PortraitCatalog.FindChoice(pilot.Portrait, "Hair").VariantId, Is.EqualTo("hair_sidepart_001_front"));
+                Assert.That(PortraitCatalog.FindChoice(pilot.Portrait, "tint:eyeLeft").ColorId, Is.EqualTo("ice"));
+                Assert.That(PortraitCatalog.FindChoice(pilot.Portrait, "tint:eyeRight").ColorId, Is.EqualTo("ice"));
+                Assert.That(PortraitCatalog.FindChoice(pilot.Portrait, "tint:skin").ColorId, Is.EqualTo("ebony"));
+                Assert.That(PortraitCatalog.FindChoice(pilot.Portrait, "custom-part").VariantId, Is.EqualTo("unknown"));
+
+                var editor = new PilotEditorView(canvas.transform, () => Enabled, _ => { });
+                editor.Open(loaded, loaded.Slots[0], 1600, 900, 48);
+                var buttons = canvas.GetComponentsInChildren<Button>().Select(button => button.name).ToArray();
+                Assert.That(buttons.Count(name => name.StartsWith("Choose portrait color tint:", StringComparison.Ordinal)), Is.EqualTo(10));
+                Assert.That(buttons, Does.Contain("Choose portrait Bases").And.Not.Contain("Choose portrait background"));
+                Assert.That(canvas.GetComponentsInChildren<PilotPortraitImage>().Single().texture, Is.TypeOf<RenderTexture>());
+
+                var saved = library.Save(loaded.ToFile(entry.Id, entry.Name), entry.Revision);
+                var roundTrip = ArmyDraft.FromFile(units, library.Read(saved.Id).File).Slots[0].Pilot;
+                Assert.That(roundTrip.Portrait, Is.EqualTo(pilot.Portrait));
             }
-            finally { UnityEngine.Object.DestroyImmediate(root); }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(canvas);
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
         }
 
         [Test]
@@ -142,12 +150,122 @@ namespace AlphaStrike.Battlefield
                 Assert.That(slot.Pilot.Id, Is.EqualTo(original.Id));
                 Assert.That(draft.Blocks(Enabled), Is.Empty);
                 Assert.That(slot.Pilot.DisplayName, Is.EqualTo("Ari Reyes · Kite"));
-                Assert.That(slot.Pilot.Portrait.Count, Is.EqualTo(8));
+                Assert.That(slot.Pilot.Portrait.Count, Is.EqualTo(PortraitCatalog.Shared.Layers.Count));
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
-        private static ArmyDraft Draft(out ArmySlot slot)
+        [Test]
+        public void CollectionKeepsLinkedHairAndHiddenChoicesAcrossSaveLoad()
+        {
+            var catalog = PortraitCatalog.Shared;
+            var collection = catalog.Collection;
+            if (collection == null) Assert.Ignore("Local portrait collection is not imported.");
+            Assert.That(collection.Assets.Count(), Is.EqualTo(110));
+            Assert.That(collection.Layers.Where(layer => layer.palette.Length == 0)
+                .Sum(layer => layer.variants.Count(variant => variant.id != "none")), Is.EqualTo(108));
+            var appearance = catalog.Normalize(new[]
+            {
+                new PortraitLayerChoice("Bases", "head_m_001", null),
+                new PortraitLayerChoice("Mouths", "mouth_001", null),
+                new PortraitLayerChoice("FacialHair", "beard_001", null),
+                new PortraitLayerChoice("Hair", "hair_ponytail_001_front", null),
+                new PortraitLayerChoice("Eyebrows", "eyebrows_001", null)
+            });
+            Assert.That(appearance.Count(part => part.ColorId != null), Is.EqualTo(10));
+            var bare = collection.Composition(appearance);
+            Assert.That(bare[0].id, Is.EqualTo("hair_ponytail_001_rear"));
+            Assert.That(bare.Select(asset => asset.sortingOrder), Is.Ordered);
+            Assert.That(bare.Single(asset => asset.category == "Eyebrows").slots, Is.EqualTo(new[] { "hairPrimary" }));
+            Assert.That(bare.Single(asset => asset.category == "FacialHair").slots, Is.EqualTo(new[] { "hairPrimary" }));
+            var helmet = Replace(appearance, new PortraitLayerChoice("Headgear", "helmet_sealed_001", null));
+            Assert.That(collection.Composition(helmet).Select(asset => asset.category), Is.EqualTo(new[] { "Bases", "Clothing", "Headgear" }));
+            var draft = Draft(out var slot);
+            slot.Pilot = new BattlePilot(slot.Pilot.Id, "Test", "Pilot", 4, portrait: helmet);
+            string directory = Path.Combine(Path.GetTempPath(), "AlphaStrike-Portrait-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var library = new ArmyLibrary(directory);
+                var entry = library.Save(draft.ToFile(Guid.NewGuid(), "Test appearance"));
+                var loaded = library.Read(entry.Id).File.Units.Single().Pilot.ToPilot();
+                Assert.That(loaded.Portrait, Is.EqualTo(helmet));
+                var restored = Replace(loaded.Portrait, new PortraitLayerChoice("Headgear", "none", null));
+                Assert.That(collection.Composition(restored).Select(asset => asset.id), Is.EqualTo(bare.Select(asset => asset.id)));
+            }
+            finally { Directory.Delete(directory, true); }
+            var random = new System.Random(61);
+            for (int i = 0; i < 100; i++)
+            {
+                var choices = catalog.Normalize(null, random);
+                Assert.That(catalog.Normalize(choices), Is.EqualTo(choices));
+                var selected = choices.Select(part => part.VariantId).ToHashSet();
+                foreach (var asset in collection.Assets.Where(asset => selected.Contains(asset.id)))
+                    Assert.That((asset.conflictsWithIds ?? Array.Empty<string>()).Any(selected.Contains), Is.False);
+            }
+        }
+
+        [Test]
+        public void PortraitBakingCachesAndRecolorsTheScreenLeftIrisIndependently()
+        {
+            var catalog = PortraitCatalog.Shared;
+            if (catalog.Collection == null) Assert.Ignore("Local portrait collection is not imported.");
+            var appearance = Replace(catalog.Normalize(null), new PortraitLayerChoice("tint:eyeLeft", "color", "blue"));
+            var changed = Replace(appearance, new PortraitLayerChoice("tint:eyeLeft", "color", "amber"));
+            var a = PilotPortraitCache.Acquire(appearance);
+            var duplicate = PilotPortraitCache.Acquire(appearance.ToArray());
+            var b = PilotPortraitCache.Acquire(changed);
+            try
+            {
+                Assert.That(duplicate.Texture, Is.SameAs(a.Texture));
+                Assert.That(b.Texture, Is.Not.SameAs(a.Texture));
+                var first = Pixels(a.Texture);
+                var second = Pixels(b.Texture);
+                Assert.That(first[^1].r, Is.EqualTo(56).Within(2));
+                Assert.That(first[^1].g, Is.EqualTo(60).Within(2));
+                Assert.That(first[^1].b, Is.EqualTo(66).Within(2));
+                Assert.That(first.All(pixel => pixel.a == 255), Is.True, "A composited portrait has an opaque background.");
+                int left = 0, right = 0;
+                for (int i = 0; i < first.Length; i++)
+                {
+                    if (first[i].Equals(second[i])) continue;
+                    if (i % a.Texture.width < a.Texture.width / 2) left++;
+                    else right++;
+                }
+                Assert.That(left, Is.GreaterThan(5));
+                Assert.That(right, Is.Zero);
+            }
+            finally
+            {
+                PilotPortraitCache.Release(a);
+                PilotPortraitCache.Release(duplicate);
+                PilotPortraitCache.Release(b);
+            }
+
+            static Color32[] Pixels(RenderTexture target)
+            {
+                var previous = RenderTexture.active;
+                var pixels = new Texture2D(target.width, target.height, TextureFormat.RGBA32, false);
+                try
+                {
+                    RenderTexture.active = target;
+                    pixels.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+                    return pixels.GetPixels32();
+                }
+                finally
+                {
+                    RenderTexture.active = previous;
+                    UnityEngine.Object.DestroyImmediate(pixels);
+                }
+            }
+        }
+
+        private static PortraitLayerChoice[] Replace(System.Collections.Generic.IReadOnlyList<PortraitLayerChoice> current,
+            PortraitLayerChoice change) => PortraitCatalog.Shared.Normalize(current.Where(part => part.LayerId != change.LayerId)
+                .Append(change).ToArray());
+
+        private static ArmyDraft Draft(out ArmySlot slot) => Draft(out slot, out _);
+
+        private static ArmyDraft Draft(out ArmySlot slot, out LocalUnitDatabase catalog)
         {
             const string variant = "{\"id\":\"unit\",\"chassisId\":\"chassis\",\"unitClass\":\"BattleMech\"," +
                 "\"introductionYear\":3060,\"metadata\":{\"chassis\":\"Test\"}," +
@@ -161,7 +279,8 @@ namespace AlphaStrike.Battlefield
                     ",\"modelReferences\":[{\"id\":\"model\",\"assetKey\":\"test-model\"}]," +
                     "\"chassis\":[{\"id\":\"chassis\",\"name\":\"Test\",\"unitClass\":\"BattleMech\",\"modelReferenceId\":\"model\"}]," +
                     "\"variants\":[" + variant + "," + variant.Replace("\"id\":\"unit\"", "\"id\":\"other\"") + "]}");
-                var draft = new ArmyDraft(LocalUnitDatabase.Load(file)) { Historical = false };
+                catalog = LocalUnitDatabase.Load(file);
+                var draft = new ArmyDraft(catalog) { Historical = false };
                 Assert.That(draft.TryAdd("unit", out slot), Is.Null);
                 return draft;
             }

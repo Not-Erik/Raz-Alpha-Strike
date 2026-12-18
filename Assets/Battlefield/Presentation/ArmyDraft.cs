@@ -32,7 +32,8 @@ namespace AlphaStrike.Battlefield
 
         internal ArmySlot(UnitDefinition definition, BattlePilot pilot = null)
             : this(Guid.NewGuid(), definition.Id, definition.DisplayName,
-                pilot ?? new BattlePilot(Guid.NewGuid(), "", "", definition.Profile.Skill, definition.Profile.Spa))
+                pilot ?? new BattlePilot(Guid.NewGuid(), "", "", definition.Profile.Skill, definition.Profile.Spa,
+                    PilotRandomizer.Portrait(PilotRandomizer.CreateRandom())))
         {
             Update(definition, definition.Munitions, definition.ArtilleryAmmunition);
         }

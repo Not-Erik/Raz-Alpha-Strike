@@ -58,7 +58,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(unit.Id, Is.EqualTo(slot.Id));
             Assert.That(unit.Pilot.Id, Is.EqualTo(pilot.Id));
             Assert.That(unit.Pilot.DisplayName, Is.EqualTo("Dara Vale · Beacon"));
-            Assert.That(unit.Pilot.Portrait, Is.EqualTo(pilot.Portrait));
+            Assert.That(unit.Pilot.Portrait, Is.EqualTo(PortraitCatalog.Shared.MigrateSavedPilot(pilot).Portrait));
             Assert.That(unit.Training.Single().Code, Is.EqualTo("Lucky (3)"));
             var force = loaded.Snapshot();
             Assert.That(force.Units[0].Munitions, Is.EqualTo(SpecialMunitions.Precision));

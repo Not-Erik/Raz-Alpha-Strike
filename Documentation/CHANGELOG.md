@@ -1,4 +1,13 @@
 # Changelog
+## 2026-12-18 - Modular portraits in the standalone Army Builder
+
+Migrated recognized placeholder appearances on load, retired the old atlas and verified the existing pilot editor with the modular catalog. Added a player build check for the local catalog, shader, sprites and masks.
+
+## 2026-12-18 - Modular pilot portraits
+
+Integrated the local 108-variant portrait collection with mask-based URP recoloring, compatible randomized appearances, linked hair layers and non-destructive headgear. The pilot editor keeps the preview visible while scrolling through appearance controls. Army and tactical cards reuse cached composites. The existing army JSON and legacy portrait data remain supported.
+
+
 ## 2026-12-18 - Army Builder alignment, filtering and named saves
 
 Aligned the statistics and abilities pane to the miniature while keeping the card height and three-line SUA viewport. Added an optional filter for units unavailable to both forces. Each force now saves through a name prompt, with explicit overwrite confirmation and revision checks for existing files.

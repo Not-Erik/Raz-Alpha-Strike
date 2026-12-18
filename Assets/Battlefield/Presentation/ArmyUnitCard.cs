@@ -21,6 +21,7 @@ namespace AlphaStrike.Battlefield
         private readonly HudText designation, pv, pilot, type, movement, damage, spa;
         private readonly UnitAbilityTags abilities;
         private readonly CatalogModelPreview preview;
+        private readonly PilotPortraitView pilotPortrait;
         private readonly (RectTransform Icon, SegmentTrack Track, HudText Value) armor, structure;
         private readonly Action<string> hint;
         private readonly Action<ArmySlot> choose, toggle, editPilot;
@@ -79,6 +80,8 @@ namespace AlphaStrike.Battlefield
             var pencil = edit.transform.GetChild(0).GetComponent<RectTransform>();
             HudWidgets.Anchor(pencil, 1, .5f);
             pencil.anchoredPosition = new Vector2(-13, 0);
+            pilotPortrait = new PilotPortraitView(edit.transform);
+            HudWidgets.Place(pilotPortrait.Root, 2, 1, 24, 24);
             pilot = Label(edit.transform, "Army pilot name", 15);
             type = Label(body, "Unit type and assignment", 13, HudWidgets.Secondary);
             movement = StatLine("Army movement statistics", "Skill, target movement modifier and movement allowance");
@@ -123,6 +126,7 @@ namespace AlphaStrike.Battlefield
             {
                 string pilotName = slot.Pilot.DisplayName;
                 pilot.text = string.IsNullOrEmpty(pilotName) ? "Unnamed pilot" : pilotName;
+                pilotPortrait.Bind(slot.Pilot.Portrait, pilotName);
                 var profile = definition?.Profile;
                 string officer = slot.Officer == ArmyOfficer.None ? null : slot.Officer.ToString();
                 type.text = string.Join(" · ", new[] { profile == null ? "Profile unavailable" : TacticalUnitCard.UnitType(profile), group, officer }
@@ -190,7 +194,7 @@ namespace AlphaStrike.Battlefield
             float left = PictureWidth(width), x = StatsX(width), details = width - x - CardPadding, stats = StatsWidth(width);
             HudWidgets.Place(picture.rectTransform, CardPadding, PreviewBottom - left, left, left);
             HudWidgets.Place((RectTransform)edit.transform, x, 5, details, 26);
-            HudWidgets.Place(pilot.rectTransform, 5, 0, details - 30, 26);
+            HudWidgets.Place(pilot.rectTransform, 31, 0, details - 56, 26);
             HudWidgets.Place(type.rectTransform, x, StatTop(0), stats, StatRowHeight);
             HudWidgets.Place(movement.rectTransform, x, StatTop(1), stats, StatRowHeight);
             HudWidgets.Place(damage.rectTransform, x, StatTop(2), stats, StatRowHeight);

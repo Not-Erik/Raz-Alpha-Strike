@@ -2,94 +2,71 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
     internal sealed class PortraitCatalog
     {
-        [Serializable] internal sealed class PaletteEntry
+        internal sealed class Variant
         {
-            public string id, label, rgb;
+            public string id, label;
         }
 
-        [Serializable] internal sealed class Variant
-        {
-            public string id, label, sprite;
-            public int tile = -1;
-            public string[] provides, requires, excludes;
-
-            internal bool Compatible(HashSet<string> tags) =>
-                (requires == null || requires.All(tags.Contains)) &&
-                (excludes == null || !excludes.Any(tags.Contains));
-        }
-
-        [Serializable] internal sealed class Layer
+        internal sealed class Layer
         {
             public string id, label;
             public string[] palette = Array.Empty<string>();
             public Variant[] variants = Array.Empty<Variant>();
         }
 
-        [Serializable] private sealed class Manifest
+        private static readonly Dictionary<string, (string Label, string Rgb)> Palette = new()
         {
-            public int columns, tileSize;
-            public PaletteEntry[] palette = Array.Empty<PaletteEntry>();
-            public Layer[] layers = Array.Empty<Layer>();
-        }
+            ["slate"] = ("Slate", "#7C8797"), ["olive"] = ("Olive", "#788762"), ["blue"] = ("Steel blue", "#5A7C9C"),
+            ["umber"] = ("Umber", "#655144"), ["sand"] = ("Sand", "#EDBA98"), ["copper"] = ("Copper", "#BC7856"),
+            ["brown"] = ("Brown", "#966246"), ["ebony"] = ("Deep brown", "#633D33"), ["ice"] = ("Ice", "#7AA8B5"),
+            ["ash"] = ("Ash", "#A8A09C"), ["pale"] = ("Pale", "#E8C4AC"), ["peach"] = ("Peach", "#E3AE92"),
+            ["hazel"] = ("Hazel", "#A57643"), ["green"] = ("Green", "#689760"), ["amber"] = ("Amber", "#C98737"),
+            ["dark"] = ("Dark", "#302A2B"), ["gold"] = ("Gold", "#CC9E58"), ["auburn"] = ("Auburn", "#91493D"),
+            ["silver"] = ("Silver", "#C5C8CD"), ["violet"] = ("Violet", "#78539E"), ["tan"] = ("Tan", "#C4A780"),
+            ["red"] = ("Red", "#A04D49")
+        };
 
-        private const string ResourceDirectory = "PilotPortraits/";
         private static PortraitCatalog shared;
-        private readonly Manifest manifest;
-        private readonly Texture2D atlas;
-        private readonly Dictionary<Variant, Sprite> sprites = new();
         internal static PortraitCatalog Shared => shared ??= new PortraitCatalog();
-        internal IReadOnlyList<Layer> Layers => manifest.layers;
+        internal PortraitCollection Collection { get; } = PortraitCollection.Load();
+        internal IReadOnlyList<Layer> Layers => Collection?.Layers ?? Array.Empty<Layer>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset() => shared = null;
 
-        private PortraitCatalog()
-        {
-            var definition = Resources.Load<TextAsset>(ResourceDirectory + "PortraitCatalog");
-            manifest = definition == null ? new Manifest() : JsonUtility.FromJson<Manifest>(definition.text);
-            atlas = Resources.Load<Texture2D>(ResourceDirectory + "PlaceholderAtlas");
-        }
-
         internal Variant[] Choices(string layerId, IReadOnlyList<PortraitLayerChoice> current)
         {
-            var tags = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var layer in Layers)
-            {
-                if (layer.id == layerId) return layer.variants.Where(variant => variant.Compatible(tags)).ToArray();
-                var variant = Find(layer, FindChoice(current, layer.id).VariantId);
-                if (variant?.provides != null) tags.UnionWith(variant.provides);
-            }
-            return Array.Empty<Variant>();
+            var layer = Layers.FirstOrDefault(item => item.id == layerId);
+            return layer == null ? Array.Empty<Variant>() : Collection.Choices(layer, current);
         }
 
         internal PortraitLayerChoice[] Normalize(IReadOnlyList<PortraitLayerChoice> current, System.Random random = null)
         {
-            var tags = new HashSet<string>(StringComparer.Ordinal);
-            var result = new List<PortraitLayerChoice>(Layers.Count);
-            foreach (var layer in Layers)
-            {
-                var choices = layer.variants.Where(variant => variant.Compatible(tags)).ToArray();
-                if (choices.Length == 0) continue;
-                var prior = FindChoice(current, layer.id);
-                var variant = random != null ? choices[random.Next(choices.Length)] :
-                    choices.FirstOrDefault(choice => choice.id == prior.VariantId) ?? choices[0];
-                string color = null;
-                if (layer.palette.Length != 0)
-                    color = random != null ? layer.palette[random.Next(layer.palette.Length)] :
-                        layer.palette.Contains(prior.ColorId) ? prior.ColorId : layer.palette[0];
-                result.Add(new PortraitLayerChoice(layer.id, variant.id, color));
-                if (variant.provides != null) tags.UnionWith(variant.provides);
-            }
-            return result.ToArray();
+            if (Collection == null) return current?.ToArray() ?? Array.Empty<PortraitLayerChoice>();
+            if (random == null && !Collection.IsModern(current) && LegacyPortrait.HasRecognizedParts(current))
+                current = LegacyPortrait.Translate(current);
+            return Collection.Normalize(current, random);
         }
 
-        private static PortraitLayerChoice FindChoice(IReadOnlyList<PortraitLayerChoice> choices, string id)
+        internal BattlePilot MigrateSavedPilot(BattlePilot pilot)
+        {
+            if (Collection == null || Collection.IsModern(pilot.Portrait) || !LegacyPortrait.HasRecognizedParts(pilot.Portrait))
+                return pilot;
+            var modern = Normalize(pilot.Portrait);
+            return new BattlePilot(pilot.Id, pilot.Name, pilot.Callsign, pilot.Skill, pilot.Abilities,
+                WithUnrecognizedParts(modern, pilot.Portrait));
+        }
+
+        internal IEnumerable<PortraitLayerChoice> WithUnrecognizedParts(IEnumerable<PortraitLayerChoice> normalized,
+            IReadOnlyList<PortraitLayerChoice> original) =>
+            normalized.Concat(original.Where(part => !LegacyPortrait.IsRecognized(part) && !Layers.Any(layer => string.Equals(layer.id, part.LayerId, StringComparison.OrdinalIgnoreCase))));
+
+        internal static PortraitLayerChoice FindChoice(IReadOnlyList<PortraitLayerChoice> choices, string id)
         {
             if (choices != null)
                 foreach (var choice in choices)
@@ -97,84 +74,57 @@ namespace AlphaStrike.Battlefield
             return default;
         }
 
-        private static Variant Find(Layer layer, string id) => Array.Find(layer.variants, variant => variant.id == id);
-        internal Variant Find(PortraitLayerChoice choice)
-        {
-            var layer = Array.Find(manifest.layers, item => item.id == choice.LayerId);
-            return layer == null ? null : Find(layer, choice.VariantId);
-        }
+        internal Variant Find(PortraitLayerChoice choice) => Layers.FirstOrDefault(layer => layer.id == choice.LayerId)?
+            .variants.FirstOrDefault(variant => variant.id == choice.VariantId);
 
-        internal string ColorLabel(string id) => Array.Find(manifest.palette, color => color.id == id)?.label;
-        internal Color Tint(string id)
-        {
-            var color = Array.Find(manifest.palette, entry => entry.id == id);
-            return color != null && ColorUtility.TryParseHtmlString(color.rgb, out var value) ? value : Color.white;
-        }
-
-        internal Sprite Sprite(Variant variant)
-        {
-            if (variant == null) return null;
-            if (sprites.TryGetValue(variant, out var sprite) && sprite != null) return sprite;
-            if (!string.IsNullOrEmpty(variant.sprite))
-                sprite = Resources.Load<Sprite>(variant.sprite);
-            else if (atlas != null && variant.tile >= 0 && manifest.columns > 0 && manifest.tileSize > 0)
-            {
-                int size = manifest.tileSize, x = variant.tile % manifest.columns * size;
-                int y = atlas.height - (variant.tile / manifest.columns + 1) * size;
-                if (x + size <= atlas.width && y >= 0)
-                    sprite = UnityEngine.Sprite.Create(atlas, new Rect(x, y, size, size), Vector2.one / 2,
-                        100, 0, SpriteMeshType.FullRect);
-            }
-            if (sprite != null) sprites[variant] = sprite;
-            return sprite;
-        }
+        internal string ColorLabel(string id) => id != null && Palette.TryGetValue(id, out var color) ? color.Label : null;
+        internal Color Tint(string id) => id != null && Palette.TryGetValue(id, out var color) &&
+            ColorUtility.TryParseHtmlString(color.Rgb, out var value) ? value : Color.white;
     }
 
     internal sealed class PilotPortraitView
     {
         private readonly ActionGlyph fallback;
-        private readonly List<Image> images = new();
+        private readonly PilotPortraitImage composite;
         private IReadOnlyList<PortraitLayerChoice> active;
+        private string activeName;
         internal RectTransform Root { get; }
 
         internal PilotPortraitView(Transform parent)
         {
             Root = HudWidgets.Rect(parent, "Pilot portrait");
             HudWidgets.Surface(Root, Color.white).raycastTarget = false;
-            fallback = HudWidgets.Rect(Root, "Portrait placeholder").gameObject.AddComponent<ActionGlyph>();
+            fallback = HudWidgets.Rect(Root, "Portrait unavailable").gameObject.AddComponent<ActionGlyph>();
             HudWidgets.Fill(fallback.rectTransform);
             fallback.raycastTarget = false;
             fallback.Icon = BattleAction.Pilot;
-            fallback.color = HudWidgets.Graphite;
+            fallback.color = HudWidgets.Secondary;
+            var image = HudWidgets.Rect(Root, "Composited portrait");
+            HudWidgets.Fill(image);
+            composite = image.gameObject.AddComponent<PilotPortraitImage>();
+            composite.raycastTarget = false;
+            composite.gameObject.SetActive(false);
         }
 
-        internal void Bind(IReadOnlyList<PortraitLayerChoice> portrait)
+        internal void Bind(IReadOnlyList<PortraitLayerChoice> portrait, string pilotName = null)
         {
-            if (ReferenceEquals(active, portrait)) return;
+            if (ReferenceEquals(active, portrait) && activeName == pilotName) return;
             active = portrait;
+            activeName = pilotName;
             var catalog = PortraitCatalog.Shared;
-            var choices = portrait == null || portrait.Count == 0 ? Array.Empty<PortraitLayerChoice>() : catalog.Normalize(portrait);
-            int visible = 0;
-            foreach (var part in choices)
-            {
-                var sprite = catalog.Sprite(catalog.Find(part));
-                if (sprite == null) continue;
-                if (visible == images.Count)
-                {
-                    var rect = HudWidgets.Rect(Root, "Portrait sprite layer");
-                    HudWidgets.Fill(rect);
-                    var image = HudWidgets.Surface(rect, Color.white);
-                    image.raycastTarget = false;
-                    image.preserveAspect = true;
-                    images.Add(image);
-                }
-                var target = images[visible++];
-                target.sprite = sprite;
-                target.color = catalog.Tint(part.ColorId);
-                target.enabled = true;
-            }
-            for (int i = visible; i < images.Count; i++) images[i].enabled = false;
-            fallback.enabled = visible == 0;
+            bool missingAppearance = portrait == null || portrait.Count == 0;
+            bool canDraw = catalog.Collection != null && (!missingAppearance || !string.IsNullOrWhiteSpace(pilotName));
+            if (canDraw)
+                composite.Bind(catalog.Normalize(portrait, missingAppearance ? new System.Random(StableSeed(pilotName)) : null));
+            composite.gameObject.SetActive(canDraw);
+            fallback.enabled = !canDraw;
+        }
+
+        private static int StableSeed(string name)
+        {
+            int seed = 23;
+            foreach (char character in name) seed = unchecked(seed * 31 + character);
+            return seed;
         }
     }
 }

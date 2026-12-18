@@ -1265,7 +1265,7 @@ namespace AlphaStrike.Battlefield
             var pilot = unit?.Pilot;
             if (pilot == null && string.IsNullOrEmpty(unit?.PilotName)) return;
             var portrait = new PilotPortraitView(drawerContent);
-            portrait.Bind(pilot?.Portrait);
+            portrait.Bind(pilot?.Portrait, unit?.PilotName);
             const float frame = 68;
             HudWidgets.Place(portrait.Root, 2, drawerCursor + 2, frame, frame);
             var identity = HudWidgets.Label(drawerContent, "Pilot identity",

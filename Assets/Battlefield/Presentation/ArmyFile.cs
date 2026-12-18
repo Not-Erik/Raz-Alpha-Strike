@@ -183,7 +183,7 @@ namespace AlphaStrike.Battlefield
             foreach (var order in file.Support) draft.support[(int)order.Type] = order.Quantity;
             foreach (var row in file.Units)
             {
-                var pilot = row.Pilot.ToPilot();
+                var pilot = PortraitCatalog.Shared.MigrateSavedPilot(row.Pilot.ToPilot());
                 var slot = new ArmySlot(row.Id, row.VariantId, row.Label, pilot) { Officer = row.Officer };
                 string blocked = draft.Project(row.VariantId, pilot.Skill, pilot.Abilities.ToArray(),
                     row.WeaponAmmo, row.ArtilleryAmmo, out var definition);
