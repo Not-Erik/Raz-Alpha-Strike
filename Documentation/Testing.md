@@ -46,3 +46,18 @@ The Small scene checks clear, covered TN 7 and blocked lanes, distinct target co
 Covers optional Sprint and its attack gate, Jump height/distance/occupancy/depth/facing, committed movement modifiers, numbered action eligibility, animation input lock, segment rotation, base parenting and Instant facing. The full battlefield suites retain the prior movement and combat preview regressions.
 
 Phase 2B.1 controls regressions cover automatic player/side handoff, manual unit overrides, acting-unit cycling, target reset, layout/menu access, and committing locked and aimed movement with Space without a second release commit.
+
+## Phase 2E.7 mixed-unit checklist
+
+Use 1920×1080 and 80% HUD scale. The fixture actions below use prototype profiles. The existing Mixed ground scenario and Small Atlas map remain available. To compare resolution methods, choose the method in Menu before starting or restarting the scenario.
+
+| Scenario | Manual acceptance check |
+|---|---|
+| Mixed ground, west and center | Compare tracked, wheeled, hover, Mech, infantry and battle armor routes around water, rough, woods and elevated banks. Check occupied destinations, ground transit, Jump and Sprint, facing, reach highlights, and the stationary VTOL altitude controls. |
+| Mixed ground, elevated airlift | Load the infantry and jump-capable BA into VTL-LFT before the carrier moves. Fly on the boarding turn. On a later turn, air-drop BA, then land to unload infantry on a subsequent carrier move. Check capacity, legal contact and the no-same-turn-unload rule. Use the Omni carrier and nearby BA to check external mounting and emergency dismount. |
+| Mixed ground, Combat | Toggle Standard, MAR and Dual-Factor in separate runs. Compare legal and blocked LOS, side arcs, terrain and target modifiers, FLK against flying and landed-this-turn craft, HT at a legal range, and weapon/spotter selection. Compare preview odds with the combat log and review prior and post-End critical, motive and heat values. |
+| Mixed ground, artillery range | Use Long Tom and the marked nearby targets for inner/outer rings, scatter and friendly fire. Aim at (27,12) for delayed impact. Use the Forward TAG Observer on arrival to verify an Arrow IV homing shot. |
+| Mixed air support scenario | Select the enemy VTOL Arrow IV Test Battery at (29,15). Inspect its cyan outline and six-hex Watchdog probe. In enemy Combat, aim at a distant ground point such as (5,6). Verify the delayed impact and the launch altitude modifier. Try a direct shot against an airborne unit and confirm the aim is restricted to a ground point. |
+| HUD and controls | At 1080p/80%, inspect both unit-stat rows, effective modifiers, top-center confirmation, expanded log, contextual transport and electronic icons, and AoE/ECM overlays. Check Escape, right-click undo, mouse-wheel log scrolling and camera isolation. |
+
+Run both complete project suites through Pipeline. Build StandaloneWindows64 to D:/UnityDev/AlphaStrike-Artifacts/Phase2E7/AlphaStrike.exe.

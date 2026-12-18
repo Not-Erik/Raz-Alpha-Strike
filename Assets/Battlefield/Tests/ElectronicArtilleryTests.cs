@@ -26,6 +26,20 @@ namespace AlphaStrike.Battlefield
             Assert.That(ElectronicRules.ProbeRadius(angel), Is.EqualTo(13));
         }
 
+        [Test]
+        public void WatchdogProvidesLightProbeAndFullEcmRanges()
+        {
+            var roster = Roster();
+            var observer = Place(roster, Team.Allied, Start, "WAT");
+            var within = Place(roster, Team.Enemy, new Hex(5, 9));
+            var outside = Place(roster, Team.Enemy, new Hex(5, 10));
+            var turn = Turn(roster);
+            Assert.That(ElectronicRules.CoverageRadius(observer), Is.EqualTo(6));
+            Assert.That(ElectronicRules.ProbeRadius(observer), Is.EqualTo(6));
+            Assert.That(turn.CanScan(observer, within), Is.True);
+            Assert.That(turn.CanScan(observer, outside), Is.False);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void C3UsesSpottersRangeWithoutChangingDamageBracketAndEcmCanCutTheLink(bool ecm)
@@ -185,6 +199,61 @@ namespace AlphaStrike.Battlefield
             Assert.That(target.Readout.Armor, Is.EqualTo(homing ? 6 : 5));
             Assert.That(neighbor.Readout.Armor, Is.EqualTo(homing ? 8 : 5));
             Assert.That(log.Exists(line => line.Contains("turn 2") && line.Contains("TN")), Is.True);
+        }
+
+        [TestCase(false, 11, 2)]
+        [TestCase(true, 12, 3)]
+        public void DelayedArrowUsesItsLaunchAltitudeModifier(bool airborne, int number, int expectedDice)
+        {
+            var roster = new UnitRoster(BattlefieldMap.Create(MapSize.Standard, _ => new Tile("clear", 0)));
+            var gun = PlaceVtol(roster, Team.Allied, new Hex(2, 1), airborne ? 3 : null, "ART-AIS1");
+            var target = Place(roster, Team.Enemy, new Hex(25, 1));
+            int initiative = 0, dice = 0;
+            var rolls = new Queue<int>(new[] { 5, 6, 1 });
+            var turn = new BattleTurn(roster, () => initiative++ % 4 < 2 ? 1 : 6,
+                combatDie: () => { dice++; return rolls.Dequeue(); }, criticalDie: () => 3);
+            var log = new List<string>();
+            turn.Logged += log.Add;
+            Combat(turn, gun, target);
+            var shot = turn.PreviewArtillery(gun, 0, target.Position);
+            Assert.That(shot.Legal, Is.True, shot.Reason);
+            Assert.That(shot.Number, Is.EqualTo(number));
+            Assert.That(shot.FlightTurns, Is.EqualTo(1));
+            Assert.That(turn.DeclareArtillery(gun, 0, target.Position), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Enemy), Is.True);
+            Assert.That(dice, Is.Zero);
+            for (int i = 0; i < 3; i++) Assert.That(turn.AdvanceEnd(), Is.True);
+            Combat(turn, gun, target);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(dice, Is.EqualTo(expectedDice));
+            Assert.That(log.Exists(entry => entry.Contains($"impact turn 2: 5+6 vs TN {number}")), Is.True);
+        }
+
+        [Test]
+        public void AirborneHomingRejectsAnOtherwiseValidTagOnAnAirTarget()
+        {
+            var roster = Roster();
+            var gun = PlaceVtol(roster, Team.Allied, Start, 3, "ART-AIS1");
+            var observer = Place(roster, Team.Allied, Spot, "TAG");
+            var airborneTarget = PlaceVtol(roster, Team.Enemy, Target, 3);
+            var turn = Turn(roster, () => 6);
+            Combat(turn, gun, observer, airborneTarget);
+            Assert.That(turn.DeclareArtillery(gun, 0, Target, homing: true), Is.True);
+            Assert.That(turn.DeclareTag(observer, airborneTarget), Is.True);
+            Assert.That(turn.TagResult(observer, airborneTarget), Is.True);
+            Assert.That(turn.CanGuideHoming(observer, airborneTarget), Is.False);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(airborneTarget.Readout.Armor, Is.EqualTo(8));
+        }
+
+        private static UnitState PlaceVtol(UnitRoster roster, Team team, Hex hex, int? altitude, params string[] abilities)
+        {
+            var profile = new UnitProfile("VTOL", UnitKind.CombatVehicle, true, 0, 4, 2, 1, "2", "1", "0", 0, 8, 5,
+                Array.ConvertAll(abilities, name => new AbilityTag(name, "")), motive: GroundMotive.Vtol);
+            Assert.That(roster.TryPlace(new UnitDefinition("vtol", "Test VTOL", 14, profile), team, hex,
+                team == Team.Allied ? HexDirection.North : HexDirection.South, out var unit, altitude: altitude), Is.True);
+            return unit;
         }
 
         private static UnitRoster Roster() => new(BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0)));

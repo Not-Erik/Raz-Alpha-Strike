@@ -3,6 +3,8 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport }
+
     internal sealed class BattlefieldUnits
     {
         private readonly UnitDefinition atlas = PrototypeUnitData.Load();
@@ -49,7 +51,7 @@ namespace AlphaStrike.Battlefield
         internal UnitPiece Selected => selected;
         internal IReadOnlyList<UnitPiece> Visuals => visuals;
 
-        internal void Reset(Transform parent, BattlefieldMap map, float elevationStep, int benchmarkCount, int pickingLayer, int elevationTestStart, AttackMethod method = AttackMethod.Standard, bool mixed = false)
+        internal void Reset(Transform parent, BattlefieldMap map, float elevationStep, int benchmarkCount, int pickingLayer, int elevationTestStart, AttackMethod method = AttackMethod.Standard, BattlefieldFixture fixture = BattlefieldFixture.Regular)
         {
             if (root != null)
             {
@@ -64,7 +66,7 @@ namespace AlphaStrike.Battlefield
             visuals.Clear();
             selected = null;
 
-            if (mixed)
+            if (fixture != BattlefieldFixture.Regular)
             {
                 Place(5, 9, 0, map, elevationStep, HexDirection.NorthEast);
                 Place(5, 6, 2, map, elevationStep, HexDirection.SouthEast, PrototypeUnitData.Load("PrototypeIndustrial"));
@@ -73,7 +75,10 @@ namespace AlphaStrike.Battlefield
                 Place(10, 7, 5, map, elevationStep, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeHover"));
                 Place(10, 10, 7, map, elevationStep, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeWheeled"));
                 Place(5, 4, 6, map, elevationStep, HexDirection.SouthEast, PrototypeUnitData.Load("PrototypeVtol"));
-                Place(10, 3, 9, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeVtolSupport"), altitude: 3);
+                if (fixture == BattlefieldFixture.AirSupport)
+                    Place(29, 15, 9, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeVtolArtillery"), altitude: 3);
+                else
+                    Place(10, 3, 9, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeVtolSupport"), altitude: 3);
                 Place(9, 8, 8, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeInfantry"));
                 Place(9, 10, 11, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeBattleArmor"));
                 Place(9, 9, 10, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeTransport"));

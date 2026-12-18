@@ -332,3 +332,7 @@ Run Pipeline recompile and both AlphaStrike.Battlefield suites. Build Standalone
 Open Menu > Mixed ground scenario. The 32×17 board includes the Long Tom Artillery Test, Arrow IV Artillery Test, Forward TAG Observer and three Artillery Range Targets. In Combat, select a gun and choose Aim artillery. Aim at or near (16,12) to test the blast rings against targets at (16,12) and (17,13). Confirm with Space or a second click. The log records the dice, final impact or scatter and affected units.
 
 Aim at (27,12) to test a delayed shot. The preview shows its impact turn. For Arrow IV Homing, choose Aim Arrow IV homing and use the Forward TAG Observer to paint a target near the reference point during the impact turn. If several eligible targets are painted, choose one with Guide Arrow IV. Check the launch, TAG and impact entries in the log. The water at (8,5) and (8,6) provides a depth −2 visual check beside the shallow bank.
+
+### Phase 2E.7 mixed-unit acceptance
+
+Use Menu > Mixed ground scenario or Mixed air support scenario. Follow the [mixed-unit checklist](Testing.md#phase-2e7-mixed-unit-checklist) at 1920×1080 and 80% UI scale. Run full Edit and asynchronous Play Mode Pipeline tests, then build Windows x64 to D:/UnityDev/AlphaStrike-Artifacts/Phase2E7/AlphaStrike.exe.

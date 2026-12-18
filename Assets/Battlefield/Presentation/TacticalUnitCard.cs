@@ -45,6 +45,7 @@ namespace AlphaStrike.Battlefield
             title = identity.GetComponentInChildren<Text>();
             title.alignment = TextAnchor.MiddleLeft;
             title.fontSize = 16;
+            title.horizontalOverflow = HorizontalWrapMode.Overflow;
             title.verticalOverflow = VerticalWrapMode.Overflow;
             HudWidgets.Fill(title.rectTransform);
             title.rectTransform.offsetMin = new Vector2(2, 0);
@@ -96,10 +97,9 @@ namespace AlphaStrike.Battlefield
             var definition = state.Definition;
             var profile = definition.Profile;
             var data = state.Readout;
-            title.text = definition.DisplayName;
             pilot.text = state.PilotName;
             portrait.gameObject.SetActive(!string.IsNullOrEmpty(state.PilotName));
-            nameHover.Refresh();
+            FitTitle();
             string move = MovementStats(state, compact: true);
             stats.text = profile == null ? move : $"{Mark(HudIcon.Skill)} {profile.Skill}  {TmmStats(state)}  {move}";
             damageStats.text = profile == null ? "" : DamageStats(state) + (state.TracksHeat ? $"  {Mark(HudIcon.Overheat)} {state.Overheat}" : "") +
@@ -193,9 +193,28 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place((RectTransform)identity.transform, padding, portraitMargin, inner - portraitSize - padding, nameHeight);
             HudWidgets.Place(pilot.rectTransform, padding + 2, portraitMargin + nameHeight, inner - portraitSize - padding, pilotHeight);
             HudWidgets.Place(portrait, width - portraitMargin - portraitSize, portraitMargin, portraitSize, portraitSize);
-            nameHover.Refresh();
+            FitTitle();
             HudWidgets.Place(body, padding, header, inner, bodyViewport);
             HudWidgets.Place(abilities, padding, header + bodyViewport + footerGap, inner, tagViewport);
+        }
+
+        private void FitTitle()
+        {
+            const string ellipsis = "…";
+            string fullName = State.Definition.DisplayName;
+            float width = title.rectTransform.rect.width;
+            var settings = title.GetGenerationSettings(Vector2.zero);
+            var generator = title.cachedTextGeneratorForLayout;
+            float limit = width * title.pixelsPerUnit;
+            string displayName = fullName;
+            for (int length = fullName.Length; length > 0 &&
+                generator.GetPreferredWidth(displayName, settings) > limit; length--)
+                displayName = fullName[..(length - 1)].TrimEnd() + ellipsis;
+            title.text = displayName;
+            identity.GetComponent<HudHint>().Explanation = displayName == fullName
+                ? "Open detailed unit information"
+                : $"{fullName} · Open detailed unit information";
+            nameHover.Refresh();
         }
 
         private static string Changed<T>(T value, bool changed) =>

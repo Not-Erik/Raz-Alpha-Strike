@@ -26,7 +26,7 @@ namespace AlphaStrike.Battlefield
         private Material highlight;
         private BattlefieldMap map;
         private MapSize currentSize;
-        private bool mixedScenario;
+        private BattlefieldFixture fixture;
         private TransportBay? loadingBay;
         private UnitState unloadingPassenger;
         private readonly List<Hex> transportTiles = new();
@@ -97,8 +97,8 @@ namespace AlphaStrike.Battlefield
             hud.ConfigureOverheat(ChangeOverheat);
             ConfigureSupport();
             hud.ConfigureWeaponChoices(CycleWeaponMode, () => CycleDesignation(true), () => CycleDesignation(false));
-            hud.ConfigureBattleEnd(() => ShowMap(currentSize, 0, mixed: mixedScenario));
-            hud.ConfigureGroundFixture(ShowGroundFixture);
+            hud.ConfigureBattleEnd(() => ShowMap(currentSize, 0, scenario: fixture));
+            hud.ConfigureMixedFixtures(ShowGroundFixture, () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.AirSupport));
             units = new BattlefieldUnits(mesh, terrainShader);
             movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep, animation, EnsureActingSelection);
             animation.Speed = (PlaybackSpeed)Mathf.Clamp(PlayerPrefs.GetInt("AlphaStrike.Animation", 1), 0, 3);
@@ -139,7 +139,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool HasPrivateModels => units.HasModels;
 
-        internal void ShowGroundFixture() => ShowMap(MapSize.Standard, 0, mixed: true);
+        internal void ShowGroundFixture() => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.MixedGround);
 
         internal void ShowBenchmark(int count) => ShowMap(MapSize.Large, count);
 
@@ -152,7 +152,7 @@ namespace AlphaStrike.Battlefield
             return visible;
         }
 
-        private void ShowMap(MapSize size, int benchmarkCount, int elevationTestStart = 0, bool mixed = false)
+        private void ShowMap(MapSize size, int benchmarkCount, int elevationTestStart = 0, BattlefieldFixture scenario = BattlefieldFixture.Regular)
         {
             if (animation.Busy) return;
             movement.Cancel();
@@ -165,8 +165,8 @@ namespace AlphaStrike.Battlefield
                 Destroy(terrainRoot);
             }
             currentSize = size;
-            mixedScenario = mixed;
-            map = mixed ? BattlefieldMap.CreateGroundFixture() : BattlefieldMap.CreateFixture(size);
+            fixture = scenario;
+            map = scenario == BattlefieldFixture.Regular ? BattlefieldMap.CreateFixture(size) : BattlefieldMap.CreateGroundFixture();
             selected = null;
             selectedRenderer = null;
             hud.Inspect(null, null);
@@ -197,7 +197,7 @@ namespace AlphaStrike.Battlefield
                 if (row == 0 && column == 0) bounds = renderer.bounds;
                 else bounds.Encapsulate(renderer.bounds);
             }
-            units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart, nextAttackMethod, mixed);
+            units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart, nextAttackMethod, scenario);
             hud.SetRoster(units.Visuals);
             units.Turn.HistoryLogged += hud.RecordBattleEvent;
             combatFeedback.Clear();

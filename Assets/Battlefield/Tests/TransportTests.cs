@@ -291,6 +291,35 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        [TestCase("RCA", "", 2, 3)]
+        [TestCase("RFA", "RCA", 6, 2)]
+        [TestCase("", "RFA", 3, 6)]
+        public void AreaArtilleryAppliesEachExposedUnitsOwnArmor(string carrierArmor, string riderArmor,
+            int carrierDamage, int riderDamage)
+        {
+            var (roster, turn) = Battle(combat: () => 6);
+            var carrier = Place(roster, Profile(UnitKind.CombatVehicle, GroundMotive.Tracked, 10, 0, 8, 4,
+                new[] { "IT4", carrierArmor }), Bay);
+            var rider = Place(roster, Profile(UnitKind.BattleArmor, GroundMotive.Foot, 0, 6, 8, 4,
+                new[] { "CAR4", "XMEC", riderArmor }), Door);
+            var internalPassenger = Place(roster, Infantry(6, "CAR2"), Exit);
+            var gun = Place(roster, Profile(UnitKind.BattleMech, GroundMotive.Mech, 8, 0, 8, 4,
+                new[] { "ART-LT1" }), Bay.Neighbor(HexDirection.SouthWest).Neighbor(HexDirection.SouthWest), Team.Enemy);
+            turn.RollInitiative();
+            Assert.That(turn.Embark(roster.BeginMovement(rider, MovementMode.Jump), carrier, TransportBay.External), Is.True);
+            Assert.That(turn.Embark(roster.BeginMovement(internalPassenger), carrier, TransportBay.Infantry), Is.True);
+            while (turn.Phase == TurnPhase.Movement)
+                Assert.That(turn.Hold(turn.ActiveTeam == Team.Allied ? carrier : gun), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            var shot = turn.PreviewArtillery(gun, 0, carrier.Position);
+            Assert.That(shot.Legal, Is.True, shot.Reason);
+            Assert.That(turn.DeclareArtillery(gun, 0, carrier.Position), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Enemy), Is.True);
+            Assert.That(carrier.Readout.Armor, Is.EqualTo(8 - carrierDamage));
+            Assert.That(rider.Readout.Armor, Is.EqualTo(8 - riderDamage));
+            Assert.That(internalPassenger.Readout.Structure, Is.EqualTo(3));
+        }
+
         private static (UnitRoster, BattleTurn) Battle(Func<Hex, Tile> tile = null, Func<int> combat = null)
         {
             var roster = new UnitRoster(BattlefieldMap.Create(MapSize.Small, tile ?? (_ => new Tile("clear", 0))));

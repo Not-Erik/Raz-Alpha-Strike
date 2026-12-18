@@ -38,3 +38,7 @@ Offensive and defensive SUAs use the common declaration, attack result and End P
 ### Phase 2E.6
 
 The mixed fixture supports ECM/ECCM, active probe inspections, C3 range sharing, TAG, Narc and on-board artillery. See the [SUA matrix](Action_Audit.md#phase-2e6-electronics-and-artillery-matrix) for advanced scenario and reaction dependencies.
+
+### Phase 2E.7
+
+Mixed-unit rules and regression gate. The ground and alternate air-support fixtures support owner review at 1080p/80% HUD scale. The [compliance review](Action_Audit.md#phase-2e7-compliance-review) records verified rule paths, known limits, and unresolved source conflicts. Phase 2F remains gated.

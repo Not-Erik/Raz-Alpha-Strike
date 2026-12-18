@@ -144,6 +144,11 @@ Validated boarding, takeoff and unloading on a raised airlift fixture. A surface
 
 Restored U+2B21 in the compact unit sheet and expanded information. The LegacyRuntime atlas reports a zero-advance entry at HUD text sizes, so the labels draw an inline hollow hexagon with a reserved glyph advance. Movement values and suffixes retain their existing formatting. Enlarged the outline by 40%, strengthened the stroke and added nonbreaking side spacing in both readouts.
 
+## 2026-12-17 - Phase 2E.7 mixed-unit compliance
+
+- Correct Watchdog to a six-hex light active probe while retaining full ECM. Preserve the +1 airborne modifier on delayed conventional Arrow IV and reject airborne homing targets for air-launched rounds.
+- Apply independent armor modifiers to exposed transported battle armor hit by an artillery blast. Add the alternate mixed air-support fixture and a 1080p/80% manual checklist. Keep long unit names on one line and show the full name in the hover tooltip and unit details.
+
 ## 2026-12-17 - Battlefield HUD typography and confirmation layout
 
 - Use fixed combat-log typography and match the expanded dock to the unit sheet height. Move attack confirmation to the top center with scrollable details.

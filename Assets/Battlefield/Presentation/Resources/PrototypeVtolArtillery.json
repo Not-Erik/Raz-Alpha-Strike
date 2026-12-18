@@ -1,0 +1,22 @@
+{
+  "id": "vtol-artillery-test",
+  "name": "VTOL Arrow IV Test Battery",
+  "variant": "VTL-ART",
+  "kind": 3,
+  "motive": 4,
+  "groundMove": 14,
+  "pv": 0,
+  "skill": 4,
+  "size": 2,
+  "tmm": 2,
+  "shortDamage": "2",
+  "mediumDamage": "1",
+  "longDamage": "0",
+  "armor": 4,
+  "structure": 3,
+  "sua": [
+    { "code": "ART-AIS1", "explanation": "Arrow IV. Airborne conventional fire is indirect and targets the ground." },
+    { "code": "WAT", "explanation": "Watchdog combines ECM with a six-hex light active probe." },
+    { "code": "AFC", "explanation": "Advanced fire control. This support vehicle has no type-based targeting penalty." }
+  ]
+}

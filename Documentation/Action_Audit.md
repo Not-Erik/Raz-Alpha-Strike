@@ -145,10 +145,22 @@ The detailed shot panel cycles legal weapons and edits available HT/FLK point as
 | Capability | Local source | Status |
 |---|---|---|
 | ECM / LECM / AECM / WAT | AS:CE pp. 77–80, 161 and v7.02 p. 15 | Coverage, overlap, End-mode changes for eligible suites, Angel split, shutdown and transport gates. |
-| PRB / LPRB / BH | AS:CE pp. 78, 82–83, 157–158 and v7.02 pp. 13–14, 24 | Range-limited scans with hostile ECM and Bloodhound resistance. Existing visible information only. |
+| PRB / LPRB / BH | AS:CE pp. 78, 82–83, 157–158 and v7.02 pp. 13–14, 24 | Range-limited scans with hostile ECM and Bloodhound resistance. Watchdog provides the six-hex LPRB range. Existing visible information only. |
 | C3M / C3S / C3BSM / C3BSS / C3I | AS:CE pp. 80–81 and v7.02 pp. 16–17 | Configured single-master and peer networks, eligibility, link jamming and range-modifier sharing. |
 | TAG / LTAG / semi-guided | AS:CE pp. 41, 90, 150 and v7.02 pp. 6, 24, 33 | Additional attack, successful designation or fallback spotting and compatible equipped weapon attacks. |
 | CNARC / SNARC / INARC | AS:CE pp. 86–87 and v7.02 pp. 17–18 | Additional beacon attacks, persistent missile bonus and ECM suppression. |
 | ARTX | AS:CE pp. 44, 47, 68, 82–83 and v7.02 pp. 9–10, 27 | On-board profiles, direct and indirect targeting, burst preview, friendly fire and seeded scatter. |
 | Long artillery and Arrow IV homing | AS:CE pp. 151–153 and v7.02 p. 24 | On-map shots beyond 42″ use scheduled impacts. Homing uses arrival-turn friendly TAG and a single target. Guide chooses among multiple valid designations. |
 | Advanced support | AS:CE pp. 87–89, 151–154 | Remote sensor objects, emergency/advanced networks, scenario off-map placement, counter-battery, other payloads and PNT/RAMS reaction controls remain deferred. |
+
+## Phase 2E.7 compliance review
+
+| SUA group | Verified behavior and remaining scope |
+|---|---|
+| Ground, VTOL, infantry, physical | ARS, AFC/BFC, MEL, AM, STL, JMPS/JMPW and the implemented terrain and facing rules use the existing unit type and attack gates. VTOL AMP covers water landings. Ground AMP awaits reconciliation of AS:CE p. 76 with replacement p. 199. UMU/SUB, strafing, bombing and building occupancy remain deferred. |
+| Transport | CAR, IT, CT conversion, MT, MEC/XMEC, OMNI and PAR remain as listed above. Area artillery now applies each exposed rider's own armor effects independently of its carrier. Internal passengers remain excluded from the blast. Packaged cargo, external bulk cargo and aerospace bays remain deferred. |
+| Offensive and defensive | Reviewed FLK, HT/FR, IF, AC/LRM/SRM, REAR/TUR/TOR, tested ammunition profiles, AMS/SHLD, specialist armor, TSM/I-TSM and critical effects against the listed sources. MAR split fire and linked profiles remain simulation-only. Other ammunition, combined TOR, point-defense allocation and optional weapon reactions remain deferred. |
+| Electronics | WAT now uses LPRB range while preserving its full ECM. Configured standard/boosted C3 and C3I retain their range-only benefits. TAG/LTAG and Narc retain their normal supplementary timing. Hidden contacts and advanced network hierarchies remain deferred. |
+| Artillery | Airborne Arrow IV preserves the launch TN modifier on delayed conventional fire. Air-launched homing requires a ground target at impact. The 35–42 inch homing flight-time boundary awaits a project ruling. Scenario off-map placement, counter-battery, other payloads and point defense remain deferred. |
+
+Standard and MAR use the local rules listed in [Rules Reference](Rules_Reference.md#phase-2e7-mixed-unit-compliance). Dual-Factor remains a project rule. No 2F rules were added.

@@ -14,6 +14,7 @@ namespace AlphaStrike.Battlefield
             internal int Weapon;
             internal ArtilleryPreview Shot;
             internal int Fired;
+            internal bool AirborneLaunch;
             internal int SpotterModifier;
             internal int PriorShots;
             internal UnitState GuidedTarget;
@@ -188,7 +189,7 @@ namespace AlphaStrike.Battlefield
                 var observer = !homing ? FindOffBoardSpotter(unit, point, firing: true) : null;
                 var key = (unit, index);
                 bool ranged = rangedIn.TryGetValue(key, out var prior) && prior.Point.Equals(point);
-                int numberAtLaunch = homing ? 4 : shooter.Skill + 7 + OffBoardSpotterModifier(observer) -
+                int numberAtLaunch = homing ? 4 : OffBoardNumber(unit, observer, unit.Airborne) -
                     (ranged && observer != null ? prior.Count : 0);
                 return new ArtilleryPreview(null, point, profile, ranged && prior.Locked && !homing ? 2 : numberAtLaunch,
                     distance, observer, inner, outer, flight, homing);
@@ -268,6 +269,9 @@ namespace AlphaStrike.Battlefield
             return best;
         }
 
+        private int OffBoardNumber(UnitState shooter, UnitState spotter, bool airborne) =>
+            shooter.Definition.Profile.Skill + 7 + OffBoardSpotterModifier(spotter) + (airborne ? 1 : 0);
+
         private int OffBoardSpotterModifier(UnitState unit)
         {
             if (unit == null) return 0;
@@ -290,6 +294,7 @@ namespace AlphaStrike.Battlefield
                 rangedIn[key] = (point, priorShots + 1, same && prior.Locked);
             }
             artillery.Add(new ArtilleryOrder { Attacker = unit, Weapon = index, Shot = preview, Fired = Number,
+                AirborneLaunch = unit.Airborne,
                 PriorShots = priorShots, SpotterModifier = preview.OffBoard ? OffBoardSpotterModifier(preview.Spotter) :
                     preview.Spotter == null ? 0 : IndirectArtilleryModifier(preview.Spotter, point) });
             if (preview.Spotter != null) artillerySpots[preview.Spotter] = point;
@@ -319,7 +324,7 @@ namespace AlphaStrike.Battlefield
 
         private bool EligiblePaint(ArtilleryOrder order, UnitState target) =>
             target != null && roster.Owns(target) && !target.IsDestroyed && target.Team != order.Attacker.Team &&
-            target.Position.Distance(order.Shot.Point) <= 21 && designations.Values.Any(tag => tag.Hit && tag.Target == target);
+            (!order.AirborneLaunch || !target.Airborne) && target.Position.Distance(order.Shot.Point) <= 21 && designations.Values.Any(tag => tag.Hit && tag.Target == target);
 
         private bool HasUnguidedChoice(Team side)
         {
@@ -337,7 +342,7 @@ namespace AlphaStrike.Battlefield
                 var shot = entry.Shot;
                 var key = (entry.Attacker, entry.Weapon);
                 if (entry.Fired == Number && shot.OffBoard && !shot.Homing)
-                    entry.Shot = shot.WithNumber(entry.Attacker.Definition.Profile.Skill + 7 + OffBoardSpotterModifier(shot.Spotter));
+                    entry.Shot = shot.WithNumber(OffBoardNumber(entry.Attacker, shot.Spotter, entry.AirborneLaunch));
                 if (entry.Arrival != Number) continue;
                 if (shot.Homing)
                 {

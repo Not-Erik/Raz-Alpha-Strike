@@ -60,8 +60,8 @@ namespace AlphaStrike.Battlefield
         {
             if (!Online(unit) || unit.CrewStunned || unit.Movement == MovementMode.Sprint) return 0;
             var profile = unit.Definition.Profile;
-            return profile?.HasAbility("BH") == true ? 13 : profile?.HasAnyAbility("PRB", "WAT") == true ? 9 :
-                profile?.HasAbility("LPRB") == true ? 6 : 0;
+            return profile?.HasAbility("BH") == true ? 13 : profile?.HasAbility("PRB") == true ? 9 :
+                profile?.HasAnyAbility("LPRB", "WAT") == true ? 6 : 0;
         }
 
         internal static bool CanScan(UnitRoster roster, UnitState source, UnitState target)

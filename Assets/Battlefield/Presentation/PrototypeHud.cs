@@ -70,7 +70,7 @@ namespace AlphaStrike.Battlefield
         private IReadOnlyList<UnitPiece> pieces = Array.Empty<UnitPiece>();
         private Drawer open;
         private string explanation, lastHover, lastSelection;
-        private Action showGroundFixture;
+        private Action showGroundFixture, showAirSupportFixture;
         private float userScale, touch, width, height, drawerWidth, drawerCursor;
         private int screenWidth, screenHeight;
         private float screenDpi;
@@ -763,7 +763,11 @@ namespace AlphaStrike.Battlefield
             if (changed) LayoutShot();
         }
 
-        internal void ConfigureGroundFixture(Action show) => showGroundFixture = show;
+        internal void ConfigureMixedFixtures(Action ground, Action airSupport)
+        {
+            showGroundFixture = ground;
+            showAirSupportFixture = airSupport;
+        }
 
         internal void ConfigureBattleEnd(Action restart)
         {
@@ -1031,6 +1035,11 @@ namespace AlphaStrike.Battlefield
                     if (showGroundFixture != null)
                     {
                         AddButton("Mixed ground scenario", "Mixed ground scenario", () => { showGroundFixture(); SetDrawer(Drawer.None); });
+                        drawerCursor += touch + 4;
+                    }
+                    if (showAirSupportFixture != null)
+                    {
+                        AddButton("Mixed air support scenario", "Mixed air support scenario", () => { showAirSupportFixture(); SetDrawer(Drawer.None); });
                         drawerCursor += touch + 4;
                     }
                     Paragraph("Rough elevation test starts");

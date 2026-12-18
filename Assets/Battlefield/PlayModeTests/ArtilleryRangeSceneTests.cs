@@ -88,6 +88,36 @@ namespace AlphaStrike.Battlefield
             Assert.That(log.text, Does.Contain("ART-LT"));
         }
 
+        [UnityTest]
+        public IEnumerator AirSupportScenarioUsesAirborneArrowAndKeepsTheGroundFixtureAvailable()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            Click("Menu");
+            Click("Mixed air support scenario");
+            yield return null;
+            var pieces = Object.FindObjectsByType<UnitPiece>();
+            var craft = pieces.Single(piece => piece.State.Definition.Id == "vtol-artillery-test");
+            Assert.That(craft.State.Altitude, Is.EqualTo(3));
+            Assert.That(craft.State.Definition.Artillery.Single().Code, Is.EqualTo("ART-AIS"));
+            Assert.That(ElectronicRules.ProbeRadius(craft.State), Is.EqualTo(6));
+            Assert.That(ElectronicRules.CoverageRadius(craft.State), Is.EqualTo(6));
+            Assert.That(pieces.Any(piece => piece.State.Definition.Id == "art-observer"), Is.True);
+            Assert.That(pieces.Any(piece => piece.State.Definition.Id == "vtol-transport-test"), Is.True);
+            Object.FindAnyObjectByType<BattlefieldView>().SelectUnit(craft, 2);
+            Canvas.ForceUpdateCanvases();
+            var identity = GameObject.Find("Unit identity");
+            var title = identity.GetComponentInChildren<Text>();
+            Assert.That(title.cachedTextGenerator.lineCount, Is.EqualTo(1));
+            Assert.That(title.preferredWidth, Is.LessThanOrEqualTo(title.rectTransform.rect.width + 0.01f));
+            Assert.That(identity.GetComponent<HudHint>().Explanation, Does.Contain(craft.State.Definition.DisplayName));
+
+            Click("Menu");
+            Click("Mixed ground scenario");
+            yield return null;
+            Assert.That(Object.FindObjectsByType<UnitPiece>().Any(piece => piece.State.Definition.Id == "vtol-support-test"), Is.True);
+            Assert.That(Object.FindObjectsByType<UnitPiece>().Any(piece => piece.State.Definition.Id == "vtol-artillery-test"), Is.False);
+        }
+
         private static void ClickTarget(BattlefieldView view, UnitPiece target, float time)
         {
             var point = Camera.main.WorldToScreenPoint(target.FocusPoint);
