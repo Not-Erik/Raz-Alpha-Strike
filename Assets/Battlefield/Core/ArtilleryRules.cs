@@ -3,6 +3,8 @@ using System.Collections.Generic;
 
 namespace AlphaStrike.Battlefield
 {
+    public enum ArtilleryAmmo { Standard, Cluster, Copperhead, Flechette }
+
     public readonly struct ArtilleryProfile
     {
         public string Code { get; }
@@ -14,6 +16,13 @@ namespace AlphaStrike.Battlefield
         public bool IsCannon { get; }
         public bool Minimal { get; }
         public bool SupportsHoming => Code is "ART-AIS" or "ART-AC";
+        public bool SupportsAmmunition(ArtilleryAmmo ammunition) => ammunition switch
+        {
+            ArtilleryAmmo.Standard => true,
+            ArtilleryAmmo.Cluster => Code is "ART-AIS" or "ART-AC" or "ART-LT" or "ART-S" or "ART-T",
+            ArtilleryAmmo.Copperhead or ArtilleryAmmo.Flechette => Code is "ART-LT" or "ART-S" or "ART-T",
+            _ => false
+        };
 
         private ArtilleryProfile(string code, int shots, int range, int damage, int outer, bool cannon, bool minimal)
         {
@@ -70,17 +79,39 @@ namespace AlphaStrike.Battlefield
         public DamagePotential Outer { get; }
         public int FlightTurns { get; }
         public bool Homing { get; }
+        public ArtilleryAmmo Ammunition { get; }
+        public int Radius => Homing ? 0 : Ammunition == ArtilleryAmmo.Cluster ? Profile.Radius + 1 : Profile.Radius;
+        public DamagePotential Fringe => Ammunition != ArtilleryAmmo.Cluster ? default :
+            Profile.Radius == 2 ? Scale(Outer, -1) : Half(Scale(Inner, -1));
         internal bool OffBoard => FlightTurns > 0;
         public double HitChance => Legal ? CombatGeometry.SuccessfulRolls(Number) / 36.0 : 0;
 
         internal ArtilleryPreview(string reason, Hex point = default, ArtilleryProfile profile = default,
-            int number = 0, int distance = 0, UnitState spotter = null, DamagePotential inner = default, DamagePotential outer = default, int flightTurns = 0, bool homing = false)
+            int number = 0, int distance = 0, UnitState spotter = null, DamagePotential inner = default,
+            DamagePotential outer = default, int flightTurns = 0, bool homing = false, ArtilleryAmmo ammunition = ArtilleryAmmo.Standard)
         {
             Reason = reason; Point = point; Profile = profile; Number = number; Distance = distance;
             Spotter = spotter; Inner = inner; Outer = outer; FlightTurns = flightTurns; Homing = homing;
+            Ammunition = ammunition;
         }
 
-        internal ArtilleryPreview WithNumber(int number) => new(Reason, Point, Profile, number, Distance, Spotter, Inner, Outer, FlightTurns, Homing);
+        internal ArtilleryPreview WithNumber(int number) => new(Reason, Point, Profile, number, Distance,
+            Spotter, Inner, Outer, FlightTurns, Homing, Ammunition);
+
+        public DamagePotential DamageAt(int distance)
+        {
+            if (distance > Radius) return default;
+            if (Ammunition == ArtilleryAmmo.Cluster)
+                return distance <= Profile.Radius ? Scale(Inner, -1) : Fringe;
+            var baseDamage = distance < 2 ? Inner : Outer;
+            return Ammunition == ArtilleryAmmo.Flechette ? new DamagePotential(2 * baseDamage.Points, baseDamage.Minimal) : baseDamage;
+        }
+
+        private static DamagePotential Scale(DamagePotential rating, int modifier) =>
+            rating.Points > 0 ? new DamagePotential(Math.Max(0, rating.Points + modifier), rating.Points + modifier == 0) : rating;
+
+        private static DamagePotential Half(DamagePotential rating) =>
+            new(rating.Points / 2, rating.Minimal || rating.Points == 1);
 
         internal static int FlightTime(ArtilleryProfile profile, int distance)
         {

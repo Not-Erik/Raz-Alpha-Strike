@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace AlphaStrike.Battlefield
 {
@@ -66,17 +67,23 @@ namespace AlphaStrike.Battlefield
         public event Action ResolveHeat;
         public event Action EndTurn;
 
-        public BattleTurn(UnitRoster roster, uint seed, bool sprintingEnabled = false, AttackMethod method = AttackMethod.Standard)
-            : this(roster, SeededDie(seed), sprintingEnabled: sprintingEnabled, method: method, combatDie: SeededDie(seed ^ 0xCA55A017u), criticalDie: SeededDie(seed ^ 0x635194E3u)) { }
+        public bool AlternateAmmunitionEnabled { get; }
+
+        public BattleTurn(UnitRoster roster, uint seed, bool sprintingEnabled = false, AttackMethod method = AttackMethod.Standard,
+            bool alternateAmmunition = false)
+            : this(roster, SeededDie(seed), sprintingEnabled: sprintingEnabled, method: method, combatDie: SeededDie(seed ^ 0xCA55A017u),
+                criticalDie: SeededDie(seed ^ 0x635194E3u), alternateAmmunition: alternateAmmunition) { }
 
         public BattleTurn(UnitRoster roster, Func<int> die, Func<UnitState, bool> eligible = null, bool sprintingEnabled = false,
-            AttackMethod method = AttackMethod.Standard, Func<int> combatDie = null, Func<int> criticalDie = null)
+            AttackMethod method = AttackMethod.Standard, Func<int> combatDie = null, Func<int> criticalDie = null,
+            bool alternateAmmunition = false)
         {
             this.roster = roster ?? throw new ArgumentNullException(nameof(roster));
             this.die = die ?? throw new ArgumentNullException(nameof(die));
             this.eligible = eligible;
             if ((uint)method > (uint)AttackMethod.DualFactor) throw new ArgumentOutOfRangeException(nameof(method));
             Method = method;
+            AlternateAmmunitionEnabled = alternateAmmunition;
             this.combatDie = combatDie ?? SeededDie(0xCA55A017u);
             damage = new BattleDamage(criticalDie ?? SeededDie(0x635194E3u), message => Logged?.Invoke(message));
             CombatResults = results.AsReadOnly();
@@ -303,6 +310,8 @@ namespace AlphaStrike.Battlefield
         {
             if (!IsCombatAttacker(attacker) || target == null || !roster.Owns(target))
                 return AttackPreview.Unavailable("Attacker is outside its combat activation.");
+            if (AlternateAmmunition.Type(mode) != SpecialMunitions.None && !AlternateAmmunitionEnabled)
+                return AttackPreview.Unavailable("Alternate ammunition is off for this battle.");
             if (mode is not (WeaponMode.Indirect or WeaponMode.SemiGuidedIndirect))
             {
                 var direct = CombatGeometry.Preview(roster.Map, attacker, target, mode);
@@ -515,7 +524,8 @@ namespace AlphaStrike.Battlefield
 
         public bool TryWeaponMode(UnitState attacker, UnitState target, out WeaponMode mode)
         {
-            for (mode = WeaponMode.Direct; mode <= WeaponMode.SemiGuidedIndirect; mode++)
+            var last = AlternateAmmunitionEnabled ? WeaponMode.SrmMagneticPulse : WeaponMode.Torpedo;
+            for (mode = WeaponMode.Direct; mode <= last; mode++)
                 if (PreviewAttack(attacker, target, 0, mode: mode).Legal) return true;
             mode = WeaponMode.Direct;
             return false;
@@ -526,7 +536,7 @@ namespace AlphaStrike.Battlefield
             if (Conclusion != BattleConclusion.Ongoing || Phase != TurnPhase.Combat || ActiveTeam != side) return false;
             if (HasUnguidedChoice(side))
             {
-                Log("Choose a TAG-designated target for each arriving Arrow IV homing round.");
+                Log("Choose a TAG-designated target for each arriving homing round.");
                 return false;
             }
             var batch = attacks.FindAll(entry => entry.Attacker.Team == side).ToArray();
@@ -556,6 +566,11 @@ namespace AlphaStrike.Battlefield
                 var result = AttackResolution.Resolve(declaration, Method, CombatD6);
                 results.Add(result);
                 LogResult(result);
+                if (result.Hits > 0 && declaration.Weapon.MagneticPulse)
+                {
+                    declaration.Target.ScheduleMagneticPulse();
+                    Log($"{BattleDamage.Name(declaration.Target)} suffers +1 weapon TN on turn {Number + 1}.");
+                }
                 damage.Record(result, CombatD6);
                 AttackResolved?.Invoke(result);
             }
@@ -678,9 +693,11 @@ namespace AlphaStrike.Battlefield
             string selfChecks = result.SelfChecks != CriticalTrigger.None ? $" | self checks {result.SelfChecks}" : "";
             if (result.SelfHullSave is { } selfSave) selfChecks += $" | self hull save {selfSave.First}+{selfSave.Second}";
             string heat = result.TargetHeat > 0 ? $" | heat {result.TargetHeat}" : "";
+            string ammo = result.AmmunitionChecks.Count == 0 ? "" : " | ammunition critical gates " +
+                string.Join(", ", result.AmmunitionChecks.Select(gate => $"{gate.First}+{gate.Second} vs 10"));
             string shared = result.SharedPilotDie.HasValue ? $" | pilot die {result.SharedPilotDie}" : "";
             Log($"{attack.Attacker.Team} {attack.Attacker.Definition.DisplayName} → {target} ({kind}, TN {result.TargetNumber}){shared}\n" +
-                $"{string.Join(", ", dice)}{minimal}{flak}{hull}{heat} | damage {result.TargetDamage}, self {result.SelfDamage} | checks {result.Checks}{selfChecks}{cover}", result);
+                $"{string.Join(", ", dice)}{minimal}{flak}{hull}{heat}{ammo} | damage {result.TargetDamage}, self {result.SelfDamage} | checks {result.Checks}{selfChecks}{cover}", result);
         }
 
         private int CombatD6()

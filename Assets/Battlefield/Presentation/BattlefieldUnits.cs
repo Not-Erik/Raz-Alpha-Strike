@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition }
 
     internal sealed class BattlefieldUnits
     {
@@ -51,7 +51,8 @@ namespace AlphaStrike.Battlefield
         internal UnitPiece Selected => selected;
         internal IReadOnlyList<UnitPiece> Visuals => visuals;
 
-        internal void Reset(Transform parent, BattlefieldMap map, float elevationStep, int benchmarkCount, int pickingLayer, int elevationTestStart, AttackMethod method = AttackMethod.Standard, BattlefieldFixture fixture = BattlefieldFixture.Regular)
+        internal void Reset(Transform parent, BattlefieldMap map, float elevationStep, int benchmarkCount, int pickingLayer, int elevationTestStart,
+            AttackMethod method = AttackMethod.Standard, BattlefieldFixture fixture = BattlefieldFixture.Regular, bool alternateAmmunition = false)
         {
             if (root != null)
             {
@@ -62,9 +63,15 @@ namespace AlphaStrike.Battlefield
             root.transform.SetParent(parent, false);
             pickingLayerForUnits = pickingLayer;
             roster = new UnitRoster(map);
-            Turn = new BattleTurn(roster, 1u, sprintingEnabled: true, method: method);
+            Turn = new BattleTurn(roster, 1u, sprintingEnabled: true, method: method, alternateAmmunition: alternateAmmunition);
             visuals.Clear();
             selected = null;
+
+            if (fixture == BattlefieldFixture.Ammunition)
+            {
+                PlaceAmmunitionFixtures(map, elevationStep);
+                return;
+            }
 
             if (fixture != BattlefieldFixture.Regular)
             {
@@ -116,6 +123,53 @@ namespace AlphaStrike.Battlefield
         }
 
         private const int fixtureOverheat = 2;
+
+        private void PlaceAmmunitionFixtures(BattlefieldMap map, float step)
+        {
+            (SpecialMunitions Loadout, string Name, string Rating)[] launchers =
+            {
+                (SpecialMunitions.Precision, "Precision", "AC3/3/2"),
+                (SpecialMunitions.ArmorPiercing, "Armor-piercing", "AC3/3/2"),
+                (SpecialMunitions.AcFlak, "Flak", "AC3/3/2"),
+                (SpecialMunitions.Flechette, "Flechette", "AC3/3/2"),
+                (SpecialMunitions.HeatSeeker, "Heat-seeker", "LRM3/3/2"),
+                (SpecialMunitions.Inferno, "Inferno", "SRM3/3"),
+                (SpecialMunitions.SemiGuided, "Semi-guided", "LRM3/3/2"),
+                (SpecialMunitions.DeadFire, "Dead-fire", "LRM3/3/2"),
+                (SpecialMunitions.ListenKill, "Listen-kill", "LRM3/3/2"),
+                (SpecialMunitions.TandemCharge, "Tandem-charge", "SRM3/3"),
+                (SpecialMunitions.MagneticPulse, "Magnetic-pulse", "LRM3/3/2")
+            };
+            for (int i = 0; i < launchers.Length; i++)
+            {
+                var (loadout, name, rating) = launchers[i];
+                var missile = rating.StartsWith("LRM", System.StringComparison.Ordinal);
+                var complementary = missile ? new AbilityTag("SRM3/3", "") : new AbilityTag("IF2", "");
+                var profile = new UnitProfile($"AMMO-{i + 1:00}", UnitKind.CombatVehicle, true, 0, 3, 2, 2,
+                    "4", "4", "3", 0, 8, 5, new[] { new AbilityTag(rating, ""), complementary }, motive: GroundMotive.Tracked);
+                var definition = new UnitDefinition($"ammo-{loadout}", $"{name} Test", 10, profile, munitions: loadout);
+                Place(7 - i % 2 * 2, 2 + i, 40 + 2 * i, map, step, HexDirection.SouthEast, definition);
+            }
+
+            var artillery = new[] { (ArtilleryAmmo.Cluster, "ART-AIS"), (ArtilleryAmmo.Copperhead, "ART-LT"), (ArtilleryAmmo.Flechette, "ART-LT") };
+            for (int i = 0; i < artillery.Length; i++)
+            {
+                var (round, code) = artillery[i];
+                var profile = new UnitProfile($"ART-{round}", UnitKind.CombatVehicle, true, 0, 2, 2, 1, "1", "0", "0",
+                    0, 8, 4, new[] { new AbilityTag(code, "") }, motive: GroundMotive.Tracked);
+                var definition = new UnitDefinition($"ammo-art-{round}", $"{round} Artillery Test", 8, profile, artilleryAmmunition: round);
+                Place(6 + i, 14, 64 + 2 * i, map, step, HexDirection.NorthEast, definition);
+            }
+
+            Place(9, 12, 70, map, step, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeArtilleryObserver"));
+            Place(10, 5, 71, map, step, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeVtolSupport"), altitude: 2);
+            Place(10, 7, 73, map, step, HexDirection.NorthWest, heat: HeatStage.One);
+            Place(10, 9, 75, map, step, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeInfantry"));
+            Place(10, 11, 77, map, step, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeArtilleryTarget"));
+            Place(11, 12, 79, map, step, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeArtilleryTarget"));
+            Place(12, 13, 81, map, step, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeInfantry"));
+            Place(27, 12, 83, map, step, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeArtilleryTarget"));
+        }
 
         internal void RemoveDestroyed(UnitState state, PlaybackSpeed speed, Material ink)
         {
@@ -175,15 +229,18 @@ namespace AlphaStrike.Battlefield
             particles.Emit(count);
         }
 
-        private void Place(int column, int row, int index, BattlefieldMap map, float elevationStep, HexDirection? facing = null, UnitDefinition definition = null, int? altitude = null)
+        private void Place(int column, int row, int index, BattlefieldMap map, float elevationStep, HexDirection? facing = null,
+            UnitDefinition definition = null, int? altitude = null, HeatStage heat = HeatStage.Cool)
         {
             definition ??= atlas;
             var hex = Hex.FromOffset(column, row);
             Team team = index % 2 == 0 ? Team.Allied : Team.Enemy;
             string pilot = index switch { 0 => "Vale", 2 => "Reed", 3 => "Kestrel", 5 => "Quinn", _ => "Pilot" };
+            UnitReadout? snapshot = heat == HeatStage.Cool ? null : new UnitReadout(definition.Profile, 4, 4, heat,
+                maxArmor: 4, maxStructure: 4);
             if (!roster.TryPlace(definition, team, hex, facing ?? (HexDirection)(index % 6),
                 out var state, pilotName: definition.Profile.IsInfantry ? null : pilot, overheatOverride: definition == atlas ? fixtureOverheat : null,
-                durabilityOverride: definition == atlas ? (4, 4) : null, altitude: altitude))
+                durabilityOverride: definition == atlas ? (4, 4) : null, altitude: altitude, snapshot: snapshot))
                 throw new System.InvalidOperationException($"Could not place test unit at {column},{row}.");
             var piece = new GameObject(index == 0 || index == 3 ? $"{team} Atlas" : $"{team} {definition.DisplayName} {index}").AddComponent<UnitPiece>();
             piece.gameObject.layer = pickingLayerForUnits;

@@ -31,6 +31,7 @@ namespace AlphaStrike.Battlefield
         private UnitState unloadingPassenger;
         private readonly List<Hex> transportTiles = new();
         private AttackMethod nextAttackMethod = AttackMethod.Standard;
+        private bool nextAlternateAmmunition;
         private BattlefieldUnits units;
         private MovementInteraction movement;
         private Pointer facingPointer;
@@ -98,6 +99,9 @@ namespace AlphaStrike.Battlefield
             ConfigureSupport();
             hud.ConfigureBattleEnd(() => ShowMap(currentSize, 0, scenario: fixture));
             hud.ConfigureMixedFixtures(ShowGroundFixture, () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.AirSupport));
+            hud.ConfigureAlternateAmmunition(() => nextAlternateAmmunition,
+                () => nextAlternateAmmunition = !nextAlternateAmmunition,
+                () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.Ammunition));
             units = new BattlefieldUnits(mesh, terrainShader);
             movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep, animation, EnsureActingSelection);
             animation.Speed = (PlaybackSpeed)Mathf.Clamp(PlayerPrefs.GetInt("AlphaStrike.Animation", 1), 0, 3);
@@ -165,7 +169,12 @@ namespace AlphaStrike.Battlefield
             }
             currentSize = size;
             fixture = scenario;
-            map = scenario == BattlefieldFixture.Regular ? BattlefieldMap.CreateFixture(size) : BattlefieldMap.CreateGroundFixture();
+            map = scenario switch
+            {
+                BattlefieldFixture.Regular => BattlefieldMap.CreateFixture(size),
+                BattlefieldFixture.Ammunition => BattlefieldMap.Create(size, _ => new Tile("clear", 0)),
+                _ => BattlefieldMap.CreateGroundFixture()
+            };
             selected = null;
             selectedRenderer = null;
             hud.Inspect(null, null);
@@ -196,7 +205,8 @@ namespace AlphaStrike.Battlefield
                 if (row == 0 && column == 0) bounds = renderer.bounds;
                 else bounds.Encapsulate(renderer.bounds);
             }
-            units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart, nextAttackMethod, scenario);
+            units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart,
+                nextAttackMethod, scenario, nextAlternateAmmunition);
             hud.SetRoster(units.Visuals);
             units.Turn.HistoryLogged += hud.RecordBattleEvent;
             combatFeedback.Clear();
@@ -647,7 +657,8 @@ namespace AlphaStrike.Battlefield
             }
             var attacker = units.Selected.State;
             if (preferLegalWeapon) units.Turn.TryWeaponMode(attacker, piece.State, out weaponMode);
-            for (var mode = WeaponMode.Direct; mode <= WeaponMode.SemiGuidedIndirect; mode++)
+            var last = units.Turn.AlternateAmmunitionEnabled ? WeaponMode.SrmMagneticPulse : WeaponMode.Torpedo;
+            for (var mode = WeaponMode.Direct; mode <= last; mode++)
                 if (units.Turn.PreviewAttack(attacker, piece.State, 0, mode: mode).Legal)
                     legalWeaponModes.Add(mode);
             RefreshSelectedWeapon();
@@ -1107,8 +1118,16 @@ namespace AlphaStrike.Battlefield
 
         private void CycleDesignation(bool heat)
         {
-            if (shotTarget == null || physicalSelected || units.Turn.Method == AttackMethod.Standard) return;
+            if (shotTarget == null || physicalSelected) return;
             var preview = SelectedWeapon();
+            if (heat && preview.InfernoConversionLimit > 0)
+            {
+                heatRolls = (preview.InfernoConversion + 1) % (preview.InfernoConversionLimit + 1);
+                RefreshSelectedWeapon();
+                UpdateAttackTip(null);
+                return;
+            }
+            if (units.Turn.Method == AttackMethod.Standard) return;
             int budget = preview.DesignationRolls;
             heatRolls = preview.Allocation.Heat;
             flakRolls = preview.Allocation.Flak;

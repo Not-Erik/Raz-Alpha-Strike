@@ -38,6 +38,7 @@ namespace AlphaStrike.Battlefield
         private RectTransform support;
         private HudText supportText;
         private Button supportTag, supportNarc, supportArtillery, supportProbe, supportHoming, supportGuide, modeEcm, modeEccm, modeSplit;
+        private Button artilleryAmmoChoice;
         private Button[] specialButtons, inspectionButtons;
         private RectTransform specialRow;
         private bool specialExpanded;
@@ -52,6 +53,8 @@ namespace AlphaStrike.Battlefield
         private Func<string> speedLabel;
         private Func<AttackMethod> nextAttackMethod;
         private Action cycleAttackMethod;
+        private Func<bool> nextAlternateAmmunition;
+        private Action toggleAlternateAmmunition, showAmmunitionFixture;
         private Action changeSpeed;
         private readonly CanvasScaler scaler;
         private readonly Canvas canvas;
@@ -268,6 +271,13 @@ namespace AlphaStrike.Battlefield
             cycleAttackMethod = cycleMethod;
         }
 
+        internal void ConfigureAlternateAmmunition(Func<bool> enabled, Action toggle, Action testFixture)
+        {
+            nextAlternateAmmunition = enabled;
+            toggleAlternateAmmunition = toggle;
+            showAmmunitionFixture = testFixture;
+        }
+
         private static string MethodLabel(AttackMethod method) => method switch
         {
             AttackMethod.MultipleAttackRolls => "MAR",
@@ -340,11 +350,17 @@ namespace AlphaStrike.Battlefield
             }
             var outcome = p.Outcome(turn.Method);
             bool standard = turn.Method == AttackMethod.Standard;
+            bool showHitChance = standard || p.HeatOnly || p.MagneticPulse;
             string damage = standard
                 ? p.Damage.Minimal ? $"{p.MinimumDamageOnHit}–{p.MaximumDamage} (0*)" : p.MaximumDamage.ToString()
                 : DamageRange(outcome.MinimumDamage, outcome.MaximumDamage);
             var notes = new List<string>();
-            if (!standard) notes.Add($"{p.PointHitChance:P1} per damage roll");
+            if (!standard)
+            {
+                notes.Add($"{p.PointHitChance:P1} per ordinary roll");
+                if (p.Allocation.SpecialAmmunition > 0)
+                    notes.Add($"{p.Allocation.SpecialAmmunition} ammo {(p.Allocation.SpecialAmmunition == 1 ? "roll" : "rolls")} at {p.AmmunitionPointChance:P1}");
+            }
             if (p.Legal && p.FlakAvailable)
             {
                 damage = DamageRange(outcome.MinimumDamage, outcome.MaximumDamage);
@@ -357,6 +373,7 @@ namespace AlphaStrike.Battlefield
             if (p.SpottingPenalty != 0) notes.Add($"Spotting {p.SpottingPenalty:+0;-0;0} TN");
             if (p.Secondary != 0) notes.Add($"Secondary target {p.Secondary:+0;-0;0} TN");
             if (p.AmmunitionTolerance > 0) notes.Add($"Miss by {p.AmmunitionTolerance} still hits");
+            if (p.MagneticPulse) notes.Add("On hit: +1 weapon TN next turn");
             if (p.NarcBonus) notes.Add("Narc +1 damage");
             if (p.MaximumHeat > 0) notes.Add($"{Mark(HudIcon.Heat)} up to {p.MaximumHeat}");
             if (p.DefensiveEffects.Length > 0) notes.Add($"Defense {p.DefensiveEffects}");
@@ -366,15 +383,16 @@ namespace AlphaStrike.Battlefield
             if (p.AirborneTarget) targetHint += " · Airborne +1";
             if (p.Stealth > 0) targetHint += $" · STL +{p.Stealth}";
             shot.SetReadout(target, DistanceLabel(p.Distance, p.Range.ToString()), $"{Mark(HudIcon.Dice)} {p.Number}+",
-                $"{(standard ? p.HitChance(turn.Method) : outcome.DamageChance):P1}", $"{Mark(HudIcon.Damage)} {damage}",
+                $"{(showHitChance ? p.HitChance(turn.Method) : outcome.DamageChance):P1}", $"{Mark(HudIcon.Damage)} {damage}",
                 string.Join(" · ", notes), canConfirm && p.Legal,
                 new int?[] { p.Skill, p.Attacker, p.Target, p.DistanceModifier, p.Woods, p.Cover, p.Water },
-                targetHint, standard ? "Chance to hit" : "Chance to deal damage");
+                targetHint, showHitChance ? "Chance to hit" : "Chance to deal damage");
             shot.SetOverheat(overheat, maxOverheat);
             shot.SetMode(WeaponLabel(p.Mode), legalModes, canCycle);
             bool allocation = canAllocate && !standard;
-            shot.SetAllocations(allocation && (p.HeatRating.Points > 0 || p.HeatRating.Minimal) && !p.HeatOnly,
-                p.Allocation.Heat, allocation && p.FlakRating.Points > 0, p.Allocation.Flak);
+            bool inferno = canAllocate && p.InfernoConversionLimit > 0;
+            shot.SetAllocations(inferno || allocation && (p.HeatRating.Points > 0 || p.HeatRating.Minimal) && !p.HeatOnly,
+                inferno ? p.InfernoConversion : p.Allocation.Heat, allocation && p.FlakRating.Points > 0, p.Allocation.Flak, inferno);
             LayoutShot();
         }
 
@@ -519,10 +537,21 @@ namespace AlphaStrike.Battlefield
             WeaponMode.SrmHeatSeeker => "Heat-seeker SRM",
             WeaponMode.SemiGuidedLrm => "Semi-guided LRM",
             WeaponMode.SemiGuidedIndirect => "Semi-guided IF",
+            WeaponMode.ArmorPiercing => "Armor-piercing AC",
+            WeaponMode.AcFlak => "Flak AC",
+            WeaponMode.AcFlechette => "Flechette AC",
+            WeaponMode.LrmDeadFire => "Dead-fire LRM",
+            WeaponMode.SrmDeadFire => "Dead-fire SRM",
+            WeaponMode.LrmListenKill => "Listen-kill LRM",
+            WeaponMode.SrmListenKill => "Listen-kill SRM",
+            WeaponMode.TandemCharge => "Tandem-charge SRM",
+            WeaponMode.LrmMagneticPulse => "Magnetic-pulse LRM",
+            WeaponMode.SrmMagneticPulse => "Magnetic-pulse SRM",
             _ => mode.ToString()
         };
 
-        internal void ConfigureSupport(Action tag, Action artillery, Action probe, Action narc, Action homing, Action guide, Action<ElectronicMode> mode)
+        internal void ConfigureSupport(Action tag, Action artillery, Action probe, Action narc, Action homing, Action guide,
+            Action<ElectronicMode> mode, Action cycleArtilleryAmmo)
         {
             support = Panel("Electronic and artillery controls");
             supportText = IconText(support, "Electronic readout", "", 14, "Electronic and support action preview");
@@ -533,17 +562,21 @@ namespace AlphaStrike.Battlefield
             supportArtillery = IconButton(specialRow, "Aim artillery", HudIcon.Artillery, artillery);
             supportProbe = IconButton(support, "Scan with probe", HudIcon.Probe, probe, "Active probe · scan a unit");
             supportHoming = IconButton(specialRow, "Aim Arrow IV homing", HudIcon.Homing, homing);
-            supportGuide = IconButton(specialRow, "Guide Arrow IV", HudIcon.Guide, guide);
+            supportGuide = IconButton(specialRow, "Guide Arrow IV", HudIcon.Guide, guide, "Guide a TAG-designated homing round");
             specialButtons = new[] { supportTag, supportNarc, supportArtillery, supportHoming, supportGuide, supportProbe };
             specialRow.gameObject.SetActive(false);
             modeEcm = IconButton(support, "Select ECM", HudIcon.Ecm, () => mode(ElectronicMode.Ecm));
             modeEccm = IconButton(support, "Select ECCM", HudIcon.Eccm, () => mode(ElectronicMode.Eccm));
             modeSplit = IconButton(support, "Split Angel ECM", HudIcon.Split, () => mode(ElectronicMode.Split));
+            artilleryAmmoChoice = HudWidgets.Button(support, "Cycle artillery ammunition", "", cycleArtilleryAmmo);
+            HintControl(artilleryAmmoChoice, "Cycle the artillery weapon's equipped ammunition");
+            artilleryAmmoChoice.gameObject.SetActive(false);
             inspectionButtons = new[] { supportProbe, modeEcm, modeEccm, modeSplit };
             support.gameObject.SetActive(false);
         }
 
-        internal void ShowSupport(string status, string details, bool tag, bool narc, bool artillery, bool probe, ElectronicMode? mode, bool angel, bool homing, bool guide, HudIcon? active)
+        internal void ShowSupport(string status, string details, bool tag, bool narc, bool artillery, bool probe,
+            ElectronicMode? mode, bool angel, bool homing, bool guide, HudIcon? active, string artilleryAmmunition = null)
         {
             if (support == null) return;
             var message = status == null ? details ?? "" : details == null ? status : status + "\n" + details;
@@ -559,6 +592,9 @@ namespace AlphaStrike.Battlefield
             SetSupportButton(modeEcm, mode.HasValue && mode != ElectronicMode.Ecm, ref changed);
             SetSupportButton(modeEccm, mode.HasValue && mode != ElectronicMode.Eccm, ref changed);
             SetSupportButton(modeSplit, angel && mode.HasValue && mode != ElectronicMode.Split, ref changed);
+            SetSupportButton(artilleryAmmoChoice, artilleryAmmunition != null, ref changed);
+            if (artilleryAmmunition != null)
+                artilleryAmmoChoice.GetComponentInChildren<HudText>().text = artilleryAmmunition;
             bool combatProbe = probe && turn?.Phase == TurnPhase.Combat && card.State != null &&
                 turn.ActiveTeam == card.State.Team;
             var probeParent = combatProbe ? specialRow : support;
@@ -606,6 +642,13 @@ namespace AlphaStrike.Battlefield
                 if (x > panelWidth - touch - 5) { x = 4; rowY += touch + 3; }
                 HudWidgets.Place((RectTransform)button.transform, x, rowY + 3, touch, touch);
                 x += touch + 3;
+            }
+            if (artilleryAmmoChoice.gameObject.activeSelf)
+            {
+                float buttonWidth = Mathf.Max(92, artilleryAmmoChoice.GetComponentInChildren<HudText>().preferredWidth + 14);
+                if (x > panelWidth - buttonWidth - 5) { x = 4; rowY += touch + 3; }
+                HudWidgets.Place((RectTransform)artilleryAmmoChoice.transform, x, rowY + 3, buttonWidth, touch);
+                x += buttonWidth + 3;
             }
             support.gameObject.SetActive(rowY > 0 || x > 4);
             HudWidgets.Place(support, 10, 43, panelWidth, rowY + (x > 4 ? touch + 6 : 3));
@@ -885,6 +928,14 @@ namespace AlphaStrike.Battlefield
                         drawerCursor += touch + 4;
                         Paragraph($"Current battle: {MethodLabel(turn.Method)}");
                     }
+                    if (nextAlternateAmmunition != null)
+                    {
+                        string next = nextAlternateAmmunition() ? "on" : "off";
+                        string current = turn.AlternateAmmunitionEnabled ? "on" : "off";
+                        AddButton("Alternate ammunition", $"Next battle ammo: {next} · Current: {current}",
+                            () => { toggleAlternateAmmunition(); DrawDrawer(); });
+                        drawerCursor += touch + 4;
+                    }
                     Paragraph("Test maps");
                     foreach (MapSize size in new[] { MapSize.Small, MapSize.Standard, MapSize.Large })
                     {
@@ -899,6 +950,11 @@ namespace AlphaStrike.Battlefield
                     if (showAirSupportFixture != null)
                     {
                         AddButton("Mixed air support scenario", "Mixed air support scenario", () => { showAirSupportFixture(); SetDrawer(Drawer.None); });
+                        drawerCursor += touch + 4;
+                    }
+                    if (showAmmunitionFixture != null)
+                    {
+                        AddButton("Ammunition test scenario", "Ammunition test scenario", () => { showAmmunitionFixture(); SetDrawer(Drawer.None); });
                         drawerCursor += touch + 4;
                     }
                     Paragraph("Rough elevation test starts");

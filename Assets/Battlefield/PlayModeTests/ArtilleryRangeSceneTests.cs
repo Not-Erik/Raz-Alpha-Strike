@@ -12,6 +12,49 @@ namespace AlphaStrike.Battlefield
     public sealed class ArtilleryRangeSceneTests
     {
         [UnityTest]
+        public IEnumerator AmmunitionSetupAppliesToNewBattlesAndTheArtillerySelectorUpdatesThePreview()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            Click("Menu");
+            var setting = GameObject.Find("Alternate ammunition").GetComponentInChildren<TMP_Text>();
+            Assert.That(setting.text, Does.Contain("off"));
+            Click("Alternate ammunition");
+            setting = GameObject.Find("Alternate ammunition").GetComponentInChildren<TMP_Text>();
+            Assert.That(setting.text, Does.Contain("on").And.Contain("Current: off"));
+            Click("Ammunition test scenario");
+            yield return null;
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            var pieces = Object.FindObjectsByType<UnitPiece>();
+            Assert.That(pieces.Count(piece => piece.State.Definition.Munitions != SpecialMunitions.None), Is.EqualTo(11));
+            var phase = GameObject.Find("Turn and phase").GetComponent<TMP_Text>();
+            for (int i = 0; i < pieces.Length && phase.text.Contains("Movement"); i++)
+                Assert.That(view.CombatShortcut(true), Is.True);
+
+            var launcher = pieces.Single(piece => piece.State.Definition.Munitions == SpecialMunitions.ListenKill);
+            view.SelectUnit(launcher, 0.5f);
+            Assert.That(view.Hud.PressAction(1), Is.True);
+            var mode = GameObject.Find("Firing mode").GetComponent<TMP_Text>();
+            for (int i = 0; i < 6 && !mode.text.Contains("Listen-kill"); i++) Click("Cycle weapon");
+            Assert.That(mode.text, Does.Contain("Listen-kill"));
+            Assert.That(GameObject.Find("Shot details").GetComponent<TMP_Text>().text, Does.Contain("Miss by 1 still hits"));
+
+            var gun = pieces.Single(piece => piece.State.Definition.ArtilleryAmmunition == ArtilleryAmmo.Cluster);
+            view.SelectUnit(gun, 1);
+            yield return null;
+            Click("Toggle special actions");
+            Click("Aim artillery");
+            var toggle = GameObject.Find("Cycle artillery ammunition").GetComponentInChildren<TMP_Text>();
+            Assert.That(toggle.text, Is.EqualTo("Standard"));
+            Click("Cycle artillery ammunition");
+            Assert.That(toggle.text, Is.EqualTo("Cluster"));
+            var target = pieces.Single(piece => piece.State.Position.Equals(Hex.FromOffset(10, 11)));
+            ClickTarget(view, target, 2);
+            yield return null;
+            Assert.That(Readout(), Does.Contain("core/fringe"));
+            Assert.That(view.CombatShortcut(false), Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator DeepWaterHasAnUpwardSurfaceAndAnExposedShallowSidewall()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");

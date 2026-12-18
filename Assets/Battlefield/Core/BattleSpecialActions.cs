@@ -131,11 +131,11 @@ namespace AlphaStrike.Battlefield
 
         private AttackPreview ApplyNarc(UnitState unit, UnitState target, AttackPreview preview)
         {
-            if (unit == null || target == null || target.NarcMarkedBy != unit.Team || ElectronicRules.Jamming(roster, unit.Team, target.Position, false) > 0)
+            if (unit == null || target == null || preview.UsesMunitions || target.NarcMarkedBy != unit.Team ||
+                ElectronicRules.Jamming(roster, unit.Team, target.Position, false) > 0)
                 return preview;
             var profile = unit.Definition.Profile;
-            return preview.Mode is WeaponMode.Indirect or WeaponMode.LongRangeMissiles or WeaponMode.ShortRangeMissiles or
-                WeaponMode.LrmHeatSeeker or WeaponMode.SrmHeatSeeker or WeaponMode.SemiGuidedLrm or WeaponMode.SemiGuidedIndirect ||
+            return preview.Mode is WeaponMode.Indirect or WeaponMode.LongRangeMissiles or WeaponMode.ShortRangeMissiles ||
                 preview.Mode == WeaponMode.Direct && (profile.HasRatedAbility("IF") || profile.HasRatedAbility("LRM") || profile.HasRatedAbility("SRM"))
                 ? preview.WithNarcBonus() : preview;
         }
@@ -159,23 +159,40 @@ namespace AlphaStrike.Battlefield
                     if (target.Team != unit.Team && PreviewNarc(unit, target).Legal) return true;
             for (int i = 0; i < unit.Definition.Artillery.Count; i++)
                 if (ArtilleryRemaining(unit, i) > 0)
+                {
+                    var ammunition = unit.Definition.ArtilleryAmmunition;
+                    bool alternate = ammunition != ArtilleryAmmo.Standard && CanUseArtilleryAmmunition(unit, i, ammunition);
                     for (int row = 0; row < roster.Map.Height; row++)
                     for (int col = 0; col < roster.Map.Width; col++)
-                        if (PreviewArtillery(unit, i, Hex.FromOffset(col, row)).Legal) return true;
+                    {
+                        var point = Hex.FromOffset(col, row);
+                        if (PreviewArtillery(unit, i, point).Legal ||
+                            alternate && PreviewArtillery(unit, i, point, ammunition: ammunition).Legal) return true;
+                    }
+                }
             return false;
         }
 
         public bool SkipSupport(UnitState unit) => CanUseSupplemental(unit) && declinedSupport.Add(unit);
 
-        public ArtilleryPreview PreviewArtillery(UnitState unit, int index, Hex point, UnitState target = null, bool homing = false)
+        public bool CanUseArtilleryAmmunition(UnitState unit, int index, ArtilleryAmmo ammunition) =>
+            ArtilleryRemaining(unit, index) > 0 && (ammunition == ArtilleryAmmo.Standard ||
+                AlternateAmmunitionEnabled && !unit.Definition.Profile.IsInfantry && unit.Definition.ArtilleryAmmunition == ammunition &&
+                unit.Definition.Artillery[index].SupportsAmmunition(ammunition));
+
+        public ArtilleryPreview PreviewArtillery(UnitState unit, int index, Hex point, UnitState target = null,
+            bool homing = false, ArtilleryAmmo ammunition = ArtilleryAmmo.Standard)
         {
             var map = roster.Map;
             if (ArtilleryRemaining(unit, index) <= 0 || !map.Contains(point))
                 return new ArtilleryPreview("No available artillery at this point.");
+            if (!CanUseArtilleryAmmunition(unit, index, ammunition) || homing && ammunition != ArtilleryAmmo.Standard)
+                return new ArtilleryPreview("This artillery ammunition is unavailable.");
             var profile = unit.Definition.Artillery[index];
             int distance = unit.Position.Distance(point);
             var shooter = unit.Definition.Profile;
             if (homing && !profile.SupportsHoming) return new ArtilleryPreview("This weapon cannot fire homing rounds.");
+            homing |= ammunition == ArtilleryAmmo.Copperhead;
             if (unit.Airborne && (!profile.SupportsHoming || target?.Airborne == true))
                 return new ArtilleryPreview("Airborne artillery requires Arrow IV and a ground point.");
             var inner = unit.EffectiveWeaponDamage(new DamagePotential(profile.Damage, profile.Minimal));
@@ -192,7 +209,7 @@ namespace AlphaStrike.Battlefield
                 int numberAtLaunch = homing ? 4 : OffBoardNumber(unit, observer, unit.Airborne) -
                     (ranged && observer != null ? prior.Count : 0);
                 return new ArtilleryPreview(null, point, profile, ranged && prior.Locked && !homing ? 2 : numberAtLaunch,
-                    distance, observer, inner, outer, flight, homing);
+                    distance, observer, inner, outer, flight, homing, ammunition);
             }
             if (shooter.HasFacing && !CombatGeometry.InArc(unit.Position, unit.Facing, point))
                 return new ArtilleryPreview("Point lies outside the weapon range or firing arc.");
@@ -228,7 +245,7 @@ namespace AlphaStrike.Battlefield
                 CombatGeometry.AttackerMovementModifier(unit) + (profile.IsCannon ? bracket : Math.Max(4, bracket)) + 1 +
                 (unit.Airborne ? 1 : 0) + (shooter.HasAbility("SHLD") ? 1 : 0) + indirect +
                 (sight.Woods ? 1 : 0) + (sight.Cover ? 1 : 0) + (target == null ? 0 : CombatGeometry.TargetModifier(target));
-            return new ArtilleryPreview(null, point, profile, number, distance, spotter, inner, outer);
+            return new ArtilleryPreview(null, point, profile, number, distance, spotter, inner, outer, ammunition: ammunition);
         }
 
         private readonly Dictionary<UnitState, Hex> artillerySpots = new();
@@ -270,7 +287,8 @@ namespace AlphaStrike.Battlefield
         }
 
         private int OffBoardNumber(UnitState shooter, UnitState spotter, bool airborne) =>
-            shooter.Definition.Profile.Skill + 7 + OffBoardSpotterModifier(spotter) + (airborne ? 1 : 0);
+            shooter.Definition.Profile.Skill + 7 + OffBoardSpotterModifier(spotter) + (airborne ? 1 : 0) +
+                (shooter.MagneticPulseActive ? 1 : 0);
 
         private int OffBoardSpotterModifier(UnitState unit)
         {
@@ -279,10 +297,12 @@ namespace AlphaStrike.Battlefield
             return -1 - sensor + (HasWeaponDeclaration(unit) ? 1 : 0);
         }
 
-        public bool DeclareArtillery(UnitState unit, int index, Hex point, UnitState target = null, bool homing = false)
+        public bool DeclareArtillery(UnitState unit, int index, Hex point, UnitState target = null,
+            bool homing = false, ArtilleryAmmo ammunition = ArtilleryAmmo.Standard)
         {
-            var preview = PreviewArtillery(unit, index, point, target, homing);
+            var preview = PreviewArtillery(unit, index, point, target, homing, ammunition);
             if (!preview.Legal) return false;
+            homing = preview.Homing;
             var key = (unit, index);
             artilleryUsed[key] = artilleryUsed.GetValueOrDefault(key) + 1;
             int priorShots = 0;
@@ -298,7 +318,7 @@ namespace AlphaStrike.Battlefield
                 PriorShots = priorShots, SpotterModifier = preview.OffBoard ? OffBoardSpotterModifier(preview.Spotter) :
                     preview.Spotter == null ? 0 : IndirectArtilleryModifier(preview.Spotter, point) });
             if (preview.Spotter != null) artillerySpots[preview.Spotter] = point;
-            Log($"{preview.Profile.Code}{(homing ? " homing" : "")} at {point.ToOffset()}, " +
+            Log($"{ArtilleryName(preview)} at {point.ToOffset()}, " +
                 $"impact turn {Number + preview.FlightTurns} (TN {preview.Number}) — {BattleDamage.Name(unit)}.");
             return true;
         }
@@ -318,13 +338,17 @@ namespace AlphaStrike.Battlefield
                 entry.GuidedTarget == null && EligiblePaint(entry, target));
             if (order == null) return false;
             order.GuidedTarget = target;
-            Log($"{order.Shot.Profile.Code} homing guided to {BattleDamage.Name(target)}.");
+            Log($"{ArtilleryName(order.Shot)} guided to {BattleDamage.Name(target)}.");
             return true;
         }
 
         private bool EligiblePaint(ArtilleryOrder order, UnitState target) =>
             target != null && roster.Owns(target) && !target.IsDestroyed && target.Team != order.Attacker.Team &&
-            (!order.AirborneLaunch || !target.Airborne) && target.Position.Distance(order.Shot.Point) <= 21 && designations.Values.Any(tag => tag.Hit && tag.Target == target);
+            (!order.AirborneLaunch || !target.Airborne) && target.Position.Distance(order.Shot.Point) <= 21 &&
+            designations.Any(tag => tag.Key.Team == order.Attacker.Team && tag.Value.Hit && tag.Value.Target == target);
+
+        private static string ArtilleryName(ArtilleryPreview shot) => shot.Ammunition != ArtilleryAmmo.Standard
+            ? $"{shot.Profile.Code} {shot.Ammunition}" : shot.Homing ? $"{shot.Profile.Code} homing" : shot.Profile.Code;
 
         private bool HasUnguidedChoice(Team side)
         {
@@ -349,12 +373,12 @@ namespace AlphaStrike.Battlefield
                     var target = entry.GuidedTarget ?? roster.Units.FirstOrDefault(candidate => EligiblePaint(entry, candidate));
                     if (target == null)
                     {
-                        Log($"{shot.Profile.Code} homing arrives on turn {Number} without a TAG designation.");
+                        Log($"{ArtilleryName(shot)} arrives on turn {Number} without a TAG designation.");
                         continue;
                     }
                     int homingFirst = CombatD6(), homingSecond = CombatD6();
                     bool homingHit = homingFirst + homingSecond >= 4;
-                    Log($"{shot.Profile.Code} homing arrives on turn {Number}: {homingFirst}+{homingSecond} vs TN 4, " +
+                    Log($"{ArtilleryName(shot)} arrives on turn {Number}: {homingFirst}+{homingSecond} vs TN 4, " +
                         (homingHit ? $"hit {BattleDamage.Name(target)}." : "missed without scatter."));
                     if (homingHit)
                     {
@@ -374,10 +398,22 @@ namespace AlphaStrike.Battlefield
                 if (hit && shot.OffBoard && rangedIn.TryGetValue(key, out var previous) && previous.Point.Equals(shot.Point))
                     rangedIn[key] = (previous.Point, previous.Count, true);
                 Hex impact = hit ? shot.Point : shot.Scatter(first + second, (HexDirection)(CombatD6() - 1));
-                Log($"{shot.Profile.Code} impact turn {Number}: " + (locked ? "ranged in" : $"{first}+{second} vs TN {shot.Number}") +
+                Log($"{ArtilleryName(shot)} impact turn {Number}: " + (locked ? "ranged in" : $"{first}+{second} vs TN {shot.Number}") +
                     $", {(hit ? "hit" : "scatter")} at {impact.ToOffset()}.");
                 if (!roster.Map.Contains(impact)) continue;
-                ArtilleryImpact?.Invoke(impact, shot.Profile.Radius);
+                ArtilleryImpact?.Invoke(impact, shot.Radius);
+                if (shot.Ammunition != ArtilleryAmmo.Standard)
+                {
+                    foreach (var target in roster.Units)
+                    {
+                        if (shot.Ammunition == ArtilleryAmmo.Flechette && target.Definition.Profile.Kind != UnitKind.ConventionalInfantry)
+                            continue;
+                        var rating = shot.DamageAt(target.Position.Distance(impact));
+                        int points = rating.Minimal && CombatD6() >= 4 ? 1 : rating.Points;
+                        damage.RecordArtillery(target, points, hit && first == 6 && second == 6);
+                    }
+                    continue;
+                }
                 int inner = shot.Inner.Minimal ? (CombatD6() >= 4 ? 1 : 0) : shot.Inner.Points;
                 int outer = shot.Outer.Minimal ? (CombatD6() >= 4 ? 1 : 0) : shot.Outer.Points;
                 foreach (var target in roster.Units)

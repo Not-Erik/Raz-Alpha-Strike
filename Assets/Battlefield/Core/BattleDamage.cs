@@ -36,6 +36,16 @@ namespace AlphaStrike.Battlefield
             }
             Allocate(target, remaining, checks, targetDepth, !result.Declaration.Physical.HasValue &&
                 result.Declaration.Weapon.Defense.PiercingEnergy);
+            if ((checks & CriticalTrigger.Ammunition) != 0 && target is { Lethal: false })
+            {
+                bool first = true;
+                foreach (var gate in result.AmmunitionChecks)
+                {
+                    if (gate.First + gate.Second < 10) continue;
+                    if (first) first = false;
+                    else QueueCritical(target, CriticalTrigger.Ammunition.ToString(), reengineered: false);
+                }
+            }
             Allocate(result.Declaration.Attacker, result.SelfDamage, result.SelfChecks,
                 result.Declaration.Physical?.AttackerWaterDepth ?? 0);
         }
@@ -87,7 +97,8 @@ namespace AlphaStrike.Battlefield
             if (unit.Definition.Profile.IsInfantry) checks = CriticalTrigger.None;
             else if (structure > 0 && !unit.Lethal) checks |= CriticalTrigger.Structure;
             foreach (var trigger in new[] { CriticalTrigger.NaturalTwelve, CriticalTrigger.Structure,
-                CriticalTrigger.BarrierArmor, CriticalTrigger.HullBreach, CriticalTrigger.DeathFromAbove, CriticalTrigger.AntiMech })
+                CriticalTrigger.BarrierArmor, CriticalTrigger.HullBreach, CriticalTrigger.DeathFromAbove, CriticalTrigger.AntiMech,
+                CriticalTrigger.Ammunition })
                 if ((checks & trigger) != 0) QueueCritical(unit, trigger.ToString(), reengineered);
             if (damage > 0 && !unit.Lethal && unit.Definition.Profile.IsVehicle) QueueMotive(unit);
             if (unit.Lethal || (depth >= 2 && damage > 0 && unit.Readout.Armor == 0))

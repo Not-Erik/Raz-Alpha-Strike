@@ -350,3 +350,7 @@ Validate Windows rendering with a graphics-enabled player and a framebuffer scre
 ### Phase 2E.7 mixed-unit acceptance
 
 Use Menu > Mixed ground scenario or Mixed air support scenario. Follow the [mixed-unit checklist](Testing.md#phase-2e7-mixed-unit-checklist) at 1920×1080 and 80% UI scale. Run full Edit and asynchronous Play Mode Pipeline tests, then build Windows x64 to D:/UnityDev/AlphaStrike-Artifacts/Phase2E7/AlphaStrike.exe.
+
+### Phase 2F.1 ammunition testing
+
+Open Menu, enable **Next battle ammo**, select the next battle's resolution method and start **Ammunition test scenario**. Use Shift+Space to finish movement. Select a named launcher, choose an enemy and cycle the firing mode. The target line includes a warm Atlas at (10,7), an airborne VTOL at (10,5), infantry at (10,9) and ground targets near (10,11). Move a TMM 2 target for the Precision near-hit test. Use the forward observer for TAG. In the existing special action menu, use Aim artillery and switch the fitted payload in its preview. Confirm with Space and check the combat log for the selected ammunition and result.

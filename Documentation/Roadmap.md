@@ -41,4 +41,6 @@ The mixed fixture supports ECM/ECCM, active probe inspections, C3 range sharing,
 
 ### Phase 2E.7
 
-Mixed-unit rules and regression gate. The ground and alternate air-support fixtures support owner review at 1080p/80% HUD scale. The [compliance review](Action_Audit.md#phase-2e7-compliance-review) records verified rule paths, known limits, and unresolved source conflicts. Phase 2F remains gated.
+Mixed-unit rules and regression gate. The ground and alternate air-support fixtures support owner review at 1080p/80% HUD scale. The [compliance review](Action_Audit.md#phase-2e7-compliance-review) records verified rule paths, known limits, and unresolved source conflicts.
+
+Phase 2F.1 adds the default-off alternate ammunition rule, firing and artillery choices, and a dedicated fixture. See the [ammunition matrix](Action_Audit.md#phase-2f1-ammunition-matrix) for supported profiles and dependencies. Later 2F optional rules remain gated.

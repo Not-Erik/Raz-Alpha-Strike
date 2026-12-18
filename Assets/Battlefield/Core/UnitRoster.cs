@@ -17,6 +17,7 @@ namespace AlphaStrike.Battlefield
         public UnitProfile Profile { get; }
         public TransportCapacity Transport { get; }
         public SpecialMunitions Munitions { get; }
+        public ArtilleryAmmo ArtilleryAmmunition { get; }
         public string Network { get; }
         public IReadOnlyList<ArtilleryProfile> Artillery { get; }
 
@@ -29,7 +30,8 @@ namespace AlphaStrike.Battlefield
         });
 
         public UnitDefinition(string id, string displayName, int groundMove = 0, UnitProfile profile = null, int jumpMove = 0, decimal cargoConvertedToInfantry = 0,
-            SpecialMunitions munitions = SpecialMunitions.None, string network = null)
+            SpecialMunitions munitions = SpecialMunitions.None, string network = null,
+            ArtilleryAmmo artilleryAmmunition = ArtilleryAmmo.Standard)
         {
             if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(displayName))
                 throw new ArgumentException("Unit definitions require an ID and display name.");
@@ -40,6 +42,7 @@ namespace AlphaStrike.Battlefield
             Profile = profile;
             Transport = new TransportCapacity(profile, cargoConvertedToInfantry);
             Munitions = munitions;
+            ArtilleryAmmunition = artilleryAmmunition;
             Network = network;
             Artillery = ArtilleryProfile.From(profile);
             Id = id;
@@ -130,9 +133,11 @@ namespace AlphaStrike.Battlefield
         public bool CrewStunned { get; private set; }
         public int MotiveHits { get; private set; }
         private bool stunNextTurn;
+        private bool pulseNextTurn;
+        public bool MagneticPulseActive { get; private set; }
         private int weaponHitsBeforeEngine;
         public bool TracksHeat => Definition.Profile?.TracksHeat == true;
-        public int WeaponAttackPenalty => (int)Readout.Heat + 2 * Readout.Received(CriticalKind.FireControl);
+        public int WeaponAttackPenalty => (int)Readout.Heat + 2 * Readout.Received(CriticalKind.FireControl) + (MagneticPulseActive ? 1 : 0);
         public string PilotName { get; }
         public bool IsDestroyed { get; private set; }
         public bool ArmorAbilitiesActive { get; internal set; }
@@ -142,6 +147,7 @@ namespace AlphaStrike.Battlefield
         internal bool CanMove => CanAttack && (GroundMove > 0 || JumpMove > 0);
         internal bool CanAttack => Carrier == null && !IsDestroyed && !CrewStunned && Readout.Heat != HeatStage.Shutdown;
         internal void StunCrew() => stunNextTurn = true;
+        internal void ScheduleMagneticPulse() => pulseNextTurn = true;
         internal void ApplyMotiveHit(int roll)
         {
             MotiveHits++;
@@ -160,6 +166,8 @@ namespace AlphaStrike.Battlefield
         {
             CrewStunned = stunNextTurn;
             stunNextTurn = false;
+            MagneticPulseActive = pulseNextTurn;
+            pulseNextTurn = false;
             HasActed = false;
             LoadedThisTurn = false;
             DroppedThisTurn = false;

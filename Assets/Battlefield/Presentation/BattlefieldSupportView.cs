@@ -8,6 +8,7 @@ namespace AlphaStrike.Battlefield
         private enum SupportAim { None, Tag, Narc, Artillery, Homing, Guide, Probe }
         private SupportAim supportAim;
         private int artilleryIndex;
+        private ArtilleryAmmo artilleryAmmo;
         private Hex? supportPoint;
         private UnitState supportTarget;
         private BattlefieldMap auraMap;
@@ -24,7 +25,7 @@ namespace AlphaStrike.Battlefield
                     if (!units.Turn.SwitchEcm(units.Selected?.State, mode)) return;
                     EnsureActingSelection();
                     RefreshSupport();
-                });
+                }, CycleArtilleryAmmo);
         }
 
         private void RefreshSupport()
@@ -55,7 +56,7 @@ namespace AlphaStrike.Battlefield
                     SupportAim.Homing => HudIcon.Homing,
                     SupportAim.Guide => HudIcon.Guide,
                     _ => null
-                });
+                }, CanCycleArtilleryAmmo(unit) ? artilleryAmmo.ToString() : null);
         }
 
         private static string ModeLabel(ElectronicMode mode) =>
@@ -93,7 +94,7 @@ namespace AlphaStrike.Battlefield
                 SupportAim.Narc => "Narc · choose a target",
                 SupportAim.Artillery => $"{unit.Definition.Artillery[next].Code} · choose an impact hex",
                 SupportAim.Homing => "Arrow IV homing · choose a reference hex",
-                SupportAim.Guide => "Guide Arrow IV · choose a painted target within 21 hexes of the reference hex",
+                SupportAim.Guide => "Guide homing artillery · choose a painted target within 21 hexes of the reference hex",
                 _ => $"Probe · choose a target within {ElectronicRules.ProbeRadius(unit)} hexes"
             };
             RefreshSupport();
@@ -106,6 +107,7 @@ namespace AlphaStrike.Battlefield
             supportPoint = null;
             supportTarget = null;
             supportDetails = null;
+            artilleryAmmo = ArtilleryAmmo.Standard;
             lastSupportHover = null;
             lastSupportUnit = null;
             if (map != null) movement.DrawBlast(map, default, -1);
@@ -115,13 +117,30 @@ namespace AlphaStrike.Battlefield
         private Hex? lastSupportHover;
         private UnitState lastSupportUnit;
 
+        private bool CanCycleArtilleryAmmo(UnitState unit) => supportAim == SupportAim.Artillery && unit != null &&
+            unit.Definition.ArtilleryAmmunition != ArtilleryAmmo.Standard &&
+            units.Turn.CanUseArtilleryAmmunition(unit, artilleryIndex, unit.Definition.ArtilleryAmmunition);
+
+        private void CycleArtilleryAmmo()
+        {
+            var unit = units.Selected?.State;
+            if (!CanCycleArtilleryAmmo(unit) || animation.Busy) return;
+            artilleryAmmo = artilleryAmmo == ArtilleryAmmo.Standard ? unit.Definition.ArtilleryAmmunition : ArtilleryAmmo.Standard;
+            var previewHex = supportPoint ?? lastSupportHover;
+            var target = supportPoint.HasValue ? supportTarget : lastSupportUnit;
+            lastSupportHover = null;
+            if (previewHex.HasValue) PreviewSupport(previewHex, target);
+            else supportDetails = $"{unit.Definition.Artillery[artilleryIndex].Code} · {artilleryAmmo} · choose an impact hex";
+            RefreshSupport();
+        }
+
         private ArtilleryPreview ArtilleryAt(Hex hex, UnitState target)
         {
             var turn = units.Turn;
             var shooter = units.Selected.State;
             if (supportAim == SupportAim.Homing) return turn.PreviewArtillery(shooter, artilleryIndex, hex, homing: true);
-            var shot = turn.PreviewArtillery(shooter, artilleryIndex, hex, target);
-            return shot.Legal || target == null ? shot : turn.PreviewArtillery(shooter, artilleryIndex, hex);
+            var shot = turn.PreviewArtillery(shooter, artilleryIndex, hex, target, ammunition: artilleryAmmo);
+            return shot.Legal || target == null ? shot : turn.PreviewArtillery(shooter, artilleryIndex, hex, ammunition: artilleryAmmo);
         }
 
         private void PreviewSupport(Hex? hex, UnitState target)
@@ -137,13 +156,17 @@ namespace AlphaStrike.Battlefield
             if (supportAim is SupportAim.Artillery or SupportAim.Homing)
             {
                 var shot = ArtilleryAt(hex.Value, target);
-                movement.DrawBlast(map, hex.Value, shot.Legal ? shot.Homing ? 0 : shot.Profile.Radius : -1);
+                movement.DrawBlast(map, hex.Value, shot.Legal ? shot.Radius : -1);
                 string timing = shot.FlightTurns == 0 ? "This turn" : $"Impact turn {turn.Number + shot.FlightTurns}";
                 string style = shot.Homing ? "Homing · requires TAG on arrival" : shot.FlightTurns > 0 ? "Off-board fire" :
                     shot.Spotter == null ? "Direct fire" : "Indirect fire";
+                string effect = shot.Homing ? shot.DamageAt(0).ToString() : shot.Ammunition == ArtilleryAmmo.Cluster
+                    ? $"{shot.DamageAt(0)}/{shot.Fringe} (core/fringe)"
+                    : $"{shot.DamageAt(0)}/{shot.DamageAt(2)}";
+                if (shot.Ammunition == ArtilleryAmmo.Flechette) effect += " · conventional infantry";
                 supportDetails = shot.Legal
                     ? $"{shot.Profile.Code} · {style}\n{timing} · {HudIcons.Mark(HudIcon.Dice)} {shot.Number} · {HudIcons.Mark(HudIcon.Hit)} {shot.HitChance:P1} · {HudIcons.Mark(HudIcon.Damage)} " +
-                      $"{(shot.Homing ? shot.Inner.ToString() : $"{shot.Inner}/{shot.Outer}")}" +
+                      effect +
                       (supportPoint.HasValue ? " · Space" : "") : shot.Reason;
             }
             else if ((supportAim == SupportAim.Tag || supportAim == SupportAim.Narc) && target != null)
@@ -189,8 +212,8 @@ namespace AlphaStrike.Battlefield
                 supportAim == SupportAim.Guide ? turn.GuideHoming(unit, supportTarget) :
                 supportAim == SupportAim.Homing ? turn.DeclareArtillery(unit, artilleryIndex, supportPoint.Value, homing: true) :
                 supportAim == SupportAim.Artillery &&
-                (supportTarget != null && turn.DeclareArtillery(unit, artilleryIndex, supportPoint.Value, supportTarget) ||
-                    turn.DeclareArtillery(unit, artilleryIndex, supportPoint.Value));
+                (supportTarget != null && turn.DeclareArtillery(unit, artilleryIndex, supportPoint.Value, supportTarget, ammunition: artilleryAmmo) ||
+                    turn.DeclareArtillery(unit, artilleryIndex, supportPoint.Value, ammunition: artilleryAmmo));
             if (!accepted) return false;
             CancelSupport();
             hud.ShowTurn(turn);

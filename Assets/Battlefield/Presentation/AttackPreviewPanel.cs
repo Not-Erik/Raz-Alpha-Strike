@@ -145,11 +145,15 @@ namespace AlphaStrike.Battlefield
             next.gameObject.SetActive(legalModes > 1);
         }
 
-        internal void SetAllocations(bool useHeat, int heatRolls, bool useFlak, int flakRolls)
+        internal void SetAllocations(bool useHeat, int heatRolls, bool useFlak, int flakRolls, bool inferno = false)
         {
             heat.gameObject.SetActive(useHeat);
             flak.gameObject.SetActive(useFlak);
-            if (useHeat) heat.GetComponentInChildren<HudText>().text = $"{HudIcons.Mark(HudIcon.Heat)} {heatRolls}";
+            if (useHeat)
+            {
+                heat.GetComponentInChildren<HudText>().text = $"{HudIcons.Mark(HudIcon.Heat)} {heatRolls}";
+                heat.GetComponent<HudHint>().Explanation = inferno ? "Convert SRM damage to Inferno heat" : "Assign heat rolls";
+            }
             if (useFlak) flak.GetComponentInChildren<HudText>().text = $"{HudIcons.Mark(HudIcon.Target)} {flakRolls}";
         }
 

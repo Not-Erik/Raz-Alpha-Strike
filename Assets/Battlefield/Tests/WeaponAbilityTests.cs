@@ -148,17 +148,16 @@ namespace AlphaStrike.Battlefield
             Assert.That(turn.CombatResults[0].TargetDamage, Is.EqualTo(3));
         }
 
-        [TestCase(AttackMethod.Standard, true)]
-        [TestCase(AttackMethod.MultipleAttackRolls, true)]
-        [TestCase(AttackMethod.DualFactor, false)]
-        public void EquippedInfernoIsExclusiveAndUsesTheSrmRating(AttackMethod method, bool legal)
+        [TestCase(AttackMethod.Standard)]
+        [TestCase(AttackMethod.MultipleAttackRolls)]
+        [TestCase(AttackMethod.DualFactor)]
+        public void EquippedInfernoIsExclusiveAndUsesTheSrmRating(AttackMethod method)
         {
-            var (turn, roster) = Battle(method);
+            var (turn, roster) = Battle(method, alternateAmmunition: true);
             var source = Place(roster, Profile("4", new[] { "SRM2/2" }, munitions: SpecialMunitions.Inferno), Team.Allied, Origin);
             var target = Place(roster, Profile("1"), Team.Enemy, Contact);
             StartCombat(turn, source, target);
-            Assert.That(turn.DeclareAttack(source, target, mode: WeaponMode.Inferno), Is.EqualTo(legal));
-            if (!legal) return;
+            Assert.That(turn.DeclareAttack(source, target, mode: WeaponMode.Inferno), Is.True);
             turn.FinishCombatSide(Team.Allied);
             Assert.That(turn.CombatResults[0].TargetDamage, Is.Zero);
             Assert.That(turn.CombatResults[0].TargetHeat, Is.EqualTo(2));
@@ -166,22 +165,187 @@ namespace AlphaStrike.Battlefield
 
         [TestCase(AttackMethod.Standard)]
         [TestCase(AttackMethod.MultipleAttackRolls)]
+        [TestCase(AttackMethod.DualFactor)]
         public void HeatSeekerUsesActualDiceAndConvertsOnlyEquippedNearMisses(AttackMethod method)
         {
-            var (turn, roster) = Battle(method, dice: () => 1);
+            var (turn, roster) = Battle(method, dice: () => 1, alternateAmmunition: true);
             var source = Place(roster, Profile("4", new[] { "LRM2/2/2" }, munitions: SpecialMunitions.HeatSeeker), Team.Allied, Origin);
             var target = Place(roster, Profile("1"), Team.Enemy, Contact, heat: HeatStage.One);
             StartCombat(turn, source, target);
             var shot = turn.PreviewAttack(source, target, 0, mode: WeaponMode.LrmHeatSeeker);
             Assert.That(shot.Number, Is.EqualTo(3));
             Assert.That(shot.AmmunitionTolerance, Is.EqualTo(2));
-            Assert.That(shot.Outcome(method).DamageChance, Is.EqualTo(1));
+            Assert.That(shot.Outcome(method).DamageChance, Is.EqualTo(1).Within(1e-12));
             Assert.That(turn.DeclareAttack(source, target, mode: WeaponMode.LrmHeatSeeker), Is.True);
             turn.FinishCombatSide(Team.Allied);
             var result = turn.CombatResults[0];
             Assert.That(result.TargetDamage, Is.EqualTo(2));
             Assert.That(result.Rolls[0].AmmunitionNearHit, Is.True);
             Assert.That(result.Checks.HasFlag(CriticalTrigger.NaturalTwelve), Is.False);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AlternateLoadoutRequiresBattleOptInAndEquippedProfile(bool enabled)
+        {
+            var (turn, roster) = Battle(alternateAmmunition: enabled);
+            var source = Place(roster, Profile("4", new[] { "AC2/2/1", "LRM2/2/2" }, munitions: SpecialMunitions.Precision),
+                Team.Allied, Origin);
+            var target = Place(roster, Profile("1"), Team.Enemy, Contact);
+            StartCombat(turn, source, target);
+            Assert.That(turn.PreviewAttack(source, target, 0, mode: WeaponMode.Precision).Legal, Is.EqualTo(enabled));
+            Assert.That(turn.PreviewAttack(source, target, 0, mode: WeaponMode.ArmorPiercing).Legal, Is.False);
+            Assert.That(turn.PreviewAttack(source, target, 0, mode: WeaponMode.LrmHeatSeeker).Legal, Is.False);
+            Assert.That(turn.PreviewAttack(source, target).Legal, Is.True);
+        }
+
+        [TestCase(AttackMethod.Standard, 3, 1)]
+        [TestCase(AttackMethod.MultipleAttackRolls, 2, 2)]
+        [TestCase(AttackMethod.DualFactor, 2, 2)]
+        public void ArmorPiercingUsesTheActualDiceGateAndMarPairs(AttackMethod method, int damage, int rolls)
+        {
+            var (turn, roster) = Battle(method, alternateAmmunition: true);
+            var source = Place(roster, Profile("5", new[] { "AC4/3/2" }, munitions: SpecialMunitions.ArmorPiercing), Team.Allied, Origin);
+            var target = Place(roster, Profile("1"), Team.Enemy, Contact);
+            StartCombat(turn, source, target);
+            var shot = turn.PreviewAttack(source, target, 0, mode: WeaponMode.ArmorPiercing);
+            Assert.That(shot.Number, Is.EqualTo(4));
+            Assert.That(shot.Outcome(method).MaximumDamage, Is.EqualTo(damage));
+            Assert.That(turn.DeclareAttack(source, target, mode: WeaponMode.ArmorPiercing), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            var result = turn.CombatResults[0];
+            Assert.That(result.Rolls.Count, Is.EqualTo(rolls));
+            Assert.That(result.TargetDamage, Is.EqualTo(damage));
+            Assert.That(result.AmmunitionChecks.Count, Is.EqualTo(rolls));
+            Assert.That(result.Checks.HasFlag(CriticalTrigger.Ammunition), Is.True);
+            Assert.That(result.Checks.HasFlag(CriticalTrigger.NaturalTwelve), Is.False);
+        }
+
+        [TestCase(WeaponMode.LrmListenKill, SpecialMunitions.ListenKill, "LRM3/3/2", 1, 3)]
+        [TestCase(WeaponMode.SrmListenKill, SpecialMunitions.ListenKill, "SRM3/2", 1, 3)]
+        [TestCase(WeaponMode.LrmDeadFire, SpecialMunitions.DeadFire, "LRM3/3/2", 0, 4)]
+        [TestCase(WeaponMode.SrmDeadFire, SpecialMunitions.DeadFire, "SRM3/2", 0, 4)]
+        [TestCase(WeaponMode.TandemCharge, SpecialMunitions.TandemCharge, "SRM3/2", 0, 3)]
+        public void MissileLoadoutUsesItsRatingAndRestrictsRange(WeaponMode mode, SpecialMunitions loadout, string ability,
+            int tolerance, int damage)
+        {
+            var (turn, roster) = Battle(alternateAmmunition: true);
+            var source = Place(roster, Profile("4", new[] { ability }, munitions: loadout), Team.Allied, Origin);
+            var target = Place(roster, Profile("1"), Team.Enemy, Contact);
+            var far = Place(roster, Profile("1"), Team.Enemy,
+                mode == WeaponMode.SrmDeadFire ? new Hex(Origin.Q, Origin.R + 4) : Hex.FromOffset(15, 16));
+            StartCombat(turn, source, target, far);
+            var shot = turn.PreviewAttack(source, target, 0, mode: mode);
+            Assert.That(shot.Legal, Is.True, shot.Reason);
+            Assert.That(shot.AmmunitionTolerance, Is.EqualTo(tolerance));
+            Assert.That(shot.MaximumDamage, Is.EqualTo(damage));
+            if (loadout == SpecialMunitions.DeadFire)
+                Assert.That(turn.PreviewAttack(source, far, 0, mode: mode).Reason, Does.Contain("shorten"));
+        }
+
+        [TestCase(AttackMethod.Standard)]
+        [TestCase(AttackMethod.MultipleAttackRolls)]
+        [TestCase(AttackMethod.DualFactor)]
+        public void InfernoCanConvertPartOfItsRatingWithoutDoubleCounting(AttackMethod method)
+        {
+            var (turn, roster) = Battle(method, alternateAmmunition: true);
+            var source = Place(roster, Profile("4", new[] { "SRM3/3" }, munitions: SpecialMunitions.Inferno), Team.Allied, Origin);
+            var target = Place(roster, Profile("1"), Team.Enemy, Contact);
+            StartCombat(turn, source, target);
+            Assert.That(turn.PreviewAttack(source, target, 0, mode: WeaponMode.Inferno, heatRolls: 4).Legal, Is.False);
+            var shot = turn.PreviewAttack(source, target, 0, mode: WeaponMode.Inferno, heatRolls: 1);
+            Assert.That(shot.InfernoConversionLimit, Is.EqualTo(3));
+            Assert.That(shot.MaximumHeat, Is.EqualTo(1));
+            Assert.That(shot.Outcome(method).MaximumDamage, Is.EqualTo(2));
+            Assert.That(turn.DeclareAttack(source, target, mode: WeaponMode.Inferno, heatRolls: 1), Is.True);
+            turn.FinishCombatSide(Team.Allied);
+            var result = turn.CombatResults[0];
+            Assert.That(result.TargetDamage, Is.EqualTo(2));
+            Assert.That(result.TargetHeat, Is.EqualTo(1));
+            if (method == AttackMethod.DualFactor)
+            {
+                Assert.That(result.SharedPilotDie, Is.EqualTo(5));
+                foreach (var roll in result.Rolls) Assert.That(roll.First, Is.EqualTo(result.SharedPilotDie));
+            }
+        }
+
+        [TestCase(AttackMethod.Standard)]
+        [TestCase(AttackMethod.MultipleAttackRolls)]
+        [TestCase(AttackMethod.DualFactor)]
+        public void AcFlakQualifiesOnlyAgainstAirAndDoesNotDuplicateDamage(AttackMethod method)
+        {
+            var (turn, roster) = Battle(method, alternateAmmunition: true);
+            var source = Place(roster, Profile("4", new[] { "AC2/2/1", "FLK3/3/2" }, munitions: SpecialMunitions.AcFlak), Team.Allied, Origin);
+            var air = Place(roster, Profile("1", Array.Empty<string>(), vtol: true), Team.Enemy, Contact, 1);
+            var ground = Place(roster, Profile("1", Array.Empty<string>(), vehicle: true), Team.Enemy, Contact.Neighbor(HexDirection.North));
+            StartCombat(turn, source, air, ground);
+            Assert.That(turn.PreviewAttack(source, ground, 0, mode: WeaponMode.AcFlak).Legal, Is.False);
+            var shot = turn.PreviewAttack(source, air, 0, mode: WeaponMode.AcFlak);
+            Assert.That(shot.FlakRating.Points, Is.EqualTo(2));
+            Assert.That(shot.Outcome(method).MaximumDamage, Is.EqualTo(4));
+            Assert.That(turn.DeclareAttack(source, air, mode: WeaponMode.AcFlak), Is.True);
+            turn.FinishCombatSide(Team.Allied);
+            Assert.That(turn.CombatResults[0].TargetDamage, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void SemiGuidedAndCopperheadRequireFriendlyTagForTheirSpecialEffects()
+        {
+            var (turn, roster) = Battle(alternateAmmunition: true);
+            var source = Place(roster, Profile("3", new[] { "LRM2/2/2" }, munitions: SpecialMunitions.SemiGuided), Team.Allied, Origin);
+            var tag = Place(roster, Profile("1", "TAG"), Team.Allied, Origin.Neighbor(HexDirection.South));
+            var profile = Profile("1", "ART-LT").Profile;
+            var gun = Place(roster, new UnitDefinition("copperhead", "Copperhead", 8, profile,
+                artilleryAmmunition: ArtilleryAmmo.Copperhead), Team.Allied, Origin.Neighbor(HexDirection.SouthEast));
+            var target = Place(roster, Profile("1"), Team.Enemy, Contact);
+            StartCombat(turn, source, tag, gun, target);
+            Assert.That(turn.PreviewAttack(source, target, 0, mode: WeaponMode.SemiGuidedLrm).AmmunitionTolerance, Is.Zero);
+            Assert.That(turn.DeclareTag(tag, target), Is.True);
+            Assert.That(turn.PreviewAttack(source, target, 0, mode: WeaponMode.SemiGuidedLrm).AmmunitionTolerance, Is.EqualTo(2));
+            Assert.That(turn.DeclareArtillery(gun, 0, Contact, ammunition: ArtilleryAmmo.Copperhead), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(target.Readout.Armor, Is.EqualTo(target.MaxArmor - 3));
+        }
+
+        [Test]
+        public void MagneticPulseHitsWithoutDamageAndAppliesOnlyOnTheFollowingTurn()
+        {
+            var (turn, roster) = Battle(alternateAmmunition: true);
+            var source = Place(roster, Profile("3", new[] { "LRM2/2/2" }, munitions: SpecialMunitions.MagneticPulse), Team.Allied, Origin);
+            var target = Place(roster, Profile("1"), Team.Enemy, Contact);
+            StartCombat(turn, source, target);
+            Assert.That(turn.DeclareAttack(source, target, mode: WeaponMode.LrmMagneticPulse), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(turn.CombatResults[0].Hits, Is.EqualTo(1));
+            Assert.That(turn.CombatResults[0].TargetDamage, Is.Zero);
+            Assert.That(target.WeaponAttackPenalty, Is.Zero);
+            Assert.That(turn.FinishCombatSide(Team.Enemy), Is.True);
+            while (turn.Phase == TurnPhase.End) Assert.That(turn.AdvanceEnd(), Is.True);
+            Assert.That(target.WeaponAttackPenalty, Is.EqualTo(1));
+            StartCombat(turn, source, target);
+            while (turn.Phase == TurnPhase.Combat) Assert.That(turn.FinishCombatSide(turn.ActiveTeam.Value), Is.True);
+            while (turn.Phase == TurnPhase.End) Assert.That(turn.AdvanceEnd(), Is.True);
+            Assert.That(target.WeaponAttackPenalty, Is.Zero);
+        }
+
+        [TestCase(ArtilleryAmmo.Cluster, "ART-AIS", 2, false, 1)]
+        [TestCase(ArtilleryAmmo.Copperhead, "ART-LT", 0, true, 3)]
+        [TestCase(ArtilleryAmmo.Flechette, "ART-LT", 2, false, 6)]
+        public void ArtilleryLoadoutsSetVerifiedProfiles(ArtilleryAmmo ammunition, string code, int radius, bool homing, int damage)
+        {
+            var (turn, roster) = Battle(alternateAmmunition: true);
+            var profile = Profile("2", code).Profile;
+            var source = Place(roster, new UnitDefinition("gun", "Gun", 8, profile, artilleryAmmunition: ammunition), Team.Allied, Origin);
+            var target = Place(roster, Profile("1"), Team.Enemy, Contact);
+            StartCombat(turn, source, target);
+            var shot = turn.PreviewArtillery(source, 0, Contact, ammunition: ammunition);
+            Assert.That(shot.Legal, Is.True, shot.Reason);
+            Assert.That(shot.Radius, Is.EqualTo(radius));
+            Assert.That(shot.Homing, Is.EqualTo(homing));
+            Assert.That(shot.DamageAt(0).Points, Is.EqualTo(damage));
+            if (ammunition == ArtilleryAmmo.Cluster) Assert.That(shot.Fringe.Minimal, Is.True);
+            Assert.That(turn.DeclareArtillery(source, 0, Contact, ammunition: ammunition), Is.True);
+            Assert.That(turn.ArtilleryRemaining(source, 0), Is.Zero);
         }
 
         [TestCase(false, 5)]
@@ -286,11 +450,13 @@ namespace AlphaStrike.Battlefield
         }
 
         private static (BattleTurn, UnitRoster) Battle(AttackMethod method = AttackMethod.Standard, Func<Hex, Tile> tile = null,
-            Func<int> dice = null)
+            Func<int> dice = null, bool alternateAmmunition = false)
         {
             var roster = new UnitRoster(BattlefieldMap.Create(MapSize.Small, tile ?? (_ => new Tile("clear", 0))));
-            return (new BattleTurn(roster, new Queue<int>(new[] { 1, 1, 6, 6 }).Dequeue,
-                method: method, combatDie: dice ?? (() => 5), criticalDie: () => 3), roster);
+            int initiativeIndex = 0;
+            int[] initiative = { 1, 1, 6, 6 };
+            return (new BattleTurn(roster, () => initiative[initiativeIndex++ % initiative.Length],
+                method: method, combatDie: dice ?? (() => 5), criticalDie: () => 3, alternateAmmunition: alternateAmmunition), roster);
         }
 
         private static void StartCombat(BattleTurn turn, params UnitState[] units)

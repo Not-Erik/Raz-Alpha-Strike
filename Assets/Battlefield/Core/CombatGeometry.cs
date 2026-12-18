@@ -36,7 +36,16 @@ namespace AlphaStrike.Battlefield
         internal WeaponDefense Defense { get; private set; }
         public int AmmunitionTolerance { get; private set; }
         public string DefensiveEffects => Defense.Labels.TrimStart();
-        internal bool UsesMunitions => Mode >= WeaponMode.Precision;
+        public bool UsesMunitions => AlternateAmmunition.Type(Mode) != SpecialMunitions.None;
+        public bool MagneticPulse { get; private set; }
+        public int InfernoConversionLimit { get; private set; }
+        public int InfernoConversion { get; private set; }
+        internal bool AmmunitionCritical { get; private set; }
+        internal int AmmunitionRating { get; private set; }
+        internal bool PairedAmmunition { get; private set; }
+        private bool retainPairedRolls;
+        internal bool SinglePointAmmunition { get; private set; }
+        private int discardedAmmunitionPoints;
         public bool HeatOnly { get; private set; }
         public int DesignationRolls => RollCount(method);
         public int MaximumHeat => Math.Min(2, Defense.Resolve(0, 0, method == AttackMethod.Standard ?
@@ -52,6 +61,7 @@ namespace AlphaStrike.Battlefield
         public int RearBonus { get; }
         public bool HalveDamage { get; }
         public int Number => SpottingPenalty + IndirectModifier + Secondary + Skill + Attacker + Target + DistanceModifier + Woods + Cover + Water;
+        internal int OrdinaryPointNumber => AmmunitionCritical && Mode == WeaponMode.ArmorPiercing ? Number - 1 : Number;
         public int Hits => Legal ? CombatGeometry.SuccessfulRolls(Number) : 0;
 
         internal AttackPreview(string reason, int distance, WeaponRange range, int skill, int attacker, int target,
@@ -119,6 +129,17 @@ namespace AlphaStrike.Battlefield
             return copy;
         }
 
+        internal AttackPreview WithAmmunition(int rating, bool paired, bool critical, bool pulse, bool keepPairedRolls)
+        {
+            var copy = this;
+            copy.AmmunitionRating = rating;
+            copy.PairedAmmunition = paired;
+            copy.retainPairedRolls = keepPairedRolls;
+            copy.AmmunitionCritical = critical;
+            copy.MagneticPulse = pulse;
+            return copy;
+        }
+
         internal AttackPreview WithSpottingPenalty(int penalty)
         {
             var copy = this;
@@ -154,9 +175,21 @@ namespace AlphaStrike.Battlefield
 
         internal AttackPreview WithAllocation(AttackMethod attackMethod, int? flakRolls = null, int? availableRating = null, int? heatRolls = null, int? availableHeat = null)
         {
+            var copy = this;
             var allocation = default(WeaponRollAllocation);
-            if (UsesMunitions && attackMethod == AttackMethod.DualFactor)
-                return Unavailable("This optional ammunition uses Standard or MAR.");
+            if (Mode == WeaponMode.Inferno && HeatOnly)
+            {
+                int conversion = heatRolls ?? heatRollLimit;
+                if (conversion < 0 || conversion > heatRollLimit)
+                    return Unavailable("Inferno conversion exceeds the equipped SRM rating.");
+                copy.InfernoConversionLimit = heatRollLimit;
+                copy.InfernoConversion = conversion;
+                copy.HeatRating = HeatRating.Minimal && conversion > 0 ? HeatRating : new DamagePotential(conversion);
+                copy.HeatOnly = conversion == heatRollLimit;
+                int remaining = attackMethod == AttackMethod.Standard ? HeatRating.Points - conversion : HeatRating.Points;
+                copy.Damage = copy.HeatOnly ? default : new DamagePotential(remaining, HeatRating.Minimal);
+                heatRolls = attackMethod == AttackMethod.Standard ? null : conversion;
+            }
             if (attackMethod == AttackMethod.Standard)
             {
                 if (flakRolls is not (null or 0) || heatRolls is not (null or 0))
@@ -165,18 +198,31 @@ namespace AlphaStrike.Battlefield
             else
             {
                 int limit = Math.Min(FlakRating.Points, availableRating ?? FlakRating.Points);
-                int rolls = RollCount(attackMethod);
-                int heatLimit = Math.Min(heatRollLimit, availableHeat ?? heatRollLimit);
+                int rolls = copy.RollCount(attackMethod);
+                int ammunition = UsesMunitions && Mode is not (WeaponMode.AcFlak or WeaponMode.Inferno)
+                    ? Math.Min(rolls, AmmunitionRating) : 0;
+                if (PairedAmmunition)
+                {
+                    if (rolls == 1) copy.SinglePointAmmunition = true;
+                    else
+                    {
+                        int pairs = ammunition / 2;
+                        if (pairs == 0)
+                            return Unavailable("This munition requires two points from its weapon rating.");
+                        copy.discardedAmmunitionPoints = retainPairedRolls ? 0 : pairs;
+                        rolls -= copy.discardedAmmunitionPoints;
+                        ammunition = retainPairedRolls ? 2 * pairs : pairs;
+                    }
+                }
+                int heatLimit = Math.Min(copy.heatRollLimit, availableHeat ?? copy.heatRollLimit);
                 int assigned = flakRolls ?? (HasCompetingDesignation && Number <= 12 && !heatRolls.HasValue ? 0 :
-                    Math.Min(limit, Math.Max(0, rolls - (heatRolls ?? 0))));
+                    Math.Min(limit, Math.Max(0, rolls - ammunition - (heatRolls ?? 0))));
                 int assignedHeat = heatRolls ?? (HasCompetingDesignation && !flakRolls.HasValue ? 0 :
-                    Math.Min(heatLimit, Math.Max(0, rolls - assigned)));
-                int ammunition = UsesMunitions && !HeatOnly ? Math.Min(rolls, Math.Max(1, Damage.Points)) : 0;
-                if (assignedHeat > heatLimit || HeatOnly && assignedHeat != rolls ||
+                    Math.Min(heatLimit, Math.Max(0, rolls - ammunition - assigned)));
+                if (assignedHeat > heatLimit || copy.HeatOnly && assignedHeat != rolls ||
                     !WeaponRollAllocation.TryCreate(rolls, limit, assigned, assignedHeat, ammunition, out allocation))
                     return Unavailable("Designation exceeds the available ratings or rolls.");
             }
-            var copy = this;
             copy.method = attackMethod;
             copy.Allocation = allocation;
             return copy;
@@ -186,25 +232,33 @@ namespace AlphaStrike.Battlefield
         internal int BonusDamage => RearBonus + minimalBonus;
         internal int RawMaximumDamage => ModifyDamage((Damage.Minimal ? 1 : Damage.Points) + BonusDamage);
         private int RawMinimumDamage => Damage.Minimal ? ModifyDamage(BonusDamage) : RawMaximumDamage;
-        public int MaximumDamage => Defense.Resolve(RawMaximumDamage, 0, HeatRating.Minimal ? 1 : HeatRating.Points).Damage;
-        public int MinimumDamageOnHit => Defense.Resolve(RawMinimumDamage, 0, HeatRating.Points).Damage;
+        public int MaximumDamage => MagneticPulse ? 0 : Defense.Resolve(RawMaximumDamage, 0, HeatRating.Minimal ? 1 : HeatRating.Points).Damage;
+        public int MinimumDamageOnHit => MagneticPulse ? 0 : Defense.Resolve(RawMinimumDamage, 0, HeatRating.Points).Damage;
         internal int RollCount(AttackMethod method) => method == AttackMethod.Standard ? 1 :
-            HeatOnly ? Math.Max(1, heatRollLimit) : Math.Max(1, RawMaximumDamage);
+            HeatOnly ? Math.Max(1, heatRollLimit) : Math.Max(1, (PairedAmmunition || Mode == WeaponMode.AcFlechette
+                ? ModifyDamage(AmmunitionRating + BonusDamage) : RawMaximumDamage)
+                - discardedAmmunitionPoints);
         internal int ModifyDamage(int points) => HalveDamage && points > 0 ? Math.Max(1, points / 2) : points;
 
         public double HitChance(AttackMethod method)
         {
             if (!Legal) return 0;
-            if (method != AttackMethod.MultipleAttackRolls || AmmunitionTolerance == 0)
+            if (method == AttackMethod.Standard || AmmunitionTolerance == 0 && OrdinaryPointNumber == Number)
                 return AttackResolution.HitChance(Number - AmmunitionTolerance, RollCount(method), method);
-            double normal = CombatGeometry.SuccessfulRolls(Number) / 36.0;
-            double ammunition = CombatGeometry.SuccessfulRolls(Number - AmmunitionTolerance) / 36.0;
-            return 1 - Math.Pow(1 - normal, RollCount(method) - Allocation.SpecialAmmunition) *
-                Math.Pow(1 - ammunition, Allocation.SpecialAmmunition);
+            int ordinary = RollCount(method) - Allocation.SpecialAmmunition;
+            int ammoNumber = Number - AmmunitionTolerance;
+            if (method == AttackMethod.MultipleAttackRolls)
+                return 1 - Math.Pow(1 - CombatGeometry.SuccessfulRolls(OrdinaryPointNumber) / 36.0, ordinary) *
+                    Math.Pow(1 - CombatGeometry.SuccessfulRolls(ammoNumber) / 36.0, Allocation.SpecialAmmunition);
+            double miss = 0;
+            for (int pilot = 1; pilot <= 6; pilot++)
+                miss += Math.Pow(Math.Clamp(OrdinaryPointNumber - pilot - 1, 0, 6) / 6.0, ordinary) *
+                    Math.Pow(Math.Clamp(ammoNumber - pilot - 1, 0, 6) / 6.0, Allocation.SpecialAmmunition);
+            return 1 - miss / 6;
         }
 
         public double PointHitChance => Legal
-            ? CombatGeometry.SuccessfulRolls(Number - (method == AttackMethod.Standard ? AmmunitionTolerance : 0)) / 36.0 : 0;
+            ? CombatGeometry.SuccessfulRolls(method == AttackMethod.Standard ? Number - AmmunitionTolerance : OrdinaryPointNumber) / 36.0 : 0;
 
         public double DamageChance(AttackMethod method) => Outcome(method).DamageChance;
         public int MinimumDamage(AttackMethod method) => Outcome(method).MinimumDamage;
@@ -212,10 +266,14 @@ namespace AlphaStrike.Battlefield
         public double FlakPointChance => Legal && Allocation.Flak > 0
             ? CombatGeometry.SuccessfulRolls(Number - 2) / 36.0 : 0;
 
+        public double AmmunitionPointChance => Legal && Allocation.SpecialAmmunition > 0
+            ? CombatGeometry.SuccessfulRolls(Number - AmmunitionTolerance) / 36.0 : 0;
+
         public AttackOdds Outcome(AttackMethod method)
         {
-            if (!Legal) return default;
-            if (Defense.ChangesDamage || HeatRating.Present || AmmunitionTolerance > 0) return WeaponOdds.Calculate(this, method);
+            if (!Legal || MagneticPulse) return default;
+            if (Defense.ChangesDamage || HeatRating.Present || AmmunitionTolerance > 0 || SinglePointAmmunition || OrdinaryPointNumber != Number)
+                return WeaponOdds.Calculate(this, method);
             double hit = PointHitChance;
             double flak = CombatGeometry.SuccessfulRolls(Number - 2) / 36.0;
             if (method == AttackMethod.Standard)
@@ -334,18 +392,14 @@ namespace AlphaStrike.Battlefield
             if (attacker.Movement == MovementMode.Sprint)
                 return AttackPreview.Unavailable("A sprinting unit cannot attack.");
 
-            if ((uint)mode > (uint)WeaponMode.SemiGuidedIndirect) return AttackPreview.Unavailable("Unknown weapon mode.");
+            if ((uint)mode > (uint)WeaponMode.SrmMagneticPulse) return AttackPreview.Unavailable("Unknown weapon mode.");
             var targetProfile = unit?.Definition.Profile;
             if (mode == WeaponMode.Torpedo && (map[attacker.Position].TerrainId != "water" || map[target].TerrainId != "water" ||
                 attacker.Airborne || unit.Airborne))
                 return AttackPreview.Unavailable("Torpedoes require a water launch and target hex.");
-            if (mode >= WeaponMode.Precision && (profile.IsInfantry || attacker.Definition.Munitions != (mode switch
-                {
-                    WeaponMode.Precision => SpecialMunitions.Precision,
-                    WeaponMode.Inferno => SpecialMunitions.Inferno,
-                    WeaponMode.SemiGuidedLrm or WeaponMode.SemiGuidedIndirect => SpecialMunitions.SemiGuided,
-                    _ => SpecialMunitions.HeatSeeker
-                }))) return AttackPreview.Unavailable("The unit did not equip this ammunition at setup.");
+            var ammunition = AlternateAmmunition.Type(mode);
+            if (ammunition != SpecialMunitions.None && !AlternateAmmunition.Fitted(attacker, mode))
+                return AttackPreview.Unavailable("The unit did not equip this ammunition at setup.");
             string code = WeaponCode(mode);
             if (code != null && !profile.HasRatedAbility(code)) return AttackPreview.Unavailable("No matching weapon ability.");
             int distance = attacker.Position.Distance(target);
@@ -370,24 +424,72 @@ namespace AlphaStrike.Battlefield
             int rear = building ? 0 : RearBonus(unit, attacker.Position);
             var range = RangeOf(distance, underwater);
             var potential = code == null ? attacker.WeaponDamage(range) : attacker.AbilityDamage(code, range);
+            var originalPotential = potential;
             var flak = mode == WeaponMode.Direct && unit?.QualifiesForFlak == true ? attacker.AbilityDamage("FLK", range) : default;
             var heat = mode == WeaponMode.Direct && !building ? attacker.AbilityDamage("HT", range) : default;
-            if (mode == WeaponMode.Inferno) { heat = potential; potential = default; }
             if (mode == WeaponMode.SemiGuidedIndirect)
             {
                 var lrm = attacker.AbilityDamage("LRM", WeaponRange.Long);
                 if (lrm.Points < potential.Points || lrm.Points == 0 && potential.Minimal && !lrm.Minimal) potential = lrm;
             }
+            int ammoRating = potential.Minimal ? 1 : potential.Points;
+            bool conventionalInfantry = targetProfile?.Kind == UnitKind.ConventionalInfantry;
+            bool paired = false, extraCritical = false, pulse = false;
+            int ammoModifier = 0;
+            string ammoRestriction = null;
+            switch (ammunition)
+            {
+                case SpecialMunitions.ArmorPiercing when targetProfile?.IsInfantry == false && potential.Present:
+                    ammoModifier = 1;
+                    paired = extraCritical = true;
+                    if (!potential.Minimal) potential = new DamagePotential(Math.Max(1, potential.Points - 1));
+                    break;
+                case SpecialMunitions.AcFlak:
+                    if (unit?.QualifiesForFlak != true) ammoRestriction = "AC flak requires an airborne or flight-qualified target.";
+                    else if (originalPotential.Present)
+                    {
+                        flak = originalPotential;
+                        potential = attacker.WeaponDamage(range);
+                        heat = attacker.AbilityDamage("HT", range);
+                    }
+                    else ammoRestriction = "No AC ammunition rating at this range.";
+                    break;
+                case SpecialMunitions.Flechette:
+                    paired = true;
+                    if (!potential.Minimal) potential = new DamagePotential(conventionalInfantry ? potential.Points * 2 : potential.Points / 2);
+                    break;
+                case SpecialMunitions.DeadFire:
+                    if (range == WeaponRange.Outside ||
+                        !(range < WeaponRange.Medium && profile.RangeAbility(code, WeaponRange.Medium).Present ||
+                          range < WeaponRange.Long && profile.RangeAbility(code, WeaponRange.Long).Present))
+                        ammoRestriction = "Dead-fire missiles shorten this weapon's maximum range by one bracket.";
+                    if (potential.Present) potential = new DamagePotential(potential.Points + 1, potential.Minimal);
+                    break;
+                case SpecialMunitions.Inferno when unit?.TracksHeat == true:
+                    heat = potential;
+                    potential = default;
+                    rear = 0;
+                    break;
+                case SpecialMunitions.TandemCharge when potential.Present:
+                    extraCritical = targetProfile?.IsInfantry == false;
+                    if (conventionalInfantry) potential = new DamagePotential(Math.Max(0, potential.Points - 1));
+                    break;
+                case SpecialMunitions.MagneticPulse:
+                    if (conventionalInfantry) ammoRestriction = "Magnetic-pulse missiles have no effect on conventional infantry.";
+                    else pulse = true;
+                    rear = 0;
+                    break;
+            }
             bool heatOnly = !potential.Present && heat.Present && !building;
             if (heatOnly) { flak = default; rear = 0; }
             int attackModifier = AttackerMovementModifier(attacker);
             attackModifier += attacker.WeaponAttackPenalty + profile.FireControlPenalty +
-                (profile.HasAbility("SHLD") ? 1 : 0) + (mode == WeaponMode.Rear ? 1 : 0);
+                (profile.HasAbility("SHLD") ? 1 : 0) + (mode == WeaponMode.Rear ? 1 : 0) + ammoModifier;
             int stealth = StealthModifier(targetProfile, range);
             int targetModifier = building ? -4 : TargetModifier(unit) + stealth;
             int rangeModifier = range == WeaponRange.Medium ? 2 : range == WeaponRange.Long ? 4 : 0;
             int woods = sight.Woods ? 1 : 0, cover = sight.Cover ? 1 : 0, water = underwater ? 1 : 0;
-            string reason = sight.BlockedBy;
+            string reason = sight.BlockedBy ?? ammoRestriction;
             if (reason == null)
             {
                 bool inArc = !profile.HasFacing || InArc(attacker.Position, attacker.Facing, target);
@@ -400,11 +502,14 @@ namespace AlphaStrike.Battlefield
                 (!targetProfile.HasFacing || InArc(target, unit.Facing, attacker.Position)), flak.Present);
             var preview = new AttackPreview(reason, distance, range, profile.Skill, attackModifier, targetModifier,
                 rangeModifier, woods, cover, water, potential, submerged, rear, halve,
-                partiallySubmerged: depth > 0 && !submerged, coverBuilding: sight.CoverBuilding, airborneTarget: unit?.Airborne == true, flak: flak, stealth: stealth).WithAbilities(mode, heat, heatOnly, defense);
+                partiallySubmerged: depth > 0 && !submerged, coverBuilding: sight.CoverBuilding, airborneTarget: unit?.Airborne == true, flak: flak, stealth: stealth)
+                .WithAbilities(mode, heat, heatOnly, defense)
+                .WithAmmunition(ammoRating, paired, extraCritical, pulse, ammunition == SpecialMunitions.Flechette && conventionalInfantry);
             int tolerance = mode switch
             {
                 WeaponMode.Precision when MovementTargetModifier(unit) >= 2 => 2,
                 WeaponMode.LrmHeatSeeker or WeaponMode.SrmHeatSeeker when unit.Readout.Heat != HeatStage.Cool => 2,
+                WeaponMode.LrmListenKill or WeaponMode.SrmListenKill => 1,
                 _ => 0
             };
             if (indirect) return preview.WithSpotter(spotter, spotterFiring);
@@ -414,9 +519,11 @@ namespace AlphaStrike.Battlefield
         private static string WeaponCode(WeaponMode mode) => mode switch
         {
             WeaponMode.Indirect or WeaponMode.SemiGuidedIndirect => "IF",
-            WeaponMode.Autocannon or WeaponMode.Precision => "AC",
-            WeaponMode.LongRangeMissiles or WeaponMode.LrmHeatSeeker or WeaponMode.SemiGuidedLrm => "LRM",
-            WeaponMode.ShortRangeMissiles or WeaponMode.SrmHeatSeeker or WeaponMode.Inferno => "SRM",
+            WeaponMode.Autocannon or WeaponMode.Precision or WeaponMode.ArmorPiercing or WeaponMode.AcFlak or WeaponMode.AcFlechette => "AC",
+            WeaponMode.LongRangeMissiles or WeaponMode.LrmHeatSeeker or WeaponMode.SemiGuidedLrm or WeaponMode.LrmDeadFire or
+                WeaponMode.LrmListenKill or WeaponMode.LrmMagneticPulse => "LRM",
+            WeaponMode.ShortRangeMissiles or WeaponMode.SrmHeatSeeker or WeaponMode.Inferno or WeaponMode.SrmDeadFire or
+                WeaponMode.SrmListenKill or WeaponMode.TandemCharge or WeaponMode.SrmMagneticPulse => "SRM",
             WeaponMode.Rear => "REAR",
             WeaponMode.Turret => "TUR",
             WeaponMode.Torpedo => "TOR",

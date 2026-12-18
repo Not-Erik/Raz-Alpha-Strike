@@ -6,7 +6,7 @@ namespace AlphaStrike.Battlefield
     public enum AttackMethod { Standard, MultipleAttackRolls, DualFactor }
 
     [Flags]
-    public enum CriticalTrigger { None = 0, NaturalTwelve = 1, DeathFromAbove = 2, HullBreach = 4, BarrierArmor = 8, Structure = 16, AntiMech = 32 }
+    public enum CriticalTrigger { None = 0, NaturalTwelve = 1, DeathFromAbove = 2, HullBreach = 4, BarrierArmor = 8, Structure = 16, AntiMech = 32, Ammunition = 64 }
 
     public readonly struct DamagePotential
     {
@@ -97,13 +97,15 @@ namespace AlphaStrike.Battlefield
         public int SelfDamage { get; }
         public int TargetHeat { get; }
         public int CoverBuildingDamage { get; }
+        public IReadOnlyList<(int First, int Second)> AmmunitionChecks { get; }
         public CriticalTrigger Checks { get; }
         public CriticalTrigger SelfChecks { get; }
         public (int First, int Second)? SelfHullSave { get; }
 
         internal AttackResult(AttackDeclaration declaration, AttackMethod method, int number, AttackDice[] rolls,
             int hits, int? minimalDie, int damage, int self, int coverDamage, CriticalTrigger checks, (int, int)? hullSave,
-            CriticalTrigger selfChecks, (int, int)? selfHullSave, int flakDamage = 0, int? flakMinimalDie = null, int targetHeat = 0)
+            CriticalTrigger selfChecks, (int, int)? selfHullSave, int flakDamage = 0, int? flakMinimalDie = null,
+            int targetHeat = 0, IReadOnlyList<(int First, int Second)> ammunitionChecks = null)
         {
             Declaration = declaration;
             Method = method;
@@ -121,6 +123,7 @@ namespace AlphaStrike.Battlefield
             HullSave = hullSave;
             SelfChecks = selfChecks;
             SelfHullSave = selfHullSave;
+            AmmunitionChecks = ammunitionChecks ?? Array.Empty<(int, int)>();
         }
         // Phase 2D supplies the structure damage it actually allocated in attack order.
         public CriticalTrigger ChecksAfterAllocation(int structureDamage, int structureRemaining, bool selfDamage = false)
@@ -158,22 +161,24 @@ namespace AlphaStrike.Battlefield
             var rolls = new AttackDice[count];
             int hits = 0, coverDamage = 0, flakDamage = 0;
             bool minimalToCover = false, naturalTwelve = false;
-            int heatHits = 0, flakHits = 0;
+            int heatHits = 0, flakHits = 0, ammunitionHits = 0;
             int? pilot = method == AttackMethod.DualFactor ? die() : null;
             for (int i = 0; i < rolls.Length; i++)
             {
                 var designation = method == AttackMethod.Standard ? WeaponRollKind.Standard : weapon.Allocation.KindAt(i, count);
-                var roll = new AttackDice(pilot ?? die(), die(), number, designation,
+                int rollNumber = method != AttackMethod.Standard && designation != WeaponRollKind.SpecialAmmunition
+                    ? weapon.OrdinaryPointNumber : number;
+                var roll = new AttackDice(pilot ?? die(), die(), rollNumber, designation,
                     !physical.HasValue && method == AttackMethod.Standard && weapon.FlakAvailable,
                     method == AttackMethod.Standard || designation == WeaponRollKind.SpecialAmmunition ? weapon.AmmunitionTolerance : 0);
                 rolls[i] = roll;
                 if (!roll.Hit)
                 {
                     if (roll.FlakNearMiss && method != AttackMethod.Standard) flakDamage++;
-                    if (!roll.FlakNearMiss && !physical.HasValue && weapon.CoverBuilding.HasValue && number - roll.First - roll.Second <= 2)
+                    if (!roll.FlakNearMiss && !physical.HasValue && weapon.CoverBuilding.HasValue && rollNumber - roll.First - roll.Second <= 2)
                     {
-                        if (weapon.HeatOnly) continue;
-                        if (weapon.Damage.Minimal && i == 0) minimalToCover = true;
+                        if (weapon.HeatOnly || weapon.MagneticPulse) continue;
+                        if ((weapon.Damage.Minimal || weapon.SinglePointAmmunition) && i == 0) minimalToCover = true;
                         else coverDamage += method == AttackMethod.Standard ? weapon.Damage.Points : 1;
                     }
                     continue;
@@ -181,10 +186,12 @@ namespace AlphaStrike.Battlefield
                 hits++;
                 if (designation == WeaponRollKind.Heat) heatHits++;
                 if (designation == WeaponRollKind.Flak) flakHits++;
+                if (method == AttackMethod.Standard || designation == WeaponRollKind.SpecialAmmunition) ammunitionHits++;
                 naturalTwelve |= roll.First == 6 && roll.Second == 6;
             }
 
-            bool normalMinimal = physical?.MinimalDamage ?? (weapon.Damage.Minimal && rolls[0].Designation != WeaponRollKind.Flak);
+            bool normalMinimal = physical?.MinimalDamage ?? ((weapon.Damage.Minimal || weapon.SinglePointAmmunition) &&
+                rolls[0].Designation != WeaponRollKind.Flak);
             int? minimal = normalMinimal && (rolls[0].Hit || minimalToCover) ? die() : null;
             int minimalDamage = minimal >= 4 ? 1 : 0;
             if (minimalToCover) coverDamage += minimalDamage;
@@ -212,7 +219,9 @@ namespace AlphaStrike.Battlefield
                     heat = weapon.HeatRating.Minimal ? (die() >= 4 ? 1 : 0) : weapon.HeatRating.Points;
                 else if (method != AttackMethod.Standard)
                     heat = weapon.HeatRating.Minimal && heatHits > 0 ? (die() >= 4 ? 1 : 0) : heatHits;
-                if (weapon.HeatOnly) damage = 0;
+                if (weapon.HeatOnly || weapon.MagneticPulse) damage = 0;
+                else if (method != AttackMethod.Standard && weapon.InfernoConversion > 0) damage -= heatHits;
+                if (weapon.Mode == WeaponMode.Inferno) heat = Math.Min(2, heat);
                 (damage, heat) = weapon.Defense.Resolve(damage - flakHits, flakDamage + flakHits, heat);
             }
             var checks = DamageChecks(attack.Target, damage, depth, normalMinimal && rolls[0].Hit, die, out var hullSave);
@@ -222,9 +231,20 @@ namespace AlphaStrike.Battlefield
                 if (hits > 0 && physical?.Kind == PhysicalAttackIntent.Dfa) checks |= CriticalTrigger.DeathFromAbove;
                 if (physical?.Kind == PhysicalAttackIntent.AntiMech && (damage > 0 || heat > 0)) checks |= CriticalTrigger.AntiMech;
             }
+            IReadOnlyList<(int First, int Second)> ammunitionChecks = null;
+            if (weapon.AmmunitionCritical && ammunitionHits > 0)
+            {
+                var gates = new (int First, int Second)[ammunitionHits];
+                for (int i = 0; i < gates.Length; i++)
+                {
+                    gates[i] = (die(), die());
+                    if (gates[i].First + gates[i].Second >= 10) checks |= CriticalTrigger.Ammunition;
+                }
+                ammunitionChecks = Array.AsReadOnly(gates);
+            }
             var selfChecks = DamageChecks(attack.Attacker, self, physical?.AttackerWaterDepth ?? 0, false, die, out var selfSave);
             return new AttackResult(attack, method, number, rolls, hits, minimal, damage, self,
-                coverDamage, checks, hullSave, selfChecks, selfSave, flakDamage, flakMinimal, heat);
+                coverDamage, checks, hullSave, selfChecks, selfSave, flakDamage, flakMinimal, heat, ammunitionChecks);
         }
 
         private static CriticalTrigger DamageChecks(UnitState unit, int damage, int depth, bool minimalHit, Func<int> die,

@@ -5,10 +5,38 @@ namespace AlphaStrike.Battlefield
     public enum WeaponMode
     {
         Direct, Indirect, Autocannon, LongRangeMissiles, ShortRangeMissiles, Rear, Turret, Torpedo,
-        Precision, LrmHeatSeeker, SrmHeatSeeker, Inferno, SemiGuidedLrm, SemiGuidedIndirect
+        Precision, LrmHeatSeeker, SrmHeatSeeker, Inferno, SemiGuidedLrm, SemiGuidedIndirect,
+        ArmorPiercing, AcFlak, AcFlechette, LrmDeadFire, SrmDeadFire, LrmListenKill, SrmListenKill,
+        TandemCharge, LrmMagneticPulse, SrmMagneticPulse
     }
 
-    public enum SpecialMunitions { None, Precision, HeatSeeker, Inferno, SemiGuided }
+    public enum SpecialMunitions
+    {
+        None, Precision, HeatSeeker, Inferno, SemiGuided, ArmorPiercing, AcFlak, Flechette,
+        DeadFire, ListenKill, TandemCharge, MagneticPulse
+    }
+
+    internal static class AlternateAmmunition
+    {
+        internal static SpecialMunitions Type(WeaponMode mode) => mode switch
+        {
+            WeaponMode.Precision => SpecialMunitions.Precision,
+            WeaponMode.LrmHeatSeeker or WeaponMode.SrmHeatSeeker => SpecialMunitions.HeatSeeker,
+            WeaponMode.Inferno => SpecialMunitions.Inferno,
+            WeaponMode.SemiGuidedLrm or WeaponMode.SemiGuidedIndirect => SpecialMunitions.SemiGuided,
+            WeaponMode.ArmorPiercing => SpecialMunitions.ArmorPiercing,
+            WeaponMode.AcFlak => SpecialMunitions.AcFlak,
+            WeaponMode.AcFlechette => SpecialMunitions.Flechette,
+            WeaponMode.LrmDeadFire or WeaponMode.SrmDeadFire => SpecialMunitions.DeadFire,
+            WeaponMode.LrmListenKill or WeaponMode.SrmListenKill => SpecialMunitions.ListenKill,
+            WeaponMode.TandemCharge => SpecialMunitions.TandemCharge,
+            WeaponMode.LrmMagneticPulse or WeaponMode.SrmMagneticPulse => SpecialMunitions.MagneticPulse,
+            _ => SpecialMunitions.None
+        };
+
+        internal static bool Fitted(UnitState attacker, WeaponMode mode) =>
+            !attacker.Definition.Profile.IsInfantry && attacker.Definition.Munitions == Type(mode);
+    }
 
     internal readonly struct WeaponDefense
     {
@@ -20,9 +48,12 @@ namespace AlphaStrike.Battlefield
             var enemy = target?.Definition.Profile;
             bool missiles = mode is WeaponMode.Indirect or WeaponMode.LongRangeMissiles or WeaponMode.ShortRangeMissiles or
                 WeaponMode.LrmHeatSeeker or WeaponMode.SrmHeatSeeker or WeaponMode.Inferno or
-                WeaponMode.SemiGuidedLrm or WeaponMode.SemiGuidedIndirect ||
+                WeaponMode.SemiGuidedLrm or WeaponMode.SemiGuidedIndirect or WeaponMode.LrmDeadFire or
+                WeaponMode.SrmDeadFire or WeaponMode.LrmListenKill or WeaponMode.SrmListenKill or WeaponMode.TandemCharge or
+                WeaponMode.LrmMagneticPulse or WeaponMode.SrmMagneticPulse ||
                 mode == WeaponMode.Direct && (profile.HasRatedAbility("IF") || profile.HasRatedAbility("LRM") || profile.HasRatedAbility("SRM"));
-            bool ballistic = missiles || (mode is WeaponMode.Autocannon or WeaponMode.Precision) || mode == WeaponMode.Direct &&
+            bool ballistic = missiles || (mode is WeaponMode.Autocannon or WeaponMode.Precision or WeaponMode.ArmorPiercing or
+                WeaponMode.AcFlak or WeaponMode.AcFlechette) || mode == WeaponMode.Direct &&
                 (profile.HasRatedAbility("AC") || profile.HasRatedAbility("FLK") || profile.HasRatedAbility("IATM"));
             Ballistic = ballistic && target.HasArmorAbility("BRA");
             Reactive = flakAvailable && target.HasArmorAbility("RCA");

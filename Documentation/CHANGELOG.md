@@ -191,3 +191,7 @@ Replaced the legacy runtime bitmap font with Roboto Regular 400 and a shared Tex
 ### Horizontal attack preview
 
 Grouped the range header, seven modifiers, roll and outcome, and attack controls into compact horizontal rows. The centered firing mode name and arrows cycle legal options in either direction and refresh the prediction. Overheat and roll designation controls appear when applicable.
+
+### Phase 2F.1 alternate ammunition
+
+Added a default-off battle rule, fitted AC/LRM/SRM firing modes, and Cluster, Copperhead and Flechette artillery choices. MAR ammunition designations and the approved shared-die Dual-Factor adaptation preserve rolled values for unrelated effects. Added a dedicated test scenario and documented dependency-gated payloads.

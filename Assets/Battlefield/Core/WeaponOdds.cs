@@ -25,11 +25,13 @@ namespace AlphaStrike.Battlefield
                         preview.HeatRating.Points + heat), hit / damageOutcomes / heatOutcomes);
             }
             else if (method == AttackMethod.MultipleAttackRolls)
-                AccumulatePoints(preview, method, distribution, hit, flak, 1);
+                AccumulatePoints(preview, method, distribution, hit, flak,
+                    CombatGeometry.SuccessfulRolls(preview.Number - preview.AmmunitionTolerance) / 36.0, 1);
             else
                 for (int pilot = 1; pilot <= 6; pilot++)
-                    AccumulatePoints(preview, method, distribution, Math.Clamp(7.0 + pilot - preview.Number, 0, 6) / 6,
-                        Math.Clamp(9.0 + pilot - preview.Number, 0, 6) / 6, 1.0 / 6);
+                    AccumulatePoints(preview, method, distribution, Math.Clamp(7.0 + pilot - preview.OrdinaryPointNumber, 0, 6) / 6,
+                        Math.Clamp(9.0 + pilot - preview.Number, 0, 6) / 6,
+                        Math.Clamp(7.0 + pilot - preview.Number + preview.AmmunitionTolerance, 0, 6) / 6, 1.0 / 6);
 
             double chance = 0, expected = 0;
             int minimum = int.MaxValue, maximum = 0;
@@ -45,7 +47,7 @@ namespace AlphaStrike.Battlefield
         }
 
         private static void AccumulatePoints(AttackPreview preview, AttackMethod method,
-            Dictionary<(int Damage, int Flak, int Heat), double> distribution, double hit, double flak, double weight)
+            Dictionary<(int Damage, int Flak, int Heat), double> distribution, double hit, double flak, double ammo, double weight)
         {
             int count = preview.RollCount(method);
             var current = new Dictionary<(int Damage, int Flak, int Heat), double> { [(0, 0, 0)] = weight };
@@ -55,9 +57,8 @@ namespace AlphaStrike.Battlefield
                 var designation = preview.Allocation.KindAt(i, count);
                 bool flakRoll = designation == WeaponRollKind.Flak;
                 bool heatRoll = designation == WeaponRollKind.Heat;
-                bool minimal = i == 0 && !preview.HeatOnly && preview.Damage.Minimal && !flakRoll;
-                double pointHit = designation == WeaponRollKind.SpecialAmmunition ?
-                    CombatGeometry.SuccessfulRolls(preview.Number - preview.AmmunitionTolerance) / 36.0 : hit;
+                bool minimal = i == 0 && !preview.HeatOnly && (preview.Damage.Minimal || preview.SinglePointAmmunition) && !flakRoll;
+                double pointHit = designation == WeaponRollKind.SpecialAmmunition ? ammo : hit;
                 foreach (var entry in current)
                 {
                     var (damage, flakDamage, heat) = entry.Key;
@@ -67,7 +68,7 @@ namespace AlphaStrike.Battlefield
                         Add(next, (damage, flakDamage + 1, heat), entry.Value * flak);
                         continue;
                     }
-                    int damageMin = preview.HeatOnly || minimal ? 0 : 1;
+                    int damageMin = preview.HeatOnly || minimal || heatRoll && preview.InfernoConversion > 0 ? 0 : 1;
                     int damageOutcomes = minimal ? 2 : 1;
                     int heatMin = heatRoll && !preview.HeatRating.Minimal ? 1 : 0;
                     int heatOutcomes = heatRoll && preview.HeatRating.Minimal ? 2 : 1;
