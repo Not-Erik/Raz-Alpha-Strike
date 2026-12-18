@@ -71,7 +71,7 @@ namespace AlphaStrike.Battlefield
         private int? pickerYear;
         private string pickerFaction;
         private bool showLocked, resetting, embedded, filtersOpen;
-        private (Team Side, bool Historical, int? Year, string Faction)? forceScope;
+        private (bool Historical, int? Year)? battleScope;
         private Button toggleFilters;
         private RectTransform modalParent;
         private float modalWidth, modalHeight;
@@ -163,7 +163,9 @@ namespace AlphaStrike.Battlefield
             });
             header.gameObject.SetActive(false);
             detailColumn.gameObject.SetActive(false);
-            year.interactable = era.Button.interactable = faction.Button.interactable = false;
+            year.interactable = era.Button.interactable = false;
+            filters.Remove((RectTransform)faction.Button.transform);
+            faction.Button.gameObject.SetActive(false);
             sort.Button.transform.SetParent(filterContent, false);
             filters.Insert(0, (RectTransform)sort.Button.transform);
             list.EnableDrag(drag, (index, data) => index < rows.Count && rows[index].Group == null && begin(rows[index].Unit, data));
@@ -171,25 +173,22 @@ namespace AlphaStrike.Battlefield
             Refresh();
         }
 
-        internal void SetForceScope(Team side, bool historical, int? battleYear, string factionId)
+        internal void SetBattleScope(bool historical, int? battleYear)
         {
-            var scope = (side, historical, battleYear, factionId);
-            if (forceScope == scope) return;
-            forceScope = scope;
-            ShowForceScope();
-            if (selection.Id != null) SetSelection(default);
+            var scope = (Historical: historical, Year: historical ? battleYear : null);
+            if (battleScope == scope) return;
+            battleScope = scope;
+            ShowBattleScope();
             Refresh();
         }
 
-        private void ShowForceScope()
+        private void ShowBattleScope()
         {
-            if (forceScope is not { } scope) return;
+            if (battleScope is not { } scope) return;
             string yearLabel = scope.Historical ? scope.Year?.ToString(CultureInfo.InvariantCulture) ?? "Invalid year" : "Any";
-            string eraLabel = scope.Historical && scope.Year is int selectedYear ? catalog?.EraForYear(selectedYear) : null;
-            string factionLabel = scope.Historical ? catalog?.NativeFactionLabel(scope.Faction) ?? "Choose faction" : "Any";
             year.SetTextWithoutNotify(yearLabel);
+            string eraLabel = scope.Year is int selectedYear ? catalog?.EraForYear(selectedYear) : null;
             era.Update(new Option(null, eraLabel ?? "Any"));
-            faction.Update(new Option(null, factionLabel));
         }
 
         internal void PlaceCompact(float x, float y, float w, float h, float t, float popupWidth, float popupHeight)
@@ -346,7 +345,7 @@ namespace AlphaStrike.Battlefield
                 year.SetTextWithoutNotify(fixedYear.ToString(CultureInfo.InvariantCulture));
                 faction.Update(faction.Options.FirstOrDefault(option => option.Key == pickerFaction));
             }
-            ShowForceScope();
+            ShowBattleScope();
             showLocked = false;
             lockedLabel.text = embedded ? "Locked" : "Show Locked: off";
             lockedLabel.color = HudWidgets.Ink;
@@ -369,8 +368,9 @@ namespace AlphaStrike.Battlefield
             string problem = null;
             if (catalog == null) problem = "Local catalog unavailable";
             else if (!ReadFilters()) problem = "Check the numeric filters";
-            else if (forceScope is { Historical: true } scope && catalog.FactionSetupBlock(scope.Year, scope.Faction) is string setup)
-                problem = setup;
+            else if (battleScope is { Historical: true } scope &&
+                (!scope.Year.HasValue || catalog.EraForYear(scope.Year.Value) == null))
+                problem = "Set a year covered by the MUL calendar.";
             else
             {
                 sorted.AddRange(catalog.Query(query));
@@ -387,9 +387,8 @@ namespace AlphaStrike.Battlefield
                 }
             }
 
-            string prefix = forceScope is { } bound ? ArmyBuilderView.SideName(bound.Side) + " · " : "";
-            status.text = prefix + (problem ?? (embedded && sorted.Count == 0 ? "No variants match the current filters." :
-                $"{sorted.Count:N0} variants · {groups.Count:N0} chassis groups"));
+            status.text = problem ?? (embedded && sorted.Count == 0 ? "No variants match the current filters." :
+                $"{sorted.Count:N0} variants · {groups.Count:N0} chassis groups");
             if (selection.Id != null && !sorted.Exists(unit => unit.Id == selection.Id)) SetSelection(default);
             else if (selection.Id != null) UpdateDetails(false);
             if (!embedded && problem == "Local catalog unavailable")
@@ -416,11 +415,11 @@ namespace AlphaStrike.Battlefield
                 ReadNumber(damage.text, out int? minDamage) & ReadRange(size.text, out int? minSize, out int? maxSize) &
                 ReadRange(pv.text, out int? minPv, out int? maxPv);
             query.Search = search.text.Trim();
-            if (forceScope is { } scope)
+            if (battleScope is { } scope)
             {
                 query.Year = scope.Historical ? scope.Year : null;
                 query.Era = null;
-                query.FactionId = scope.Historical ? scope.Faction : null;
+                query.FactionId = null;
                 query.ApplyCutoff = scope.Historical;
             }
             else

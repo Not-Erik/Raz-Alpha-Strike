@@ -192,9 +192,16 @@ namespace AlphaStrike.Battlefield
                 Click("Load saved army");
                 Click("Cancel library operation");
                 Assert.That(ForceName("REDFOR").text, Is.EqualTo("REDFOR"));
+                var year = canvas.GetComponentsInChildren<TMP_InputField>().Single(item => item.name == "Battle year");
+                // The open library modal leaves the battle context in place when replacing a force.
+                year.text = "3050";
                 Click("Load saved army");
                 Click("Confirm library operation");
                 Assert.That(ForceName("REDFOR").text, Is.EqualTo("Renamed"));
+                Assert.That(year.text, Is.EqualTo("3050"));
+                Assert.That(library.Read(library.List().Single().Id).File.Restrictions.Year, Is.EqualTo(3061));
+                Click("REDFOR Save");
+                Assert.That(library.Read(library.List().Single().Id).File.Restrictions.Year, Is.EqualTo(3050));
             }
             finally { UnityEngine.Object.DestroyImmediate(canvas); }
         }
@@ -299,8 +306,6 @@ namespace AlphaStrike.Battlefield
                     canvas.GetComponentsInChildren<T>().First(item => item.name == name);
                 void Click(string name) => Find<Button>(name).onClick.Invoke();
                 Click("Selection mode");
-                Click("Configure REDFOR");
-                Click("Selection mode");
                 Canvas.ForceUpdateCanvases();
 
                 // The first row is a chassis group. Use the actual drag handler of its expanded variant.
@@ -327,7 +332,19 @@ namespace AlphaStrike.Battlefield
                 var red = Find<RectTransform>("REDFOR column");
                 Start(variant);
                 Drop(Point(blue));
-                var card = Find<ArmyDragHandle>("Toggle unit card");
+                Start(variant);
+                Drop(Point(red));
+                var blueCard = blue.GetComponentInChildren<ArmyDragHandle>();
+                blue.GetComponentsInChildren<Button>().Single(button => button.name == "Edit card pilot").onClick.Invoke();
+                Find<TMP_InputField>("Pilot name input").text = "Transfer test pilot";
+                Click("Apply pilot");
+                var redCard = red.GetComponentInChildren<ArmyDragHandle>();
+                Assert.That(blueCard, Is.Not.Null);
+                Assert.That(redCard, Is.Not.Null);
+                string Pilot(ArmyDragHandle handle) => handle.transform.parent.GetComponentsInChildren<HudText>()
+                    .Single(label => label.name == "Army pilot name").text;
+                string incomingPilot = Pilot(blueCard);
+                var card = blueCard;
                 Assert.That(card.transform.IsChildOf(blue), Is.True);
                 Start(card);
                 builder.Tick(true);
@@ -341,13 +358,20 @@ namespace AlphaStrike.Battlefield
                 Assert.That(Find<ArmyDragHandle>("Toggle unit card").transform.IsChildOf(blue), Is.True);
                 Start(card);
                 Drop(Point(red));
-                card = Find<ArmyDragHandle>("Toggle unit card");
-                Assert.That(card.transform.IsChildOf(red), Is.True);
+                Assert.That(blue.GetComponentsInChildren<ArmyDragHandle>(), Is.Empty);
+                Assert.That(red.GetComponentsInChildren<ArmyDragHandle>().Length, Is.EqualTo(2));
+                card = red.GetComponentsInChildren<ArmyDragHandle>().Single(handle => Pilot(handle) == incomingPilot);
                 Start(card);
+                Drop(RectTransformUtility.WorldToScreenPoint(null, red.TransformPoint(new Vector2(red.rect.center.x, red.rect.yMax - 2))));
+                Assert.That(Pilot(red.GetComponentInChildren<ArmyDragHandle>()), Is.EqualTo(incomingPilot));
+                Start(red.GetComponentInChildren<ArmyDragHandle>());
+                Drop(Point(blue));
+                Assert.That(Pilot(blue.GetComponentInChildren<ArmyDragHandle>()), Is.EqualTo(incomingPilot));
+                Start(blue.GetComponentInChildren<ArmyDragHandle>());
                 Drop(Point(Find<RectTransform>("Battle configuration and Unit Browser")));
-                Assert.That(canvas.GetComponentsInChildren<RectTransform>().Any(rect => rect.name == "Army unit card"), Is.False);
+                Assert.That(blue.GetComponentsInChildren<ArmyDragHandle>(), Is.Empty);
                 Click("Undo unit removal");
-                Assert.That(Find<ArmyDragHandle>("Toggle unit card").transform.IsChildOf(red), Is.True);
+                Assert.That(Pilot(blue.GetComponentInChildren<ArmyDragHandle>()), Is.EqualTo(incomingPilot));
             }
             finally
             {

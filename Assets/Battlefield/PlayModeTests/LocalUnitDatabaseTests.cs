@@ -377,32 +377,57 @@ namespace AlphaStrike.Battlefield
                 var builder = new ArmyBuilderView((RectTransform)screen.transform, database,
                     () => new ArmySetupRules(true, true, true, true), _ => true, () => { });
                 builder.Open(1280, 720, 42);
-                Assert.That(Results(), Does.Contain("Choose a faction"));
+                Assert.That(Results(), Does.StartWith("2 variants"));
                 Faction("BLUFOR", "Free Worlds League");
-                Assert.That(Results(), Does.StartWith("BLUFOR · 1 variant"));
                 Faction("REDFOR", "Capellan Confederation");
-                Assert.That(Results(), Does.StartWith("BLUFOR · 1 variant"));
-                Click("Configure REDFOR");
-                Assert.That(Results(), Does.StartWith("REDFOR · 1 variant"));
-                Click("Unit list row 1");
-                Assert.That(Find<UnityEngine.UI.Button>("Unit list row 2").GetComponentInChildren<HudText>().text, Does.Contain("SYN-B"));
-                Find<TMPro.TMP_InputField>("Battle year").text = "3082";
-                Assert.That(Results(), Does.Contain("No variants"));
+                Assert.That(Results(), Does.StartWith("2 variants"));
+
+                var input = Find<TMPro.TMP_InputField>("Battle year");
+                input.text = "3082";
+                Assert.That(Results(), Does.StartWith("1 variant"));
                 Faction("REDFOR", "Marik-Stewart Commonwealth (FWL)");
-                Assert.That(Results(), Does.StartWith("REDFOR · 1 variant"));
-                Find<TMPro.TMP_InputField>("Battle year").text = "3061";
-                Assert.That(Results(), Does.Contain("inactive in 3061"));
+                Assert.That(Results(), Does.StartWith("1 variant"));
+                input.text = "3061";
+                Assert.That(Results(), Does.StartWith("2 variants"));
+                Assert.That(Find<UnityEngine.UI.Button>("REDFOR faction").GetComponentInChildren<HudText>().text,
+                    Does.Contain("Unavailable"));
+                Faction("REDFOR", "Capellan Confederation");
+
+                var pointer = new UnityEngine.EventSystems.PointerEventData(null)
+                    { button = UnityEngine.EventSystems.PointerEventData.InputButton.Left };
+                void Drop(string row, string target)
+                {
+                    var handle = Find<ArmyDragHandle>(row);
+                    pointer.pointerDrag = handle.gameObject;
+                    handle.OnBeginDrag(pointer);
+                    var rect = Find<RectTransform>(target + " column");
+                    pointer.position = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center));
+                    pointer.pointerDrag.GetComponent<ArmyDragSurface>().OnEndDrag(pointer);
+                }
+                Click("Unit list row 1");
+                Drop("Unit list row 2", "REDFOR");
+                Assert.That(Find<HudText>("REDFOR tally").text, Does.Contain("0 units"));
+                Assert.That(Find<HudText>("Message").text, Does.Contain("REDFOR").And.Contain("UnlistedInEra"));
+                Drop("Unit list row 2", "BLUFOR");
+                Drop("Unit list row 3", "REDFOR");
+                Assert.That(Find<HudText>("BLUFOR tally").text, Does.Contain("1 unit"));
+                Assert.That(Find<HudText>("REDFOR tally").text, Does.Contain("1 unit"));
+
+                Find<TMPro.TMP_InputField>("PV budget").text = "25";
+                Assert.That(Find<HudText>("BLUFOR PV").text, Is.EqualTo("35/25 PV"));
+                Assert.That(Find<HudText>("REDFOR PV").text, Is.EqualTo("35/25 PV"));
+                Assert.That(Find<UnityEngine.UI.Button>("Start army battle").interactable, Is.False);
                 Click("Selection mode");
-                Assert.That(Results(), Does.StartWith("REDFOR · 3 variants"));
+                Assert.That(Results(), Does.StartWith("3 variants"));
+                Click("Sandbox PV limit");
+                Assert.That(Find<UnityEngine.UI.Button>("Start army battle").interactable, Is.True);
                 Click("Show Locked");
-                Assert.That(Results(), Does.StartWith("REDFOR · 4 variants"));
+                Assert.That(Results(), Does.StartWith("4 variants"));
                 Click("Toggle catalog filters");
                 Assert.That(Find<TMPro.TMP_InputField>("Historical year").interactable, Is.False);
                 Click("Reset browser filters");
                 Click("Toggle catalog filters");
-                Assert.That(Results(), Does.StartWith("REDFOR · 3 variants"));
-                Click("Configure BLUFOR");
-                Assert.That(Results(), Does.StartWith("BLUFOR · 1 variant"));
+                Assert.That(Results(), Does.StartWith("3 variants"));
             }
             finally { UnityEngine.Object.DestroyImmediate(screen); }
         }

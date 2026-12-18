@@ -11,7 +11,7 @@ namespace AlphaStrike.Battlefield
         private readonly RectTransform header, budgetBar, messages, messageContent;
         private readonly Image fill, dropTint;
         private readonly TMP_InputField name;
-        private readonly Button rename, save, load, status, faction;
+        private readonly Button rename, save, load, status, faction, options;
         private readonly RawImage statusMark;
         private readonly ArmyUiIcon warningMark;
         private readonly Texture check, error;
@@ -59,6 +59,8 @@ namespace AlphaStrike.Battlefield
 
             tally = HudWidgets.Label(Root, side + " tally", "", 13, HudWidgets.Ink);
             faction = HudWidgets.Button(Root, side + " faction", "Choose faction", () => builder.PickFaction(team));
+            options = HudWidgets.Button(Root, side + " force options", "Force options", () => builder.PickForceOptions(team));
+            options.GetComponentInChildren<HudText>().fontSize = 13;
             var factionText = faction.GetComponentInChildren<HudText>();
             factionText.fontSize = 13;
             factionText.textWrappingMode = TextWrappingModes.NoWrap;
@@ -98,9 +100,12 @@ namespace AlphaStrike.Battlefield
             Put(rename, right, 4, icon, bar);
             HudWidgets.Place((RectTransform)name.transform, Pad, 4, Mathf.Max(35, right - 2 * Pad), bar);
 
-            float factionWidth = w * .47f;
-            HudWidgets.Place(tally.rectTransform, Pad + 2, bar + 11, w - factionWidth - 2 * Pad, 29);
-            Put(faction, w - factionWidth - Pad, bar + 11, factionWidth, 29);
+            float optionsWidth = Mathf.Min(100, w * .26f);
+            float factionWidth = w * .37f;
+            float factionX = w - optionsWidth - factionWidth - 2 * Pad;
+            HudWidgets.Place(tally.rectTransform, Pad + 2, bar + 11, factionX - 2 * Pad, 29);
+            Put(faction, factionX, bar + 11, factionWidth, 29);
+            Put(options, w - optionsWidth - Pad, bar + 11, optionsWidth, 29);
             LayoutRoster();
 
             void PlaceFromRight(Button control, float cell)

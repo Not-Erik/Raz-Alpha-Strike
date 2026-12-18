@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace AlphaStrike.Battlefield
 {
@@ -36,8 +37,27 @@ namespace AlphaStrike.Battlefield
         {
             SetDrawer(Drawer.None);
             ShowHint(null);
-            armyBuilder ??= new ArmyBuilderView(canvasRect, browserCatalog, armyRules, playArmy, () => SetDrawer(Drawer.Menu));
+            armyBuilder ??= new ArmyBuilderView(canvasRect, browserCatalog, armyRules, playArmy, () => SetDrawer(Drawer.Menu),
+                battleRules: ArmyBattleRuleOptions);
             armyBuilder.Open(width, height, touch);
+        }
+
+        private IEnumerable<(string Label, Action Toggle)> ArmyBattleRuleOptions()
+        {
+            if (nextAttackMethod != null) yield return ($"Resolution · {MethodLabel(nextAttackMethod())}", cycleAttackMethod);
+            if (nextAlternateAmmunition != null) yield return Rule("Alternate ammunition", nextAlternateAmmunition(), toggleAlternateAmmunition);
+            if (nextPilotAbilities != null) yield return Rule("Pilot abilities", nextPilotAbilities(), togglePilotAbilities);
+            if (nextBsp != null) yield return Rule("Battlefield support", nextBsp(), toggleBsp);
+            if (nextEnvironment != null) yield return Rule("Environmental rules", nextEnvironment(), toggleEnvironment);
+            if (nextFire != null) yield return Rule("Fire and smoke", nextFire(), toggleFire);
+            if (nextOptionalRules != null)
+            {
+                var active = nextOptionalRules();
+                foreach (var (flag, name) in optionalRules)
+                    yield return Rule(name, (active & flag) != 0, () => toggleOptionalRule(flag));
+            }
+
+            static (string, Action) Rule(string name, bool enabled, Action toggle) => ($"{name} · {(enabled ? "On" : "Off")}", toggle);
         }
 
         internal void UpdateArmyBuilder(bool back) => armyBuilder.Tick(back);

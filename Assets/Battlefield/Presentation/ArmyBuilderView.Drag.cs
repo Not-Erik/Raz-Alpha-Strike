@@ -43,9 +43,7 @@ namespace AlphaStrike.Battlefield
             dragPointer = data.position;
             for (int i = 0; i < columns.Length; i++)
             {
-                var draft = drafts[i];
-                dropBlock[i] = rosterDrag == null ? draft.InsertBlock(catalogDrag.Id)
-                    : i == (int)dragSide ? null : draft.TransferBlock(rosterDrag);
+                dropBlock[i] = DropBlock(i);
             }
             dragShield.gameObject.SetActive(true);
             dragShield.SetAsLastSibling();
@@ -53,6 +51,14 @@ namespace AlphaStrike.Battlefield
             ghostText.transform.parent.gameObject.SetActive(true);
             ghostText.transform.parent.SetAsLastSibling();
             UpdateDrag(false);
+        }
+
+        private string DropBlock(int destination)
+        {
+            if (rosterDrag != null && destination == (int)dragSide) return null;
+            if (battle.Historical && invalidYear) return "Enter a valid battle year.";
+            var target = drafts[destination];
+            return rosterDrag == null ? target.InsertBlock(catalogDrag.Id) : target.TransferBlock(rosterDrag);
         }
 
         private bool OwnsDrag(PointerEventData data) => data.pointerId == dragPointerId && data.button == dragButton;
@@ -106,6 +112,7 @@ namespace AlphaStrike.Battlefield
             var source = drafts[(int)from];
             string variant = catalogDrag.Id;
             int index = destination < 0 ? -1 : columns[destination].Roster.InsertionIndex(dragPointer, dragCamera);
+            string blocked = destination < 0 ? null : DropBlock(destination);
             CancelDrag();
             if (destination < 0)
             {
@@ -118,6 +125,11 @@ namespace AlphaStrike.Battlefield
                 return;
             }
 
+            if (blocked != null)
+            {
+                Changed(SideName((Team)destination) + " · " + blocked);
+                return;
+            }
             var target = drafts[destination];
             string error = slot == null ? target.TryInsert(variant, index, out slot) : source.TransferTo(target, slot, index);
             if (error != null) { Changed(error); return; }
