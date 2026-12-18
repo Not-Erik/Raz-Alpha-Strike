@@ -234,6 +234,39 @@ namespace AlphaStrike.Battlefield
             Assert.That(scroll.verticalNormalizedPosition, Is.EqualTo(0).Within(0.01));
         }
 
+        [TestCase(1.2f)]
+        [TestCase(1.8f)]
+        public void UnitStatRowsRenderWhenCanvasScaleChanges(float scale)
+        {
+            var root = new GameObject("Stat row canvas", typeof(Canvas));
+            try
+            {
+                var canvas = root.GetComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvas.pixelPerfect = true;
+                canvas.scaleFactor = 1.5f;
+                var card = new TacticalUnitCard(root.transform, () => { }, _ => { }, _ => { });
+                var roster = new UnitRoster(BattlefieldMap.CreateFixture(MapSize.Small));
+                var profile = new UnitProfile("UI fixture", UnitKind.BattleMech, true, 50, 4, 4, 2,
+                    "4", "3", "2", 2, 4, 4);
+                var definition = new UnitDefinition("stat-fixture", "Atlas", 12, profile, jumpMove: 12);
+                Assert.That(roster.TryPlace(definition, Team.Allied, new Hex(3, 3), HexDirection.North, out var unit), Is.True);
+                card.Bind(unit);
+                card.Layout(257, 390, 48);
+                canvas.scaleFactor = scale;
+                Canvas.ForceUpdateCanvases();
+
+                var content = card.Root.Find("Unit stats scroll/Viewport/Content");
+                foreach (var name in new[] { "Unit statistics", "Unit damage statistics" })
+                {
+                    var renderer = content.Find(name).GetComponent<CanvasRenderer>();
+                    Assert.That(renderer.cull, Is.False, name);
+                    Assert.That(renderer.GetMesh()?.vertexCount ?? 0, Is.GreaterThan(0), name);
+                }
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
         [Test]
         public void EffectiveCardStatsColorOnlyChangedValuesAndKeepMinimalDamageNotation()
         {

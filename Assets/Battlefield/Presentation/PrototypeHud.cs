@@ -197,7 +197,8 @@ namespace AlphaStrike.Battlefield
             screenHeight = Screen.height;
             screenDpi = Screen.dpi;
             float scale = Mathf.Max(0.4f, Mathf.Min(screenWidth / 1280f, screenHeight / 720f) * userScale);
-            scaler.scaleFactor = scale;
+            // CanvasScaler applies its value on Update. Measure this layout at the new scale now.
+            canvas.scaleFactor = scaler.scaleFactor = scale;
             width = screenWidth / scale;
             height = screenHeight / scale;
             float target = 48 * ButtonScale;

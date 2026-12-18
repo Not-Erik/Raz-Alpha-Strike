@@ -44,6 +44,37 @@ namespace AlphaStrike.Battlefield
     internal static class HudIcons
     {
         internal const char Start = '\uE000';
+
+        private static readonly Vector2[] DamageOutline =
+        {
+            new(-.96f, .29f), new(-.52f, .43f), new(-.62f, .79f), new(-.17f, .61f),
+            new(.06f, .96f), new(.27f, .58f), new(.72f, .73f), new(.55f, .24f),
+            new(.96f, .02f), new(.57f, -.22f), new(.78f, -.62f), new(.28f, -.49f),
+            new(.10f, -.93f), new(-.19f, -.53f), new(-.59f, -.77f), new(-.51f, -.34f),
+            new(-.91f, -.25f), new(-.64f, .04f)
+        };
+
+        private static readonly Vector2[] DropOutline =
+        {
+            new(0, .93f), new(.20f, .62f), new(.45f, .28f), new(.56f, .01f),
+            new(.53f, -.27f), new(.40f, -.51f), new(.22f, -.66f), new(0, -.72f),
+            new(-.22f, -.66f), new(-.40f, -.51f), new(-.53f, -.27f), new(-.56f, .01f),
+            new(-.45f, .28f), new(-.20f, .62f)
+        };
+
+        private static readonly Vector2[] SkillOutline = CreateSkillOutline();
+
+        private static Vector2[] CreateSkillOutline()
+        {
+            var outline = new Vector2[10];
+            for (int i = 0; i < outline.Length; i++)
+            {
+                float angle = Mathf.PI * (0.5f - i / 5f);
+                float radius = i % 2 == 0 ? .94f : .43f;
+                outline[i] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
+            }
+            return outline;
+        }
         internal static string Mark(HudIcon icon) => ((char)(Start + (int)icon)).ToString();
 
         internal static string Name(HudIcon icon) => icon switch
@@ -104,11 +135,36 @@ namespace AlphaStrike.Battlefield
                     Line(x + radius * Mathf.Cos(a), y + radius * Mathf.Sin(a), x + radius * Mathf.Cos(b), y + radius * Mathf.Sin(b));
                 }
             }
-            void Crosshair()
+            void Fill(ReadOnlySpan<Vector2> outline, Vector2 interior = default)
             {
-                Ring(0.57f);
-                Line(-0.9f, 0, -0.32f, 0); Line(0.32f, 0, 0.9f, 0);
-                Line(0, -0.9f, 0, -0.32f); Line(0, 0.32f, 0, 0.9f);
+                int first = mesh.currentVertCount;
+                vertex.color = color;
+                vertex.position = center + interior * (size / 2);
+                mesh.AddVert(vertex);
+                for (int i = 0; i < outline.Length; i++)
+                {
+                    vertex.position = center + outline[i] * (size / 2);
+                    mesh.AddVert(vertex);
+                    mesh.AddTriangle(first, first + i + 1, first + (i + 1) % outline.Length + 1);
+                }
+            }
+
+            void Sword(float direction)
+            {
+                Vector2 Point(float along, float across) => new(direction * (along - across), along + across);
+                Span<Vector2> blade = stackalloc Vector2[5]
+                {
+                    Point(-.29f, -.11f), Point(.57f, -.11f), Point(.87f, 0),
+                    Point(.57f, .11f), Point(-.29f, .11f)
+                };
+                Fill(blade, Point(.1f, 0));
+                var guardStart = Point(-.33f, -.27f);
+                var guardEnd = Point(-.33f, .27f);
+                Line(guardStart.x, guardStart.y, guardEnd.x, guardEnd.y);
+                Line(-.29f * direction, -.29f, -.69f * direction, -.69f);
+                var pommelStart = Point(-.73f, -.10f);
+                var pommelEnd = Point(-.73f, .10f);
+                Line(pommelStart.x, pommelStart.y, pommelEnd.x, pommelEnd.y);
             }
             switch (icon)
             {
@@ -126,21 +182,13 @@ namespace AlphaStrike.Battlefield
                     Line(0,-.83f,-.61f,-.49f); Line(-.61f,-.49f,-.57f,.1f); Line(-.57f,.1f,-.18f,-.11f);
                     Line(-.18f,-.11f,.16f,.88f); Line(.16f,.88f,.62f,.21f); Line(.62f,.21f,.62f,-.41f); Line(.62f,-.41f,0,-.83f); break;
                 case HudIcon.Damage:
-                    for (int i = 0; i < 12; i++)
-                    {
-                        float a = i * Mathf.PI / 6, b = (i + 1) * Mathf.PI / 6;
-                        float outer = i % 2 == 0 ? .91f : .42f, inner = i % 2 == 0 ? .42f : .91f;
-                        Line(outer * Mathf.Cos(a), outer * Mathf.Sin(a), inner * Mathf.Cos(b), inner * Mathf.Sin(b));
-                    }
-                    break;
+                    Fill(DamageOutline); break;
                 case HudIcon.Movement:
                     Line(-.32f,.65f,.35f,0); Line(.35f,0,-.32f,-.65f); break;
                 case HudIcon.Skill:
-                    Crosshair(); break;
+                    Fill(SkillOutline); break;
                 case HudIcon.Combat:
-                    Line(-.73f,-.73f,.65f,.65f); Line(-.65f,.65f,.73f,-.73f);
-                    Line(.18f,.65f,.65f,.65f); Line(.65f,.65f,.65f,.18f);
-                    Line(-.18f,.65f,-.65f,.65f); Line(-.65f,.65f,-.65f,.18f); break;
+                    Sword(1); Sword(-1); break;
                 case HudIcon.Tmm:
                     for (int sign = -1; sign <= 1; sign += 2)
                     {
@@ -186,9 +234,7 @@ namespace AlphaStrike.Battlefield
                 case HudIcon.Woods:
                     Line(-.62f,-.3f,0,.82f); Line(0,.82f,.62f,-.3f); Line(.62f,-.3f,-.62f,-.3f); Line(0,-.3f,0,-.85f); break;
                 case HudIcon.Water:
-                    for (int row = -1; row <= 1; row++)
-                    for (int i = 0; i < 6; i++) Line(-.84f+i*.28f,row*.43f+i%2*.17f,-.56f+i*.28f,row*.43f+(i+1)%2*.17f);
-                    break;
+                    Fill(DropOutline); break;
                 case HudIcon.Target: Ring(.76f); Ring(.43f); Ring(.12f); break;
                 case HudIcon.Size:
                     Line(-.68f,-.66f,.69f,-.66f); Line(-.68f,-.66f,-.68f,.66f); Line(-.68f,.66f,.69f,.66f); Line(.69f,.66f,.69f,-.66f); break;

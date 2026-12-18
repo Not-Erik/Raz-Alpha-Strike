@@ -300,6 +300,8 @@ namespace AlphaStrike.Battlefield
         private MovementGlyphText StatLine(Transform parent, string name, string explanation)
         {
             var label = HudWidgets.Label<MovementGlyphText>(parent, name, "", 13);
+            // Let the card's viewport clip scrolling content, not the text generator's rounded line height.
+            label.verticalOverflow = VerticalWrapMode.Overflow;
             label.raycastTarget = true;
             label.ShowHint = showHint;
             label.DefaultHint = explanation;
