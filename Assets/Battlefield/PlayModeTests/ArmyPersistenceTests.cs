@@ -472,6 +472,24 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        [Test]
+        public void RandomForcePreviewRespectsBudgetAndLocksWithoutChangingEitherForce()
+        {
+            var catalog = Catalog(35, lockSecond: true);
+            var draft = Draft(catalog, out var previous);
+            var other = Draft(catalog, out var opposing);
+            ArmyDraft.RandomSettings Settings(int pv) =>
+                new ArmyDraft.RandomSettings(pv, 2, 4, new[] { "BattleMech" }, new[] { 0, 1, 0, 0, 0 }, true, false);
+            Assert.That(draft.Generate(Settings(69), default, new System.Random(7), out _), Is.Not.Null);
+            Assert.That(draft.Generate(Settings(70), default, new System.Random(7), out var preview), Is.Null);
+            Assert.That(preview.Select(unit => unit.VariantId), Is.EqualTo(new[] { "one", "one" }));
+            Assert.That(preview.Sum(unit => unit.Pv), Is.EqualTo(70));
+            Assert.That(draft.Slots.Single(), Is.SameAs(previous));
+            Assert.That(draft.ApplyGeneratedRoster(preview), Is.True);
+            Assert.That(draft.Slots, Is.EqualTo(preview));
+            Assert.That(other.Slots.Single(), Is.SameAs(opposing));
+        }
+
         private static ArmyDraft Draft(LocalUnitDatabase catalog, out ArmySlot slot)
         {
             var army = new ArmyDraft(catalog) { Historical = false };

@@ -1,4 +1,8 @@
 # Changelog
+## 2026-12-18 - Random forces, portrait framing and static terrain
+
+Added per-force generation previews and explicit replacement confirmation, weighted pilot colors and tighter Army Builder portrait framing. Registered the optional local Razgriz grass and terrain surface packs and a 48×17 showcase with a standalone grass benchmark.
+
 ## 2026-12-18 - Modular portraits in the standalone Army Builder
 
 Migrated recognized placeholder appearances on load, retired the old atlas and verified the existing pilot editor with the modular catalog. Added a player build check for the local catalog, shader, sprites and masks.

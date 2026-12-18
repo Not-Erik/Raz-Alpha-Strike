@@ -60,7 +60,7 @@ namespace AlphaStrike.Battlefield
             cell.localPosition = position;
             scale.y = Mathf.Max(0.1f, position.y - bottom);
             cell.localScale = scale;
-            renderer.sharedMaterial = materials[tile.TerrainId];
+            renderer.sharedMaterial = TerrainSurface(hex, tile);
             if (tile.TerrainId == "water") CreateWater(hex, tile);
             Physics.SyncTransforms();
         }

@@ -90,7 +90,7 @@ namespace AlphaStrike.Battlefield
         private string activeName;
         internal RectTransform Root { get; }
 
-        internal PilotPortraitView(Transform parent)
+        internal PilotPortraitView(Transform parent, Rect? crop = null)
         {
             Root = HudWidgets.Rect(parent, "Pilot portrait");
             HudWidgets.Surface(Root, Color.white).raycastTarget = false;
@@ -103,6 +103,7 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Fill(image);
             composite = image.gameObject.AddComponent<PilotPortraitImage>();
             composite.raycastTarget = false;
+            if (crop.HasValue) composite.uvRect = crop.Value;
             composite.gameObject.SetActive(false);
         }
 

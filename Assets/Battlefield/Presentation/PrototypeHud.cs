@@ -1127,6 +1127,7 @@ namespace AlphaStrike.Battlefield
                     }
                     break;
                 case Drawer.Scenarios:
+                    if (showStaticTerrain != null) AddScenario("Static terrain showcase", showStaticTerrain);
                     if (showStreetShowcase != null)
                     {
                         AddScenario("Street showcase", showStreetShowcase);

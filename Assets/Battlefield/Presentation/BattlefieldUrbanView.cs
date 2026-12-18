@@ -86,7 +86,7 @@ namespace AlphaStrike.Battlefield
                     foreach (var entry in approachRenderers)
                         if (entry.Key.Access.Approach.Equals(hex) && entry.Key.Access.Roof)
                             entry.Value.gameObject.SetActive(false);
-                    urbanTerrain[hex].sharedMaterial = materials[map[hex].TerrainId];
+                    urbanTerrain[hex].sharedMaterial = TerrainSurface(hex, map[hex]);
                 }
                 return;
             }

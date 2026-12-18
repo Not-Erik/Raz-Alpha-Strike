@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted, ConstructedArmy }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted, ConstructedArmy, StaticTerrainShowcase }
 
     internal sealed class BattlefieldUnits
     {
@@ -164,6 +164,15 @@ namespace AlphaStrike.Battlefield
             if (fixture is BattlefieldFixture.StreetShowcase or BattlefieldFixture.WaterBridgeShowcase or BattlefieldFixture.UrbanBridgeShowcase)
             {
                 PlaceShowcaseUnits(map, elevationStep, fixture);
+                return;
+            }
+
+            if (fixture == BattlefieldFixture.StaticTerrainShowcase)
+            {
+                Place(9, 7, 0, map, elevationStep, HexDirection.NorthEast);
+                Place(16, 10, 2, map, elevationStep, HexDirection.NorthEast);
+                Place(27, 7, 1, map, elevationStep, HexDirection.NorthWest);
+                Place(38, 10, 3, map, elevationStep, HexDirection.NorthWest);
                 return;
             }
 

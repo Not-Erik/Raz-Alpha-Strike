@@ -119,6 +119,7 @@ namespace AlphaStrike.Battlefield
                 () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.StreetShowcase),
                 () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.WaterBridgeShowcase),
                 () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.UrbanBridgeShowcase));
+            ConfigureStaticTerrain();
             hud.ConfigureBattleEnd(() => ShowMap(currentSize, 0, scenario: fixture));
             hud.ConfigureMixedFixtures(ShowGroundFixture, () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.AirSupport));
             hud.ConfigureAlternateAmmunition(() => nextAlternateAmmunition,
@@ -150,6 +151,7 @@ namespace AlphaStrike.Battlefield
             ClearShot();
             ShowMap(MapSize.Small);
             ConfigureCatalogFixtures();
+            StartStaticTerrainCommand();
             if (!Application.isEditor && Array.IndexOf(Environment.GetCommandLineArgs(), AtlasBenchmark.Flag) >= 0)
                 StartCoroutine(gameObject.AddComponent<AtlasBenchmark>().Measure(this));
         }
@@ -198,6 +200,7 @@ namespace AlphaStrike.Battlefield
             var normal = new BattlefieldEnvironment(nextEnvironmentEnabled);
             map = scenario switch
             {
+                BattlefieldFixture.StaticTerrainShowcase => StaticTerrainFixture(normal),
                 BattlefieldFixture.Regular => BattlefieldMap.CreateFixture(size, normal),
                 BattlefieldFixture.Compliance => CreateComplianceMap(size, normal),
                 BattlefieldFixture.Reactions or BattlefieldFixture.CatalogHistorical or BattlefieldFixture.CatalogUnrestricted
@@ -261,7 +264,7 @@ namespace AlphaStrike.Battlefield
                 cell.transform.localScale = new Vector3(1, top.y - baseHeight, 1);
                 cell.GetComponent<MeshFilter>().sharedMesh = mesh;
                 var renderer = cell.GetComponent<MeshRenderer>();
-                renderer.sharedMaterial = materials[tile.TerrainId];
+                renderer.sharedMaterial = TerrainSurface(hex, tile);
                 evolvingTerrain.Add(hex, renderer);
                 if (map.BuildingAt(hex) != null) urbanTerrain.Add(hex, renderer);
                 cell.GetComponent<MeshCollider>().sharedMesh = mesh;
@@ -272,6 +275,7 @@ namespace AlphaStrike.Battlefield
             CreateUrbanVolumes();
             CreateBridgeVolumes();
             CreateStreets();
+            CreateMeadow();
             AttachMapVisualEvents();
             CancelBsp();
             units.Turn.SupportMinefieldsChanged += DrawBspMines;
@@ -1619,6 +1623,7 @@ namespace AlphaStrike.Battlefield
             foreach (var material in urbanMaterials) Destroy(material);
             DisposeBridgeMaterials();
             DisposeStreets();
+            DisposeStaticTerrain();
             Destroy(sightInk);
             Destroy(explosionInk);
             movement?.Dispose();

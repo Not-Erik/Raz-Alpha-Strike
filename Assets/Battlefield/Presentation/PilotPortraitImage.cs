@@ -117,7 +117,8 @@ namespace AlphaStrike.Battlefield
         private static RenderTexture Bake(PortraitCatalog catalog, PortraitCollection.Asset[] layers, Dictionary<string, string> colors)
         {
             var target = new RenderTexture(Size, Size, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default)
-                { name = "Cached pilot portrait", antiAliasing = 1, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                { name = "Cached pilot portrait", antiAliasing = 1, filterMode = FilterMode.Trilinear,
+                    wrapMode = TextureWrapMode.Clamp, useMipMap = true, autoGenerateMips = false };
             var prior = RenderTexture.active;
             bool srgb = GL.sRGBWrite;
             bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
@@ -144,6 +145,7 @@ namespace AlphaStrike.Battlefield
                         compositor.SetColor(Tints[i], catalog.Tint(colors.GetValueOrDefault(asset.slots[i])));
                     Graphics.Blit(art, target, compositor, 0);
                 }
+                target.GenerateMips();
                 return target;
             }
             finally

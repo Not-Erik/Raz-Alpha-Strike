@@ -16,6 +16,44 @@ namespace AlphaStrike.Battlefield
         private const BindingFlags PrivateInstance = BindingFlags.NonPublic | BindingFlags.Instance;
 
         [UnityTest]
+        public IEnumerator StaticShowcaseKeepsPhysicalDepthAndFixedGrassDensity()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            if (!view.StaticTerrainInstalled) Assert.Ignore("Local static terrain pack is not registered.");
+            OpenScenario("Static terrain showcase");
+            yield return null;
+            var map = CurrentMap(view);
+            var meadow = Object.FindAnyObjectByType<StaticMeadowView>();
+            int eligible = 0;
+            for (int row = 0; row < map.Height; row++)
+                for (int column = 0; column < map.Width; column++)
+                    if (StaticMeadowView.Eligible(map, Hex.FromOffset(column, row), true)) eligible++;
+            Assert.That(map.Width * map.Height, Is.EqualTo(816));
+            Assert.That(meadow.Instances, Is.EqualTo(96 * eligible));
+            Assert.That(meadow.Batches, Is.GreaterThan(0).And.LessThan(eligible));
+            var shallow = map[Hex.FromOffset(20, 8)];
+            var deep = map[Hex.FromOffset(24, 8)];
+            Assert.That(deep.WaterSurface, Is.EqualTo(shallow.WaterSurface));
+            Assert.That(deep.WaterDepth, Is.GreaterThan(shallow.WaterDepth));
+            Assert.That(map[Hex.FromOffset(43, 8)].TerrainId, Is.EqualTo("clear"));
+
+            OpenScenario("Street showcase");
+            yield return null;
+            var streets = CurrentMap(view);
+            var roads = (System.Collections.IDictionary)typeof(BattlefieldView).GetField("streetLayout", PrivateInstance).GetValue(view);
+            eligible = 0;
+            for (int row = 0; row < streets.Height; row++)
+                for (int column = 0; column < streets.Width; column++)
+                {
+                    var hex = Hex.FromOffset(column, row);
+                    if (!roads.Contains(hex) && StaticMeadowView.Eligible(streets, hex, false)) eligible++;
+                }
+            Assert.That(roads.Count, Is.GreaterThan(0));
+            Assert.That(Object.FindAnyObjectByType<StaticMeadowView>().Instances, Is.EqualTo(96 * eligible));
+        }
+
+        [UnityTest]
         public IEnumerator CurrentMapRefreshesAndRetiredMapsReleaseTheView()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");

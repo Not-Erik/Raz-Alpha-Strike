@@ -33,6 +33,7 @@ namespace AlphaStrike.Battlefield
         private readonly Button launch, close, mode, budgetPolicy, optional, undo;
         private readonly TMP_InputField year, budget;
         private readonly PilotEditorView pilotEditor;
+        private readonly ArmyRandomForceView randomForce;
         private readonly UnitBrowser browser;
         private RectTransform popup;
         private Team librarySide;
@@ -112,6 +113,7 @@ namespace AlphaStrike.Battlefield
             ghostText.overflowMode = TextOverflowModes.Ellipsis;
             HudWidgets.Fill(ghostText.rectTransform, 5);
             ghost.gameObject.SetActive(false);
+            randomForce = new ArmyRandomForceView(root);
             pilotEditor = new PilotEditorView(root, rules, Changed, ShowHint);
             libraryView = new ArmyLibraryView(root, library, () => armyNames[(int)librarySide],
                 () => libraryEntries[(int)librarySide], SaveDraft, NewDraft, LoadDraft, LibraryEntryChanged);
@@ -154,6 +156,7 @@ namespace AlphaStrike.Battlefield
             for (int i = 0; i < columns.Length; i++)
                 columns[i].Layout(Gutter + leftWidth + Gap + i * (forceWidth + Gap), top, forceWidth, body, touch);
             pilotEditor.Layout(w, h, touch);
+            randomForce.Layout(w, h, touch);
             libraryView.Layout(w, h, touch);
             LayoutNotice();
         }
@@ -182,6 +185,10 @@ namespace AlphaStrike.Battlefield
             if (libraryView.IsOpen)
             {
                 if (escape) libraryView.Back();
+            }
+            else if (randomForce.IsOpen)
+            {
+                if (escape) randomForce.Back();
             }
             else if (pilotEditor.IsOpen)
             {
@@ -249,6 +256,36 @@ namespace AlphaStrike.Battlefield
             if (value == armyNames[side]) return;
             try { armyNames[side] = ArmyFile.CheckedName(value); Changed(); }
             catch (Exception error) when (ArmyLibrary.FileError(error)) { Changed(error.Message); }
+        }
+
+        internal void OpenRandomForce(Team team)
+        {
+            if (invalidYear && battle.Historical || invalidBudget)
+            {
+                Changed("Correct the shared battle year and PV settings first.");
+                return;
+            }
+            SetNoFocus();
+            ShowHint(null);
+            browser.DismissPopup();
+            ClosePopup();
+            int side = (int)team;
+            var draft = drafts[side];
+            randomForce.Open(SideName(team), draft, rules, roster =>
+            {
+                if (drafts[side] != draft || !draft.ApplyGeneratedRoster(roster))
+                {
+                    Changed("Force restrictions changed. Generate a new preview.");
+                    return;
+                }
+                selection[side] = null;
+                if (removal is { } old && old.Draft == draft)
+                {
+                    removal = null;
+                    notice.gameObject.SetActive(false);
+                }
+                Refresh(team);
+            }, width, height, touch);
         }
 
         internal void SaveForce(Team team)

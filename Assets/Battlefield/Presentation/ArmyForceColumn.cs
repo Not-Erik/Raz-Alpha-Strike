@@ -11,7 +11,7 @@ namespace AlphaStrike.Battlefield
         private readonly RectTransform header, budgetBar, messages, messageContent;
         private readonly Image fill, dropTint;
         private readonly TMP_InputField name;
-        private readonly Button rename, save, load, status, faction, options;
+        private readonly Button rename, shuffle, save, load, status, faction, options;
         private readonly RawImage statusMark;
         private readonly ArmyUiIcon warningMark;
         private readonly Texture check, error;
@@ -40,6 +40,8 @@ namespace AlphaStrike.Battlefield
                 name.ActivateInputField();
             });
             HudIcons.Hint(rename.targetGraphic, "Edit force name", builder.ShowHint);
+            shuffle = ArmyUiIcon.Button(header, side + " random force", ArmyGlyph.Shuffle, () => builder.OpenRandomForce(team));
+            HudIcons.Hint(shuffle.targetGraphic, "Generate a random force", builder.ShowHint);
             pv = HudWidgets.Label(header, side + " PV", "", 14, Color.white);
             pv.alignment = TextAlignmentOptions.Midline;
             budgetBar = HudWidgets.Rect(header, "PV progress");
@@ -97,6 +99,8 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(pv.rectTransform, right - 2, 1, budget, bar - 3);
             HudWidgets.Place(budgetBar, right, bar - 2, budget - 5, 4);
             right -= icon + Pad;
+            Put(shuffle, right, 4, icon, bar);
+            right -= icon + Pad;
             Put(rename, right, 4, icon, bar);
             HudWidgets.Place((RectTransform)name.transform, Pad, 4, Mathf.Max(35, right - 2 * Pad), bar);
 
@@ -124,6 +128,7 @@ namespace AlphaStrike.Battlefield
             tally.text = (forceName == side ? "" : side + " · ") + $"{count} {(count == 1 ? "unit" : "units")}   ·   {draft.SupportBudget - draft.SpentBsp:0.#} BSP";
             faction.GetComponentInChildren<HudText>().text = factionLabel;
             faction.interactable = catalogAvailable;
+            shuffle.interactable = catalogAvailable;
             long cost = draft.TotalPv;
             int? max = draft.Budget;
             pv.text = $"{cost}{(draft.HasUnpricedUnits ? "+?" : "")}/{max?.ToString() ?? "∞"} PV";

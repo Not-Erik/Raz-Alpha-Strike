@@ -205,6 +205,19 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
+        public void WeightedPortraitColorsRetainDiversityAndUsuallyMatchHairAccents()
+        {
+            var catalog = PortraitCatalog.Shared;
+            if (catalog.Collection == null) Assert.Ignore("Local portrait collection is not imported.");
+            var random = new System.Random(98);
+            var samples = Enumerable.Range(0, 600).Select(_ => catalog.Normalize(null, random)).ToArray();
+            string Color(PortraitLayerChoice[] sample, string slot) => PortraitCatalog.FindChoice(sample, "tint:" + slot).ColorId;
+            Assert.That(samples.Select(sample => Color(sample, "skin")).Distinct().Count(), Is.EqualTo(7));
+            Assert.That(samples.Count(sample => Color(sample, "hairPrimary") == Color(sample, "hairSecondary")), Is.GreaterThan(480));
+            Assert.That(samples.Count(sample => Color(sample, "hairPrimary") is "blue" or "violet"), Is.InRange(1, 35));
+        }
+
+        [Test]
         public void PortraitBakingCachesAndRecolorsTheScreenLeftIrisIndependently()
         {
             var catalog = PortraitCatalog.Shared;

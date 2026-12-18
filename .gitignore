@@ -27,3 +27,12 @@
 /MekBay_Complete_Alpha_Strike_Export.zip
 /PrivateData/
 mekbay-v[0-9]-*.json
+
+# User-supplied Razgriz terrain sources
+/Assets/RazgrizTerrain/
+/Assets/RazgrizTerrain.meta
+/Assets/RazgrizGrass/
+/Assets/RazgrizGrass.meta
+# Generated static terrain catalog, prefab and material
+/Assets/Battlefield/Presentation/Resources/StaticTerrain/
+/Assets/Battlefield/Presentation/Resources/StaticTerrain.meta

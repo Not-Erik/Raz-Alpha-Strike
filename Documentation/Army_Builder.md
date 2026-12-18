@@ -30,3 +30,9 @@ BSP purchases remain editable during the existing on-board support setup before 
 ## Current scope
 
 Generic infantry still uses a prototype with no verified base PV and cannot be priced or added. Regional Specialization requires an authored scenario region and is absent from the generic builder. Catalog profiles retain their existing battlefield model/placeholder mappings. C3 network assignment and campaign progression remain separate work.
+
+## Random forces
+
+The shuffle button beside each force name opens a preview for that force. Set a PV ceiling, exact unit count, skill, unit classes and size weights. A weight of zero excludes that size. The generator chooses among eligible variants and reserves enough PV to fill the remaining slots. It may finish under the ceiling. Historical mode uses the selected faction and year. Implementation locks apply in every mode.
+
+Random pilots receive compatible portraits, with optional eligible SPAs when the battle enables them. The preview leaves both armies unchanged. Using it to replace an existing roster requires confirmation. Force name, faction, support and shared battle settings remain in place.

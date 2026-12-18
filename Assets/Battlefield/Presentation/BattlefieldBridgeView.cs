@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
@@ -83,6 +83,7 @@ namespace AlphaStrike.Battlefield
                 waterSurfaces[depth] = new Material(Resources.Load<Shader>("WaterSurface"));
                 waterSurfaces[depth].SetColor("_WaterColor", DepthColor(depth));
                 waterSurfaces[depth].SetTexture("_Border", border);
+                ApplyWaterPattern(waterSurfaces[depth]);
             }
             var surface = new GameObject($"Water surface {hex.ToOffset()}", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
             surface.layer = TerrainLayer;
