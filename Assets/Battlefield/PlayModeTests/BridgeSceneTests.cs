@@ -15,6 +15,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Click("Menu");
+            Click("Scenarios");
             Click("River crossing scenario");
             yield return null;
             var shallow = Surface(2);
@@ -32,7 +33,7 @@ namespace AlphaStrike.Battlefield
 
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             view.Animation.Speed = PlaybackSpeed.Instant;
-            var atlas = Object.FindObjectsByType<UnitPiece>().Single(piece => piece.State.Position.Equals(Hex.FromOffset(11, 8)));
+            var atlas = Object.FindObjectsByType<UnitPiece>().Single(piece => piece.State.Position.Equals(Hex.FromOffset(11, 7)));
             view.SelectUnit(atlas, 1);
             yield return null;
             Click("Bridge Deck");
@@ -43,6 +44,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Hex 13,8").transform.localPosition.y, Is.EqualTo(-BattlefieldView.ElevationStep));
 
             Click("Menu");
+            Click("Scenarios");
             Click("Urban overpass scenario");
             yield return null;
             Assert.That(GameObject.Find("Urban overpass (8, 6)").transform.position.y, Is.EqualTo(2 * BattlefieldView.ElevationStep));

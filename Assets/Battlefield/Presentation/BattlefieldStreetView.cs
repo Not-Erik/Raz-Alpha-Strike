@@ -8,7 +8,9 @@ namespace AlphaStrike.Battlefield
     {
         private StreetTileLibrary.TileMesh[] streetMeshes;
         private Texture2D streetPaint;
-        private Mesh approachRiser;
+        private readonly Dictionary<int, Mesh> rampMeshes = new();
+        private readonly Dictionary<Hex, (int Side, int Rise)> approaches = new();
+        private readonly Dictionary<Hex, MeshRenderer> approachRenderers = new();
         private Material streetMaterial, streetDeckMaterial;
         private readonly Dictionary<Hex, (int Ports, int Level)> streetLayout = new();
         private readonly HashSet<int> generatedStreetVariants = new();
@@ -29,6 +31,8 @@ namespace AlphaStrike.Battlefield
         {
             streetLayout.Clear();
             streetRenderers.Clear();
+            approaches.Clear();
+            approachRenderers.Clear();
             if (fixture is BattlefieldFixture.Streets or BattlefieldFixture.StreetShowcase)
                 for (int i = 0; i < StreetTiles.Variants.Count; i++)
                 {
@@ -49,14 +53,23 @@ namespace AlphaStrike.Battlefield
                 {
                     var tile = map[access.Approach];
                     int level = access.Roof ? tile.Elevation + tile.BuildingHeight : tile.SurfaceElevation;
-                    AddStreet(access.Approach, 1 << SideTo(access.Approach, access.Deck), level);
+                    int side = SideTo(access.Approach, access.Deck);
+                    approaches.Add(access.Approach, (side, bridge.DeckLevel - level));
+                    AddStreet(access.Approach, StraightPorts(side), level);
                 }
 
             foreach (var pair in streetLayout)
             {
                 var hex = pair.Key;
                 var road = pair.Value;
-                var renderer = CreateStreetRenderer($"Street {hex.ToOffset()}", hex, road.Level, road.Ports, deck: false);
+                bool approach = approaches.TryGetValue(hex, out var ramp);
+                var renderer = CreateStreetRenderer($"Street {hex.ToOffset()}", hex, road.Level, road.Ports, deck: approach,
+                    ramp: approach ? ramp : null);
+                if (approach && ramp.Rise != 0)
+                {
+                    approachRenderers.Add(hex, renderer);
+                    bounds.Encapsulate(renderer.bounds);
+                }
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 streetRenderers.Add(hex, renderer);
             }
@@ -85,7 +98,9 @@ namespace AlphaStrike.Battlefield
             return ports;
         }
 
-        private MeshRenderer CreateStreetRenderer(string label, Hex hex, int level, int ports, bool deck)
+        private static int StraightPorts(int side) => (1 << side) | (1 << ((side + 3) % 6));
+
+        private MeshRenderer CreateStreetRenderer(string label, Hex hex, int level, int ports, bool deck, (int Side, int Rise)? ramp = null)
         {
             LoadStreetMaterials();
             var (variant, rotation) = StreetTiles.Resolve(ports);
@@ -100,58 +115,35 @@ namespace AlphaStrike.Battlefield
             var item = new GameObject(label, typeof(MeshFilter), typeof(MeshRenderer));
             item.transform.SetParent(terrainRoot.transform, false);
             var (x, z) = hex.ToPlane();
+            bool graded = ramp.HasValue && ramp.Value.Rise != 0;
+            if (graded) rotation = ramp.Value.Side;
             item.transform.SetLocalPositionAndRotation(new Vector3((float)x, level * ElevationStep, (float)z),
                 Quaternion.Euler(0, rotation * 60, 0));
-            item.GetComponent<MeshFilter>().sharedMesh = deck ? shape.Deck : shape.Surface;
+            item.GetComponent<MeshFilter>().sharedMesh = graded ? RampMesh(ramp.Value.Rise) : deck ? shape.Deck : shape.Surface;
             var renderer = item.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = deck ? streetDeckMaterial : streetMaterial;
             return renderer;
         }
 
-        private void CreateApproachRiser(Transform deck, BattlefieldBridge bridge, BridgeAccess access)
+        private Mesh RampMesh(int rise)
         {
-            var tile = map[access.Approach];
-            int approachLevel = access.Roof ? tile.Elevation + tile.BuildingHeight : tile.SurfaceElevation;
-            if (approachLevel == bridge.DeckLevel) return;
+            if (rampMeshes.TryGetValue(rise, out var mesh)) return mesh;
+            var builder = new StreetMeshBuilder();
+            AddStrip(-StreetTiles.CurbHalfWidth, -StreetTiles.AsphaltHalfWidth, StreetTiles.Curb);
+            AddStrip(-StreetTiles.AsphaltHalfWidth, StreetTiles.AsphaltHalfWidth, StreetTiles.Asphalt);
+            AddStrip(StreetTiles.AsphaltHalfWidth, StreetTiles.CurbHalfWidth, StreetTiles.Curb);
+            var tile = builder.Build(StraightPorts(0), $"Straight bridge ramp {rise:+0;-0}");
+            Destroy(tile.Surface);
+            return rampMeshes[rise] = tile.Deck;
 
-            approachRiser ??= CreateRiser();
-            var riser = new GameObject("Street grade face", typeof(MeshFilter), typeof(MeshRenderer));
-            riser.transform.SetParent(deck, false);
-            int side = SideTo(access.Deck, access.Approach);
-            var direction = StreetTiles.Direction(side);
-            float lower = (Mathf.Min(approachLevel, bridge.DeckLevel) - bridge.DeckLevel) * ElevationStep;
-            riser.transform.localPosition = deck.InverseTransformDirection(direction) * StreetTiles.Apothem + Vector3.up * lower;
-            riser.transform.localRotation = Quaternion.Inverse(deck.localRotation) * Quaternion.Euler(0, side * 60, 0);
-            riser.transform.localScale = new Vector3(1, Mathf.Abs(approachLevel - bridge.DeckLevel) * ElevationStep, 1);
-            riser.GetComponent<MeshFilter>().sharedMesh = approachRiser;
-            riser.GetComponent<MeshRenderer>().sharedMaterial = streetDeckMaterial;
-        }
-
-        private static Mesh CreateRiser()
-        {
-            var vertices = new List<Vector3>();
-            var colors = new List<Color32>();
-            var triangles = new List<int>();
-            Face(-StreetTiles.CurbHalfWidth, -StreetTiles.AsphaltHalfWidth, StreetTiles.Curb);
-            Face(-StreetTiles.AsphaltHalfWidth, StreetTiles.AsphaltHalfWidth, StreetTiles.Asphalt);
-            Face(StreetTiles.AsphaltHalfWidth, StreetTiles.CurbHalfWidth, StreetTiles.Curb);
-            var mesh = new Mesh { name = "Street grade face" };
-            mesh.SetVertices(vertices);
-            mesh.SetColors(colors);
-            mesh.SetTriangles(triangles, 0);
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            return mesh;
-
-            void Face(float left, float right, Color32 color)
+            void AddStrip(float left, float right, Color32 color)
             {
-                int i = vertices.Count;
-                var corners = new[] { new Vector3(left, 0, 0), new Vector3(right, 0, 0),
-                    new Vector3(right, 1, 0), new Vector3(left, 1, 0) };
-                vertices.AddRange(corners);
-                vertices.AddRange(corners);
-                for (int corner = 0; corner < 8; corner++) colors.Add(color);
-                triangles.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3, i + 4, i + 6, i + 5, i + 4, i + 7, i + 6 });
+                builder.Quad(new Vector3(left, 0, -StreetTiles.Apothem), new Vector3(right, 0, -StreetTiles.Apothem),
+                    new Vector3(right, 0, 0), new Vector3(left, 0, 0), color);
+                // The two half ramps meet at the edge, between the authoritative center elevations.
+                float edge = rise * ElevationStep * 0.5f;
+                builder.Quad(new Vector3(left, 0, 0), new Vector3(right, 0, 0),
+                    new Vector3(right, edge, StreetTiles.Apothem), new Vector3(left, edge, StreetTiles.Apothem), color);
             }
         }
 
@@ -214,7 +206,7 @@ namespace AlphaStrike.Battlefield
                 Destroy(streetMeshes[index].Surface);
                 Destroy(streetMeshes[index].Deck);
             }
-            Destroy(approachRiser);
+            foreach (var mesh in rampMeshes.Values) Destroy(mesh);
             Destroy(streetPaint);
             Destroy(streetMaterial);
             Destroy(streetDeckMaterial);

@@ -233,3 +233,7 @@ Added a private STL import workflow for 13 reusable street patterns, a shared st
 ## 2026-12-18 - Dedicated street and bridge showcases
 
 Added three selectable street, water bridge and urban bridge showcases with the private imported kit, playable opposing units and independent menu rows. Fixed overlapping rows for the earlier street and bridge fixtures.
+
+### Phase 2F.5 building controls and bridge approaches
+
+Building interiors share the contextual Load and Unload actions. Ordinary movement now previews legal rooftop destinations without Roof or Floor buttons. All test maps and scenarios live in the Scenarios submenu. The river, overpass and showcase approaches use straight road geometry with matching ramp halves on elevation changes. Shared bridge CF, clearance and water rules continue to use the authoritative map.

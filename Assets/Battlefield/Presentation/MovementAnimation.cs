@@ -9,6 +9,7 @@ namespace AlphaStrike.Battlefield
     {
         private UnitPiece piece;
         private Vector3[] points, flightBases;
+        private bool[] straightGrades;
         private Quaternion[] flightHeadings;
         private Quaternion startFacing, finishFacing;
         private float elapsed, travel, total, peak;
@@ -39,6 +40,13 @@ namespace AlphaStrike.Battlefield
                     if (surfaceRoute[i].Altitude is { } level) points[i].y = level * step;
                 if (map.BridgeAt(path[^1])?.Collapsed == true)
                     points[^1] = MovementOverlay.Position(map, path[^1], step, unit.State.Definition.Profile);
+            }
+            straightGrades = null;
+            if (surfaceRoute != null && surfaceRoute.Count == path.Count && map.Bridges.Count > 0)
+            {
+                straightGrades = new bool[path.Count - 1];
+                for (int i = 0; i < straightGrades.Length; i++)
+                    straightGrades[i] = MovementOverlay.IsBridgeGrade(map, surfaceRoute[i], surfaceRoute[i + 1]);
             }
             startFacing = unit.transform.localRotation;
             flightBases = null;
@@ -108,7 +116,7 @@ namespace AlphaStrike.Battlefield
                 Vector3 a = points[edge], b = points[edge + 1];
                 float ramp = b.y >= a.y ? Mathf.Min(1, t * 2) : Mathf.Max(0, t * 2 - 1);
                 var position = Vector3.Lerp(a, b, t);
-                position.y = Mathf.SmoothStep(a.y, b.y, ramp);
+                if (straightGrades == null || !straightGrades[edge]) position.y = Mathf.SmoothStep(a.y, b.y, ramp);
                 var before = edge == 0 ? startFacing : Heading(points[edge - 1], a);
                 piece.transform.SetLocalPositionAndRotation(position,
                     Quaternion.Slerp(before, Heading(a, b), Mathf.SmoothStep(0, 1, Mathf.Min(1, t * 2))));

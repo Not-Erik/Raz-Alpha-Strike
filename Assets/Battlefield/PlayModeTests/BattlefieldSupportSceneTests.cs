@@ -18,6 +18,7 @@ namespace AlphaStrike.Battlefield
             Click("Menu");
             Assert.That(Caption("Battlefield support"), Does.Contain("Current: on"));
             Assert.That(Caption("BSP test budget"), Does.Contain("12 per side"));
+            Click("Scenarios");
             Click("BSP and pilot test scenario");
             yield return null;
             Assert.That(Caption("Battlefield support preview"), Does.Contain("Allied").And.Contain("12 remaining"));

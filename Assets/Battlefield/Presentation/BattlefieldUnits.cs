@@ -94,7 +94,7 @@ namespace AlphaStrike.Battlefield
             {
                 var atlasStart = fixture switch
                 {
-                    BattlefieldFixture.RiverBridges => (11, 8),
+                    BattlefieldFixture.RiverBridges => (11, 7),
                     BattlefieldFixture.UrbanOverpass => (6, 7),
                     _ => (5, 9)
                 };
@@ -154,17 +154,17 @@ namespace AlphaStrike.Battlefield
                     Place(16, 7, 3, map, step, HexDirection.NorthWest);
                     break;
                 case BattlefieldFixture.WaterBridgeShowcase:
-                    Place(11, 6, 0, map, step, HexDirection.NorthEast);
-                    Place(17, 6, 3, map, step, HexDirection.NorthWest);
+                    Place(11, 5, 0, map, step, HexDirection.NorthEast);
+                    Place(17, 5, 3, map, step, HexDirection.NorthWest);
                     Place(11, 9, 4, map, step, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeHover"));
-                    Place(17, 11, 5, map, step, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeTracked"));
+                    Place(17, 10, 5, map, step, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeTracked"));
                     break;
                 case BattlefieldFixture.UrbanBridgeShowcase:
                     Place(6, 7, 0, map, step, HexDirection.NorthEast);
                     Place(10, 7, 3, map, step, HexDirection.NorthWest);
                     Place(8, 8, 4, map, step, definition: PrototypeUnitData.Load("PrototypeBattleArmor"));
-                    Place(15, 5, 6, map, step, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeTracked"));
-                    Place(20, 5, 7, map, step, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeWheeled"));
+                    Place(15, 4, 6, map, step, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeTracked"));
+                    Place(20, 6, 7, map, step, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeWheeled"));
                     break;
             }
         }

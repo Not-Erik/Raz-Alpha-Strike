@@ -64,18 +64,24 @@ Run both complete project suites through Pipeline. Build StandaloneWindows64 to 
 
 ## Phase 2F.5 bridge and water acceptance
 
-- **River crossing scenario** — Inspect the water at column 12, rows 2, 4, 5 and 7 (0″, 3″, 11″ and 16″). Check the common surface, color progression and the color clamp at 11″. Select the Atlas at (11, 8), choose Deck and cross using the deck on row 8. Compare with Below and inspect the deep channel span on row 6.
-- **Urban overpass scenario** — Use the entrances at (6, 6) and (10, 6) for the deck. Approach the overpass from the side with Below to compare the lower route. Use the Foundry and Command post rooftops for the skybridge. Confirm that the deck does not block a shot across it, then target the structure and verify shared CF, collapse and the detailed log.
+- **River crossing scenario** — Inspect the water at column 12, rows 2, 4, 5 and 7 (0″, 3″, 11″ and 16″). Check the common surface, color progression and the color clamp at 11″. Select the Atlas at (11, 7), choose Deck and cross using the deck on row 8. Compare with Below and inspect the deep channel span on row 6.
+- **Urban overpass scenario** — Use the entrances at (6, 7) and (10, 7) for the deck. Approach the overpass from the side with Below to compare the lower route. Use the Foundry and Command post rooftops for the skybridge. Confirm that the deck does not block a shot across it, then target the structure and verify shared CF, collapse and the detailed log.
 - Run the complete Edit and Play Mode suites through Pipeline. Build Windows x64 to `D:/UnityDev/AlphaStrike-Artifacts/Phase2F5/AlphaStrike.exe`.
 
 ## Street and bridge kit acceptance
 
-Open **Menu > Street tiles scenario** to see all 13 variants and matching dead-end neighbors. Orbit to inspect the six edge directions and verify same-level joins. At (3, 12), check that the regular street still shows the dark water color and the underlying hex outline outside the road. Open **River crossing scenario** and **Urban overpass scenario** to inspect the cropped deck, grade faces and rooftop links. Compare travel above and below the spans and collapse a bridge to confirm its deck and grade face disappear together. Build the local asset-inclusive player to `D:/UnityDev/AlphaStrike-Artifacts/Phase2F5-Streets/AlphaStrike.exe`.
+Open **Menu > Scenarios > Street tiles scenario** to see all 13 variants and matching dead-end neighbors. Orbit to inspect the six edge directions and verify same-level joins. At (3, 12), check that the regular street still shows the dark water color and the underlying hex outline outside the road. Open **River crossing scenario** and **Urban overpass scenario** to inspect the cropped deck, straight ramps and rooftop links. Compare travel above and below the spans and collapse a bridge to confirm its deck and graded approaches disappear together. Build the local asset-inclusive player to `D:/UnityDev/AlphaStrike-Artifacts/Phase2F5-Streets/AlphaStrike.exe`.
 
 Validation used native 1920×1080 gameplay-camera captures of the street catalog, river and overpass. In the fixed catalog view, the 55 street pieces added 55 draw calls and 9,429 submitted triangles. Three Pipeline samples measured median GPU frame time of 0.777 ms with streets and 0.755 ms with their renderers disabled. These are local Editor measurements. The asset-inclusive build is for local use while redistribution rights remain unverified.
 
 ## Dedicated street and bridge showcases
 
-- **Menu > Street showcase** uses all 13 tiles and all six rotation increments. Compare intersections and matched dead-end connections over clear, woods, rough and water. Either Atlas can be moved through the sample area.
-- **Menu > Water bridge showcase** has a level-1 branching deck and a level-2 crossing over a stepped waterbed with depths up to 16″. The Allied Atlas at (11, 6) can enter the branching deck. Use the hovercraft at (11, 9) to compare movement on the water surface.
-- **Menu > Urban bridge showcase** has an overpass, the Foundry–Command post skybridge and the north elevated road over rough terrain. Use the BA beside the Foundry for roof access and the vehicles on the north approaches to test deck traversal. The existing fixture menu entries remain available separately.
+- **Menu > Scenarios > Street showcase** uses all 13 tiles and all six rotation increments. Compare intersections and matched dead-end connections over clear, woods, rough and water. Either Atlas can be moved through the sample area.
+- **Menu > Scenarios > Water bridge showcase** has a level-1 branching deck and a level-2 crossing over a stepped waterbed with depths up to 16″. The Allied Atlas at (11, 5) can enter the branching deck. Use the hovercraft at (11, 9) to compare movement on the water surface.
+- **Menu > Scenarios > Urban bridge showcase** has an overpass, the Foundry–Command post skybridge and the north elevated road over rough terrain. Use the BA beside the Foundry for roof access and the vehicles on the north approaches to test deck traversal. The existing fixture menu entries remain available separately.
+
+## Urban movement and scenario navigation
+
+From **Menu > Scenarios**, open Urban combat. Use Load (7) with the Allied Atlas at (5, 9) to enter the Warehouse at (7, 10). Compare the movement cost and CF loss, then use Unload (8) on its next activation to choose a legal exterior hex. Try a normal Ground or Jump selection on the Warehouse rooftop and confirm with Space. The unit stays selectable and the roof uses its actual elevation. Transport in the mixed fixture remains on the same hotkeys.
+
+Open the water and urban bridge showcases and orbit at deck height. Check the two halves of each ramp meet at the same height, the straight road lines up with both neighboring hexes, and intersections stay on flat deck tiles. Cross a ramp with a ground unit and use **Below** to verify the separate route. In the submenu, Back returns to the main menu.

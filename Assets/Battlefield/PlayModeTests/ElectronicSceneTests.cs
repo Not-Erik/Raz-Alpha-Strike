@@ -16,6 +16,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Click("Menu");
+            Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;
 

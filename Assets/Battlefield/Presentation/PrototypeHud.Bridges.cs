@@ -56,7 +56,6 @@ namespace AlphaStrike.Battlefield
             if (bridgeControls == null || !bridgeControls.gameObject.activeSelf) return;
             float slot = Mathf.Max(60, touch);
             float top = 92;
-            if (urbanControls != null && urbanControls.gameObject.activeSelf) top += touch + 14;
             if (support != null && support.gameObject.activeSelf) top = Mathf.Max(top, 54 + support.rect.height + touch);
             bridgeControlsWidth = width;
             HudWidgets.Place(bridgeControls, 10, top, 3 * (slot + 4) + 4, touch + 8);

@@ -433,7 +433,7 @@ namespace AlphaStrike.Battlefield
                     return false;
                 }
                 if (piece != null && piece == units.Selected && movement.CanFocusSelection &&
-                    !movement.Plan.RequestedBuildingLevel.HasValue)
+                    movement.Plan.BuildingEntry == null && movement.Plan.MatchesDestination(piece.State.Position))
                 {
                     if (originNeedsClick)
                     {
@@ -578,6 +578,11 @@ namespace AlphaStrike.Battlefield
                 return;
             }
             if (units.Turn.DismountCarrier != null && units.Turn.FollowingDismount == null) return;
+            if (movement.Plan?.BuildingEntry.HasValue == true && !movement.Plan.CanUndo)
+            {
+                movement.ChooseBuildingEntry(null);
+                return;
+            }
             if (shotTarget != null || shotBuilding.HasValue) CancelTarget();
             else if (movement.Active && movement.Plan.CanUndo) movement.Undo();
             else ClearSelection();
@@ -794,10 +799,13 @@ namespace AlphaStrike.Battlefield
             return false;
         }
 
-        private bool ChooseLoadingBay()
+        private bool CanLoadTransport() => HasLoadTargets(TransportBay.Infantry) || HasLoadTargets(TransportBay.Mech) ||
+            HasLoadTargets(TransportBay.External);
+
+        private bool ChooseLoadingBay(bool wrap = true)
         {
             int start = loadingBay.HasValue ? (int)loadingBay.Value : -1;
-            for (int offset = 1; offset <= 3; offset++)
+            for (int offset = 1; offset <= (wrap ? 3 : 2 - start); offset++)
             {
                 var bay = (TransportBay)((start + offset) % 3);
                 transportTiles.Clear();
@@ -863,10 +871,11 @@ namespace AlphaStrike.Battlefield
             if (movement.IsAiming) return "Release or undo the facing gesture first.";
             var turn = units.Turn;
             if (aimBsp || turn.SupportDefender.HasValue) return "Finish or cancel the battlefield support choice first.";
-            if (action == BattleAction.Load) return HasLoadTargets(TransportBay.Infantry) || HasLoadTargets(TransportBay.Mech) ||
-                HasLoadTargets(TransportBay.External) ? null : "No compatible carrier in contact within the remaining allowance.";
-            if (action == BattleAction.Unload) return turn.DismountCarrier != null && turn.FollowingDismount == null
-                ? null : "Unload immediately after the carrier moves.";
+            if (action == BattleAction.Load) return movement.Plan?.BuildingEntry == true || CanLoadTransport() ||
+                movement.Plan?.CanChooseBuildingEntry(true) == true
+                ? null : "No reachable building interior or compatible carrier in contact.";
+            if (action == BattleAction.Unload) return turn.DismountCarrier != null && turn.FollowingDismount == null ||
+                movement.Plan?.CanChooseBuildingEntry(false) == true ? null : "Select a unit inside a building or a carrier that just moved.";
             if (action == BattleAction.FinishTransport) return turn.DismountCarrier != null
                 ? null : "No unloading is in progress.";
             if (turn.FollowingDismount != null && (action == BattleAction.Charge || action == BattleAction.Dfa))
@@ -887,6 +896,13 @@ namespace AlphaStrike.Battlefield
             return null;
         }
 
+        private bool ChooseBuildingMove(bool? enter)
+        {
+            if (!movement.ChooseBuildingEntry(enter)) return false;
+            hud.RefreshActions();
+            return true;
+        }
+
         private bool WeaponAvailable(UnitState attacker)
         {
             if (weaponAvailabilityActor != attacker)
@@ -900,8 +916,23 @@ namespace AlphaStrike.Battlefield
         internal bool ExecuteAction(BattleAction action)
         {
             if (ActionReason(action) != null) return false;
-            if (action == BattleAction.Load) return ChooseLoadingBay();
-            if (action == BattleAction.Unload) return ChooseUnloadPassenger();
+            if (action == BattleAction.Load)
+            {
+                var plan = movement.Plan;
+                if (plan?.BuildingEntry == true)
+                {
+                    movement.ChooseBuildingEntry(null);
+                    return !CanLoadTransport() || ChooseLoadingBay();
+                }
+                if (plan?.CanChooseBuildingEntry(true) != true) return ChooseLoadingBay();
+                if (loadingBay.HasValue && ChooseLoadingBay(wrap: false)) return true;
+                ResetTransportChoice();
+                return ChooseBuildingMove(true);
+            }
+            if (action == BattleAction.Unload)
+                return units.Turn.DismountCarrier != null && units.Turn.FollowingDismount == null ? ChooseUnloadPassenger() :
+                    ChooseBuildingMove(movement.Plan.BuildingEntry == false ? null : false);
+
             if (action == BattleAction.FinishTransport)
             {
                 if (!units.Turn.FinishUnloading()) return false;
@@ -982,6 +1013,7 @@ namespace AlphaStrike.Battlefield
                 movement.Begin(map, mode);
                 if (!special && destination.HasValue) movement.Press(destination, default, 0, false);
             }
+            if (!special) movement.ChooseBuildingEntry(null);
             if (action == BattleAction.Charge) movement.SetAttackIntent(PhysicalAttackIntent.Charge);
             if (action == BattleAction.Dfa) movement.SetAttackIntent(PhysicalAttackIntent.Dfa);
             hud.RefreshActions();
@@ -1022,8 +1054,8 @@ namespace AlphaStrike.Battlefield
         private bool IsActionSelected(BattleAction action) => action switch
         {
             BattleAction.Hold => movement.VerticalOnly,
-            BattleAction.Load => loadingBay.HasValue,
-            BattleAction.Unload => unloadingPassenger != null,
+            BattleAction.Load => loadingBay.HasValue || movement.Plan?.BuildingEntry == true,
+            BattleAction.Unload => unloadingPassenger != null || movement.Plan?.BuildingEntry == false,
             BattleAction.Ground or BattleAction.Sprint or BattleAction.Jump => !movement.VerticalOnly && movement.Mode == ModeFor(action),
             BattleAction.Charge => movement.AttackIntent == PhysicalAttackIntent.Charge,
             BattleAction.Dfa => movement.AttackIntent == PhysicalAttackIntent.Dfa,

@@ -123,7 +123,6 @@ namespace AlphaStrike.Battlefield
             var turn = Turn(roster);
             Assert.That(turn.RollInitiative(), Is.True);
             var climb = roster.BeginMovement(unit);
-            Assert.That(climb.SetBuildingLevel(int.MaxValue), Is.True);
             Assert.That(climb.LockWaypoint(Approach) && climb.LockDestination() && climb.Confirm(HexDirection.North), Is.True);
             Assert.That(turn.Hold(enemy), Is.True);
             turn.FinishCombatSide(Team.Allied);

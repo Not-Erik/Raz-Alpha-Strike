@@ -13,7 +13,7 @@ namespace AlphaStrike.Battlefield
     internal sealed partial class PrototypeHud
     {
         internal static Color Amber => HudWidgets.Amber;
-        private enum Drawer { None, Roster, Log, Objectives, Menu, Information, Explanation }
+        private enum Drawer { None, Roster, Log, Objectives, Menu, Scenarios, Information, Explanation }
 
         private readonly List<RectTransform> blocking = new();
         private readonly List<CombatHistoryEntry> events = new();
@@ -166,7 +166,7 @@ namespace AlphaStrike.Battlefield
             drawerHeader = HudWidgets.Rect(drawer, "Drawer title bar");
             HudWidgets.Surface(drawerHeader, HudWidgets.Title);
             drawerTitle = HudWidgets.Label(drawerHeader, "Drawer title", "", 17);
-            closeDrawer = HudWidgets.Button(drawer, "Close drawer", "Close", () => SetDrawer(Drawer.None));
+            closeDrawer = HudWidgets.Button(drawer, "Close drawer", "Close", () => CloseOpenDrawer());
             drawerScroll = HudWidgets.Scroll(drawer, "Drawer scroll", out drawerContent);
             drawer.gameObject.SetActive(false);
             UpdateLayout();
@@ -207,7 +207,6 @@ namespace AlphaStrike.Battlefield
             if (support != null) LayoutSupport();
             LayoutBsp();
             LayoutEnvironment();
-            LayoutUrban();
             LayoutBridgeMovement();
             LayoutShot();
             if (open != Drawer.None) DrawDrawer(keepLogScroll: true);
@@ -885,13 +884,14 @@ namespace AlphaStrike.Battlefield
         internal bool CloseOpenDrawer()
         {
             if (open == Drawer.None) return false;
-            SetDrawer(Drawer.None);
+            SetDrawer(open == Drawer.Scenarios ? Drawer.Menu : Drawer.None);
             return true;
         }
 
         private void SetDrawer(Drawer target)
         {
             open = target;
+            closeDrawer.GetComponentInChildren<HudText>().text = target == Drawer.Scenarios ? "Back" : "Close";
             drawer.gameObject.SetActive(target != Drawer.None);
             ShowHint(null);
             if (target != Drawer.None) DrawDrawer();
@@ -961,12 +961,8 @@ namespace AlphaStrike.Battlefield
                     drawerCursor += touch + 4;
                     AddButton("Log", "Log", () => SetDrawer(Drawer.Log));
                     drawerCursor += touch + 4;
-                    if (showStreetShowcase != null)
-                    {
-                        AddScenario("Street showcase", showStreetShowcase);
-                        AddScenario("Water bridge showcase", showWaterShowcase);
-                        AddScenario("Urban bridge showcase", showUrbanShowcase);
-                    }
+                    AddButton("Scenarios", "Scenarios", () => SetDrawer(Drawer.Scenarios));
+                    drawerCursor += touch + 4;
                     AddButton("Decrease UI scale", "UI −", () => ChangeScale(-HudScaleStep), 0, 0.48f);
                     AddButton("Increase UI scale", $"UI +   {userScale * 100:0.#}%", () => ChangeScale(HudScaleStep), 0.5f, 0.5f);
                     drawerCursor += touch + 4;
@@ -1017,7 +1013,14 @@ namespace AlphaStrike.Battlefield
                             () => { toggleFire(); DrawDrawer(); });
                         drawerCursor += touch + 4;
                     }
-                    Paragraph("Test maps");
+                    break;
+                case Drawer.Scenarios:
+                    if (showStreetShowcase != null)
+                    {
+                        AddScenario("Street showcase", showStreetShowcase);
+                        AddScenario("Water bridge showcase", showWaterShowcase);
+                        AddScenario("Urban bridge showcase", showUrbanShowcase);
+                    }
                     if (showStreets != null) AddScenario("Street tiles scenario", showStreets);
                     if (showRiver != null)
                     {

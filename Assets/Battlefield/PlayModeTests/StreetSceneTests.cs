@@ -50,6 +50,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Click("Menu");
+            Click("Scenarios");
             Click("Street tiles scenario");
             yield return null;
             Assert.That(Object.FindObjectsByType<MeshRenderer>().Count(renderer => renderer.name.StartsWith("Street (")), Is.EqualTo(55));
@@ -64,15 +65,15 @@ namespace AlphaStrike.Battlefield
                 Is.EqualTo(new Color32(0x16, 0x2f, 0x80, 255)));
 
             Click("Menu");
+            Click("Scenarios");
             Click("River crossing scenario");
             yield return null;
             var deck = GameObject.Find("River crossing (12, 8)");
             Assert.That(deck.transform.localPosition.y, Is.EqualTo(BattlefieldView.ElevationStep));
             Assert.That(deck.GetComponent<MeshRenderer>().sharedMaterial.GetFloat("_Street"), Is.Zero);
             Assert.That(deck.GetComponent<MeshCollider>().sharedMesh.bounds.max.y, Is.Zero);
-            var riser = deck.transform.Find("Street grade face");
-            Assert.That(riser, Is.Not.Null);
-            Assert.That(riser.localScale.y, Is.EqualTo(BattlefieldView.ElevationStep));
+            Assert.That(deck.GetComponent<MeshCollider>().sharedMesh.name, Does.StartWith("Straight bridge ramp"));
+            Assert.That(deck.transform.Find("Street grade face"), Is.Null);
             Assert.That(GameObject.Find("Water surface (12, 8)").transform.localPosition.y, Is.Zero);
         }
 

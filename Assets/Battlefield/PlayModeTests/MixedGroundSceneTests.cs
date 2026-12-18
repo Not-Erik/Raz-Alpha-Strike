@@ -17,6 +17,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Assert.That(Object.FindObjectsByType<UnitPiece>().Count(piece => piece.GetComponent<BoxCollider>() != null), Is.EqualTo(4));
             Click("Menu");
+            Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;
 
@@ -46,6 +47,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("MEL"), Is.Not.Null);
 
             Click("Menu");
+            Click("Scenarios");
             Click("Small");
             yield return null;
             Assert.That(Object.FindObjectsByType<UnitPiece>().Count(piece => piece.GetComponent<BoxCollider>() != null), Is.EqualTo(4));
@@ -56,6 +58,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Click("Menu");
+            Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -92,6 +95,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Click("Menu");
+            Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;
 
@@ -138,6 +142,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Click("Menu");
+            Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;
 

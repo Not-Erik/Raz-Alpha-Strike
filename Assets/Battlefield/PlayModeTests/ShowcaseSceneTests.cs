@@ -15,6 +15,11 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Click("Menu");
+            Assert.That(GameObject.Find("Street showcase"), Is.Null);
+            Click("Scenarios");
+            Click("Close drawer");
+            Assert.That(GameObject.Find("Scenarios"), Is.Not.Null);
+            Click("Scenarios");
             Canvas.ForceUpdateCanvases();
             AssertDistinctRows("Street showcase", "Water bridge showcase", "Urban bridge showcase");
             AssertDistinctRows("Street tiles scenario", "River crossing scenario", "Urban overpass scenario", "Urban combat scenario");
@@ -29,17 +34,20 @@ namespace AlphaStrike.Battlefield
             AssertPlayable();
 
             Click("Menu");
+            Click("Scenarios");
             Click("Water bridge showcase");
             yield return null;
             var branch = GameObject.Find("Branching water deck (14, 8)");
             AssertImportedStreet(branch);
+            AssertRamp("Street (11, 5)", "Branching water deck (12, 6)");
+            AssertRamp("Street (17, 10)", "Deep water crossing (16, 11)");
             Assert.That(GameObject.Find("Deep water crossing (15, 11)").transform.position.y,
                 Is.EqualTo(BattlefieldView.ElevationStep * 2));
             Assert.That(GameObject.Find("Hex 12,6").transform.position.y, Is.EqualTo(-BattlefieldView.ElevationStep));
             Assert.That(GameObject.Find("Hex 16,6").transform.position.y, Is.EqualTo(-16 * BattlefieldView.ElevationStep));
             AssertPlayable();
             var view = Object.FindAnyObjectByType<BattlefieldView>();
-            var atlas = Object.FindObjectsByType<UnitPiece>().Single(u => u.State.Position.Equals(Hex.FromOffset(11, 6)));
+            var atlas = Object.FindObjectsByType<UnitPiece>().Single(u => u.State.Position.Equals(Hex.FromOffset(11, 5)));
             view.SelectUnit(atlas, 1);
             Assert.That(view.Movement.Plan.SetBridgePreference(BridgeRoutePreference.Deck), Is.True);
             var crossing = Hex.FromOffset(12, 6);
@@ -50,11 +58,13 @@ namespace AlphaStrike.Battlefield
             Assert.That(atlas.State.OnBridgeDeck, Is.True);
 
             Click("Menu");
+            Click("Scenarios");
             Click("Urban bridge showcase");
             yield return null;
             AssertImportedStreet(GameObject.Find("North elevated road (18, 5)"));
             AssertImportedStreet(GameObject.Find("Urban overpass (8, 6)"));
             AssertImportedStreet(GameObject.Find("Building skybridge (10, 9)"));
+            AssertRamp("Street (6, 7)", "Urban overpass (7, 6)");
             Assert.That(GameObject.Find("Foundry (9, 9)"), Is.Not.Null);
             AssertPlayable();
         }
@@ -76,6 +86,27 @@ namespace AlphaStrike.Battlefield
                 Assert.That(library.Tiles.Any(tile => tile.Surface == mesh || tile.Deck == mesh), Is.True);
             }
             Assert.That(item.GetComponent<MeshRenderer>().sharedMaterial.shader.name, Is.EqualTo("AlphaStrike/StreetSurface"));
+        }
+
+        private static void AssertRamp(string approachName, string deckName)
+        {
+            var approach = GameObject.Find(approachName).GetComponent<MeshFilter>();
+            var deck = GameObject.Find(deckName).GetComponent<MeshFilter>();
+            Assert.That(approach.sharedMesh.name, Does.StartWith("Straight bridge ramp"));
+            Assert.That(deck.sharedMesh.name, Does.StartWith("Straight bridge ramp"));
+            Assert.That(Vector3.Dot(approach.transform.forward, deck.transform.forward), Is.EqualTo(-1).Within(0.0001f));
+            var edgeA = Edge(approach);
+            var edgeB = Edge(deck);
+            Assert.That(edgeA.Length, Is.GreaterThan(0));
+            foreach (var a in edgeA)
+                Assert.That(edgeB.Any(b => Vector3.Distance(a, b) < 0.0001f), Is.True);
+
+            static Vector3[] Edge(MeshFilter filter)
+            {
+                var vertices = filter.sharedMesh.vertices.Where(v => Mathf.Approximately(v.z, StreetTiles.Apothem)).ToArray();
+                float top = vertices.Max(v => v.y);
+                return vertices.Where(v => Mathf.Approximately(v.y, top)).Select(filter.transform.TransformPoint).ToArray();
+            }
         }
 
         private static void AssertPlayable()

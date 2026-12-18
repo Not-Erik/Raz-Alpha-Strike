@@ -281,13 +281,13 @@ Phase 2D.1 unit sheets and targeting camera: The compact card and expanded infor
 
 ## Phase 2E.1 mixed ground fixture
 
-Start the same Battlefield scene and use Menu > Mixed ground scenario. This starts a fresh battle with two Atlas fixtures, an IndustrialMech, a tracked tank, a hover scout and a wheeled support vehicle. Use Menu > 16 × 17 to return to the separate Atlas regression fixture. Compare the pond at columns 6–9, woods at columns 6–8 and rough with one- and two-level approaches at the east bank. End-phase logs report vehicle criticals and motive checks. Select a vehicle to verify the movement suffix and the absence of heat and jump controls.
+Start the same Battlefield scene and use Menu > Scenarios > Mixed ground scenario. This starts a fresh battle with two Atlas fixtures, an IndustrialMech, a tracked tank, a hover scout and a wheeled support vehicle. Use Menu > Scenarios > 16 × 17 to return to the separate Atlas regression fixture. Compare the pond at columns 6–9, woods at columns 6–8 and rough with one- and two-level approaches at the east bank. End-phase logs report vehicle criticals and motive checks. Select a vehicle to verify the movement suffix and the absence of heat and jump controls.
 
 With the main Editor open, run the existing Pipeline recompile and Edit/Play Mode suite for `AlphaStrike.Battlefield`, then build `StandaloneWindows64` to `D:/UnityDev/AlphaStrike-Artifacts/Phase2E1/AlphaStrike.exe`.
 
 ## Phase 2E.2 VTOL testing
 
-Open Menu > Mixed ground scenario and select an eligible VTOL. Use −/+ to set absolute altitude. Selecting a destination's terrain level requests landing. Amber cells mark legal destinations. Red outlines mark reachable crash landings. Choose Hold (4) to restrict movement to the current hex, then adjust altitude. Space confirms directly, or click the current hex to lock followed by a second click to confirm. Shift+Space spends the activation with the existing position and altitude. For horizontal flight, use Ground or Sprint, then lock destinations and confirm as usual. A short right-click closes a drawer, cancels a combat target, undoes a movement step or clears selection. Right-drag orbits the camera.
+Open Menu > Scenarios > Mixed ground scenario and select an eligible VTOL. Use −/+ to set absolute altitude. Selecting a destination's terrain level requests landing. Amber cells mark legal destinations. Red outlines mark reachable crash landings. Choose Hold (4) to restrict movement to the current hex, then adjust altitude. Space confirms directly, or click the current hex to lock followed by a second click to confirm. Shift+Space spends the activation with the existing position and altitude. For horizontal flight, use Ground or Sprint, then lock destinations and confirm as usual. A short right-click closes a drawer, cancels a combat target, undoes a movement step or clears selection. Right-drag orbits the camera.
 
 Run the same Pipeline recompile and Edit/Play Mode suites with the `AlphaStrike.Battlefield` filter, then build `StandaloneWindows64` to `D:/UnityDev/AlphaStrike-Artifacts/Phase2E2/AlphaStrike.exe`.
 
@@ -297,17 +297,17 @@ In the mixed ground scenario, select the Allied tracked tank in Combat and targe
 
 ## Phase 2E.3 infantry testing
 
-Open Menu > Mixed ground scenario. The Allied rifle platoon can move through woods and select Anti-Mech in Combat when a ground target is in contact. The opposing jump-capable battle armor shows Jump and Hold and receives the STL range modifier. Use the standard movement controls and the existing V/3 physical action. Infantry ignore facing when confirming movement. Build Windows x64 to `D:/UnityDev/AlphaStrike-Artifacts/Phase2E3/AlphaStrike.exe` through Pipeline.
+Open Menu > Scenarios > Mixed ground scenario. The Allied rifle platoon can move through woods and select Anti-Mech in Combat when a ground target is in contact. The opposing jump-capable battle armor shows Jump and Hold and receives the STL range modifier. Use the standard movement controls and the existing V/3 physical action. Infantry ignore facing when confirming movement. Build Windows x64 to `D:/UnityDev/AlphaStrike-Artifacts/Phase2E3/AlphaStrike.exe` through Pipeline.
 
 ## Phase 2E.4 transport testing
 
-Open Menu > Mixed ground scenario. Select the Allied rifle platoon, then Load (7) and click the adjacent Test Bay Carrier. If approaching from farther away, lock a waypoint in contact and reserve 2 inches before loading. The carrier can move afterward but cannot unload until a later turn. After the carrier moves next turn, choose a highlighted legal dismount hex. Unload (8) cycles available passengers and Finish (9) closes the window. A landed passenger can use its available half movement or Shift+Space to stay on the deployment hex. The opposing battle armor can use the Omni carrier's IT or exterior mount. Repeat Load to cycle available bays. The roster and carrier details show embarked units.
+Open Menu > Scenarios > Mixed ground scenario. Select the Allied rifle platoon, then Load (7) and click the adjacent Test Bay Carrier. If approaching from farther away, lock a waypoint in contact and reserve 2 inches before loading. The carrier can move afterward but cannot unload until a later turn. After the carrier moves next turn, choose a highlighted legal dismount hex. Unload (8) cycles available passengers and Finish (9) closes the window. A landed passenger can use its available half movement or Shift+Space to stay on the deployment hex. The opposing battle armor can use the Omni carrier's IT or exterior mount. Repeat Load to cycle available bays. The roster and carrier details show embarked units.
 
 With the main Editor open, run Pipeline recompile and the Edit/Play Mode tests filtered to AlphaStrike.Battlefield. Build StandaloneWindows64 to D:/UnityDev/AlphaStrike-Artifacts/Phase2E4/AlphaStrike.exe.
 
 ## Phase 2E.5 weapon and armor testing
 
-Open Menu > Mixed ground scenario and finish Movement. Select the tracked tank, industrial Mech, hover scout or Bay Carrier and click a target. Use the weapon button in the existing attack panel to cycle legal profiles. Check the spotter label and line for Indirect Fire. The tracked tank has HT and FLK, and the Omni proxy has AMS and BRA. Change the next battle's attack method in Menu, start a new mixed scenario and use HT/FLK buttons to change the point allocation on an eligible shot. Space or the check confirms and the existing Log records resolution. Optional ammunition is pre-equipped on fixtures and available in Standard/MAR.
+Open Menu > Scenarios > Mixed ground scenario and finish Movement. Select the tracked tank, industrial Mech, hover scout or Bay Carrier and click a target. Use the weapon button in the existing attack panel to cycle legal profiles. Check the spotter label and line for Indirect Fire. The tracked tank has HT and FLK, and the Omni proxy has AMS and BRA. Change the next battle's attack method in Menu, start a new mixed scenario and use HT/FLK buttons to change the point allocation on an eligible shot. Space or the check confirms and the existing Log records resolution. Optional ammunition is pre-equipped on fixtures and available in Standard/MAR.
 
 Run Pipeline recompile and Edit/Play Mode tests filtered to AlphaStrike.Battlefield. Build StandaloneWindows64 to D:/UnityDev/AlphaStrike-Artifacts/Phase2E5/AlphaStrike.exe.
 
@@ -323,13 +323,13 @@ Roll the mouse wheel over the bottom-right combat log or Menu > Log to browse en
 
 ## Phase 2E.6 electronics and artillery
 
-Open Menu > Mixed ground scenario. Select the Allied IndustrialMech or the opposing wheeled support vehicle to inspect the cyan perimeter, then select its mode in the final End step. The Allied scout has a probe, TAG and C3 slave. The Bay Carrier has Sniper artillery and semi-guided ammunition. In Combat, use the chevron at the end of the combat action bar and choose a support icon. Hover an icon for its explanation. Click a hex or opposing unit to preview. Click again or use Space to confirm. For artillery, a click on terrain chooses a point of impact. Read the spotter and damage information before confirming. Check the combat log for the actual impact and scatter.
+Open Menu > Scenarios > Mixed ground scenario. Select the Allied IndustrialMech or the opposing wheeled support vehicle to inspect the cyan perimeter, then select its mode in the final End step. The Allied scout has a probe, TAG and C3 slave. The Bay Carrier has Sniper artillery and semi-guided ammunition. In Combat, use the chevron at the end of the combat action bar and choose a support icon. Hover an icon for its explanation. Click a hex or opposing unit to preview. Click again or use Space to confirm. For artillery, a click on terrain chooses a point of impact. Read the spotter and damage information before confirming. Check the combat log for the actual impact and scatter.
 
 Run Pipeline recompile and both AlphaStrike.Battlefield suites. Build StandaloneWindows64 to D:/UnityDev/AlphaStrike-Artifacts/Phase2E6/AlphaStrike.exe.
 
 ### Phase 2E.6 artillery range and terrain check
 
-Open Menu > Mixed ground scenario. The 32×17 board includes the Long Tom Artillery Test, Arrow IV Artillery Test, Forward TAG Observer and three Artillery Range Targets. In Combat, select a gun and choose Aim artillery. Aim at or near (16,12) to test the blast rings against targets at (16,12) and (17,13). Confirm with Space or a second click. The log records the dice, final impact or scatter and affected units.
+Open Menu > Scenarios > Mixed ground scenario. The 32×17 board includes the Long Tom Artillery Test, Arrow IV Artillery Test, Forward TAG Observer and three Artillery Range Targets. In Combat, select a gun and choose Aim artillery. Aim at or near (16,12) to test the blast rings against targets at (16,12) and (17,13). Confirm with Space or a second click. The log records the dice, final impact or scatter and affected units.
 
 Aim at (27,12) to test a delayed shot. The preview shows its impact turn. For Arrow IV Homing, choose Aim Arrow IV homing and use the Forward TAG Observer to paint a target near the reference point during the impact turn. If several eligible targets are painted, choose one with Guide Arrow IV. Check the launch, TAG and impact entries in the log. The water at (8,5) and (8,6) provides a depth −2 visual check beside the shallow bank.
 
@@ -349,7 +349,7 @@ Validate Windows rendering with a graphics-enabled player and a framebuffer scre
 
 ### Phase 2E.7 mixed-unit acceptance
 
-Use Menu > Mixed ground scenario or Mixed air support scenario. Follow the [mixed-unit checklist](Testing.md#phase-2e7-mixed-unit-checklist) at 1920×1080 and 80% UI scale. Run full Edit and asynchronous Play Mode Pipeline tests, then build Windows x64 to D:/UnityDev/AlphaStrike-Artifacts/Phase2E7/AlphaStrike.exe.
+Use Menu > Scenarios > Mixed ground scenario or Mixed air support scenario. Follow the [mixed-unit checklist](Testing.md#phase-2e7-mixed-unit-checklist) at 1920×1080 and 80% UI scale. Run full Edit and asynchronous Play Mode Pipeline tests, then build Windows x64 to D:/UnityDev/AlphaStrike-Artifacts/Phase2E7/AlphaStrike.exe.
 
 ### Phase 2F.1 ammunition testing
 
@@ -361,27 +361,27 @@ Open Menu and verify both next-battle toggles start on. Open Pilot ability test 
 
 ### Phase 2F.3 BSP and SPA testing
 
-Open **Menu > BSP and pilot test scenario**. BSP and SPA default on. The default budget is Objective Raid at 12 BSP per side. **BSP test budget** cycles the four AS:CE tiers. Buy support for each side and aim/click to place any purchased minefields before pressing **Ready**. Keep each side's purchases private during local handoff.
+Open **Menu > Scenarios > BSP and pilot test scenario**. BSP and SPA default on. The default budget is Objective Raid at 12 BSP per side. **BSP test budget** cycles the four AS:CE tiers. Buy support for each side and aim/click to place any purchased minefields before pressing **Ready**. Keep each side's purchases private during local handoff.
 
 In Combat, cycle the current side's purchased support. Aim at a unit, an impact hex, or both ends of a straight five-hex lane. Select the preview, then use Confirm, the same target click, or Space. Air Cover offers Light, Heavy or Decline as applicable. Use the existing phase button when finished. To compare effects, use a unit SPA attack in the same turn, then open **Menu > Log**. **Detailed combat log** persists and starts enabled with fresh preferences.
 
 ### Phase 2F.4 environment testing
 
-Open **Menu > Storm and corrosion scenario** for night, rain, cold, force 4 wind, local EMI, solid ice and corrosive pools. Inspect outlined hexes and compare the tracked vehicle, hovercraft, infantry and BattleMech. In Combat the attack panel displays the environment TN contribution. In the final End step inspect a BattleMech and toggle Searchlight to illuminate its current hex and neighboring hexes.
+Open **Menu > Scenarios > Storm and corrosion scenario** for night, rain, cold, force 4 wind, local EMI, solid ice and corrosive pools. Inspect outlined hexes and compare the tracked vehicle, hovercraft, infantry and BattleMech. In Combat the attack panel displays the environment TN contribution. In the final End step inspect a BattleMech and toggle Searchlight to illuminate its current hex and neighboring hexes.
 
-Open **Menu > Low gravity and fire scenario** to compare ground and jump allowance, thin-air VTOL movement, extreme heat, smoke LOS and wind-driven fire. Enter a burning hex with a heat-tracking unit and check the End-phase log. Toggle **Environmental rules** for the next scenario. The **Fire and smoke** switch controls the fire fixture independently. Ordinary fixtures remain at normal conditions.
+Open **Menu > Scenarios > Low gravity and fire scenario** to compare ground and jump allowance, thin-air VTOL movement, extreme heat, smoke LOS and wind-driven fire. Enter a burning hex with a heat-tracking unit and check the End-phase log. Toggle **Environmental rules** for the next scenario. The **Fire and smoke** switch controls the fire fixture independently. Ordinary fixtures remain at normal conditions.
 
 ### Phase 2F.5 urban fixtures
 
-Open **Menu > Urban combat scenario** or **Urban fire scenario**. Hover a structure to see type, height and CF. Inspect a Mech, infantry or BA during its move. Choose **Inside** for ground/interior travel, **Floor** to cycle interior levels for infantry or BA, or **Roof** for a final climb or jump waypoint. A Mech can lock an exterior waypoint before choosing Roof. Confirm movement with the existing Space or facing controls.
+Open **Menu > Scenarios > Urban combat scenario** or **Urban fire scenario**. Hover a structure to see type, height and CF. During Ground movement, use contextual **Load (7)** to choose a building interior or **Unload (8)** to choose an exit from an interior. Pick a highlighted destination and confirm with Space or the existing facing controls. These choices use building movement and CF rules. For a rooftop, select the building hex normally in Ground or Jump mode. Legal exterior climbs and infantry stair movement apply automatically.
 
 In Combat, click a building or click its protected interior infantry to target the structure. The existing Melee mode can attack a structure in contact. Compare CF loss and occupant damage in the Detailed combat log. Inspect artillery impacts and End-phase fire in the fire variant.
 
 ### Phase 2F.5 bridge fixtures
 
-Open **Menu > River crossing scenario** or **Urban overpass scenario**. With a ground or jump plan active, use **Auto**, **Deck** or **Below** to choose the destination layer. Inspect connected water for elevation and depth and inspect an intact deck for its current CF and load limit. In Combat, click the deck to target the whole span. Review the CF change, collapse and fall calculations in the detailed log.
+Open **Menu > Scenarios > River crossing scenario** or **Urban overpass scenario**. With a ground or jump plan active, use **Auto**, **Deck** or **Below** to choose the destination layer. Inspect connected water for elevation and depth and inspect an intact deck for its current CF and load limit. In Combat, click the deck to target the whole span. Review the CF change, collapse and fall calculations in the detailed log.
 
-See [bridge and water acceptance](Testing.md#phase-2f5-bridge-and-water-acceptance) for fixture coordinates. Run full Edit and Play Mode Pipeline tests, then rebuild the existing Phase2F5 Windows x64 artifact.
+See [bridge and water acceptance](Testing.md#phase-2f5-bridge-and-water-acceptance) for fixture coordinates. Run the Edit and Play Mode suites through Pipeline, then build Windows x64 to `D:/UnityDev/AlphaStrike-Artifacts/Phase2F5-Refinements/AlphaStrike.exe`. All fixture and map-size entries are under **Menu > Scenarios**. Back, Escape or short right-click returns to the main menu.
 
 ### Private street kit import
 

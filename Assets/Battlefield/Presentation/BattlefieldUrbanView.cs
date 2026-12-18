@@ -9,15 +9,10 @@ namespace AlphaStrike.Battlefield
         private readonly Dictionary<Hex, MeshRenderer> urbanVolumes = new();
         private readonly List<Material> urbanMaterials = new();
         private MaterialPropertyBlock urbanTint;
-        private int maxUrbanHeight;
 
         private void ConfigureUrban() => hud.ConfigureUrban(
             () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.Urban),
-            () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.UrbanFire),
-            level =>
-            {
-                if (movement.Active && !animation.Busy) movement.SetBuildingLevel(level);
-            });
+            () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.UrbanFire));
 
         private BattlefieldMap UrbanFixture(bool fire, bool overpass = false, bool showcase = false)
         {
@@ -26,7 +21,7 @@ namespace AlphaStrike.Battlefield
             var battlefield = BattlefieldMap.Create(MapSize.Standard, hex =>
             {
                 var point = hex.ToOffset();
-                bool ramp = overpass && point is (6, 6) or (10, 6) || showcase && point is (15, 5) or (20, 5);
+                bool ramp = overpass && point is (6, 7) or (10, 7) || showcase && point is (15, 4) or (20, 6);
                 return new Tile(showcase && point is (17, 5) or (18, 5) ? "rough" : "clear", ramp ? 1 : 0);
             }, conditions);
             void Building(string name, BuildingKind kind, int height, Hex[] cells, int? cf = null, bool wall = false)
@@ -41,8 +36,8 @@ namespace AlphaStrike.Battlefield
             if (overpass) AddUrbanBridges(battlefield);
             if (showcase)
                 battlefield.AddBridge(new BattlefieldBridge("North elevated road", 7, 2,
-                    new[] { At(16, 5), At(17, 5), At(18, 5), At(19, 5), At(18, 6) },
-                    new BridgeAccess(At(16, 5), At(15, 5)), new BridgeAccess(At(19, 5), At(20, 5))));
+                    new[] { At(16, 5), At(17, 5), At(18, 5), At(19, 5), At(18, 4) },
+                    new BridgeAccess(At(16, 5), At(15, 4)), new BridgeAccess(At(19, 5), At(20, 6))));
             if (conditions.FireRules) conditions.AddZone(At(7, 9), EnvironmentalHex.Fire);
             return battlefield;
         }
@@ -50,7 +45,6 @@ namespace AlphaStrike.Battlefield
         private void CreateUrbanVolumes()
         {
             urbanVolumes.Clear();
-            maxUrbanHeight = 0;
             if (map.Buildings.Count == 0) return;
             if (urbanMaterials.Count == 0)
                 foreach (var color in new[] { new Color(0.62f, 0.53f, 0.42f), new Color(0.47f, 0.53f, 0.54f),
@@ -60,7 +54,6 @@ namespace AlphaStrike.Battlefield
             urbanTint ??= new MaterialPropertyBlock();
             foreach (var building in map.Buildings)
             {
-                maxUrbanHeight = Mathf.Max(maxUrbanHeight, building.Height);
                 foreach (var hex in building.Footprint)
                 {
                     var volume = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -123,11 +116,6 @@ namespace AlphaStrike.Battlefield
 
         private void RefreshUrban()
         {
-            if (urbanVolumes.Count == 0)
-            {
-                hud.ShowUrban(null, 0);
-                return;
-            }
             foreach (var cell in urbanVolumes)
             {
                 var building = map.BuildingAt(cell.Key);
@@ -142,8 +130,6 @@ namespace AlphaStrike.Battlefield
                     }
                 SetUrbanVolume(cell.Key, building, cell.Value, cutaway);
             }
-            hud.ShowUrban(movement.Active && movement.AttackIntent == PhysicalAttackIntent.None && !animation.Busy ? movement.Plan : null,
-                maxUrbanHeight);
         }
 
         private string DescribeStructure(Hex hex)

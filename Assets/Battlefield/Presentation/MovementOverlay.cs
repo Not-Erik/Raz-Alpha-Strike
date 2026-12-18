@@ -59,7 +59,7 @@ namespace AlphaStrike.Battlefield
             if (plan.IsFlight) DrawFlight(locked, map, plan.LockedFlight, elevationStep, plan.Unit.Definition.Profile, false);
             else DrawRoute(locked, map, plan.LockedPath, elevationStep, false, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0,
                 plan.Unit.Definition.Profile, plan.StartingBuildingLevel, plan.DestinationBuildingLevel,
-                plan.HasBridgeRouting ? plan.LockedBridge : null);
+                plan.HasElevatedRouting ? plan.LockedBridge : null);
         }
 
         internal void DrawContact(BattlefieldMap map, IReadOnlyList<Hex> destinations, float step, UnitProfile profile, MovementPlan plan = null)
@@ -308,6 +308,11 @@ namespace AlphaStrike.Battlefield
                     }
                     continue;
                 }
+                if (elevated != null && elevated.Count == path.Count && IsBridgeGrade(map, elevated[i - 1], elevated[i]))
+                {
+                    Strip(a, b, wing, dashed);
+                    continue;
+                }
                 var nearEdge = a + flat * 0.5f;
                 var farEdge = b - flat * 0.5f;
                 Strip(a, nearEdge, wing, dashed);
@@ -315,6 +320,18 @@ namespace AlphaStrike.Battlefield
                 Strip(farEdge, b, wing, dashed);
             }
             Upload(mesh);
+        }
+
+        internal static bool IsBridgeGrade(BattlefieldMap map, FlightStep from, FlightStep to) =>
+            Access(from, to, map) || Access(to, from, map);
+
+        private static bool Access(FlightStep deck, FlightStep approach, BattlefieldMap map)
+        {
+            if (map.LiveBridgeAt(deck.Hex) is not { } bridge || deck.Altitude != bridge.DeckLevel) return false;
+            foreach (var access in bridge.Accesses)
+                if (access.Deck.Equals(deck.Hex) && access.Approach.Equals(approach.Hex) &&
+                    access.Roof == approach.Altitude.HasValue) return true;
+            return false;
         }
 
         private void Strip(Vector3 start, Vector3 end, Vector3 wing, bool dashed)

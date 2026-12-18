@@ -109,7 +109,7 @@ namespace AlphaStrike.Battlefield
             HideGhost();
             overlay.Clear();
             animation.Start(units.Selected, plan.LockedPath, map, elevationStep, plan.Mode, plan.ArrivalFacing(),
-                initialFloor: plan.StartingBuildingLevel, surfaceRoute: plan.HasBridgeRouting ? plan.LockedBridge : null,
+                initialFloor: plan.StartingBuildingLevel, surfaceRoute: plan.HasElevatedRouting ? plan.LockedBridge : null,
                 destinationFloor: plan.DestinationBuildingLevel);
             return true;
         }
@@ -187,7 +187,7 @@ namespace AlphaStrike.Battlefield
             if (plan.IsFlight) overlay.DrawFlightPreview(map, flightPath, elevationStep, plan.Unit.Definition.Profile);
             else overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0,
                 plan.Unit.Definition.Profile, plan.WaypointCount == 0 || plan.Mode == MovementMode.Jump ? plan.StartingBuildingLevel : 0,
-                path.Count > 0 ? plan.PreviewBuildingLevel(path[^1]) : 0, plan.HasBridgeRouting ? flightPath : null);
+                path.Count > 0 ? plan.PreviewBuildingLevel(path[^1]) : 0, plan.HasElevatedRouting ? flightPath : null);
         }
 
         internal void SetBridgePreference(BridgeRoutePreference preference)
@@ -195,9 +195,11 @@ namespace AlphaStrike.Battlefield
             if (Active && plan.SetBridgePreference(preference)) Refresh();
         }
 
-        internal void SetBuildingLevel(int? level)
+        internal bool ChooseBuildingEntry(bool? enter)
         {
-            if (Active && plan.SetBuildingLevel(level)) Refresh();
+            if (!Active || !plan.SetBuildingEntry(enter)) return false;
+            Refresh();
+            return true;
         }
 
         // Returns true only when this press captures the facing gesture.
@@ -254,7 +256,7 @@ namespace AlphaStrike.Battlefield
             if (!plan.Unit.IsDestroyed)
                 animation.Start(piece, plan.LockedPath, map, elevationStep, plan.Unit.Movement,
                     flight: plan.IsFlight ? plan.LockedFlight : null, initialFloor: plan.StartingBuildingLevel,
-                    surfaceRoute: plan.HasBridgeRouting ? plan.LockedBridge : null);
+                    surfaceRoute: plan.HasElevatedRouting ? plan.LockedBridge : null);
             hud.ShowUnit(plan.Unit.IsDestroyed ? null : plan.Unit);
             hud.RecordMovement(plan.Unit, from, edges, plan.IsFlight ? plan.LockedCost : null);
             hud.ShowTurn(units.Turn);

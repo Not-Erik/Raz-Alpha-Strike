@@ -271,6 +271,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(phaseIcon.Icon, Is.EqualTo(HudIcon.Combat));
             Assert.That(GameObject.Find("Toggle special actions").GetComponent<Button>().interactable, Is.False);
             Click("Menu");
+            Click("Scenarios");
             Click("Small");
             Assert.That(GameObject.Find("Recent combat log"), Is.Null);
         }

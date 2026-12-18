@@ -32,10 +32,10 @@ namespace AlphaStrike.Battlefield
             Hex At(int column, int row) => Hex.FromOffset(column, row);
             field.AddBridge(new BattlefieldBridge("River crossing", 8, 1,
                 new[] { At(12, 8), At(13, 8), At(14, 8) },
-                new BridgeAccess(At(12, 8), At(11, 8)), new BridgeAccess(At(14, 8), At(15, 8))));
+                new BridgeAccess(At(12, 8), At(11, 7)), new BridgeAccess(At(14, 8), At(15, 7))));
             field.AddBridge(new BattlefieldBridge("Deep channel span", 5, 1,
                 new[] { At(12, 6), At(13, 6), At(14, 6) },
-                new BridgeAccess(At(12, 6), At(11, 6)), new BridgeAccess(At(14, 6), At(15, 6))));
+                new BridgeAccess(At(12, 6), At(11, 5)), new BridgeAccess(At(14, 6), At(15, 5))));
             return field;
         }
 
@@ -50,11 +50,11 @@ namespace AlphaStrike.Battlefield
             }, environment);
             Hex At(int column, int row) => Hex.FromOffset(column, row);
             field.AddBridge(new BattlefieldBridge("Branching water deck", 8, 1,
-                new[] { At(12, 6), At(13, 6), At(14, 6), At(15, 6), At(16, 6), At(14, 7), At(14, 8) },
-                new BridgeAccess(At(12, 6), At(11, 6)), new BridgeAccess(At(16, 6), At(17, 6))));
+                new[] { At(12, 6), At(13, 6), At(14, 6), At(15, 5), At(16, 6), At(14, 7), At(14, 8) },
+                new BridgeAccess(At(12, 6), At(11, 5)), new BridgeAccess(At(16, 6), At(17, 5))));
             field.AddBridge(new BattlefieldBridge("Deep water crossing", 6, 2,
                 new[] { At(12, 11), At(13, 11), At(14, 11), At(15, 11), At(16, 11) },
-                new BridgeAccess(At(12, 11), At(11, 11)), new BridgeAccess(At(16, 11), At(17, 11))));
+                new BridgeAccess(At(12, 11), At(11, 10)), new BridgeAccess(At(16, 11), At(17, 10))));
             return field;
         }
 
@@ -63,10 +63,10 @@ namespace AlphaStrike.Battlefield
             Hex At(int column, int row) => Hex.FromOffset(column, row);
             field.AddBridge(new BattlefieldBridge("Urban overpass", 5, 2,
                 new[] { At(7, 6), At(8, 6), At(9, 6) },
-                new BridgeAccess(At(7, 6), At(6, 6)), new BridgeAccess(At(9, 6), At(10, 6))));
+                new BridgeAccess(At(7, 6), At(6, 7)), new BridgeAccess(At(9, 6), At(10, 7))));
             field.AddBridge(new BattlefieldBridge("Building skybridge", 6, 4,
                 new[] { At(10, 9), At(11, 9) },
-                new BridgeAccess(At(10, 9), At(9, 9), roof: true), new BridgeAccess(At(11, 9), At(12, 10), roof: true)));
+                new BridgeAccess(At(10, 9), At(9, 8), roof: true), new BridgeAccess(At(11, 9), At(12, 10), roof: true)));
         }
 
         internal static Color32 DepthColor(int inches)
@@ -110,16 +110,22 @@ namespace AlphaStrike.Battlefield
             foreach (var bridge in map.Bridges)
             foreach (var hex in bridge.Footprint)
             {
+                (int Side, int Rise)? ramp = null;
+                foreach (var access in bridge.Accesses)
+                    if (access.Deck.Equals(hex))
+                    {
+                        var tile = map[access.Approach];
+                        int level = access.Roof ? tile.Elevation + tile.BuildingHeight : tile.SurfaceElevation;
+                        ramp = (SideTo(hex, access.Approach), level - bridge.DeckLevel);
+                    }
                 var renderer = CreateStreetRenderer($"{bridge.Name} {hex.ToOffset()}", hex, bridge.DeckLevel,
-                    BridgeStreetPorts(map, bridge, hex), deck: true);
+                    BridgeStreetPorts(map, bridge, hex), deck: true, ramp: ramp);
                 var deck = renderer.gameObject;
                 deck.layer = TerrainLayer;
                 var collider = deck.AddComponent<MeshCollider>();
                 collider.sharedMesh = deck.GetComponent<MeshFilter>().sharedMesh;
                 bridgeColliders.Add(collider);
                 bridgeVolumes.Add(hex, renderer);
-                foreach (var access in bridge.Accesses)
-                    if (access.Deck.Equals(hex)) CreateApproachRiser(deck.transform, bridge, access);
                 bounds.Encapsulate(renderer.bounds);
             }
         }
@@ -142,6 +148,9 @@ namespace AlphaStrike.Battlefield
                         renderer.SetPropertyBlock(urbanTint);
                     }
                 }
+            if (bridge.Collapsed)
+                foreach (var access in bridge.Accesses)
+                    if (approachRenderers.TryGetValue(access.Approach, out var ramp)) ramp.gameObject.SetActive(false);
             if (bridge.Collapsed)
                 foreach (var piece in units.Visuals)
                     if (!piece.State.OnBridgeDeck && !piece.State.Airborne && piece.State.Carrier == null &&

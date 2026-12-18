@@ -33,7 +33,7 @@ namespace AlphaStrike.Battlefield
             Place(roster, Outside, Team.Enemy);
             turn.RollInitiative();
             var plan = roster.BeginMovement(mech);
-            Assert.That(plan.LockWaypoint(Door), Is.True);
+            Assert.That(plan.SetBuildingEntry(true) && plan.LockWaypoint(Door), Is.True);
             Assert.That(plan.LockedCost, Is.EqualTo(5));
             Assert.That(plan.LockDestination() && plan.Confirm(HexDirection.North), Is.True);
             Assert.That(building.Cf, Is.EqualTo(11));
@@ -46,10 +46,46 @@ namespace AlphaStrike.Battlefield
             Place(infRoster, Outside, Team.Enemy);
             infTurn.RollInitiative();
             var infantryMove = infRoster.BeginMovement(infantry);
-            Assert.That(infantryMove.LockWaypoint(Door), Is.True);
+            Assert.That(infantryMove.SetBuildingEntry(true) && infantryMove.LockWaypoint(Door), Is.True);
             Assert.That(infantryMove.LockedCost, Is.EqualTo(2));
             Assert.That(infantryMove.LockDestination() && infantryMove.Confirm(HexDirection.North), Is.True);
             Assert.That(infBuilding.Cf, Is.EqualTo(12));
+        }
+
+        [Test]
+        public void JumpSelectsTheRoofAndRejectsHeightsAboveJumpAllowance()
+        {
+            var (map, roster, turn) = Battle();
+            Add(map, BuildingKind.Heavy, 3, Door);
+            Add(map, BuildingKind.Heavy, 13, Annex);
+            var armor = Place(roster, Home, Team.Allied, UnitKind.BattleArmor);
+            Place(roster, Outside, Team.Enemy);
+            turn.RollInitiative();
+            var plan = roster.BeginMovement(armor, MovementMode.Jump);
+            Assert.That(plan.IsReachable(Annex), Is.False);
+            Assert.That(plan.PreviewBuildingLevel(Door), Is.EqualTo(3));
+            Assert.That(plan.LockWaypoint(Door) && plan.LockDestination() && plan.Confirm(HexDirection.North), Is.True);
+            Assert.That(armor.BuildingPosition, Is.EqualTo(BuildingPosition.Roof));
+        }
+
+        [Test]
+        public void UnloadUsesBuildingExitCostAndSpendsNormalMovement()
+        {
+            var (map, roster, turn) = Battle();
+            var building = Add(map, BuildingKind.Heavy, 3, Home, Door);
+            var mech = Place(roster, Home, Team.Allied);
+            Place(roster, Hex.FromOffset(15, 16), Team.Enemy);
+            turn.RollInitiative();
+            var plan = roster.BeginMovement(mech);
+            Assert.That(plan.SetBuildingEntry(false), Is.True);
+            Assert.That(plan.IsReachable(Door), Is.False);
+            var outside = Home.Neighbor(HexDirection.South);
+            Assert.That(plan.LockWaypoint(outside), Is.True);
+            Assert.That(plan.LockedCost, Is.EqualTo(5));
+            Assert.That(plan.LockDestination() && plan.Confirm(HexDirection.South), Is.True);
+            Assert.That(mech.BuildingPosition, Is.EqualTo(BuildingPosition.Ground));
+            Assert.That(mech.Carrier, Is.Null);
+            Assert.That(building.Cf, Is.EqualTo(11));
         }
 
         [Test]
@@ -108,7 +144,6 @@ namespace AlphaStrike.Battlefield
             var attacker = Place(roster, Outside, Team.Enemy, facing: HexDirection.South);
             turn.RollInitiative();
             var plan = roster.BeginMovement(armor);
-            Assert.That(plan.SetBuildingLevel(int.MaxValue), Is.True);
             Assert.That(plan.PreviewBuildingLevel(Door), Is.EqualTo(2));
             Assert.That(plan.LockWaypoint(Door) && plan.LockDestination() && plan.Confirm(HexDirection.North), Is.True);
             Assert.That(armor.BuildingPosition, Is.EqualTo(BuildingPosition.Roof));
@@ -133,7 +168,6 @@ namespace AlphaStrike.Battlefield
             var defender = Place(roster, Annex, Team.Enemy);
             turn.RollInitiative();
             var plan = roster.BeginMovement(climber);
-            Assert.That(plan.SetBuildingLevel(int.MaxValue), Is.True);
             Assert.That(plan.LockWaypoint(Door) && plan.LockDestination() && plan.Confirm(HexDirection.North), Is.True);
             Assert.That(building.Collapsed, Is.True);
             Assert.That(climber.Readout.Armor, Is.EqualTo(7));
@@ -142,7 +176,7 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
-        public void WallIsBlockedAndStandardPhysicalAttackCanBreachIt()
+        public void WallBlocksInteriorEntryButCanBeClimbedOrBreached()
         {
             var (map, roster, turn) = Battle();
             var wall = new BattlefieldBuilding("Wall", BuildingKind.Light, 1, new[] { Door }, 2, wall: true);
@@ -150,7 +184,10 @@ namespace AlphaStrike.Battlefield
             var attacker = Place(roster, Home, Team.Allied);
             var other = Place(roster, Outside, Team.Enemy);
             turn.RollInitiative();
-            Assert.That(roster.BeginMovement(attacker).IsReachable(Door), Is.False);
+            var move = roster.BeginMovement(attacker);
+            Assert.That(move.CanChooseBuildingEntry(true), Is.False);
+            Assert.That(move.PreviewBuildingLevel(Door), Is.EqualTo(1));
+            Assert.That(move.LockWaypoint(Door) && move.LockedCost == 6, Is.True);
             turn.Hold(attacker);
             turn.Hold(other);
             Assert.That(turn.PreviewBuildingMelee(attacker, Door, out var melee), Is.True);
