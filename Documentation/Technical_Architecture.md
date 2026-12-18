@@ -80,3 +80,7 @@ The offline MekBay import and simulation adapter are defined in [Unit_Database.m
 ## Phase 3E pilot assignments
 
 Army slots own immutable `BattlePilot` assignments keyed by pilot GUID. The assignment carries identity, Skill, SPA and stable portrait layer, variant and palette IDs. With each valid edit the draft replaces the pilot and projects its combat training into a separate battle definition. Deployment captures both in the same snapshot, with force-level command offices and selections tracked separately. `UnitRoster.TryPlace` checks that pilot Skill and training agree with the projected profile before accepting the assignment. The presentation resolves portrait IDs through the data-driven manifest and shares sprite resources across views. The simulation carries no Unity sprites, colors or random identity generator.
+
+## Phase 3F army persistence
+
+`ArmyFile` is the versioned data contract shared by the Army Builder and the local library. `ArmyLibrary` owns JSON, path handling and disk revisions. `ArmyDraft.FromFile` projects current catalog statistics and validation separately. A retained record can have a display label, pilot and loadout even when it has no playable definition. The battle path still accepts only validated snapshots. Saves contain roster configuration and refer to catalog variants by stable ID. Runtime state and catalog statistics stay in their existing systems.

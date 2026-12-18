@@ -30,6 +30,7 @@ namespace AlphaStrike.Battlefield
         private ArmyOfficer officer;
         private int selectedSkill;
         private PortraitLayerChoice[] parts;
+        private bool portraitEdited;
         private float width, height, touch;
 
         internal bool IsOpen => root.gameObject.activeSelf;
@@ -82,12 +83,13 @@ namespace AlphaStrike.Battlefield
             name.SetTextWithoutNotify(pilot.Name);
             callsign.SetTextWithoutNotify(pilot.Callsign);
             parts = catalog.Normalize(pilot.Portrait);
+            portraitEdited = false;
             abilities.Clear();
             abilities.AddRange(pilot.Abilities);
             commands.Clear();
             commands.UnionWith(draft.Commands);
             officer = slot.Officer;
-            heading.text = "Edit pilot · " + slot.Definition.DisplayName;
+            heading.text = "Edit pilot · " + slot.DisplayName;
             warning.text = "";
             content.anchoredPosition = Vector2.zero;
             root.SetAsLastSibling();
@@ -154,7 +156,8 @@ namespace AlphaStrike.Battlefield
         {
             try
             {
-                var pilot = new BattlePilot(slot.Pilot.Id, name.text, callsign.text, selectedSkill, abilities, parts);
+                var pilot = new BattlePilot(slot.Pilot.Id, name.text, callsign.text, selectedSkill, abilities,
+                    portraitEdited || slot.Pilot.Portrait.Count == 0 ? parts : slot.Pilot.Portrait);
                 warning.text = draft.ApplyPilot(slot, pilot, officer,
                     officer == ArmyOfficer.Commander ? commands.ToArray() : null, rules()) ?? "";
                 if (warning.text.Length == 0) Close();
@@ -176,11 +179,12 @@ namespace AlphaStrike.Battlefield
             name.SetTextWithoutNotify(identity.Name);
             callsign.SetTextWithoutNotify(identity.Callsign);
             parts = catalog.Normalize(null, random);
+            portraitEdited = true;
             Refresh();
         }
 
         private void PickSkill() => Pick("Skill", Enumerable.Range(0, 8).Select(value =>
-            (value.ToString(), $"Skill {value} · {CombatPointValue.Adjust(slot.Definition.Profile.Pv, value)} PV")),
+            (value.ToString(), $"Skill {value} · {AdjustedPv(value)}")),
             selectedSkill.ToString(), key => selectedSkill = int.Parse(key));
 
         private static string Family(string name) => name.Split(" (", StringSplitOptions.None)[0];
@@ -189,7 +193,7 @@ namespace AlphaStrike.Battlefield
         {
             var options = new List<(string Key, string Label)>();
             foreach (var tag in abilities) options.Add(("-" + tag.Code, "Remove · " + tag.Code));
-            if (rules().Pilots)
+            if (rules().Pilots && slot.Definition != null)
                 foreach (var ability in PilotRules.SupportedAbilities.OrderBy(value => value, StringComparer.Ordinal))
                 {
                     bool charges = ability is "Lucky" or "Float Like a Butterfly";
@@ -235,9 +239,12 @@ namespace AlphaStrike.Battlefield
 
         private PortraitLayerChoice Part(PortraitCatalog.Layer layer) => Array.Find(parts, part => part.LayerId == layer.id);
 
-        private void SetPart(PortraitCatalog.Layer layer, string part, string color) =>
+        private void SetPart(PortraitCatalog.Layer layer, string part, string color)
+        {
             parts = catalog.Normalize(parts.Where(choice => choice.LayerId != layer.id)
                 .Append(new PortraitLayerChoice(layer.id, part, color)).ToArray());
+            portraitEdited = true;
+        }
 
         private void Pick(string heading, IEnumerable<(string Key, string Label)> options, string current, Action<string> selected)
         {
@@ -266,16 +273,18 @@ namespace AlphaStrike.Battlefield
             int totalSkill = draft.Slots.Sum(item => item.Skill) - slot.Skill + selectedSkill;
             int allowance = BattleTurn.CommandSlots(totalSkill, draft.Slots.Count, commands.Count == 1 ? commands.First() : null);
             int spent = abilities.Sum(tag => PilotRules.TrainingCost(tag.Code));
-            SetCaption(skill, $"Skill {selectedSkill} · {CombatPointValue.Adjust(slot.Definition.Profile.Pv, selectedSkill)} PV");
+            SetCaption(skill, $"Skill {selectedSkill} · {AdjustedPv(selectedSkill)}");
             SetCaption(spa, $"SPA · {spent}/{points} points");
             SetCaption(role, "Officer · " + officer);
             SetCaption(command, officer == ArmyOfficer.Commander ? $"Command abilities · {commands.Count}/{allowance}" : "Command abilities");
-            spa.interactable = rules().Pilots || abilities.Count > 0;
+            spa.interactable = rules().Pilots && slot.Definition != null || abilities.Count > 0;
             command.interactable = officer == ArmyOfficer.Commander && (rules().Commands || commands.Count > 0);
-            training.text = $"Base PV {slot.Definition.Profile.Pv} · SPA {abilities.Count}/{maxAbilities} · {spent}/{points} points";
+            training.text = $"Base PV {slot.Definition?.Profile.Pv.ToString() ?? "unavailable"} · SPA {abilities.Count}/{maxAbilities} · {spent}/{points} points";
             if (abilities.Count > 0) training.text += "\n" + string.Join(", ", abilities.Select(tag => tag.Code));
             if (commands.Count > 0 && officer == ArmyOfficer.Commander)
                 training.text += "\n" + string.Join(", ", commands.OrderBy(value => value).Select(value => ArmyBuilderView.Readable(value.ToString())));
+            if (!portraitEdited && slot.Pilot.Portrait.Count > 0 && !parts.SequenceEqual(slot.Pilot.Portrait))
+                training.text += "\nUnavailable portrait parts use a preview fallback. Portrait edits replace them.";
             foreach (var row in layerRows)
             {
                 var part = Part(row.Layer);
@@ -286,6 +295,9 @@ namespace AlphaStrike.Battlefield
                 row.Color.interactable = variant != null && (variant.tile >= 0 || !string.IsNullOrEmpty(variant.sprite));
             }
         }
+
+        private string AdjustedPv(int rating) => slot.Definition != null
+            ? $"{CombatPointValue.Adjust(slot.Definition.Profile.Pv, rating)} PV" : "PV unavailable";
 
         private void Put(Button button, float x, float y, float w) =>
             HudWidgets.Place((RectTransform)button.transform, x, y, w, touch);

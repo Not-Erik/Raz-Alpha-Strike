@@ -754,6 +754,29 @@ namespace AlphaStrike.Battlefield
             return preview.WithAmmunitionTolerance(tolerance);
         }
 
+        public static bool CanEquipAmmunition(UnitProfile profile, SpecialMunitions ammunition)
+        {
+            if (ammunition == SpecialMunitions.None) return true;
+            if (profile == null || profile.IsInfantry) return false;
+            for (var mode = WeaponMode.Precision; mode <= WeaponMode.SwarmILrm; mode++)
+            {
+                if (AlternateAmmunition.Type(mode) != ammunition) continue;
+                string code = mode switch
+                {
+                    WeaponMode.Tracer => "AC",
+                    WeaponMode.SwarmWeapons or WeaponMode.SwarmIWeapons => "LRM",
+                    _ => WeaponCode(mode)
+                };
+                if (code == null || !profile.HasRatedAbility(code)) continue;
+                if (mode == WeaponMode.SemiGuidedIndirect && !profile.HasRatedAbility("LRM")) continue;
+                if (mode is WeaponMode.LrmDeadFire or WeaponMode.SrmDeadFire &&
+                    !profile.RangeAbility(code, WeaponRange.Medium).Present && !profile.RangeAbility(code, WeaponRange.Long).Present)
+                    continue;
+                return true;
+            }
+            return false;
+        }
+
         private static string WeaponCode(WeaponMode mode) => mode switch
         {
             WeaponMode.Indirect or WeaponMode.SemiGuidedIndirect => "IF",

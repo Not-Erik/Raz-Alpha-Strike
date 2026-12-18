@@ -296,6 +296,12 @@ Added an in-game browser for the private MekBay catalog. Chassis groups, recycle
 
 Added transient Allied and Enemy rosters using the existing browser. Historical and sandbox checks, official Skill-adjusted Combat PV, separate pilot/command/BSP budgets, optional roster organization and pre-initiative support reservation all feed the existing battle setup. Added roster editing, deployment and rule-boundary tests. Pilot identity editing and roster persistence remain deferred.
 
+Phase 3D follow-up: Sandbox can retain a per-side PV target and display its overage while permitting deployment. Historical play and sandbox with an enforced cap still block an over-budget launch. Catalog compatibility checks also apply when the target is advisory.
+
 ## 2026-12-18 - Phase 3E pilot customization
 
 Added session-only pilot identities, callsigns, original modular placeholder portraits, random identity and appearance, and validated Skill, SPA and command editing in the Army Builder. Tactical cards and expanded details show the assigned pilot and portrait. Battle snapshots preserve pilot customization across restart. Printed unit profiles, campaign progression and persistent army files are outside this change.
+
+## 2026-12-18 - Phase 3F army persistence
+
+Added named army saves, load, rename, duplicate, recoverable delete and JSON exchange. Stable roster entry and pilot IDs survive round trips. Current catalog repricing, eligibility and battle settings are reapplied to loaded forces, retaining blocked rows with their configuration. Army Builder equips supported weapon and artillery ammunition before deployment. The existing sandbox planning-target setting round-trips with other army restrictions.

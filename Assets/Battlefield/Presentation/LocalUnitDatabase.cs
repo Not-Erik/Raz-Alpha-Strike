@@ -187,7 +187,8 @@ namespace AlphaStrike.Battlefield
                 System.Globalization.CultureInfo.InvariantCulture, out _);
 
         public bool TryCreateDefinition(string id, int skill, out UnitDefinition definition, out string reason,
-            string network = null, bool applyCutoff = true, AbilityTag[] spa = null)
+            string network = null, bool applyCutoff = true, AbilityTag[] spa = null,
+            SpecialMunitions munitions = SpecialMunitions.None, ArtilleryAmmo artillery = ArtilleryAmmo.Standard)
         {
             definition = null;
             if (skill < 0 || skill > 7) throw new ArgumentOutOfRangeException(nameof(skill));
@@ -216,7 +217,8 @@ namespace AlphaStrike.Battlefield
                 card.dmg.dmgS, card.dmg.dmgM, card.dmg.dmgL, card.OV.Value, card.Arm.Value, card.Str.Value, abilities, spa, motive);
             var displayName = string.IsNullOrEmpty(variant.metadata.model)
                 ? variant.metadata.chassis : $"{variant.metadata.chassis} {variant.metadata.model}";
-            definition = new UnitDefinition(id, displayName, ground, unit, jumpMove: jump, network: network, swimMove: swim);
+            definition = new UnitDefinition(id, displayName, ground, unit, jumpMove: jump, network: network, swimMove: swim,
+                munitions: munitions, artilleryAmmunition: artillery);
             reason = null;
             return true;
         }

@@ -299,6 +299,16 @@ namespace AlphaStrike.Battlefield
             draft.Budget = 89;
             Assert.That(draft.TotalPv, Is.EqualTo(90));
             Assert.That(draft.Blocks(rules), Has.Some.Contains("Over the PV limit by 1"));
+            draft.AllowSandboxPvOverage = true;
+            Assert.That(draft.PvOverage, Is.EqualTo(1));
+            Assert.That(draft.Blocks(rules), Is.Empty);
+            Assert.That(draft.TryAdd("blocked", out _), Is.Not.Null);
+            Assert.That(draft.TryReplace(duplicate, "blocked"), Is.Not.Null);
+            draft.Historical = true;
+            Assert.That(draft.PvLimitWaived, Is.False);
+            Assert.That(draft.Blocks(rules), Has.Some.Contains("Over the PV limit by 1"));
+            Assert.That(draft.Blocks(rules), Has.Some.Contains("Past configured introduction year"));
+            draft.Historical = false;
             draft.Budget = 90;
             Assert.That(draft.Blocks(rules), Is.Empty);
             var frozen = draft.Snapshot();

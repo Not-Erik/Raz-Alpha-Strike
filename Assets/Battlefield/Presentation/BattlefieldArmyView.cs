@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace AlphaStrike.Battlefield
 {
@@ -9,7 +9,7 @@ namespace AlphaStrike.Battlefield
 
         private ArmySetupRules CurrentArmyRules() => new(nextPilotAbilities,
             nextOptionalRules.HasFlag(OptionalBattleRules.SpecialCommand), nextBspEnabled,
-            nextOptionalRules.HasFlag(OptionalBattleRules.Minefields));
+            nextOptionalRules.HasFlag(OptionalBattleRules.Minefields), nextAlternateAmmunition);
 
         private bool StartArmyBattle(ArmyBattleSetup setup)
         {

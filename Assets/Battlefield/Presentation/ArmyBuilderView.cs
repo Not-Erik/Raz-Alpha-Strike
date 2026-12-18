@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using TMPro;
 using UnityEngine;
@@ -18,19 +19,24 @@ namespace AlphaStrike.Battlefield
         private readonly Func<ArmyBattleSetup, bool> start;
         private readonly Action back;
         private readonly ArmyDraft[] drafts;
+        private readonly ArmyLibrary library;
+        private readonly ArmyLibraryView libraryView;
+        private readonly ArmyLibrary.Entry?[] libraryEntries = new ArmyLibrary.Entry?[2];
+        private readonly Guid[] armyIds = { Guid.NewGuid(), Guid.NewGuid() };
+        private readonly string[] armyNames = { "Allied draft", "Enemy draft" };
         private readonly ArmySlot[] selection = new ArmySlot[2];
         private readonly RectTransform parent, root, header, rosterPanel, settingsPanel, settingsContent, reviewPanel, reviewContent;
         private readonly ScrollRect settingsScroll, reviewScroll;
         private readonly BrowserList roster;
         private readonly HudText title, totals, warnings, unitInfo, supportInfo, commandInfo, allowanceInfo;
         private readonly Button close, launch, allied, enemy, add, replace, duplicate, remove, up, down;
-        private readonly Button forceTab, unitTab, supportTab, mode, faction, organization, command;
+        private readonly Button forceTab, unitTab, supportTab, mode, budgetPolicy, faction, organization, command;
         private readonly Button supportAllowance, reserveSupport, refundSupport;
         private readonly TMP_InputField year, budget;
         private readonly List<(RectTransform Rect, Page Page, int Lines)> settingRows = new();
         private readonly PilotEditorView pilotEditor;
         private readonly PilotPortraitView pilotPortrait;
-        private readonly Button editPilot;
+        private readonly Button editPilot, openLibrary, weaponAmmo, artilleryAmmo, resetAmmo;
         private UnitBrowser picker;
         private RectTransform popup;
         private Team active;
@@ -44,7 +50,7 @@ namespace AlphaStrike.Battlefield
         internal bool IsOpen => root.gameObject.activeSelf || picker?.IsOpen == true;
 
         internal ArmyBuilderView(RectTransform parent, LocalUnitDatabase catalog, Func<ArmySetupRules> rules,
-            Func<ArmyBattleSetup, bool> start, Action back)
+            Func<ArmyBattleSetup, bool> start, Action back, ArmyLibrary armyLibrary = null)
         {
             this.parent = parent;
             this.catalog = catalog;
@@ -52,10 +58,15 @@ namespace AlphaStrike.Battlefield
             this.start = start;
             this.back = back;
             drafts = new[] { new ArmyDraft(catalog), new ArmyDraft(catalog) };
+            library = armyLibrary ?? new ArmyLibrary(Path.Combine(Application.persistentDataPath, "Armies"));
             root = Panel(parent, "Army Builder view", HudWidgets.Background);
             HudWidgets.Fill(root);
             header = Panel(root, "Army Builder title bar", HudWidgets.Title);
             title = HudWidgets.Label(header, "Title", "Army Builder", 23);
+            title.richText = false;
+            title.textWrappingMode = TextWrappingModes.NoWrap;
+            title.overflowMode = TextOverflowModes.Ellipsis;
+            openLibrary = HudWidgets.Button(header, "Open army library", "Army library", OpenLibrary);
             close = HudWidgets.Button(header, "Close Army Builder", "Back", Close);
             launch = HudWidgets.Button(header, "Start army battle", "Start battle", Launch, HudWidgets.Amber);
             allied = HudWidgets.Button(root, "Edit Allied army", "Allied", () => SwitchSide(Team.Allied));
@@ -81,7 +92,13 @@ namespace AlphaStrike.Battlefield
             budget = Field(Page.Force, "PV budget", ReadBudget);
             mode = Setting(Page.Force, "Selection mode", "Historical", () =>
             {
-                foreach (var draft in drafts) draft.Historical = !draft.Historical;
+                Draft.Historical = !Draft.Historical;
+                Changed();
+            });
+            budgetPolicy = Setting(Page.Force, "Sandbox PV limit", "PV limit · enforced", () =>
+            {
+                if (Draft.Historical || !Draft.Budget.HasValue) return;
+                Draft.AllowSandboxPvOverage = !Draft.AllowSandboxPvOverage;
                 Changed();
             });
             faction = Setting(Page.Force, "Army faction", "Choose faction", PickFaction);
@@ -94,6 +111,10 @@ namespace AlphaStrike.Battlefield
             pilotPortrait = new PilotPortraitView(unitInfo.transform);
             HudWidgets.Anchor(pilotPortrait.Root, 1, 1);
             HudWidgets.Place(pilotPortrait.Root, -4, 0, 82, 82);
+            weaponAmmo = Setting(Page.Unit, "Equip weapon ammunition", "Weapon ammunition", () => PickLoadout(false));
+            artilleryAmmo = Setting(Page.Unit, "Equip artillery ammunition", "Artillery ammunition", () => PickLoadout(true));
+            resetAmmo = Setting(Page.Unit, "Reset unit ammunition", "Clear alternate ammunition", () =>
+                Changed(Draft.SetLoadout(Selected, SpecialMunitions.None, ArtilleryAmmo.Standard, rules())));
             supportAllowance = Setting(Page.Support, "BSP allowance", "BSP allowance", PickSupportBudget);
             allowanceInfo = Paragraph(Page.Support, "BSP totals", 1);
             reserveSupport = Setting(Page.Support, "Reserve support", "Reserve support", () => PickSupport(true));
@@ -107,6 +128,8 @@ namespace AlphaStrike.Battlefield
             warnings.textWrappingMode = TextWrappingModes.Normal;
             warnings.rectTransform.anchorMax = new Vector2(1, 1);
             pilotEditor = new PilotEditorView(root, rules, Changed);
+            libraryView = new ArmyLibraryView(root, library, () => armyNames[(int)active],
+                SaveDraft, NewDraft, LoadDraft, LibraryEntryChanged);
             root.gameObject.SetActive(false);
         }
 
@@ -131,7 +154,8 @@ namespace AlphaStrike.Battlefield
             float reviewHeight = Mathf.Min(108, height * .17f);
             float body = Mathf.Max(110, height - contentTop - reviewHeight - gutter - 8);
             HudWidgets.Place(header, gutter, gutter, full, head);
-            HudWidgets.Place(title.rectTransform, 12, 0, full - 250, head);
+            HudWidgets.Place(title.rectTransform, 12, 0, Mathf.Max(25, full - 356), head);
+            Put(openLibrary, full - 342, 5, 110);
             Put(close, full - 92, 5, 84);
             Put(launch, full - 225, 5, 125);
             float tabsY = gutter + head + 6;
@@ -159,11 +183,16 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Fill((RectTransform)reviewScroll.transform, 8);
             LayoutWarnings();
             pilotEditor.Layout(w, h, touch);
+            libraryView.Layout(w, h, touch);
         }
 
         internal void Tick(bool escape)
         {
-            if (pilotEditor.IsOpen)
+            if (libraryView.IsOpen)
+            {
+                if (escape) libraryView.Back();
+            }
+            else if (pilotEditor.IsOpen)
             {
                 if (escape) pilotEditor.Back();
             }
@@ -214,7 +243,7 @@ namespace AlphaStrike.Battlefield
         private void ReadYear(string input)
         {
             invalidYear = !TryNumber(input, out int parsed) || parsed <= 0;
-            if (!invalidYear) foreach (var draft in drafts) draft.Year = parsed;
+            if (!invalidYear) Draft.Year = parsed;
             Changed();
         }
 
@@ -300,6 +329,100 @@ namespace AlphaStrike.Battlefield
             Changed();
         }
 
+        private void OpenLibrary()
+        {
+            ClosePopup();
+            SetNoFocus();
+            libraryView.Open(width, height, touch);
+        }
+
+        private void SaveDraft(string name)
+        {
+            if (invalidBudget || invalidYear)
+                throw new InvalidDataException("Correct the year and PV fields before saving this draft.");
+            int side = (int)active;
+            var file = Draft.ToFile(armyIds[side], name);
+            var saved = library.Save(file, libraryEntries[side]?.Revision);
+            libraryEntries[side] = saved;
+            armyNames[side] = saved.Name;
+            Changed();
+            libraryView.RefreshAfterSave(saved);
+        }
+
+        private void NewDraft(string name)
+        {
+            name = ArmyFile.CheckedName(name);
+            SetDraft(new ArmyDraft(catalog), Guid.NewGuid(), name, null);
+            libraryView.FinishNewDraft();
+        }
+
+        private void LoadDraft(ArmyLibrary.Entry entry, ArmyFile file) =>
+            SetDraft(ArmyDraft.FromFile(catalog, file), entry.Id, entry.Name, entry);
+
+        private void SetDraft(ArmyDraft draft, Guid id, string name, ArmyLibrary.Entry? entry)
+        {
+            int side = (int)active;
+            drafts[side] = draft;
+            libraryEntries[side] = entry;
+            armyIds[side] = id;
+            armyNames[side] = name;
+            Selected = null;
+            page = Page.Force;
+            settingsContent.anchoredPosition = Vector2.zero;
+            SyncFields();
+            feedback = null;
+            Refresh(true);
+        }
+
+        private void LibraryEntryChanged(ArmyLibrary.Entry before, ArmyLibrary.Entry? after)
+        {
+            for (int side = 0; side < drafts.Length; side++)
+            {
+                if (libraryEntries[side] is not { } attached || attached.Id != before.Id) continue;
+                if (after is { } renamed)
+                {
+                    if (attached.Revision != before.Revision) continue;
+                    libraryEntries[side] = renamed;
+                    armyNames[side] = renamed.Name;
+                }
+                else
+                {
+                    libraryEntries[side] = null;
+                    armyIds[side] = Guid.NewGuid();
+                }
+            }
+            Changed();
+        }
+
+        private void PickLoadout(bool artillery)
+        {
+            var slot = Selected;
+            if (slot?.Definition == null) return;
+            if (artillery)
+                Pick("Artillery ammunition", Enum.GetValues(typeof(ArtilleryAmmo)).Cast<ArtilleryAmmo>()
+                    .Where(value => value == ArtilleryAmmo.Standard || !slot.Definition.Profile.IsInfantry &&
+                        slot.Definition.Artillery.Any(gun => gun.SupportsAmmunition(value)))
+                    .Select(value => (value.ToString(), Readable(value.ToString()))), slot.Artillery.ToString(),
+                    key => Changed(Draft.SetLoadout(slot, slot.Munitions, Enum.Parse<ArtilleryAmmo>(key), rules())));
+            else
+                Pick("Weapon ammunition", Enum.GetValues(typeof(SpecialMunitions)).Cast<SpecialMunitions>()
+                    .Where(value => CombatGeometry.CanEquipAmmunition(slot.Definition.Profile, value))
+                    .Select(value => (value.ToString(), Readable(value.ToString()))), slot.Munitions.ToString(),
+                    key => Changed(Draft.SetLoadout(slot, Enum.Parse<SpecialMunitions>(key), slot.Artillery, rules())));
+        }
+
+        private string MatchBlock()
+        {
+            if (drafts.Any(draft => draft.Slots.Count == 0)) return null;
+            if (drafts[0].Historical != drafts[1].Historical)
+                return "Both sides must use the same selection mode for deployment.";
+            if (drafts[0].Historical && drafts[0].Year != drafts[1].Year)
+                return "Both historical armies must use the same battle year.";
+            return drafts[0].Slots.Select(slot => slot.Pilot.Id).Intersect(drafts[1].Slots.Select(slot => slot.Pilot.Id)).Any() ||
+                drafts[0].Slots.Select(slot => slot.Id).Intersect(drafts[1].Slots.Select(slot => slot.Id)).Any()
+                ? "Both sides contain the same saved unit or pilot ID. Duplicate a saved army for the opposing side." : null;
+        }
+
         private void OpenPilot()
         {
             if (Selected == null) return;
@@ -364,7 +487,7 @@ namespace AlphaStrike.Battlefield
         private void Launch()
         {
             if (invalidBudget || invalidYear && Draft.Historical ||
-                drafts.Any(draft => draft.Blocks(rules()).Any()))
+                MatchBlock() != null || drafts.Any(draft => draft.Blocks(rules()).Any()))
             {
                 Changed("Resolve the force validation issues before starting.");
                 return;
@@ -387,17 +510,29 @@ namespace AlphaStrike.Battlefield
         private void Refresh(bool resetRoster)
         {
             var config = rules();
+            title.text = "Army Builder · " + armyNames[(int)active];
             long pv = Draft.TotalPv;
-            string budgetStatus = Draft.Budget is int cap ? $" / {cap} PV · {cap - pv} remaining" : " PV · unlimited";
+            string budgetStatus = " PV · unlimited";
+            if (Draft.Budget is int cap)
+            {
+                long remaining = cap - pv;
+                string balance = remaining < 0 ? $"{-remaining} over" : $"{remaining} remaining";
+                budgetStatus = Draft.PvLimitWaived ? $" / {cap} PV target · {balance}" : $" / {cap} PV · {balance}";
+            }
             int count = Draft.Slots.Count;
             string unitLabel = count == 1 ? "unit" : "units";
-            totals.text = $"{count} {unitLabel} · {pv}{budgetStatus} · {Draft.SupportBudget - Draft.SpentBsp:0.#} BSP remaining";
+            string pvSummary = Draft.HasUnpricedUnits ? $"{pv} known PV · total unavailable" : $"{pv}{budgetStatus}";
+            totals.text = $"{count} {unitLabel} · {pvSummary} · {Draft.SupportBudget - Draft.SpentBsp:0.#} BSP remaining";
             Accent(allied, active == Team.Allied);
             Accent(enemy, active == Team.Enemy);
             Accent(forceTab, page == Page.Force);
             Accent(unitTab, page == Page.Unit);
             Accent(supportTab, page == Page.Support);
             Caption(mode, Draft.Historical ? "Selection · historical" : "Selection · unrestricted sandbox");
+            Caption(budgetPolicy, !Draft.Budget.HasValue ? "PV limit · unlimited" :
+                Draft.PvLimitWaived ? "PV limit · planning target" : "PV limit · enforced");
+            budgetPolicy.interactable = !Draft.Historical && Draft.Budget.HasValue;
+            Accent(budgetPolicy, Draft.PvLimitWaived && Draft.Budget.HasValue);
             Caption(faction, "Faction · " + FactionName(Draft));
             Caption(organization, "Organization · " + OrganizationName(Draft.Organization));
             Caption(supportAllowance, $"BSP allowance · {Draft.SupportBudget}");
@@ -410,11 +545,18 @@ namespace AlphaStrike.Battlefield
             var chosen = Selected;
             string training = chosen == null ? "" : string.Join(", ", chosen.Training.Select(ability => ability.Code));
             unitInfo.text = chosen == null ? "Select a roster entry." :
-                $"{LocalUnitDatabase.Safe(chosen.Definition.DisplayName)}\nBase {chosen.Definition.Profile.Pv} · Skill {chosen.Skill} · Combat PV {chosen.Pv}" +
+                $"{LocalUnitDatabase.Safe(chosen.DisplayName)}\n" +
+                (chosen.Definition == null ? $"Skill {chosen.Skill} · Combat PV unavailable" :
+                    $"Base {chosen.Definition.Profile.Pv} · Skill {chosen.Skill} · Combat PV {chosen.Pv}") +
                 "\n" + LocalUnitDatabase.Safe(string.IsNullOrEmpty(chosen.Pilot.DisplayName) ? "Unnamed pilot" : chosen.Pilot.DisplayName) +
-                $"\nSPA {chosen.Definition.Profile.PilotTraining.Cost} / {PilotRules.TrainingLimits(chosen.Skill).Points} points" +
+                $"\nSPA {chosen.Training.Sum(tag => PilotRules.TrainingCost(tag.Code))} / {PilotRules.TrainingLimits(chosen.Skill).Points} points" +
                 (training.Length == 0 ? "" : " · " + LocalUnitDatabase.Safe(training));
             editPilot.interactable = chosen != null;
+            Caption(weaponAmmo, "Weapon ammunition · " + (chosen == null ? "—" : Readable(chosen.Munitions.ToString())));
+            Caption(artilleryAmmo, "Artillery ammunition · " + (chosen == null ? "—" : Readable(chosen.Artillery.ToString())));
+            weaponAmmo.interactable = config.Ammunition && chosen?.Definition != null;
+            artilleryAmmo.interactable = config.Ammunition && chosen?.Definition?.Artillery.Count > 0;
+            resetAmmo.interactable = chosen != null && (chosen.Munitions != SpecialMunitions.None || chosen.Artillery != ArtilleryAmmo.Standard);
             pilotPortrait.Root.gameObject.SetActive(chosen != null);
             pilotPortrait.Bind(chosen?.Pilot.Portrait);
             unitInfo.margin = new Vector4(0, 0, chosen == null ? 0 : 90, 0);
@@ -433,14 +575,21 @@ namespace AlphaStrike.Battlefield
             if (supportInfo.text.Length == 0) supportInfo.text = "No support reserved.";
 
             var issues = drafts.SelectMany((draft, i) => draft.Blocks(config).Select(issue => (i == 0 ? "Allied" : "Enemy") + " · " + issue)).ToList();
+            if (MatchBlock() is string shared) issues.Add(shared);
             if (invalidBudget) issues.Insert(0, "Enter a nonnegative whole-number PV limit or leave it empty.");
             if (invalidYear && Draft.Historical) issues.Insert(0, "Enter a valid battle year.");
             launch.interactable = issues.Count == 0;
             if (catalog == null) issues.Insert(0, "Local schema v3 catalog unavailable. Launch with -unit-catalog.");
+            for (int side = 0; side < drafts.Length; side++)
+            {
+                var draft = drafts[side];
+                if (draft.PvLimitWaived && draft.PvOverage > 0)
+                    issues.Add($"{(Team)side} · {draft.PvOverage} PV above target. Sandbox deployment allowed.");
+            }
             if (Draft.Advisor() is string advice) issues.Add(advice);
             if (feedback != null) issues.Insert(0, feedback);
             warnings.text = issues.Count == 0 ? "Both forces are ready." : string.Join("\n", issues.Select(LocalUnitDatabase.Safe));
-            warnings.color = launch.interactable ? HudWidgets.Ink : HudWidgets.Damage;
+            warnings.color = !launch.interactable ? HudWidgets.Damage : issues.Count > 0 ? HudWidgets.Amber : HudWidgets.Ink;
             roster.SetCount(Draft.Slots.Count, resetRoster);
             LayoutSettings();
             LayoutWarnings();
@@ -451,9 +600,10 @@ namespace AlphaStrike.Battlefield
             var slot = Draft.Slots[index];
             string group = Draft.GroupLabel(index);
             string officerLabel = slot.Officer == ArmyOfficer.None ? "" : " · " + slot.Officer;
-            bool legal = Draft.SelectionBlock(slot.Definition.Id) == null;
-            string pilotLabel = string.IsNullOrEmpty(slot.Pilot.DisplayName) ? "" : " · " + LocalUnitDatabase.Safe(slot.Pilot.DisplayName);
-            return ($"{(group == null ? "" : group + " · ")}{slot.Definition.DisplayName} · Skill {slot.Skill} · {slot.Pv} PV{officerLabel}{pilotLabel}{(legal ? "" : " · Locked")}",
+            bool legal = Draft.EntryBlock(slot) == null;
+            string pv = slot.Pv is long cost ? $"{cost} PV" : "PV unavailable";
+            string pilotLabel = string.IsNullOrEmpty(slot.Pilot.DisplayName) ? "" : " · " + slot.Pilot.DisplayName;
+            return ($"{(group == null ? "" : group + " · ")}{slot.DisplayName} · Skill {slot.Skill} · {pv}{officerLabel}{pilotLabel}{(legal ? "" : " · Locked")}",
                 legal ? HudWidgets.Ink : HudWidgets.Damage, slot == Selected);
         }
 
@@ -462,7 +612,8 @@ namespace AlphaStrike.Battlefield
             float y = 0;
             foreach (var row in settingRows)
             {
-                bool visible = row.Page == page;
+                bool visible = row.Page == page &&
+                    (!Draft.Historical || row.Rect != budgetPolicy.transform);
                 row.Rect.gameObject.SetActive(visible);
                 if (!visible) continue;
                 float itemHeight = row.Lines == 0 ? touch : row.Lines * 23 + 8;

@@ -167,3 +167,11 @@ Open Menu > Army Builder with the private catalog. Pick historical factions and 
 - Choose Skill 3 and a permitted SPA. Confirm Combat PV and SPA allowance separately. Try an over-limit SPA or Jumping Jack on a unit without Jump MV and verify Apply leaves the draft unchanged.
 - Assign a commander and select an SCA. Check that Tactical Genius requires that officer role and that command selections respect the force's average Skill.
 - Cancel one edit, apply another, duplicate and replace a roster entry, then start battle. Verify the portrait and identity on the unit card and the expanded unit details. Restart and verify the customization remains associated with the deployed pilot.
+
+## Phase 3F army persistence
+
+- Create an army from **Menu > Army Builder > Army library**. Draft units, set restrictions and add a customized pilot, valid ammunition, command ability and BSP. Save and verify the library entry after restarting the player.
+- Rename it and confirm the old roster entry and pilot IDs remain. Duplicate it and confirm the copy has a new army, roster entry and pilot IDs. Load the two forces into opposite sides and start a legal battle. Verify Skill, loadout, command and support setup. Restart the battle and verify it reuses that launch snapshot.
+- Export a saved army to a new absolute JSON path and import the file. Confirm an existing export cannot be overwritten. Try an unreadable or unsupported-version file and confirm the source stays intact.
+- Edit a copy of an export to reference an unavailable variant. Import and load it. The labeled unit and pilot must remain visible, with PV shown as unavailable when the profile cannot be priced. Launch must remain blocked until the problem is repaired or the row is explicitly removed.
+- Delete a disposable library entry, confirm the prompt and verify it moved to `Armies/Trash`. When two drafts edit the same saved army, the earlier save must prevent the stale copy from overwriting it.
