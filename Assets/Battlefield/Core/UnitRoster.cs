@@ -122,7 +122,24 @@ namespace AlphaStrike.Battlefield
         public int Overheat { get; }
         public int MaxArmor { get; }
         public int MaxStructure { get; }
-        public int GroundMove => Math.Max(0, PermanentGroundMove - 2 * (int)Readout.Heat - TransportMovePenalty + TsmMoveBonus);
+        public int GroundMove => EffectiveGroundMove + (EffectiveGroundMove > 0 &&
+            (HasSpa(PilotAbility.SpeedDemon) || HasSpa(PilotAbility.FootCavalry)) ? 2 : 0);
+        private int EffectiveGroundMove => Math.Max(0, PermanentGroundMove - 2 * (int)Readout.Heat - TransportMovePenalty + TsmMoveBonus);
+        internal int SprintAllowance
+        {
+            get
+            {
+                bool speedDemon = HasSpa(PilotAbility.SpeedDemon);
+                int basis = speedDemon ? EffectiveGroundMove : GroundMove;
+                return basis + (basis / 2 + basis % 2) + (basis > 0 && speedDemon ? 4 : 0);
+            }
+        }
+        public bool PilotAbilitiesEnabled { get; private set; }
+        public bool HumanTroSpent { get; private set; }
+        public bool StationaryThisTurn => (Movement is MovementMode.None or MovementMode.Standstill) && AirMovementThisTurn == AirMovement.None;
+        public bool HasSpa(PilotAbility ability) => PilotAbilitiesEnabled &&
+            ((Definition.Profile?.PilotTraining.ActiveAbilities ?? PilotAbility.None) & ability) != 0;
+        internal void SpendHumanTro() => HumanTroSpent = true;
         private int TsmMoveBonus => Readout.Heat != HeatStage.Cool && Definition.Profile?.HasAbility("TSM") == true
             ? Readout.Heat == HeatStage.One ? 4 : 2 : 0;
         internal int PermanentGroundMove { get; private set; }
@@ -193,9 +210,11 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        internal UnitState(UnitDefinition definition, Team team, Hex position, HexDirection facing, UnitReadout? snapshot, string pilotName, int? overheatOverride, (int Armor, int Structure)? durabilityOverride, int? altitude)
+        internal UnitState(UnitDefinition definition, Team team, Hex position, HexDirection facing, UnitReadout? snapshot,
+            string pilotName, int? overheatOverride, (int Armor, int Structure)? durabilityOverride, int? altitude, bool pilotAbilities)
         {
             Definition = definition;
+            PilotAbilitiesEnabled = pilotAbilities;
             Passengers = passengers.AsReadOnly();
             Overheat = TracksHeat ? overheatOverride ?? definition.Profile.Overheat : 0;
             PilotName = pilotName ?? "";
@@ -208,16 +227,29 @@ namespace AlphaStrike.Battlefield
                     snapshot.Value.Received(CriticalKind.Movement), snapshot.Value.Received(CriticalKind.Weapon), MaxArmor, MaxStructure)
                 : new UnitReadout(profile, MaxArmor, MaxStructure, maxArmor: MaxArmor, maxStructure: MaxStructure);
             ArmorAbilitiesActive = Readout.Armor > 0;
-            PermanentGroundMove = definition.GroundMove;
-            permanentJumpMove = definition.JumpMove;
-            JumpTmm = profile?.Tmm ?? 0;
-            for (int i = 0; i < Readout.Received(CriticalKind.Movement); i++) HalveMobility();
-            if (profile?.IsVehicle == true && Readout.Received(CriticalKind.Engine) > 0) ApplyVehicleEngine();
+            InitializeMobility();
             IsDestroyed = Lethal || Readout.Received(CriticalKind.Engine) >= 2;
             Team = team;
             this.position = position;
             Facing = facing;
             Altitude = altitude;
+        }
+
+        internal void SetPilotRules(bool enabled)
+        {
+            if (PilotAbilitiesEnabled == enabled) return;
+            PilotAbilitiesEnabled = enabled;
+            if ((Definition.Profile?.PilotTraining.ActiveAbilities & PilotAbility.Hopper) == PilotAbility.Hopper)
+                InitializeMobility();
+        }
+
+        private void InitializeMobility()
+        {
+            PermanentGroundMove = Definition.GroundMove;
+            permanentJumpMove = Definition.JumpMove;
+            JumpTmm = Definition.Profile?.Tmm ?? 0;
+            for (int i = HasSpa(PilotAbility.Hopper) ? 1 : 0; i < Readout.Received(CriticalKind.Movement); i++) HalveMobility();
+            if (Definition.Profile?.IsVehicle == true && Readout.Received(CriticalKind.Engine) > 0) ApplyVehicleEngine();
         }
         private void HalveMobility()
         {
@@ -253,7 +285,8 @@ namespace AlphaStrike.Battlefield
         internal void UpdateReadout(int armor, int structure, HeatStage? heat = null, CriticalKind? critical = null)
         {
             if (Definition.Profile == null) return;
-            if (critical == CriticalKind.Movement) HalveMobility();
+            if (critical == CriticalKind.Movement && (!HasSpa(PilotAbility.Hopper) || Readout.Received(CriticalKind.Movement) > 0))
+                HalveMobility();
             if (critical == CriticalKind.Engine && Definition.Profile.IsVehicle && Readout.Received(CriticalKind.Engine) == 0)
                 ApplyVehicleEngine();
             int Count(CriticalKind kind) => Readout.Received(kind) + (critical == kind ? 1 : 0);
@@ -279,6 +312,7 @@ namespace AlphaStrike.Battlefield
         {
             if (turn != null) throw new InvalidOperationException("Roster already has a turn manager.");
             turn = value;
+            foreach (var unit in allUnits) unit.SetPilotRules(turn.PilotAbilitiesEnabled);
             Revision++;
         }
 
@@ -309,7 +343,8 @@ namespace AlphaStrike.Battlefield
                 (altitude.HasValue ? definition.Profile?.IsVtol != true || altitude.Value <= VtolRoutes.Clearance(map[position]) :
                     !GroundMovement.CanOccupy(map[position], definition.Profile)) ||
                 (uint)facing >= 6 || (uint)team >= 2) return false;
-            unit = new UnitState(definition, team, position, facing, snapshot, pilotName, overheatOverride, durabilityOverride, altitude);
+            unit = new UnitState(definition, team, position, facing, snapshot, pilotName, overheatOverride, durabilityOverride,
+                altitude, turn?.PilotAbilitiesEnabled ?? true);
             occupancy.Add(position, unit);
             allUnits.Add(unit);
             Revision++;
@@ -375,7 +410,7 @@ namespace AlphaStrike.Battlefield
             if (verticalOnly && (mode != MovementMode.Ground || unit.Definition.Profile?.IsVtol != true)) return null;
             int allowance = turn?.FollowingDismount == unit ? turn.DismountAllowance(mode) :
                 mode == MovementMode.Jump ? unit.JumpMove : unit.GroundMove;
-            if (mode == MovementMode.Sprint) allowance += allowance / 2 + allowance % 2;
+            if (mode == MovementMode.Sprint) allowance = unit.SprintAllowance;
             return new MovementPlan(this, map, unit, allowance, mode, verticalOnly, dismounting: turn?.FollowingDismount == unit);
         }
 

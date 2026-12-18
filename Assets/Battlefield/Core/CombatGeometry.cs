@@ -38,6 +38,12 @@ namespace AlphaStrike.Battlefield
         public string DefensiveEffects => Defense.Labels.TrimStart();
         public bool UsesMunitions => AlternateAmmunition.Type(Mode) != SpecialMunitions.None;
         public bool MagneticPulse { get; private set; }
+        public int PilotDamageBonus { get; private set; }
+        public bool Marksman { get; private set; }
+        public bool Sharpshooter { get; private set; }
+        public bool HumanTro { get; private set; }
+        public bool Spotterless { get; private set; }
+        private bool obliqueAttacker;
         public int InfernoConversionLimit { get; private set; }
         public int InfernoConversion { get; private set; }
         internal bool AmmunitionCritical { get; private set; }
@@ -155,10 +161,10 @@ namespace AlphaStrike.Battlefield
             return copy;
         }
 
-        internal AttackPreview WithNetworkRange(WeaponRange range)
+        internal AttackPreview WithNetworkRange(UnitState attacker, WeaponRange range)
         {
             var copy = this;
-            if (range < Range) { copy.DistanceModifier = (int)range * 2; copy.NetworkRange = range; }
+            if (range < Range) { copy.DistanceModifier = PilotRules.RangeModifier(attacker, range, false); copy.NetworkRange = range; }
             return copy;
         }
 
@@ -166,8 +172,33 @@ namespace AlphaStrike.Battlefield
         {
             var copy = this;
             copy.Spotter = spotter;
-            copy.IndirectModifier = 1 + (tagged == true ? 0 : CombatGeometry.AttackerMovementModifier(spotter) +
-                (firing || tagged == false ? 1 : 0));
+            copy.IndirectModifier = (obliqueAttacker ? 0 : 1) + (tagged == true ? 0 : CombatGeometry.AttackerMovementModifier(spotter) +
+                (tagged == false || firing && !spotter.HasSpa(PilotAbility.ForwardObserver) ? 1 : 0));
+            return copy;
+        }
+
+        internal AttackPreview WithPilotAttack(UnitState attacker)
+        {
+            var copy = this;
+            copy.PilotDamageBonus = HeatOnly || MagneticPulse || !Damage.Present ? 0 : PilotRules.WeaponDamageBonus(attacker, Mode, Range);
+            copy.Marksman = attacker.StationaryThisTurn && attacker.HasSpa(PilotAbility.Marksman);
+            copy.Sharpshooter = attacker.StationaryThisTurn && attacker.HasSpa(PilotAbility.Sharpshooter);
+            copy.obliqueAttacker = attacker.HasSpa(PilotAbility.ObliqueAttacker);
+            return copy;
+        }
+
+        internal AttackPreview WithoutSpotter()
+        {
+            var copy = this;
+            copy.Spotterless = true;
+            copy.IndirectModifier = 2;
+            return copy;
+        }
+
+        internal AttackPreview WithHumanTro()
+        {
+            var copy = this;
+            copy.HumanTro = true;
             return copy;
         }
 
@@ -229,7 +260,7 @@ namespace AlphaStrike.Battlefield
         }
 
         private int minimalBonus;
-        internal int BonusDamage => RearBonus + minimalBonus;
+        internal int BonusDamage => RearBonus + minimalBonus + PilotDamageBonus;
         internal int RawMaximumDamage => ModifyDamage((Damage.Minimal ? 1 : Damage.Points) + BonusDamage);
         private int RawMinimumDamage => Damage.Minimal ? ModifyDamage(BonusDamage) : RawMaximumDamage;
         public int MaximumDamage => MagneticPulse ? 0 : Defense.Resolve(RawMaximumDamage, 0, HeatRating.Minimal ? 1 : HeatRating.Points).Damage;
@@ -238,7 +269,11 @@ namespace AlphaStrike.Battlefield
             HeatOnly ? Math.Max(1, heatRollLimit) : Math.Max(1, (PairedAmmunition || Mode == WeaponMode.AcFlechette
                 ? ModifyDamage(AmmunitionRating + BonusDamage) : RawMaximumDamage)
                 - discardedAmmunitionPoints);
-        internal int ModifyDamage(int points) => HalveDamage && points > 0 ? Math.Max(1, points / 2) : points;
+        internal int ModifyDamage(int points)
+        {
+            if (HalveDamage && points > 0) points = Math.Max(1, points / 2);
+            return Marksman && points > 0 ? Math.Max(1, points / 2) : points;
+        }
 
         public double HitChance(AttackMethod method)
         {
@@ -406,15 +441,18 @@ namespace AlphaStrike.Battlefield
             var sight = Trace(map, attacker.Position, target, building, profile, targetProfile, attacker.Altitude, unit?.Altitude,
                 torpedo: mode == WeaponMode.Torpedo);
             bool indirect = mode is WeaponMode.Indirect or WeaponMode.SemiGuidedIndirect;
+            bool spotterless = indirect && spotter == null && attacker.HasSpa(PilotAbility.ObliqueAttacker);
             if (indirect)
             {
-                if (spotter == null || spotter == attacker || spotter.Team != attacker.Team || !spotter.CanAttack ||
-                    spotter.Movement == MovementMode.Sprint || spotter.Position.Distance(target) > 21)
+                if (!spotterless && (spotter == null || spotter == attacker || spotter.Team != attacker.Team || !spotter.CanAttack ||
+                    spotter.Movement == MovementMode.Sprint || spotter.Position.Distance(target) > 21))
                     return AttackPreview.Unavailable("Indirect fire needs an eligible friendly spotter within 21 hexes.");
-                if (sight.Underwater || GroundMovement.WaterDepth(map[target], targetProfile) >= targetProfile.Height)
+                if (sight.Underwater || GroundMovement.WaterDepth(map[target], targetProfile) >= targetProfile.Height ||
+                    spotterless && !attacker.Airborne && GroundMovement.WaterDepth(map[attacker.Position], profile) >= profile.Height)
                     return AttackPreview.Unavailable("Indirect fire cannot engage a submerged unit.");
-                sight = Trace(map, spotter.Position, target, attackerProfile: spotter.Definition.Profile, targetProfile: targetProfile,
-                    attackerAltitude: spotter.Altitude, targetAltitude: unit.Altitude);
+                sight = spotterless ? new Sight(null) :
+                    Trace(map, spotter.Position, target, attackerProfile: spotter.Definition.Profile, targetProfile: targetProfile,
+                        attackerAltitude: spotter.Altitude, targetAltitude: unit.Altitude);
             }
             int depth = building || unit.Airborne ? 0 : GroundMovement.WaterDepth(map[target], targetProfile);
             bool submerged = depth > 0 && depth >= targetProfile.Height;
@@ -487,13 +525,14 @@ namespace AlphaStrike.Battlefield
                 (profile.HasAbility("SHLD") ? 1 : 0) + (mode == WeaponMode.Rear ? 1 : 0) + ammoModifier;
             int stealth = StealthModifier(targetProfile, range);
             int targetModifier = building ? -4 : TargetModifier(unit) + stealth;
-            int rangeModifier = range == WeaponRange.Medium ? 2 : range == WeaponRange.Long ? 4 : 0;
+            int rangeModifier = PilotRules.RangeModifier(attacker, range, indirect);
             int woods = sight.Woods ? 1 : 0, cover = sight.Cover ? 1 : 0, water = underwater ? 1 : 0;
             string reason = sight.BlockedBy ?? ammoRestriction;
             if (reason == null)
             {
                 bool inArc = !profile.HasFacing || InArc(attacker.Position, attacker.Facing, target);
-                if (mode == WeaponMode.Rear ? inArc : !inArc && mode != WeaponMode.Turret) reason = "Outside firing arc.";
+                if (mode == WeaponMode.Rear ? inArc : !inArc && mode != WeaponMode.Turret && !attacker.HasSpa(PilotAbility.NaturalGrace))
+                    reason = "Outside firing arc.";
                 else if (range == WeaponRange.Outside) reason = "Beyond weapon range.";
                 else if (!targetingOnly && !potential.Present && !heatOnly)
                     reason = "No weapon damage at this range.";
@@ -505,6 +544,7 @@ namespace AlphaStrike.Battlefield
                 partiallySubmerged: depth > 0 && !submerged, coverBuilding: sight.CoverBuilding, airborneTarget: unit?.Airborne == true, flak: flak, stealth: stealth)
                 .WithAbilities(mode, heat, heatOnly, defense)
                 .WithAmmunition(ammoRating, paired, extraCritical, pulse, ammunition == SpecialMunitions.Flechette && conventionalInfantry);
+            if (!targetingOnly) preview = preview.WithPilotAttack(attacker);
             int tolerance = mode switch
             {
                 WeaponMode.Precision when MovementTargetModifier(unit) >= 2 => 2,
@@ -512,7 +552,7 @@ namespace AlphaStrike.Battlefield
                 WeaponMode.LrmListenKill or WeaponMode.SrmListenKill => 1,
                 _ => 0
             };
-            if (indirect) return preview.WithSpotter(spotter, spotterFiring);
+            if (indirect) return spotterless ? preview.WithoutSpotter() : preview.WithSpotter(spotter, spotterFiring);
             return preview.WithAmmunitionTolerance(tolerance);
         }
 
@@ -545,7 +585,8 @@ namespace AlphaStrike.Battlefield
         }
 
         internal static int AttackerMovementModifier(UnitState unit) => unit.Definition.Profile?.IsInfantry == true ? 0 :
-            unit.Movement == MovementMode.Jump ? 2 : unit.Movement == MovementMode.Standstill || !unit.CanMove ? -1 : 0;
+            unit.Movement == MovementMode.Jump ? unit.HasSpa(PilotAbility.JumpingJack) ? 1 : 2 :
+            unit.Movement == MovementMode.Standstill || !unit.CanMove ? -1 : 0;
 
         internal static int TargetModifier(UnitState unit) => MovementTargetModifier(unit) + (unit.Airborne ? 1 : 0) +
             (unit.Definition.Profile?.Kind == UnitKind.BattleArmor ? 1 : 0) + (unit.DroppedThisTurn ? 3 : 0);

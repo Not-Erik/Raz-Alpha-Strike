@@ -17,10 +17,11 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Click("Menu");
             var setting = GameObject.Find("Alternate ammunition").GetComponentInChildren<TMP_Text>();
-            Assert.That(setting.text, Does.Contain("off"));
+            Assert.That(setting.text, Does.Contain("on").And.Contain("Current: on"));
             Click("Alternate ammunition");
             setting = GameObject.Find("Alternate ammunition").GetComponentInChildren<TMP_Text>();
-            Assert.That(setting.text, Does.Contain("on").And.Contain("Current: off"));
+            Assert.That(setting.text, Does.Contain("off").And.Contain("Current: on"));
+            Click("Alternate ammunition");
             Click("Ammunition test scenario");
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();

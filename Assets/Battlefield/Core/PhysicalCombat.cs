@@ -13,12 +13,15 @@ namespace AlphaStrike.Battlefield
         public readonly int HeatOnHit;
         public readonly int MinimumDamageOnHit;
         public readonly int Skill, Attacker, Target, Woods, Cover, Water;
+        public readonly bool SwordsmanCritical, SwordsmanAvailable;
+        public readonly int PilotDamage;
         public double DamageChance => Hits / 36.0 * (MinimumDamageOnHit > 0 ? 1 : TargetDamage > 0 ? 0.5 : 0);
         public int Hits => CombatGeometry.SuccessfulRolls(Number);
 
         internal PhysicalAttackPreview(PhysicalAttackIntent kind, Hex destination, HexDirection facing,
             int cost, int skill, int attacker, int target, int woods, int cover, int water,
-            int damage, int selfOnHit, int selfOnMiss, int targetWaterDepth, int attackerWaterDepth, bool minimalDamage = false, int heatOnHit = 0, int? minimum = null)
+            int damage, int selfOnHit, int selfOnMiss, int targetWaterDepth, int attackerWaterDepth, bool minimalDamage = false,
+            int heatOnHit = 0, int? minimum = null, bool swordsmanCritical = false, bool swordsmanAvailable = false, int pilotDamage = 0)
         {
             Kind = kind;
             Destination = destination;
@@ -39,13 +42,17 @@ namespace AlphaStrike.Battlefield
             MinimalDamage = minimalDamage;
             HeatOnHit = heatOnHit;
             MinimumDamageOnHit = minimum ?? damage - (minimalDamage ? 1 : 0);
+            SwordsmanCritical = swordsmanCritical;
+            SwordsmanAvailable = swordsmanAvailable;
+            PilotDamage = pilotDamage;
         }
     }
 
     internal static class PhysicalCombat
     {
         internal static bool TryPreview(BattlefieldMap map, UnitState attacker, UnitState target,
-            PhysicalAttackIntent kind, Hex from, HexDirection facing, int cost, out PhysicalAttackPreview preview)
+            PhysicalAttackIntent kind, Hex from, HexDirection facing, int cost, out PhysicalAttackPreview preview,
+            bool swordsmanCritical = false)
         {
             preview = default;
             var profile = attacker?.Definition.Profile;
@@ -69,9 +76,13 @@ namespace AlphaStrike.Battlefield
             bool special = dfa || kind == PhysicalAttackIntent.Charge;
             int movement = special ? (dfa ? 2 : 0) : CombatGeometry.AttackerMovementModifier(attacker);
             bool industrialTsm = profile.HasAbility("I-TSM");
+            // Physical attacks retain their own movement and DFA modifiers. Jumping Jack is for weapons.
+            if (!special && attacker.Movement == MovementMode.Jump && attacker.HasSpa(PilotAbility.JumpingJack)) movement = 2;
             int attackerModifier = profile.FireControlPenalty + movement + (special || antiMech ? 1 : 0) +
-                (antiMech && profile.Kind == UnitKind.ConventionalInfantry ? 3 : 0) + (industrialTsm ? 2 : 0);
-            int targetModifier = CombatGeometry.TargetModifier(target) + (target.ExternalPassenger != null ? 3 : 0);
+                (antiMech && profile.Kind == UnitKind.ConventionalInfantry ? 3 : 0) + (industrialTsm ? 2 : 0) -
+                (attacker.HasSpa(PilotAbility.MeleeSpecialist) ? 1 : 0);
+            int targetModifier = CombatGeometry.TargetModifier(target) + (target.ExternalPassenger != null ? 3 : 0) +
+                (target.HasSpa(PilotAbility.Dodge) ? 2 : 0);
             int size = profile.Size, halfTmm = (dfa ? attacker.JumpTmm : attacker.GroundTmm) / 2;
             int jumpJets = profile.JumpTmmAdjustment;
             int damage = size + (special ? halfTmm : 0) + (dfa ? 1 + (Math.Abs(jumpJets) >= 2 ? Math.Sign(jumpJets) : 0) :
@@ -86,6 +97,16 @@ namespace AlphaStrike.Battlefield
             }
             if ((kind is PhysicalAttackIntent.Standard or PhysicalAttackIntent.Mel) &&
                 (industrialTsm || profile.HasAbility("TSM") && attacker.Readout.Heat != HeatStage.Cool)) damage++;
+            bool swordsman = kind == PhysicalAttackIntent.Mel && attacker.HasSpa(PilotAbility.Swordsman);
+            if (swordsmanCritical && !swordsman) return false;
+            int pilotDamage = attacker.HasSpa(PilotAbility.MeleeMaster) ? (size + 1) / 2 : 0;
+            if (kind is PhysicalAttackIntent.Standard or PhysicalAttackIntent.Mel)
+            {
+                if (attacker.HasSpa(PilotAbility.FistFire)) pilotDamage += (attacker.WeaponDamage(WeaponRange.Short).Points + 1) / 2;
+                if (attacker.HasSpa(PilotAbility.Zweihander)) pilotDamage++;
+            }
+            if (swordsman && !swordsmanCritical) pilotDamage++;
+            damage += pilotDamage;
             damage += CombatGeometry.RearBonus(target, from);
             if (target.HasArmorAbility("RFA") && heat > 0) heat = Math.Max(1, heat / 2);
             int minimum = WeaponDefense.Physical(target, damage - (shortDamage.Minimal ? 1 : 0));
@@ -96,7 +117,7 @@ namespace AlphaStrike.Battlefield
                 dfa ? WeaponDefense.Physical(attacker, selfHit, selfDfa: true) : selfHit,
                 dfa ? WeaponDefense.Physical(attacker, size + 1, selfDfa: true) : 0,
                 target.Airborne ? 0 : WaterState(map[target.Position], targetProfile), WaterState(map[from], profile),
-                shortDamage.Minimal, heat, minimum);
+                shortDamage.Minimal, heat, minimum, swordsmanCritical, swordsman, pilotDamage);
             return true;
         }
 

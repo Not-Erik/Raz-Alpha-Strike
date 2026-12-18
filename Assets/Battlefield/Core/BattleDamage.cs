@@ -98,7 +98,7 @@ namespace AlphaStrike.Battlefield
             else if (structure > 0 && !unit.Lethal) checks |= CriticalTrigger.Structure;
             foreach (var trigger in new[] { CriticalTrigger.NaturalTwelve, CriticalTrigger.Structure,
                 CriticalTrigger.BarrierArmor, CriticalTrigger.HullBreach, CriticalTrigger.DeathFromAbove, CriticalTrigger.AntiMech,
-                CriticalTrigger.Ammunition })
+                CriticalTrigger.Ammunition, CriticalTrigger.AimedFire, CriticalTrigger.HumanTro, CriticalTrigger.Swordsman })
                 if ((checks & trigger) != 0) QueueCritical(unit, trigger.ToString(), reengineered);
             if (damage > 0 && !unit.Lethal && unit.Definition.Profile.IsVehicle) QueueMotive(unit);
             if (unit.Lethal || (depth >= 2 && damage > 0 && unit.Readout.Armor == 0))

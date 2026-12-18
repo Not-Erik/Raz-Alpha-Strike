@@ -195,3 +195,7 @@ Grouped the range header, seven modifiers, roll and outcome, and attack controls
 ### Phase 2F.1 alternate ammunition
 
 Added a default-off battle rule, fitted AC/LRM/SRM firing modes, and Cluster, Copperhead and Flechette artillery choices. MAR ammunition designations and the approved shared-die Dual-Factor adaptation preserve rolled values for unrelated effects. Added a dedicated test scenario and documented dependency-gated payloads.
+
+### Phase 2F.2 pilot abilities
+
+Enabled SPAs and alternate ammunition by default, with independent next-battle toggles. Added validated SPA loadouts, passive movement and combat modifiers, Human TRO and Swordsman choices, and a dedicated pilot fixture. Documented remaining timing windows and Phase 3 ownership.

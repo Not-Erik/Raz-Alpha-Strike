@@ -48,6 +48,19 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
+        internal static bool TryUnitCost(Tile from, Tile to, UnitState unit, out int inches)
+        {
+            var profile = unit.Definition.Profile;
+            if (!TryCost(from, to, profile, out inches)) return false;
+            bool mountaineer = unit.HasSpa(PilotAbility.Mountaineer);
+            if (to.TerrainId == "woods" && profile?.IsInfantry != true && unit.HasSpa(PilotAbility.ManeuveringAce))
+                inches -= 2;
+            if (to.TerrainId == "rough" && (mountaineer || unit.HasSpa(PilotAbility.FootCavalry)))
+                inches -= 2;
+            if (mountaineer && Level(from, profile) != Level(to, profile)) inches -= 2;
+            return true;
+        }
+
         public static HexDirection SnapFacing(double x, double z, HexDirection previous, double deadZone)
         {
             if (x * x + z * z <= deadZone * deadZone) return previous;

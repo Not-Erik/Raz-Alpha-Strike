@@ -6,7 +6,11 @@ namespace AlphaStrike.Battlefield
     public enum AttackMethod { Standard, MultipleAttackRolls, DualFactor }
 
     [Flags]
-    public enum CriticalTrigger { None = 0, NaturalTwelve = 1, DeathFromAbove = 2, HullBreach = 4, BarrierArmor = 8, Structure = 16, AntiMech = 32, Ammunition = 64 }
+    public enum CriticalTrigger
+    {
+        None = 0, NaturalTwelve = 1, DeathFromAbove = 2, HullBreach = 4, BarrierArmor = 8,
+        Structure = 16, AntiMech = 32, Ammunition = 64, AimedFire = 128, HumanTro = 256, Swordsman = 512
+    }
 
     public readonly struct DamagePotential
     {
@@ -230,6 +234,12 @@ namespace AlphaStrike.Battlefield
                 if ((damage > 0 || heat > 0) && naturalTwelve) checks |= CriticalTrigger.NaturalTwelve;
                 if (hits > 0 && physical?.Kind == PhysicalAttackIntent.Dfa) checks |= CriticalTrigger.DeathFromAbove;
                 if (physical?.Kind == PhysicalAttackIntent.AntiMech && (damage > 0 || heat > 0)) checks |= CriticalTrigger.AntiMech;
+                int firstNumber = method != AttackMethod.Standard && rolls[0].Designation != WeaponRollKind.SpecialAmmunition
+                    ? weapon.OrdinaryPointNumber : number;
+                if (!physical.HasValue && (weapon.Marksman || weapon.Sharpshooter) && rolls[0].First + rolls[0].Second - firstNumber >= 3)
+                    checks |= CriticalTrigger.AimedFire;
+                if (hits > 0 && weapon.HumanTro) checks |= CriticalTrigger.HumanTro;
+                if (hits > 0 && physical?.SwordsmanCritical == true) checks |= CriticalTrigger.Swordsman;
             }
             IReadOnlyList<(int First, int Second)> ammunitionChecks = null;
             if (weapon.AmmunitionCritical && ammunitionHits > 0)

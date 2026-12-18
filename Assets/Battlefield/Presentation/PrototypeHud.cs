@@ -55,6 +55,8 @@ namespace AlphaStrike.Battlefield
         private Action cycleAttackMethod;
         private Func<bool> nextAlternateAmmunition;
         private Action toggleAlternateAmmunition, showAmmunitionFixture;
+        private Func<bool> nextPilotAbilities;
+        private Action togglePilotAbilities, showPilotFixture;
         private Action changeSpeed;
         private readonly CanvasScaler scaler;
         private readonly Canvas canvas;
@@ -81,7 +83,7 @@ namespace AlphaStrike.Battlefield
         private const float HudScaleStep = 0.125f;
 
         private PrototypeHud(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select, Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn, Action<bool> combatAction, Action cancelTarget, Action<int> changeOverheat, Action<int> cycleWeapon,
-            Action heatRolls, Action flakRolls)
+            Action heatRolls, Action flakRolls, Action togglePilot)
         {
             this.showMap = showMap;
             this.showElevationTest = showElevationTest;
@@ -136,7 +138,7 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Fill(inspection.rectTransform, 6);
             terrain.gameObject.SetActive(false);
             shot = new AttackPreviewPanel(Panel("Attack preview"), ShowHint, () => combatAction(false),
-                cancelTarget, changeOverheat, cycleWeapon, heatRolls, flakRolls);
+                cancelTarget, changeOverheat, cycleWeapon, heatRolls, flakRolls, togglePilot);
 
             card = new TacticalUnitCard(canvasRect, () => Toggle(Drawer.Information), ShowHint, ShowExplanation);
             blocking.Add(card.Root);
@@ -169,7 +171,9 @@ namespace AlphaStrike.Battlefield
 
         internal static PrototypeHud Create(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select,
             Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn, Action<bool> combatAction, Action cancelTarget, Action<int> changeOverheat,
-            Action<int> cycleWeapon, Action heatRolls, Action flakRolls) => new PrototypeHud(parent, showMap, select, focus, showElevationTest, advanceTurn, combatAction, cancelTarget, changeOverheat, cycleWeapon, heatRolls, flakRolls);
+            Action<int> cycleWeapon, Action heatRolls, Action flakRolls, Action togglePilot) =>
+            new PrototypeHud(parent, showMap, select, focus, showElevationTest, advanceTurn, combatAction,
+                cancelTarget, changeOverheat, cycleWeapon, heatRolls, flakRolls, togglePilot);
 
         internal void UpdateLayout()
         {
@@ -278,6 +282,13 @@ namespace AlphaStrike.Battlefield
             showAmmunitionFixture = testFixture;
         }
 
+        internal void ConfigurePilotAbilities(Func<bool> enabled, Action toggle, Action testFixture)
+        {
+            nextPilotAbilities = enabled;
+            togglePilotAbilities = toggle;
+            showPilotFixture = testFixture;
+        }
+
         private static string MethodLabel(AttackMethod method) => method switch
         {
             AttackMethod.MultipleAttackRolls => "MAR",
@@ -341,7 +352,7 @@ namespace AlphaStrike.Battlefield
         }
 
         internal void ShowShot(string target, AttackPreview? preview, bool canConfirm = true, int overheat = 0,
-            int maxOverheat = 0, int legalModes = 0, bool canCycle = false, bool canAllocate = false)
+            int maxOverheat = 0, int legalModes = 0, bool canCycle = false, bool canAllocate = false, bool humanTroAvailable = false)
         {
             if (preview is not { } p)
             {
@@ -370,10 +381,14 @@ namespace AlphaStrike.Battlefield
             }
             if (p.NetworkRange is { } network) notes.Add($"C3 range modifier: {network}");
             if (p.Spotter != null) notes.Add($"Spotter: {p.Spotter.Definition.Profile.Variant} ({p.IndirectModifier:+0;-0;0} TN)");
+            if (p.Spotterless) notes.Add("Oblique Attacker: no spotter (+2 TN)");
             if (p.SpottingPenalty != 0) notes.Add($"Spotting {p.SpottingPenalty:+0;-0;0} TN");
             if (p.Secondary != 0) notes.Add($"Secondary target {p.Secondary:+0;-0;0} TN");
             if (p.AmmunitionTolerance > 0) notes.Add($"Miss by {p.AmmunitionTolerance} still hits");
             if (p.MagneticPulse) notes.Add("On hit: +1 weapon TN next turn");
+            if (p.PilotDamageBonus > 0) notes.Add($"SPA damage +{p.PilotDamageBonus}");
+            if (p.Marksman) notes.Add("Marksman: half damage, critical check at margin 3+");
+            if (p.Sharpshooter) notes.Add("Sharpshooter: critical check at margin 3+");
             if (p.NarcBonus) notes.Add("Narc +1 damage");
             if (p.MaximumHeat > 0) notes.Add($"{Mark(HudIcon.Heat)} up to {p.MaximumHeat}");
             if (p.DefensiveEffects.Length > 0) notes.Add($"Defense {p.DefensiveEffects}");
@@ -393,6 +408,8 @@ namespace AlphaStrike.Battlefield
             bool inferno = canAllocate && p.InfernoConversionLimit > 0;
             shot.SetAllocations(inferno || allocation && (p.HeatRating.Points > 0 || p.HeatRating.Minimal) && !p.HeatOnly,
                 inferno ? p.InfernoConversion : p.Allocation.Heat, allocation && p.FlakRating.Points > 0, p.Allocation.Flak, inferno);
+            shot.SetPilotChoice(humanTroAvailable ? (p.HumanTro ? "Human TRO · armed" : "Human TRO · ready") : null, p.HumanTro,
+                "Once per scenario. Declare before rolling. A hit grants an additional critical check.");
             LayoutShot();
         }
 
@@ -729,12 +746,17 @@ namespace AlphaStrike.Battlefield
             string details = attack.HeatOnHit > 0 ? $"{Mark(HudIcon.Heat)} {attack.HeatOnHit} on hit" : "";
             if (attack.SelfOnHit > 0 || attack.SelfOnMiss > 0)
                 details += $"{(details.Length > 0 ? " · " : "")}Self {Mark(HudIcon.Damage)} {attack.SelfOnHit} {Mark(HudIcon.Hit)} / {attack.SelfOnMiss} {Mark(HudIcon.Miss)}";
+            if (attack.PilotDamage > 0)
+                details += $"{(details.Length > 0 ? " · " : "")}SPA damage +{attack.PilotDamage}";
             shot.SetReadout(target, DistanceLabel(1, "Physical"), $"{Mark(HudIcon.Dice)} {attack.Number}+",
                 $"{attack.Hits / 36.0:P1}", $"{Mark(HudIcon.Damage)} {DamageRange(attack.MinimumDamageOnHit, attack.TargetDamage)}",
                 details, confirm, new int?[] { attack.Skill, attack.Attacker, attack.Target, 0, attack.Woods, attack.Cover, attack.Water });
             shot.SetMode(kind);
             shot.SetOverheat(0, 0);
             shot.SetAllocations(false, 0, false, 0);
+            shot.SetPilotChoice(confirm && attack.SwordsmanAvailable
+                ? (attack.SwordsmanCritical ? "Swordsman · critical" : "Swordsman · +1 damage") : null,
+                attack.SwordsmanCritical, "Choose extra damage or a critical check for this MEL attack.");
             LayoutShot();
         }
 
@@ -745,6 +767,7 @@ namespace AlphaStrike.Battlefield
             shot.SetMode("Physical attack");
             shot.SetOverheat(0, 0);
             shot.SetAllocations(false, 0, false, 0);
+            shot.SetPilotChoice(null);
             LayoutShot();
         }
 
@@ -936,6 +959,14 @@ namespace AlphaStrike.Battlefield
                             () => { toggleAlternateAmmunition(); DrawDrawer(); });
                         drawerCursor += touch + 4;
                     }
+                    if (nextPilotAbilities != null)
+                    {
+                        string next = nextPilotAbilities() ? "on" : "off";
+                        string current = turn.PilotAbilitiesEnabled ? "on" : "off";
+                        AddButton("Special pilot abilities", $"Next battle SPA: {next} · Current: {current}",
+                            () => { togglePilotAbilities(); DrawDrawer(); });
+                        drawerCursor += touch + 4;
+                    }
                     Paragraph("Test maps");
                     foreach (MapSize size in new[] { MapSize.Small, MapSize.Standard, MapSize.Large })
                     {
@@ -955,6 +986,11 @@ namespace AlphaStrike.Battlefield
                     if (showAmmunitionFixture != null)
                     {
                         AddButton("Ammunition test scenario", "Ammunition test scenario", () => { showAmmunitionFixture(); SetDrawer(Drawer.None); });
+                        drawerCursor += touch + 4;
+                    }
+                    if (showPilotFixture != null)
+                    {
+                        AddButton("Pilot ability test scenario", "Pilot ability test scenario", () => { showPilotFixture(); SetDrawer(Drawer.None); });
                         drawerCursor += touch + 4;
                     }
                     Paragraph("Rough elevation test starts");
@@ -1108,7 +1144,14 @@ namespace AlphaStrike.Battlefield
                 }
                 text.AppendLine($"SUA {tag.Code}{status} — {tag.Explanation}");
             }
-            foreach (var tag in profile.Spa) text.AppendLine($"SPA {tag.Code} — {tag.Explanation}");
+            if (profile.Spa.Count > 0)
+            {
+                text.AppendLine(state.PilotAbilitiesEnabled ? $"SPA points {profile.PilotTraining.Cost}" : "SPAs disabled for this battle");
+                if (profile.PilotTraining.Restriction != null) text.AppendLine(profile.PilotTraining.Restriction);
+                foreach (var tag in profile.Spa) text.AppendLine($"SPA {tag.Code} — {tag.Explanation}");
+                if (state.HasSpa(PilotAbility.HumanTro))
+                    text.AppendLine(state.HumanTroSpent ? "Human TRO: spent" : "Human TRO: 1 use remaining");
+            }
             return text.ToString();
         }
 

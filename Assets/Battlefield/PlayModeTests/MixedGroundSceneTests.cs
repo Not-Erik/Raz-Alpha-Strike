@@ -15,12 +15,12 @@ namespace AlphaStrike.Battlefield
         public IEnumerator MenuOpensMixedScenarioWithVehicleReadoutsAndRegressionMapRemainsAvailable()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Assert.That(Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None).Length, Is.EqualTo(4));
+            Assert.That(Object.FindObjectsByType<UnitPiece>().Count(piece => piece.GetComponent<BoxCollider>() != null), Is.EqualTo(4));
             Click("Menu");
             Click("Mixed ground scenario");
             yield return null;
 
-            var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
+            var pieces = Object.FindObjectsByType<UnitPiece>().Where(piece => piece.GetComponent<BoxCollider>() != null).ToArray();
             Assert.That(pieces.Length, Is.EqualTo(21));
             var tank = pieces.Single(piece => piece.State.Definition.Id == "ground-tracked");
             var hover = pieces.Single(piece => piece.State.Definition.Profile.Motive == GroundMotive.Hover);
@@ -48,7 +48,7 @@ namespace AlphaStrike.Battlefield
             Click("Menu");
             Click("Small");
             yield return null;
-            Assert.That(Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None).Length, Is.EqualTo(4));
+            Assert.That(Object.FindObjectsByType<UnitPiece>().Count(piece => piece.GetComponent<BoxCollider>() != null), Is.EqualTo(4));
         }
 
         [UnityTest]

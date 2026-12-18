@@ -124,6 +124,7 @@ namespace AlphaStrike.Battlefield
         public IReadOnlyList<AbilityTag> Sua { get; }
         internal int JumpTmmAdjustment { get; }
         public IReadOnlyList<AbilityTag> Spa { get; }
+        public PilotTraining PilotTraining { get; }
 
         public UnitProfile(string variant, UnitKind kind, bool prototype, int pv, int skill, int size, int tmm,
             string shortDamage, string mediumDamage, string longDamage, int overheat, int armor, int structure,
@@ -161,6 +162,7 @@ namespace AlphaStrike.Battlefield
                 if (code.StartsWith("JMPW", StringComparison.Ordinal)) JumpTmmAdjustment -= rating;
             }
             Spa = Array.AsReadOnly(spa == null ? Array.Empty<AbilityTag>() : (AbilityTag[])spa.Clone());
+            PilotTraining = PilotRules.Evaluate(this);
         }
 
         public bool TracksCritical(CriticalKind kind) => !IsInfantry && SupportsGroundBattle &&

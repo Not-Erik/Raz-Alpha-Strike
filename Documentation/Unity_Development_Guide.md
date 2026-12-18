@@ -353,4 +353,8 @@ Use Menu > Mixed ground scenario or Mixed air support scenario. Follow the [mixe
 
 ### Phase 2F.1 ammunition testing
 
-Open Menu, enable **Next battle ammo**, select the next battle's resolution method and start **Ammunition test scenario**. Use Shift+Space to finish movement. Select a named launcher, choose an enemy and cycle the firing mode. The target line includes a warm Atlas at (10,7), an airborne VTOL at (10,5), infantry at (10,9) and ground targets near (10,11). Move a TMM 2 target for the Precision near-hit test. Use the forward observer for TAG. In the existing special action menu, use Aim artillery and switch the fitted payload in its preview. Confirm with Space and check the combat log for the selected ammunition and result.
+Open Menu, verify **Next battle ammo** is on, select the next battle's resolution method and start **Ammunition test scenario**. Use Shift+Space to finish movement. Select a named launcher, choose an enemy and cycle the firing mode. The target line includes a warm Atlas at (10,7), an airborne VTOL at (10,5), infantry at (10,9) and ground targets near (10,11). Move a TMM 2 target for the Precision near-hit test. Use the forward observer for TAG. In the existing special action menu, use Aim artillery and switch the fitted payload in its preview. Confirm with Space and check the combat log for the selected ammunition and result.
+
+### Phase 2F.2 pilot ability testing
+
+Open Menu and verify both next-battle toggles start on. Open Pilot ability test scenario. Use the unit card and expanded information to inspect ability text and point costs. Jump Kite to check Jumping Jack, or compare its normal and Sprint allowances. In Combat, use Keel to arm Human TRO in the attack preview. Cancel once and verify it is still available, then confirm one attack and check the critical log. Use Edge next to Aegis to compare the two Swordsman options. Repeat with the SPA toggle off and start a new fixture to check the baseline.

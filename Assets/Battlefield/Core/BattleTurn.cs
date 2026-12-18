@@ -68,15 +68,16 @@ namespace AlphaStrike.Battlefield
         public event Action EndTurn;
 
         public bool AlternateAmmunitionEnabled { get; }
+        public bool PilotAbilitiesEnabled { get; }
 
         public BattleTurn(UnitRoster roster, uint seed, bool sprintingEnabled = false, AttackMethod method = AttackMethod.Standard,
-            bool alternateAmmunition = false)
+            bool alternateAmmunition = true, bool pilotAbilities = true)
             : this(roster, SeededDie(seed), sprintingEnabled: sprintingEnabled, method: method, combatDie: SeededDie(seed ^ 0xCA55A017u),
-                criticalDie: SeededDie(seed ^ 0x635194E3u), alternateAmmunition: alternateAmmunition) { }
+                criticalDie: SeededDie(seed ^ 0x635194E3u), alternateAmmunition: alternateAmmunition, pilotAbilities: pilotAbilities) { }
 
         public BattleTurn(UnitRoster roster, Func<int> die, Func<UnitState, bool> eligible = null, bool sprintingEnabled = false,
             AttackMethod method = AttackMethod.Standard, Func<int> combatDie = null, Func<int> criticalDie = null,
-            bool alternateAmmunition = false)
+            bool alternateAmmunition = true, bool pilotAbilities = true)
         {
             this.roster = roster ?? throw new ArgumentNullException(nameof(roster));
             this.die = die ?? throw new ArgumentNullException(nameof(die));
@@ -84,6 +85,7 @@ namespace AlphaStrike.Battlefield
             if ((uint)method > (uint)AttackMethod.DualFactor) throw new ArgumentOutOfRangeException(nameof(method));
             Method = method;
             AlternateAmmunitionEnabled = alternateAmmunition;
+            PilotAbilitiesEnabled = pilotAbilities;
             this.combatDie = combatDie ?? SeededDie(0xCA55A017u);
             damage = new BattleDamage(criticalDie ?? SeededDie(0x635194E3u), message => Logged?.Invoke(message));
             CombatResults = results.AsReadOnly();
@@ -275,7 +277,7 @@ namespace AlphaStrike.Battlefield
         internal void RecordMovementAttack(UnitState attacker, UnitState target) =>
             Log($"{attacker.Team} declares {attacker.MovementAttackIntent} against {target.Team} {target.Definition.DisplayName}.");
 
-        public bool PreviewMelee(UnitState attacker, UnitState target, out PhysicalAttackPreview preview)
+        public bool PreviewMelee(UnitState attacker, UnitState target, out PhysicalAttackPreview preview, bool swordsmanCritical = false)
         {
             preview = default;
             if (!IsCombatAttacker(attacker) || target == null || !roster.Owns(target) || attacker.Definition.Profile == null)
@@ -283,15 +285,15 @@ namespace AlphaStrike.Battlefield
             var profile = attacker.Definition.Profile;
             var kind = profile.IsInfantry ? PhysicalAttackIntent.AntiMech :
                 profile.HasAbility("MEL") ? PhysicalAttackIntent.Mel : PhysicalAttackIntent.Standard;
-            return PhysicalCombat.TryPreview(roster.Map, attacker, target, kind, attacker.Position, attacker.Facing, 0, out preview);
+            return PhysicalCombat.TryPreview(roster.Map, attacker, target, kind, attacker.Position, attacker.Facing, 0, out preview, swordsmanCritical);
         }
 
-        public bool DeclareMelee(UnitState attacker, UnitState target)
+        public bool DeclareMelee(UnitState attacker, UnitState target, bool swordsmanCritical = false)
         {
-            if (!PreviewMelee(attacker, target, out var preview)) return false;
+            if (!PreviewMelee(attacker, target, out var preview, swordsmanCritical)) return false;
             declared.Add(attacker);
             attacks.Add(new AttackDeclaration(attacker, target, physical: preview));
-            Log($"{attacker.Team} declares {preview.Kind} against {target.Team} {target.Definition.DisplayName}.");
+            Log($"{attacker.Team} declares {preview.Kind}{(swordsmanCritical ? " (Swordsman critical)" : "")} against {target.Team} {target.Definition.DisplayName}.");
             return true;
         }
 
@@ -316,7 +318,7 @@ namespace AlphaStrike.Battlefield
             {
                 var direct = CombatGeometry.Preview(roster.Map, attacker, target, mode);
                 if (direct.Range != WeaponRange.Outside && direct.Water == 0)
-                    direct = direct.WithNetworkRange(ElectronicRules.TargetingRange(roster, attacker, target, direct.Range));
+                    direct = direct.WithNetworkRange(attacker, ElectronicRules.TargetingRange(roster, attacker, target, direct.Range));
                 return ApplyDesignation(attacker, target, direct).WithSpottingPenalty(SpottingPenalty(attacker));
             }
             if (attacker.Definition.Profile?.HasRatedAbility("IF") != true)
@@ -336,6 +338,11 @@ namespace AlphaStrike.Battlefield
                 if (preview.Spotter != null && (best.Spotter == null || preview.Legal && (!best.Legal || preview.Number < best.Number)))
                     best = preview;
             }
+            if (spotter == null && !best.Legal && attacker.HasSpa(PilotAbility.ObliqueAttacker))
+            {
+                var unspotted = CombatGeometry.Preview(roster.Map, attacker, target, mode);
+                if (unspotted.Legal || best.Spotter == null) best = ApplyDesignation(attacker, target, unspotted);
+            }
             return best.WithSpottingPenalty(SpottingPenalty(attacker));
         }
 
@@ -346,10 +353,18 @@ namespace AlphaStrike.Battlefield
             preview.Legal && !preview.HeatOnly && preview.Mode == WeaponMode.Direct && attacker != null && (preview.Range is WeaponRange.Short or WeaponRange.Medium ||
                 (preview.Range == WeaponRange.Long && CombatGeometry.HasAbility(attacker.Definition.Profile, "OVL"))) ? attacker.Overheat : 0;
 
+        public bool CanUseHumanTro(UnitState attacker, UnitState target) => IsCombatAttacker(attacker) &&
+            attacker.HasSpa(PilotAbility.HumanTro) && !attacker.HumanTroSpent && target != null &&
+            target.Team != attacker.Team && target.Definition.Profile is { IsInfantry: false } && roster.Owns(target);
+
         public AttackPreview PreviewAttack(UnitState attacker, UnitState target, int overheat, int? flakRolls = null,
-            WeaponMode mode = WeaponMode.Direct, int? heatRolls = null, UnitState spotter = null) =>
-            PreviewWithOverheat(attacker, ApplyNarc(attacker, target, WeaponPreview(attacker, target, mode, spotter)), overheat)
+            WeaponMode mode = WeaponMode.Direct, int? heatRolls = null, UnitState spotter = null, bool humanTro = false)
+        {
+            if (humanTro && !CanUseHumanTro(attacker, target)) return AttackPreview.Unavailable("Human TRO is unavailable.");
+            var preview = PreviewWithOverheat(attacker, ApplyNarc(attacker, target, WeaponPreview(attacker, target, mode, spotter)), overheat)
                 .WithAllocation(Method, flakRolls, heatRolls: heatRolls);
+            return humanTro && preview.Legal ? preview.WithHumanTro() : preview;
+        }
 
         public AttackPreview PreviewBuilding(UnitState attacker, Hex target, int overheat) =>
             PreviewWithOverheat(attacker, PreviewBuilding(attacker, target), overheat);
@@ -362,15 +377,16 @@ namespace AlphaStrike.Battlefield
         }
 
         public bool DeclareAttack(UnitState attacker, UnitState target, int overheat = 0, int? flakRolls = null,
-            WeaponMode mode = WeaponMode.Direct, int? heatRolls = null, UnitState spotter = null)
+            WeaponMode mode = WeaponMode.Direct, int? heatRolls = null, UnitState spotter = null, bool humanTro = false)
         {
-            var preview = PreviewAttack(attacker, target, overheat, flakRolls, mode, heatRolls, spotter);
+            var preview = PreviewAttack(attacker, target, overheat, flakRolls, mode, heatRolls, spotter, humanTro);
             if (!preview.Legal) return false;
             declared.Add(attacker);
+            if (humanTro) attacker.SpendHumanTro();
             attacks.Add(new AttackDeclaration(attacker, target, weapon: preview, overheat: overheat));
             if (preview.Spotter != null) spotted[preview.Spotter] = target;
             string spotting = preview.Spotter != null ? $" via {preview.Spotter.Definition.DisplayName}" : "";
-            Log($"{attacker.Team} {attacker.Definition.DisplayName} declares {mode} against {target.Team} {target.Definition.DisplayName}{spotting}.");
+            Log($"{attacker.Team} {attacker.Definition.DisplayName} declares {mode}{(humanTro ? " (Human TRO)" : "")} against {target.Team} {target.Definition.DisplayName}{spotting}.");
             return true;
         }
 
@@ -389,7 +405,7 @@ namespace AlphaStrike.Battlefield
                 secondaryPoints > Math.Min(second.Damage.Points, attacker.WeaponDamage(second.Range).Points - primaryPoints)) return false;
 
             first = first.Allocate(primaryPoints, 0);
-            second = second.Allocate(secondaryPoints, 1);
+            second = second.Allocate(secondaryPoints, attacker.HasSpa(PilotAbility.MultiTasker) ? 0 : 1);
             int firstRating = first.FlakRating.Points, secondRating = second.FlakRating.Points;
             int firstOffer = first.HasCompetingDesignation || first.Number > 14 ? 0 : first.FlakRollLimit(firstRating);
             int secondOffer = second.HasCompetingDesignation || second.Number > 14 ? 0 : second.FlakRollLimit(secondRating);

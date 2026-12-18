@@ -31,7 +31,8 @@ namespace AlphaStrike.Battlefield
         private UnitState unloadingPassenger;
         private readonly List<Hex> transportTiles = new();
         private AttackMethod nextAttackMethod = AttackMethod.Standard;
-        private bool nextAlternateAmmunition;
+        private bool nextAlternateAmmunition = true;
+        private bool nextPilotAbilities = true;
         private BattlefieldUnits units;
         private MovementInteraction movement;
         private Pointer facingPointer;
@@ -59,6 +60,7 @@ namespace AlphaStrike.Battlefield
         private AttackPreview? buildingPreview;
         private int overheat;
         private WeaponMode weaponMode;
+        private bool humanTroSelected, swordsmanCritical;
         private int? heatRolls, flakRolls;
         private readonly List<WeaponMode> legalWeaponModes = new();
         private Material explosionInk;
@@ -95,13 +97,15 @@ namespace AlphaStrike.Battlefield
             hud = PrototypeHud.Create(transform, ShowMap,
                 piece => SelectUnit(piece, Time.unscaledTime), FocusUnit,
                 level => ShowMap(currentSize, 0, level), AdvanceTurnControl, skip => CombatShortcut(skip), CancelTarget,
-                ChangeOverheat, CycleWeaponMode, () => CycleDesignation(true), () => CycleDesignation(false));
+                ChangeOverheat, CycleWeaponMode, () => CycleDesignation(true), () => CycleDesignation(false), TogglePilotChoice);
             ConfigureSupport();
             hud.ConfigureBattleEnd(() => ShowMap(currentSize, 0, scenario: fixture));
             hud.ConfigureMixedFixtures(ShowGroundFixture, () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.AirSupport));
             hud.ConfigureAlternateAmmunition(() => nextAlternateAmmunition,
                 () => nextAlternateAmmunition = !nextAlternateAmmunition,
                 () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.Ammunition));
+            hud.ConfigurePilotAbilities(() => nextPilotAbilities, () => nextPilotAbilities = !nextPilotAbilities,
+                () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.PilotAbilities));
             units = new BattlefieldUnits(mesh, terrainShader);
             movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep, animation, EnsureActingSelection);
             animation.Speed = (PlaybackSpeed)Mathf.Clamp(PlayerPrefs.GetInt("AlphaStrike.Animation", 1), 0, 3);
@@ -206,7 +210,7 @@ namespace AlphaStrike.Battlefield
                 else bounds.Encapsulate(renderer.bounds);
             }
             units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart,
-                nextAttackMethod, scenario, nextAlternateAmmunition);
+                nextAttackMethod, scenario, nextAlternateAmmunition, nextPilotAbilities);
             hud.SetRoster(units.Visuals);
             units.Turn.HistoryLogged += hud.RecordBattleEvent;
             combatFeedback.Clear();
@@ -719,8 +723,8 @@ namespace AlphaStrike.Battlefield
                 return true;
             }
             bool accepted = skip ? turn.SkipAttack(selected.State) : physicalSelected
-                ? turn.DeclareMelee(selected.State, shotTarget?.State) : shotTarget != null
-                ? turn.DeclareAttack(selected.State, shotTarget.State, overheat, flakRolls, weaponMode, heatRolls)
+                ? turn.DeclareMelee(selected.State, shotTarget?.State, swordsmanCritical) : shotTarget != null
+                ? turn.DeclareAttack(selected.State, shotTarget.State, overheat, flakRolls, weaponMode, heatRolls, humanTro: humanTroSelected)
                 : shotBuilding.HasValue && turn.DeclareBuildingAttack(selected.State, shotBuilding.Value, overheat);
             if (!accepted) return false;
             ClearShot();
@@ -1026,7 +1030,7 @@ namespace AlphaStrike.Battlefield
                         tipTarget = target;
                         tipAttacker = attacker;
                         tipPhysical = physicalSelected;
-                        if (physicalSelected && units.Turn.PreviewMelee(attacker, target.State, out var melee))
+                        if (physicalSelected && units.Turn.PreviewMelee(attacker, target.State, out var melee, target == shotTarget && swordsmanCritical))
                         {
                             hud.ShowPhysicalShot(ModelDesignation(target.State), melee, target == shotTarget);
                             tipText = PrototypeHud.CompactAttack(melee.DamageChance, melee.MinimumDamageOnHit, melee.TargetDamage) +
@@ -1088,11 +1092,32 @@ namespace AlphaStrike.Battlefield
             int modes = selectMode ? legalWeaponModes.Count : 0;
             bool canCycle = modes > 1 || modes == 1 && legalWeaponModes[0] != weaponMode;
             hud.ShowShot(label, preview, canConfirm, selectMode || shotBuilding.HasValue ? overheat : 0,
-                canConfirm ? units.Turn.MaxOverheat(units.Selected.State, preview) : 0, modes, canCycle, selectMode);
+                canConfirm ? units.Turn.MaxOverheat(units.Selected.State, preview) : 0, modes, canCycle, selectMode,
+                selectMode && preview.Legal && units.Turn.CanUseHumanTro(units.Selected.State, shotTarget?.State));
         }
 
         private AttackPreview SelectedWeapon() => units.Turn.PreviewAttack(units.Selected.State, shotTarget.State,
-            overheat, flakRolls, weaponMode, heatRolls);
+            overheat, flakRolls, weaponMode, heatRolls, humanTro: humanTroSelected);
+
+        private void TogglePilotChoice()
+        {
+            if (animation.Busy || shotTarget == null || units.Selected == null) return;
+            var attacker = units.Selected.State;
+            var target = shotTarget.State;
+            if (physicalSelected)
+            {
+                if (!units.Turn.PreviewMelee(attacker, target, out var attack, swordsmanCritical) || !attack.SwordsmanAvailable) return;
+                swordsmanCritical = !swordsmanCritical;
+                tipTarget = null;
+            }
+            else
+            {
+                if (!SelectedWeapon().Legal || !units.Turn.CanUseHumanTro(attacker, target)) return;
+                humanTroSelected = !humanTroSelected;
+                RefreshSelectedWeapon();
+            }
+            UpdateAttackTip(null);
+        }
 
         private void RefreshSelectedWeapon()
         {
@@ -1184,6 +1209,7 @@ namespace AlphaStrike.Battlefield
             buildingPreview = null;
             overheat = 0;
             weaponMode = WeaponMode.Direct;
+            humanTroSelected = swordsmanCritical = false;
             heatRolls = flakRolls = null;
             legalWeaponModes.Clear();
             weaponAvailabilityActor = null;

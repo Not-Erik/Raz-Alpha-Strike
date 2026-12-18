@@ -26,7 +26,8 @@ namespace AlphaStrike.Battlefield
         private readonly ScrollRect detailsScroll;
         private readonly HudText[] values = new HudText[Modifiers.Length];
         private readonly RectTransform[] cells = new RectTransform[Modifiers.Length];
-        private readonly Button decrement, increment, previous, next, modeButton, confirm, cancel, heat, flak;
+        private readonly Button decrement, increment, previous, next, modeButton, confirm, cancel, heat, flak, pilot;
+        private readonly HudText pilotLabel;
         private readonly Action<string> showHint;
 
         internal RectTransform Root { get; }
@@ -34,7 +35,7 @@ namespace AlphaStrike.Battlefield
         internal float Height => Root.rect.height;
 
         internal AttackPreviewPanel(RectTransform root, Action<string> hint, Action declare, Action cancelTarget,
-            Action<int> changeOverheat, Action<int> cycleMode, Action cycleHeat, Action cycleFlak)
+            Action<int> changeOverheat, Action<int> cycleMode, Action cycleHeat, Action cycleFlak, Action togglePilot = null)
         {
             Root = root;
             showHint = hint;
@@ -95,6 +96,9 @@ namespace AlphaStrike.Battlefield
             notes.overflowMode = TextOverflowModes.Overflow;
             heat = AllocationButton("Assign heat rolls", cycleHeat);
             flak = AllocationButton("Assign flak rolls", cycleFlak);
+            pilot = AllocationButton("Pilot ability choice", () => togglePilot?.Invoke());
+            pilotLabel = pilot.GetComponentInChildren<HudText>();
+            pilot.gameObject.SetActive(false);
             root.gameObject.SetActive(false);
         }
 
@@ -157,6 +161,15 @@ namespace AlphaStrike.Battlefield
             if (useFlak) flak.GetComponentInChildren<HudText>().text = $"{HudIcons.Mark(HudIcon.Target)} {flakRolls}";
         }
 
+        internal void SetPilotChoice(string caption, bool selected = false, string tooltip = null)
+        {
+            pilot.gameObject.SetActive(caption != null);
+            if (caption == null) return;
+            pilotLabel.text = caption;
+            pilotLabel.color = selected ? HudWidgets.Amber : HudWidgets.Ink;
+            pilot.GetComponent<HudHint>().Explanation = tooltip;
+        }
+
         internal void Layout(float viewportWidth, float viewportHeight, float menuSize, bool useTouch)
         {
             const float headerHeight = 24, modifierHeight = 36, predictionHeight = 26;
@@ -166,6 +179,10 @@ namespace AlphaStrike.Battlefield
             float flank = Mathf.Max(heatWidth, confirmationWidth);
             float arrowsWidth = previous.gameObject.activeSelf ? 2 * (buttonSize + Gap) : 0;
             float modeWidth = Mathf.Max(46, Mathf.Ceil(modeName.preferredWidth) + 12) + arrowsWidth;
+            float allocationWidth = 2 * buttonSize;
+            float allocationArea = (heat.gameObject.activeSelf ? allocationWidth + Gap : 0) +
+                (flak.gameObject.activeSelf ? allocationWidth + Gap : 0);
+            float pilotWidth = pilot.gameObject.activeSelf ? Mathf.Ceil(pilotLabel.preferredWidth) + 12 : 0;
 
             float widestModifier = 0;
             foreach (var value in values) widestModifier = Mathf.Max(widestModifier, value.preferredWidth);
@@ -173,7 +190,7 @@ namespace AlphaStrike.Battlefield
             float preferred = Mathf.Max(target.preferredWidth + range.preferredWidth + 2 * Gap,
                 values.Length * Mathf.Max(24, widestModifier + 2 * Gap),
                 chance.preferredWidth + 2 * (sidePrediction + Gap),
-                2 * (flank + Gap) + modeWidth);
+                2 * (flank + Gap) + modeWidth, allocationArea + pilotWidth);
             float panelWidth = Mathf.Min(Mathf.Ceil(preferred) + 2 * Padding, viewportWidth - 2 * (menuSize + 16));
             float inner = panelWidth - 2 * Padding;
             modeWidth = Mathf.Min(modeWidth, inner - 2 * (flank + Gap));
@@ -218,18 +235,22 @@ namespace AlphaStrike.Battlefield
 
             y += buttonSize + Gap;
             bool hasNotes = notes.text.Length > 0;
-            bool hasAllocation = heat.gameObject.activeSelf || flak.gameObject.activeSelf;
+            bool hasAllocation = allocationArea > 0 || pilotWidth > 0;
             additional.gameObject.SetActive(hasNotes || hasAllocation);
             if (additional.gameObject.activeSelf)
             {
                 HudWidgets.Place(notes.rectTransform, 0, 0, inner, 0);
                 float noteHeight = hasNotes ? Mathf.Ceil(notes.preferredHeight) + 3 : 0;
                 HudWidgets.Place(notes.rectTransform, 0, 0, inner, noteHeight);
-                float allocationWidth = 2 * buttonSize;
-                float detailHeight = noteHeight + (hasAllocation ? buttonSize + Gap : 0);
+                bool separatePilot = pilotWidth > 0 && allocationArea > 0 && allocationArea + pilotWidth > inner;
+                float allocationHeight = hasAllocation ? buttonSize + Gap : 0;
+                float detailHeight = noteHeight + allocationHeight + (separatePilot ? allocationHeight : 0);
                 HudWidgets.Place((RectTransform)heat.transform, 0, noteHeight, allocationWidth, buttonSize);
                 HudWidgets.Place((RectTransform)flak.transform, heat.gameObject.activeSelf ? allocationWidth + Gap : 0,
                     noteHeight, allocationWidth, buttonSize);
+                if (pilotWidth > 0)
+                    HudWidgets.Place((RectTransform)pilot.transform, separatePilot ? 0 : allocationArea,
+                        noteHeight + (separatePilot ? allocationHeight : 0), Mathf.Min(inner, pilotWidth), buttonSize);
                 additionalContent.sizeDelta = new Vector2(0, detailHeight);
                 float visible = Mathf.Min(detailHeight, Mathf.Max(buttonSize, viewportHeight * 0.5f - y - TopMargin));
                 detailsScroll.vertical = detailHeight > visible;

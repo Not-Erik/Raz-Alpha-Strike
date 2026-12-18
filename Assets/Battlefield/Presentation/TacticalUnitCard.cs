@@ -90,7 +90,8 @@ namespace AlphaStrike.Battlefield
 
         internal void Bind(UnitState state)
         {
-            bool tagsChanged = State?.Definition.Profile != state?.Definition.Profile;
+            bool tagsChanged = State?.Definition.Profile != state?.Definition.Profile ||
+                State?.PilotAbilitiesEnabled != state?.PilotAbilitiesEnabled;
             State = state;
             root.gameObject.SetActive(state != null);
             if (state == null) return;
@@ -273,22 +274,25 @@ namespace AlphaStrike.Battlefield
             }
             tags.Clear();
             AddTags("SUA", profile?.Sua);
-            AddTags("SPA", profile?.Spa);
+            if (State.PilotAbilitiesEnabled)
+                AddTags("SPA", profile?.Spa, profile?.PilotTraining.Restriction);
             abilities.gameObject.SetActive(tags.Count > 0);
         }
 
-        private void AddTags(string group, IReadOnlyList<AbilityTag> abilitiesInGroup)
+        private void AddTags(string group, IReadOnlyList<AbilityTag> abilitiesInGroup, string inactiveReason = null)
         {
             if (abilitiesInGroup == null || abilitiesInGroup.Count == 0) return;
             var label = HudWidgets.Label(abilityContent, group, group, 12, HudWidgets.Secondary);
             tags.Add((label.rectTransform, 27, false));
             foreach (var tag in abilitiesInGroup)
             {
+                if (string.IsNullOrWhiteSpace(tag.Code)) continue;
+                string explanation = inactiveReason == null ? tag.Explanation : $"{tag.Explanation}\nInactive: {inactiveReason}";
                 var button = HudWidgets.Button(abilityContent, tag.Code, tag.Code,
-                    () => showExplanation(tag.Explanation), HudWidgets.Amber);
+                    () => showExplanation(explanation), inactiveReason == null ? HudWidgets.Amber : HudWidgets.Secondary);
                 button.GetComponentInChildren<HudText>().fontSize = 12;
                 var hint = button.gameObject.AddComponent<HudHint>();
-                hint.Explanation = tag.Explanation;
+                hint.Explanation = explanation;
                 hint.Show = showHint;
                 tags.Add(((RectTransform)button.transform, Mathf.Max(30, tag.Code.Length * 8 + 10), true));
             }

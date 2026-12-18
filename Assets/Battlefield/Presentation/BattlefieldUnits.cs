@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities }
 
     internal sealed class BattlefieldUnits
     {
@@ -52,7 +52,8 @@ namespace AlphaStrike.Battlefield
         internal IReadOnlyList<UnitPiece> Visuals => visuals;
 
         internal void Reset(Transform parent, BattlefieldMap map, float elevationStep, int benchmarkCount, int pickingLayer, int elevationTestStart,
-            AttackMethod method = AttackMethod.Standard, BattlefieldFixture fixture = BattlefieldFixture.Regular, bool alternateAmmunition = false)
+            AttackMethod method = AttackMethod.Standard, BattlefieldFixture fixture = BattlefieldFixture.Regular,
+            bool alternateAmmunition = true, bool pilotAbilities = true)
         {
             if (root != null)
             {
@@ -63,13 +64,19 @@ namespace AlphaStrike.Battlefield
             root.transform.SetParent(parent, false);
             pickingLayerForUnits = pickingLayer;
             roster = new UnitRoster(map);
-            Turn = new BattleTurn(roster, 1u, sprintingEnabled: true, method: method, alternateAmmunition: alternateAmmunition);
+            Turn = new BattleTurn(roster, 1u, sprintingEnabled: true, method: method,
+                alternateAmmunition: alternateAmmunition, pilotAbilities: pilotAbilities);
             visuals.Clear();
             selected = null;
 
             if (fixture == BattlefieldFixture.Ammunition)
             {
                 PlaceAmmunitionFixtures(map, elevationStep);
+                return;
+            }
+            if (fixture == BattlefieldFixture.PilotAbilities)
+            {
+                PlacePilotFixtures(map, elevationStep);
                 return;
             }
 
@@ -123,6 +130,37 @@ namespace AlphaStrike.Battlefield
         }
 
         private const int fixtureOverheat = 2;
+
+        private void PlacePilotFixtures(BattlefieldMap map, float step)
+        {
+            void Pilot(int x, int y, int index, string name, string[] abilities, string[] specials = null,
+                UnitKind kind = UnitKind.BattleMech, GroundMotive motive = GroundMotive.Mech, int skill = 3, int jump = 0)
+            {
+                var profile = new UnitProfile($"SPA-{index:00}", kind, true, 0, skill, 2, 2, "4", "4", "3", 1, 8, 5,
+                    specials == null ? null : System.Array.ConvertAll(specials, code => new AbilityTag(code, "")),
+                    System.Array.ConvertAll(abilities, PilotRules.Tag), motive);
+                var definition = new UnitDefinition("spa-" + index, name + " Test", 10, profile, jumpMove: jump);
+                Place(x, y, index, map, step, HexDirection.SouthEast, definition, pilotName: name);
+            }
+
+            Pilot(5, 10, 40, "Keel", new[] { "Human TRO", "Sniper" });
+            Pilot(7, 10, 42, "Edge", new[] { "Melee Specialist", "Swordsman" }, new[] { "MEL" });
+            Pilot(5, 7, 44, "Kite", new[] { "Jumping Jack", "Speed Demon" }, jump: 10);
+            Pilot(5, 13, 46, "Flint", new[] { "Marksman", "Sandblaster" }, new[] { "AC2/2/1" });
+            Pilot(6, 13, 48, "Lens", new[] { "Sharpshooter" });
+            Pilot(5, 8, 50, "Moss", new[] { "Foot Cavalry" }, kind: UnitKind.ConventionalInfantry, motive: GroundMotive.Foot);
+            Pilot(6, 15, 52, "Spanner", new[] { "Forward Observer", "Oblique Artilleryman" },
+                new[] { "ART-LT", "TAG" }, kind: UnitKind.CombatVehicle, motive: GroundMotive.Tracked);
+            Pilot(7, 13, 54, "Pike", new[] { "Range Master (Long)", "Multi-Tasker" });
+            Pilot(4, 12, 56, "Vector", new[] { "Oblique Attacker" }, new[] { "IF2" });
+            Pilot(8, 10, 55, "Aegis", new[] { "Dodge", "Hopper" });
+            Pilot(10, 8, 57, "Lynx", new[] { "Melee Master", "Fist Fire" });
+            Pilot(11, 11, 59, "Glade", new[] { "Maneuvering Ace", "Zweihander" });
+            Pilot(12, 12, 61, "Crag", new[] { "Mountaineer", "Cluster Hitter" }, new[] { "LRM2/2/2" }, skill: 1);
+            Pilot(13, 12, 63, "Orbit", new[] { "Natural Grace", "Range Master (Medium)" }, skill: 1);
+            Place(18, 10, 65, map, step, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeArtilleryTarget"));
+            Place(22, 10, 67, map, step, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeArtilleryTarget"));
+        }
 
         private void PlaceAmmunitionFixtures(BattlefieldMap map, float step)
         {
@@ -230,7 +268,7 @@ namespace AlphaStrike.Battlefield
         }
 
         private void Place(int column, int row, int index, BattlefieldMap map, float elevationStep, HexDirection? facing = null,
-            UnitDefinition definition = null, int? altitude = null, HeatStage heat = HeatStage.Cool)
+            UnitDefinition definition = null, int? altitude = null, HeatStage heat = HeatStage.Cool, string pilotName = null)
         {
             definition ??= atlas;
             var hex = Hex.FromOffset(column, row);
@@ -239,7 +277,7 @@ namespace AlphaStrike.Battlefield
             UnitReadout? snapshot = heat == HeatStage.Cool ? null : new UnitReadout(definition.Profile, 4, 4, heat,
                 maxArmor: 4, maxStructure: 4);
             if (!roster.TryPlace(definition, team, hex, facing ?? (HexDirection)(index % 6),
-                out var state, pilotName: definition.Profile.IsInfantry ? null : pilot, overheatOverride: definition == atlas ? fixtureOverheat : null,
+                out var state, pilotName: definition.Profile.IsInfantry ? null : pilotName ?? pilot, overheatOverride: definition == atlas ? fixtureOverheat : null,
                 durabilityOverride: definition == atlas ? (4, 4) : null, altitude: altitude, snapshot: snapshot))
                 throw new System.InvalidOperationException($"Could not place test unit at {column},{row}.");
             var piece = new GameObject(index == 0 || index == 3 ? $"{team} Atlas" : $"{team} {definition.DisplayName} {index}").AddComponent<UnitPiece>();

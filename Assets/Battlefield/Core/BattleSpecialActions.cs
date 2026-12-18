@@ -211,7 +211,7 @@ namespace AlphaStrike.Battlefield
                 return new ArtilleryPreview(null, point, profile, ranged && prior.Locked && !homing ? 2 : numberAtLaunch,
                     distance, observer, inner, outer, flight, homing, ammunition);
             }
-            if (shooter.HasFacing && !CombatGeometry.InArc(unit.Position, unit.Facing, point))
+            if (shooter.HasFacing && !unit.HasSpa(PilotAbility.NaturalGrace) && !CombatGeometry.InArc(unit.Position, unit.Facing, point))
                 return new ArtilleryPreview("Point lies outside the weapon range or firing arc.");
             if (target != null && (!roster.Owns(target) || target.Team == unit.Team || !target.Position.Equals(point)))
                 return new ArtilleryPreview("Select a legal target.");
@@ -244,7 +244,8 @@ namespace AlphaStrike.Battlefield
             int number = shooter.Skill + unit.WeaponAttackPenalty + shooter.FireControlPenalty +
                 CombatGeometry.AttackerMovementModifier(unit) + (profile.IsCannon ? bracket : Math.Max(4, bracket)) + 1 +
                 (unit.Airborne ? 1 : 0) + (shooter.HasAbility("SHLD") ? 1 : 0) + indirect +
-                (sight.Woods ? 1 : 0) + (sight.Cover ? 1 : 0) + (target == null ? 0 : CombatGeometry.TargetModifier(target));
+                (sight.Woods ? 1 : 0) + (sight.Cover ? 1 : 0) + (target == null ? 0 : CombatGeometry.TargetModifier(target)) -
+                (spotter != null && unit.HasSpa(PilotAbility.ObliqueArtilleryman) ? 1 : 0);
             return new ArtilleryPreview(null, point, profile, number, distance, spotter, inner, outer, ammunition: ammunition);
         }
 
@@ -254,7 +255,7 @@ namespace AlphaStrike.Battlefield
         {
             if (spotted.TryGetValue(unit, out var target)) return target.Position.Equals(point);
             if (artillerySpots.TryGetValue(unit, out var prior)) return prior.Equals(point);
-            return !attacks.Exists(a => a.Attacker == unit) && !results.Exists(r => r.Declaration.Attacker == unit);
+            return !HasWeaponDeclaration(unit);
         }
 
         private int IndirectArtilleryModifier(UnitState spotter, Hex point)
@@ -262,7 +263,7 @@ namespace AlphaStrike.Battlefield
             int range = spotter.Definition.Profile.HasAbility("TAG") ? 12 : spotter.Definition.Profile.HasAbility("LTAG") ? 3 : 0;
             bool? tag = designations.TryGetValue(spotter, out var paint) && paint.Target.Position.Equals(point) ? paint.Hit : null;
             return 1 + (tag == true ? 0 : CombatGeometry.AttackerMovementModifier(spotter) +
-                (tag == false || HasWeaponDeclaration(spotter) ? 1 : 0)) -
+                (tag == false || HasWeaponDeclaration(spotter) && !spotter.HasSpa(PilotAbility.ForwardObserver) ? 1 : 0)) -
                 (range > 0 && spotter.Position.Distance(point) <= range ? 1 : 0);
         }
 
@@ -273,7 +274,7 @@ namespace AlphaStrike.Battlefield
             foreach (var unit in roster.Units)
             {
                 if (unit == shooter || unit.Team != shooter.Team || !unit.CanAttack || unit.Movement == MovementMode.Sprint ||
-                    (firing && (!CanSpot(unit, point) || artillery.Exists(order =>
+                    (firing && (!CanSpot(unit, point) || !unit.HasSpa(PilotAbility.ForwardObserver) && artillery.Exists(order =>
                         order.Fired == Number && order.Shot.OffBoard && order.Shot.Spotter == unit)))) continue;
                 var sight = CombatGeometry.Trace(roster.Map, unit.Position, point, attackerProfile: unit.Definition.Profile,
                     attackerAltitude: unit.Altitude, targetPoint: true);
@@ -288,13 +289,13 @@ namespace AlphaStrike.Battlefield
 
         private int OffBoardNumber(UnitState shooter, UnitState spotter, bool airborne) =>
             shooter.Definition.Profile.Skill + 7 + OffBoardSpotterModifier(spotter) + (airborne ? 1 : 0) +
-                (shooter.MagneticPulseActive ? 1 : 0);
+                (shooter.MagneticPulseActive ? 1 : 0) - (shooter.HasSpa(PilotAbility.ObliqueArtilleryman) ? 1 : 0);
 
         private int OffBoardSpotterModifier(UnitState unit)
         {
             if (unit == null) return 0;
             int sensor = ElectronicRules.ProbeRadius(unit) > 0 ? 2 : unit.Definition.Profile.HasAbility("RCN") ? 1 : 0;
-            return -1 - sensor + (HasWeaponDeclaration(unit) ? 1 : 0);
+            return -1 - sensor + (HasWeaponDeclaration(unit) && !unit.HasSpa(PilotAbility.ForwardObserver) ? 1 : 0);
         }
 
         public bool DeclareArtillery(UnitState unit, int index, Hex point, UnitState target = null,

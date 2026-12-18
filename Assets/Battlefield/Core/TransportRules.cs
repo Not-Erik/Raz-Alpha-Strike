@@ -111,7 +111,7 @@ namespace AlphaStrike.Battlefield
                 {
                     var next = current.Neighbor((HexDirection)side);
                     if (!map.Contains(next) || next.Equals(carrier.Position) ||
-                        !GroundMovement.TryCost(map[current], map[next], passenger.Definition.Profile, out int step)) continue;
+                        !GroundMovement.TryUnitCost(map[current], map[next], passenger, out int step)) continue;
                     int cost = costs[current] + step;
                     if (costs.TryGetValue(next, out int oldCost) && oldCost <= cost) continue;
                     if (!open.Contains(next)) open.Add(next);

@@ -373,7 +373,7 @@ namespace AlphaStrike.Battlefield
                 {
                     var next = from.Neighbor((HexDirection)direction);
                     if (!map.Contains(next) || !CanTraverse(next) ||
-                        !GroundMovement.TryCost(map[from], map[next], Unit.Definition.Profile, out int step) || step > remaining - best)
+                        !GroundMovement.TryUnitCost(map[from], map[next], Unit, out int step) || step > remaining - best)
                         continue;
                     int index = Index(next);
                     if (best + step >= distance[index]) continue;
@@ -388,7 +388,7 @@ namespace AlphaStrike.Battlefield
             {
                 var next = Destination.Neighbor((HexDirection)direction);
                 if (!map.Contains(next) || !CanStop(next) ||
-                    !GroundMovement.TryCost(map[Destination], map[next], Unit.Definition.Profile, out _)) continue;
+                    !GroundMovement.TryUnitCost(map[Destination], map[next], Unit, out _)) continue;
                 int index = Index(next);
                 if (distance[index] != int.MaxValue) continue;
                 distance[index] = allowance;
