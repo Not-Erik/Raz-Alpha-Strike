@@ -365,10 +365,11 @@ namespace AlphaStrike.Battlefield
             map.EnvironmentUnits = allUnits;
         }
 
-        public bool TryPlace(UnitDefinition definition, Team team, Hex position, HexDirection facing, out UnitState unit, UnitReadout? snapshot = null, string pilotName = null, int? overheatOverride = null, (int Armor, int Structure)? durabilityOverride = null, int? altitude = null, bool onBridgeDeck = false)
+        public bool TryPlace(UnitDefinition definition, Team team, Hex position, HexDirection facing, out UnitState unit, UnitReadout? snapshot = null, string pilotName = null, int? overheatOverride = null, (int Armor, int Structure)? durabilityOverride = null, int? altitude = null, bool onBridgeDeck = false, int? deckLevel = null)
         {
             unit = null;
-            var bridge = map.LiveBridgeAt(position);
+            var bridge = map.LiveBridgeAt(position, deckLevel);
+            if (deckLevel.HasValue) onBridgeDeck = true;
             if (onBridgeDeck && (bridge == null || altitude.HasValue || definition?.Profile?.IsVtol == true ||
                 (definition?.Profile?.Size ?? 1) > bridge.MaximumSize)) return false;
             if (definition?.Profile?.IsVtol == true && map.Contains(position) && altitude == VtolRoutes.Surface(map[position]))
@@ -378,16 +379,13 @@ namespace AlphaStrike.Battlefield
                 (altitude.HasValue ? definition.Profile?.IsVtol != true || altitude.Value <= VtolRoutes.Clearance(map[position]) :
                     !onBridgeDeck && !GroundMovement.CanOccupy(map[position], definition.Profile)) ||
                 (uint)facing >= 6 || (uint)team >= 2) return false;
-            if (bridge != null && !onBridgeDeck)
-            {
-                int level = altitude ?? GroundMovement.Level(map[position], definition.Profile);
-                if (!bridge.HasClearance(level, definition.Profile?.Height ?? 2)) return false;
-            }
+            int level = onBridgeDeck ? bridge.DeckLevel : altitude ?? GroundMovement.Level(map[position], definition.Profile);
+            if (!map.HasBridgeClearance(position, level, definition.Profile?.Height ?? 2, onBridgeDeck)) return false;
             unit = new UnitState(definition, team, position, facing, snapshot, pilotName, overheatOverride, durabilityOverride,
                 altitude, turn?.PilotAbilitiesEnabled ?? true);
             unit.EnvironmentMap = map;
             unit.BridgeDeckLevel = onBridgeDeck ? bridge.DeckLevel : null;
-            unit.BuildingPosition = !altitude.HasValue && map.BuildingAt(position) is { Collapsed: false }
+            unit.BuildingPosition = !onBridgeDeck && !altitude.HasValue && map.BuildingAt(position) is { Collapsed: false }
                 ? BuildingPosition.Interior : BuildingPosition.Ground;
             occupancy.Add(position, unit);
             allUnits.Add(unit);
@@ -454,7 +452,7 @@ namespace AlphaStrike.Battlefield
                 case MovementMode.Jump:
                     if (unit.JumpMove < 2) return "No jump allowance for a full hex.";
                     Tile start = map[unit.Position];
-                    if (!unit.OnBridgeDeck && map.LiveBridgeAt(unit.Position) != null) return "An intact bridge obstructs jump takeoff.";
+                    if (map.LiveBridgeAt(unit.Position) is { } overhead && unit.LevelOn(map[unit.Position]) < overhead.DeckLevel) return "An intact bridge obstructs jump takeoff.";
                     return unit.WaterDepthOn(start) > 0 ? "Cannot jump out of depth-1 or deeper water." : null;
                 default: return "This movement mode is unavailable.";
             }
@@ -498,8 +496,8 @@ namespace AlphaStrike.Battlefield
             unit.ApplyMove(destination, facing, plan.CommittedMode, plan.CommittedIntent, plan.FlightDestination);
             unit.BridgeDeckLevel = plan.DestinationBridgeLevel;
             var building = map.BuildingAt(destination);
-            unit.BuildingFloor = building is { Collapsed: false } && !unit.Airborne ? floor : 0;
-            unit.BuildingPosition = building is not { Collapsed: false } || unit.Airborne ? BuildingPosition.Ground :
+            unit.BuildingFloor = building is { Collapsed: false } && !unit.Airborne && !unit.OnBridgeDeck ? floor : 0;
+            unit.BuildingPosition = building is not { Collapsed: false } || unit.Airborne || unit.OnBridgeDeck ? BuildingPosition.Ground :
                 unit.BuildingFloor == building.Height ? BuildingPosition.Roof : BuildingPosition.Interior;
             occupancy.Add(destination, unit);
             if (unit.Searchlight) map.Environment?.RefreshLighting();

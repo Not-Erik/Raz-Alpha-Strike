@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -9,12 +10,10 @@ namespace AlphaStrike.Battlefield
         private StreetTileLibrary.TileMesh[] streetMeshes;
         private Texture2D streetPaint;
         private readonly Dictionary<int, Mesh> rampMeshes = new();
-        private readonly Dictionary<Hex, (int Side, int Rise)> approaches = new();
-        private readonly Dictionary<Hex, MeshRenderer> approachRenderers = new();
+        private readonly Dictionary<(BattlefieldBridge Span, BridgeAccess Access), MeshRenderer> approachRenderers = new();
         private Material streetMaterial, streetDeckMaterial;
         private readonly Dictionary<Hex, (int Ports, int Level)> streetLayout = new();
         private readonly HashSet<int> generatedStreetVariants = new();
-        private readonly Dictionary<Hex, MeshRenderer> streetRenderers = new();
 
         internal void ShowStreetFixture() => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.Streets);
 
@@ -30,8 +29,6 @@ namespace AlphaStrike.Battlefield
         private void CreateStreets()
         {
             streetLayout.Clear();
-            streetRenderers.Clear();
-            approaches.Clear();
             approachRenderers.Clear();
             if (fixture is BattlefieldFixture.Streets or BattlefieldFixture.StreetShowcase)
                 for (int i = 0; i < StreetTiles.Variants.Count; i++)
@@ -48,31 +45,27 @@ namespace AlphaStrike.Battlefield
                         }
                 }
 
+            foreach (var pair in streetLayout)
+            {
+                var hex = pair.Key;
+                var road = pair.Value;
+                var renderer = CreateStreetRenderer($"Street {hex.ToOffset()}", hex, road.Level, road.Ports, deck: false);
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+            }
+
             foreach (var bridge in map.Bridges)
                 foreach (var access in bridge.Accesses)
                 {
                     var tile = map[access.Approach];
                     int level = access.Roof ? tile.Elevation + tile.BuildingHeight : tile.SurfaceElevation;
                     int side = SideTo(access.Approach, access.Deck);
-                    approaches.Add(access.Approach, (side, bridge.DeckLevel - level));
-                    AddStreet(access.Approach, StraightPorts(side), level);
-                }
-
-            foreach (var pair in streetLayout)
-            {
-                var hex = pair.Key;
-                var road = pair.Value;
-                bool approach = approaches.TryGetValue(hex, out var ramp);
-                var renderer = CreateStreetRenderer($"Street {hex.ToOffset()}", hex, road.Level, road.Ports, deck: approach,
-                    ramp: approach ? ramp : null);
-                if (approach && ramp.Rise != 0)
-                {
-                    approachRenderers.Add(hex, renderer);
+                    int rise = bridge.DeckLevel - level;
+                    var renderer = CreateStreetRenderer($"Street {access.Approach.ToOffset()}", access.Approach,
+                        level, StraightPorts(side), deck: true, ramp: (side, rise));
+                    renderer.shadowCastingMode = ShadowCastingMode.Off;
+                    approachRenderers.Add((bridge, access), renderer);
                     bounds.Encapsulate(renderer.bounds);
                 }
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
-                streetRenderers.Add(hex, renderer);
-            }
         }
 
         private void AddStreet(Hex hex, int ports, int level)
@@ -88,11 +81,11 @@ namespace AlphaStrike.Battlefield
             throw new System.ArgumentException("Street portals must connect adjacent hexes.");
         }
 
-        internal static int BridgeStreetPorts(BattlefieldMap map, BattlefieldBridge bridge, Hex hex)
+        internal static int BridgeStreetPorts(BattlefieldBridge bridge, Hex hex)
         {
             int ports = 0;
             for (int side = 0; side < 6; side++)
-                if (map.BridgeAt(hex.Neighbor((HexDirection)side)) == bridge) ports |= 1 << side;
+                if (bridge.Footprint.Contains(hex.Neighbor((HexDirection)side))) ports |= 1 << side;
             foreach (var access in bridge.Accesses)
                 if (access.Deck.Equals(hex)) ports |= 1 << SideTo(hex, access.Approach);
             return ports;

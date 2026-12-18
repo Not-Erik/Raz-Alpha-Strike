@@ -237,3 +237,7 @@ Added three selectable street, water bridge and urban bridge showcases with the 
 ### Phase 2F.5 building controls and bridge approaches
 
 Building interiors share the contextual Load and Unload actions. Ordinary movement now previews legal rooftop destinations without Roof or Floor buttons. All test maps and scenarios live in the Scenarios submenu. The river, overpass and showcase approaches use straight road geometry with matching ramp halves on elevation changes. Shared bridge CF, clearance and water rules continue to use the authoritative map.
+
+### Phase 2F.5 bridge clearance and elevation selection
+
+Movement routes keep each reachable surface distinct and verify headroom along the committed path. Contextual chevrons select among legal heights for the destination. The urban showcase has a stacked crossing over the existing overpass.

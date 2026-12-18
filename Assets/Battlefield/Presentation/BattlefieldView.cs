@@ -263,7 +263,6 @@ namespace AlphaStrike.Battlefield
             RefreshBsp();
             RefreshEnvironment();
             RefreshUrban();
-            hud.ShowBridgeMovement(movement.Active && movement.AttackIntent == PhysicalAttackIntent.None && !animation.Busy ? movement.Plan : null);
         }
 
         private void FocusMap()
@@ -286,7 +285,6 @@ namespace AlphaStrike.Battlefield
             RefreshBsp();
             RefreshEnvironment();
             RefreshUrban();
-            hud.ShowBridgeMovement(movement.Active && movement.AttackIntent == PhysicalAttackIntent.None && !animation.Busy ? movement.Plan : null);
             RefreshContactHighlights();
             if (animation.Busy)
             {
@@ -373,6 +371,8 @@ namespace AlphaStrike.Battlefield
                 else movement.Hover(hovered, position, overUi);
                 UpdateAttackTip(hoveredUnit);
             }
+            if (loadingBay == null && unloadingPassenger == null && supportAim == SupportAim.None) movement.PositionElevationArrows();
+            else hud.ShowElevationArrows(default);
             if (!rightGesture && !escape && facingPointer == null && !overUi && pointer.press.wasPressedThisFrame)
             {
                 if (PressBoard(position, pointer.deviceId, Time.unscaledTime)) facingPointer = pointer;
@@ -1364,7 +1364,7 @@ namespace AlphaStrike.Battlefield
             while (remaining > 0 && Physics.Raycast(ray, out var terrainHit, remaining, 1 << TerrainLayer))
             {
                 if (!waterColliders.Contains(terrainHit.collider) &&
-                    !(movement.Active && movement.Plan.BridgePreference == BridgeRoutePreference.Below && bridgeColliders.Contains(terrainHit.collider))) return null;
+                    !(movement.Active && bridgeColliders.Contains(terrainHit.collider))) return null;
                 float advance = terrainHit.distance + 0.01f;
                 ray.origin = ray.GetPoint(advance);
                 remaining -= advance;

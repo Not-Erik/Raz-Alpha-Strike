@@ -53,6 +53,26 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
+        public void SameHexOffersInteriorAndRooftopWithSeparatePaths()
+        {
+            var (map, roster, turn) = Battle();
+            Add(map, BuildingKind.Heavy, 2, Door);
+            var mech = Place(roster, Home, Team.Allied);
+            Place(roster, Outside, Team.Enemy);
+            turn.RollInitiative();
+            var plan = roster.BeginMovement(mech);
+            var options = new List<int?>();
+            plan.CollectDestinationElevations(Door, options);
+            Assert.That(options, Is.EqualTo(new int?[] { null, 2 }));
+            Assert.That(plan.ChooseDestinationElevation(Door, null) && plan.LockWaypoint(Door), Is.True);
+            Assert.That(plan.LockedCost, Is.EqualTo(5));
+            Assert.That(plan.ChangeLockedElevation(2), Is.True);
+            Assert.That(plan.LockedCost, Is.EqualTo(6));
+            Assert.That(plan.LockDestination() && plan.Confirm(HexDirection.North), Is.True);
+            Assert.That(mech.BuildingPosition, Is.EqualTo(BuildingPosition.Roof));
+        }
+
+        [Test]
         public void JumpSelectsTheRoofAndRejectsHeightsAboveJumpAllowance()
         {
             var (map, roster, turn) = Battle();

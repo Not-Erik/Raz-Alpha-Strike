@@ -83,9 +83,7 @@ namespace AlphaStrike.Battlefield
             int passengerLevel = passengerDeck ?? (GroundMovement.Level(passengerTile, profile) + passengerFloor);
             bool occupiable = passengerDeck.HasValue || GroundMovement.CanOccupy(passengerTile, profile) ||
                 passengerTile.Wall && passengerFloor > 0 && passengerFloor == passengerTile.BuildingHeight;
-            return occupiable && (map.LiveBridgeAt(passengerHex) is not { } bridge ||
-                (passengerDeck.HasValue ? (profile?.Size ?? 1) <= bridge.MaximumSize :
-                    bridge.HasClearance(passengerLevel, profile?.Height ?? 2))) &&
+            return occupiable && map.HasBridgeClearance(passengerHex, passengerLevel, profile?.Height ?? 2, passengerDeck.HasValue) &&
                 Math.Abs((long)passengerLevel - (carrier.BridgeDeckLevel ??
                     (GroundMovement.Level(carrierTile, carrier.Definition.Profile) + carrier.BuildingFloor))) <= 1;
         }
@@ -117,6 +115,7 @@ namespace AlphaStrike.Battlefield
                 {
                     var next = current.Neighbor((HexDirection)side);
                     if (!map.Contains(next) || next.Equals(carrier.Position) ||
+                        !map.HasBridgeClearance(next, GroundMovement.Level(map[next], passenger.Definition.Profile), passenger.Definition.Profile?.Height ?? 2) ||
                         !GroundMovement.TryUnitCost(map[current], map[next], passenger, out int step)) continue;
                     int cost = costs[current] + step;
                     if (costs.TryGetValue(next, out int oldCost) && oldCost <= cost) continue;

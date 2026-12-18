@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace AlphaStrike.Battlefield
@@ -8,16 +9,12 @@ namespace AlphaStrike.Battlefield
         private Mesh waterPlane;
         private readonly Material[] waterSurfaces = new Material[12];
         private readonly HashSet<Collider> waterColliders = new();
-        private readonly Dictionary<Hex, MeshRenderer> bridgeVolumes = new();
+        private readonly Dictionary<(BattlefieldBridge Span, Hex Hex), MeshRenderer> bridgeVolumes = new();
         private readonly HashSet<Collider> bridgeColliders = new();
 
         private void ConfigureBridges() => hud.ConfigureBridges(
             () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.RiverBridges),
-            () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.UrbanOverpass),
-            preference =>
-            {
-                if (movement.Active && !animation.Busy) movement.SetBridgePreference(preference);
-            });
+            () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.UrbanOverpass));
 
         private BattlefieldMap BridgeFixture()
         {
@@ -119,13 +116,13 @@ namespace AlphaStrike.Battlefield
                         ramp = (SideTo(hex, access.Approach), level - bridge.DeckLevel);
                     }
                 var renderer = CreateStreetRenderer($"{bridge.Name} {hex.ToOffset()}", hex, bridge.DeckLevel,
-                    BridgeStreetPorts(map, bridge, hex), deck: true, ramp: ramp);
+                    BridgeStreetPorts(bridge, hex), deck: true, ramp: ramp);
                 var deck = renderer.gameObject;
                 deck.layer = TerrainLayer;
                 var collider = deck.AddComponent<MeshCollider>();
                 collider.sharedMesh = deck.GetComponent<MeshFilter>().sharedMesh;
                 bridgeColliders.Add(collider);
-                bridgeVolumes.Add(hex, renderer);
+                bridgeVolumes.Add((bridge, hex), renderer);
                 bounds.Encapsulate(renderer.bounds);
             }
         }
@@ -133,7 +130,7 @@ namespace AlphaStrike.Battlefield
         private void OnBridgeChanged(BattlefieldBridge bridge)
         {
             foreach (var hex in bridge.Footprint)
-                if (bridgeVolumes.TryGetValue(hex, out var renderer))
+                if (bridgeVolumes.TryGetValue((bridge, hex), out var renderer))
                 {
                     if (bridge.Collapsed)
                     {
@@ -150,22 +147,31 @@ namespace AlphaStrike.Battlefield
                 }
             if (bridge.Collapsed)
                 foreach (var access in bridge.Accesses)
-                    if (approachRenderers.TryGetValue(access.Approach, out var ramp)) ramp.gameObject.SetActive(false);
+                    if (approachRenderers.TryGetValue((bridge, access), out var ramp) &&
+                        (access.Roof || !Mathf.Approximately(ramp.transform.localPosition.y, bridge.DeckLevel * ElevationStep))) ramp.gameObject.SetActive(false);
             if (bridge.Collapsed)
                 foreach (var piece in units.Visuals)
-                    if (!piece.State.OnBridgeDeck && !piece.State.Airborne && piece.State.Carrier == null &&
-                        map.BridgeAt(piece.State.Position) == bridge)
-                        piece.transform.localPosition = MovementOverlay.Position(map, piece.State.Position, ElevationStep, piece.State.Definition.Profile);
+                    if (!piece.State.Airborne && piece.State.Carrier == null && bridge.Footprint.Contains(piece.State.Position))
+                    {
+                        var point = piece.transform.localPosition;
+                        point.y = piece.State.LevelOn(map[piece.State.Position]) * ElevationStep;
+                        piece.transform.localPosition = point;
+                    }
             Physics.SyncTransforms();
             hud.Inspect(Describe(previousHover), Describe(selected));
         }
 
         private string DescribeBridge(Hex hex)
         {
-            var bridge = map.BridgeAt(hex);
-            if (bridge == null) return "";
-            if (bridge.Collapsed) return $" · {bridge.Name} collapsed, CF 0/{bridge.MaxCf}";
-            return $" · {bridge.Name}, deck {bridge.DeckLevel}, CF {bridge.Cf}/{bridge.MaxCf}, size limit {bridge.MaximumSize}";
+            var spans = map.BridgesAt(hex);
+            string description = "";
+            for (int i = 0; i < spans.Count; i++)
+            {
+                var bridge = spans[i];
+                description += bridge.Collapsed ? $" · {bridge.Name} collapsed, CF 0/{bridge.MaxCf}" :
+                    $" · {bridge.Name}, deck {bridge.DeckLevel}, CF {bridge.Cf}/{bridge.MaxCf}, size limit {bridge.MaximumSize}";
+            }
+            return description;
         }
 
         private void DisposeBridgeMaterials()

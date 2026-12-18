@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -8,62 +8,59 @@ namespace AlphaStrike.Battlefield
     {
         private Action showRiver, showOverpass, showStreets;
         private Action showStreetShowcase, showWaterShowcase, showUrbanShowcase;
+        private RectTransform elevationArrows;
+        private Button elevationUp, elevationDown;
+        private RawImage elevationUpIcon, elevationDownIcon;
 
         internal void ConfigureStreets(Action open) => showStreets = open;
-
         internal void ConfigureShowcases(Action streets, Action water, Action urban) =>
             (showStreetShowcase, showWaterShowcase, showUrbanShowcase) = (streets, water, urban);
-        private RectTransform bridgeControls;
-        private Button[] bridgeButtons;
-        private HudText[] bridgeLabels;
-        private BridgeRoutePreference activeBridgePreference;
-        private float bridgeControlsWidth;
+        internal void ConfigureBridges(Action river, Action overpass) => (showRiver, showOverpass) = (river, overpass);
 
-        internal void ConfigureBridges(Action river, Action overpass, Action<BridgeRoutePreference> choose)
+        internal void CreateElevationArrows(Action<int> change)
         {
-            showRiver = river;
-            showOverpass = overpass;
-            bridgeControls = Panel("Bridge movement");
-            bridgeButtons = new Button[3];
-            bridgeLabels = new HudText[3];
-            string[] names = { "Auto", "Deck", "Below" };
-            string[] hints = { "Choose the cheapest reachable bridge route", "Prefer the elevated deck at a bridge destination",
-                "Choose a route below the bridge at its destination" };
-            for (int i = 0; i < bridgeButtons.Length; i++)
+            elevationArrows = HudWidgets.Rect(canvasRect, "Destination elevation");
+            blocking.Add(elevationArrows);
+            elevationUp = Arrow("Higher elevation", 1, -90, out elevationUpIcon);
+            elevationDown = Arrow("Lower elevation", -1, 90, out elevationDownIcon);
+            elevationArrows.gameObject.SetActive(false);
+
+            Button Arrow(string name, int direction, float angle, out RawImage icon)
             {
-                var preference = (BridgeRoutePreference)i;
-                bridgeButtons[i] = HudWidgets.Button(bridgeControls, $"Bridge {names[i]}", names[i], () => choose(preference));
-                bridgeLabels[i] = bridgeButtons[i].GetComponentInChildren<HudText>();
-                HintControl(bridgeButtons[i], hints[i]);
+                var button = HudWidgets.Button(elevationArrows, name, "", () => change(direction));
+                button.GetComponentInChildren<HudText>().gameObject.SetActive(false);
+                var rect = HudWidgets.Rect(button.transform, "Chevron");
+                HudWidgets.Anchor(rect, 0.5f, 0.5f);
+                rect.sizeDelta = new Vector2(22, 22);
+                rect.localRotation = Quaternion.Euler(0, 0, angle);
+                icon = rect.gameObject.AddComponent<RawImage>();
+                icon.texture = Resources.Load<Texture2D>("Lucide/chevron-right");
+                icon.raycastTarget = false;
+                return button;
             }
-            bridgeControls.gameObject.SetActive(false);
         }
 
-        internal void ShowBridgeMovement(MovementPlan plan)
+        internal bool IsOverElevationArrows(Vector2 screen) => elevationArrows.gameObject.activeInHierarchy &&
+            RectTransformUtility.RectangleContainsScreenPoint(elevationArrows, screen);
+
+        internal void ShowElevationArrows(Vector3 screen, bool higher = false, bool lower = false)
         {
-            if (bridgeControls == null) return;
-            bool visible = plan?.HasBridgeRouting == true && plan.Active && !plan.ChoosingFacing;
-            if (visible == bridgeControls.gameObject.activeSelf &&
-                (!visible || activeBridgePreference == plan.BridgePreference && bridgeControlsWidth == width)) return;
-            bridgeControls.gameObject.SetActive(visible);
+            bool visible = screen.z > 0 && (higher || lower) && open == Drawer.None;
+            elevationArrows.gameObject.SetActive(visible);
             if (!visible) return;
-            activeBridgePreference = plan.BridgePreference;
-            LayoutBridgeMovement();
-        }
-
-        private void LayoutBridgeMovement()
-        {
-            if (bridgeControls == null || !bridgeControls.gameObject.activeSelf) return;
-            float slot = Mathf.Max(60, touch);
-            float top = 92;
-            if (support != null && support.gameObject.activeSelf) top = Mathf.Max(top, 54 + support.rect.height + touch);
-            bridgeControlsWidth = width;
-            HudWidgets.Place(bridgeControls, 10, top, 3 * (slot + 4) + 4, touch + 8);
-            for (int i = 0; i < bridgeButtons.Length; i++)
-            {
-                HudWidgets.Place((RectTransform)bridgeButtons[i].transform, 4 + i * (slot + 4), 4, slot, touch);
-                bridgeLabels[i].color = i == (int)activeBridgePreference ? Amber : HudWidgets.Ink;
-            }
+            float size = touch;
+            float gap = 2;
+            float tower = size * 2 + gap;
+            float x = screen.x / canvas.scaleFactor;
+            float y = height - screen.y / canvas.scaleFactor;
+            x = x + size * 1.25f + size <= width ? x + size * 1.25f : x - size * 2;
+            HudWidgets.Place(elevationArrows, Mathf.Clamp(x, 0, width - size), Mathf.Clamp(y - tower / 2, 0, height - tower), size, tower);
+            HudWidgets.Place((RectTransform)elevationUp.transform, 0, 0, size, size);
+            HudWidgets.Place((RectTransform)elevationDown.transform, 0, size + gap, size, size);
+            elevationUp.interactable = higher;
+            elevationDown.interactable = lower;
+            elevationUpIcon.color = higher ? Color.white : new Color(1, 1, 1, 0.35f);
+            elevationDownIcon.color = lower ? Color.white : new Color(1, 1, 1, 0.35f);
         }
     }
 }

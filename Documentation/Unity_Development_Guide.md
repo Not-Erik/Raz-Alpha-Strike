@@ -379,9 +379,9 @@ In Combat, click a building or click its protected interior infantry to target t
 
 ### Phase 2F.5 bridge fixtures
 
-Open **Menu > Scenarios > River crossing scenario** or **Urban overpass scenario**. With a ground or jump plan active, use **Auto**, **Deck** or **Below** to choose the destination layer. Inspect connected water for elevation and depth and inspect an intact deck for its current CF and load limit. In Combat, click the deck to target the whole span. Review the CF change, collapse and fall calculations in the detailed log.
+Open **Menu > Scenarios > River crossing scenario** or **Urban overpass scenario**. With a ground or jump plan active, choose a destination hex. When that hex has more than one legal surface, the stacked chevrons beside it cycle through the reachable elevations. The same controls can change the last locked waypoint before confirmation. Inspect connected water for elevation and depth and inspect an intact deck for its current CF and load limit. In Combat, click the deck to target the whole span. Review the CF change, collapse and fall calculations in the detailed log.
 
-See [bridge and water acceptance](Testing.md#phase-2f5-bridge-and-water-acceptance) for fixture coordinates. Run the Edit and Play Mode suites through Pipeline, then build Windows x64 to `D:/UnityDev/AlphaStrike-Artifacts/Phase2F5-Refinements/AlphaStrike.exe`. All fixture and map-size entries are under **Menu > Scenarios**. Back, Escape or short right-click returns to the main menu.
+See [bridge and water acceptance](Testing.md#phase-2f5-bridge-and-water-acceptance) for fixture coordinates. Run the Edit and Play Mode suites through Pipeline, then build Windows x64 to `D:/UnityDev/AlphaStrike-Artifacts/Phase2F5-BridgeMovement/AlphaStrike.exe`. All fixture and map-size entries are under **Menu > Scenarios**. Back, Escape or short right-click returns to the main menu.
 
 ### Private street kit import
 

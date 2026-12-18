@@ -20,9 +20,54 @@ namespace AlphaStrike.Battlefield
         public bool BuildingLevelLocked => WaypointCount > 0 && DestinationBuildingLevel > 0;
         public int StartingBuildingLevel { get; }
         public int DestinationBuildingLevel => locked.Count == 1 ? StartingBuildingLevel :
-            map.BuildingAt(Destination) is { Collapsed: false } && lockedBridge[^1].Altitude is { } level
+            DestinationBridgeLevel == null && map.RoofLevel(Destination) == lockedBridge[^1].Altitude && lockedBridge[^1].Altitude is { } level
                 ? level - map[Destination].Elevation : 0;
-        public int? DestinationBridgeLevel => map.LiveBridgeAt(Destination) != null ? lockedBridge[^1].Altitude : null;
+        public int? DestinationBridgeLevel => lockedBridge[^1].Altitude is { } level &&
+            map.LiveBridgeAt(Destination, level) != null ? level : null;
+        private FlightStep? elevationChoice;
+        private bool HasChoice(Hex hex) => elevationChoice is { } step && step.Hex.Equals(hex);
+        public int? PreviewSurfaceElevation(Hex hex) => !map.Contains(hex) ? null : HasChoice(hex) ? elevationChoice.Value.Altitude :
+            RoofStep(hex, out int roof, out _, out _) ? map[hex].Elevation + roof : PreviewBridgeElevation(hex);
+
+        public void CollectDestinationElevations(Hex hex, List<int?> output)
+        {
+            output.Clear();
+            if (!Active || !HasElevatedRouting || ChoosingFacing || ApproachStaged || !map.Contains(hex) || !CanStop(hex)) return;
+            var previous = elevationChoice;
+            Consider(null);
+            if (map.RoofLevel(hex) is { } roof) Consider(roof);
+            var spans = map.BridgesAt(hex);
+            for (int i = 0; i < spans.Count; i++)
+                if (!spans[i].Collapsed) Consider(spans[i].DeckLevel);
+            elevationChoice = previous;
+
+            void Consider(int? level)
+            {
+                elevationChoice = new FlightStep(hex, level);
+                if (IsReachable(hex)) output.Add(level);
+            }
+        }
+
+        public bool ChooseDestinationElevation(Hex hex, int? elevation)
+        {
+            if (!Active || !HasElevatedRouting || ChoosingFacing || ApproachStaged || !map.Contains(hex)) return false;
+            var previous = elevationChoice;
+            elevationChoice = new FlightStep(hex, elevation);
+            if (IsReachable(hex)) return true;
+            elevationChoice = previous;
+            return false;
+        }
+
+        public bool ChangeLockedElevation(int? elevation)
+        {
+            if (!Active || ChoosingFacing || ApproachStaged || WaypointCount == 0) return false;
+            var last = lockedBridge[^1];
+            if (!Undo()) return false;
+            if (ChooseDestinationElevation(last.Hex, elevation) && LockWaypoint(last.Hex)) return true;
+            ChooseDestinationElevation(last.Hex, last.Altitude);
+            LockWaypoint(last.Hex);
+            return false;
+        }
         public BridgeRoutePreference BridgePreference { get; private set; }
         public bool HasBridgeRouting => map.Bridges.Count > 0 && !IsFlight;
         public bool HasElevatedRouting => HasBridgeRouting || map.Buildings.Count > 0 && !IsFlight;
@@ -81,7 +126,8 @@ namespace AlphaStrike.Battlefield
         }
 
         public bool MatchesDestination(Hex hex) => hex.Equals(Destination) &&
-            (WaypointCount > 0 || !RoofStep(hex, out _, out _, out _)) &&
+            (HasChoice(hex) ? elevationChoice.Value.Equals(lockedBridge[^1]) :
+                WaypointCount > 0 || !RoofStep(hex, out _, out _, out _)) &&
             (!IsFlight || SelectedFlight(hex).Equals(FlightDestination.Value));
         public bool IsLandingDestination(Hex hex) => IsFlight && map.Contains(hex) &&
             (!FlightAltitude.HasValue || FlightAltitude == VtolRoutes.Surface(map[hex]));
@@ -98,7 +144,23 @@ namespace AlphaStrike.Battlefield
         internal bool CanCommit(Hex destination) =>
             (IsFlight || BuildingLevelLocked || HasElevatedRouting && locked.Count > 1 ?
                 Destination.Equals(destination) && CanStop(destination) : IsReachable(destination)) &&
+            HasRouteClearance() && (!IsJump || CombatGeometry.CanJump(map, Unit.Position, destination, allowance,
+                Unit.Definition.Profile, roof: DestinationBuildingLevel > 0,
+                originLevel: Unit.LevelOn(map[Unit.Position]) - map[Unit.Position].Elevation, bridgeDeck: DestinationBridgeLevel)) &&
             CanAffordStructuralRoute();
+
+        private bool HasRouteClearance()
+        {
+            var route = IsFlight ? lockedFlight : lockedBridge;
+            var profile = Unit.Definition.Profile;
+            foreach (var step in route)
+            {
+                int level = step.Altitude ?? GroundMovement.Level(map[step.Hex], profile);
+                bool onDeck = !IsFlight && step.Altitude.HasValue && map.LiveBridgeAt(step.Hex, level) != null;
+                if (!map.HasBridgeClearance(step.Hex, level, profile?.Height ?? 2, onDeck)) return false;
+            }
+            return true;
+        }
 
         private bool CanAffordStructuralRoute()
         {
@@ -224,6 +286,7 @@ namespace AlphaStrike.Battlefield
         {
             if (enter.HasValue && !CanChooseBuildingEntry(enter.Value)) return false;
             BuildingEntry = enter;
+            elevationChoice = null;
             return true;
         }
 
@@ -242,22 +305,38 @@ namespace AlphaStrike.Battlefield
         {
             if (!Active || !HasBridgeRouting || ChoosingFacing || ApproachStaged) return false;
             BridgePreference = value;
+            elevationChoice = null;
             BuildingEntry = null;
             return true;
         }
 
-        public int? PreviewBridgeElevation(Hex hex) => Active && HasElevatedRouting && map.Contains(hex) && !RoofStep(hex, out _, out _, out _)
-            ? IsJump && map.LiveBridgeAt(hex) is { } bridge && BridgePreference != BridgeRoutePreference.Below ? bridge.DeckLevel :
-                bridgeRoutes?.DestinationElevation(hex, RouteFor(hex)) : null;
-
-        private bool JumpReachable(Hex hex)
+        private int? PreviewBridgeElevation(Hex hex)
         {
-            var bridge = map.LiveBridgeAt(hex);
-            if (bridge != null && BridgePreference == BridgeRoutePreference.Below) return false;
-            return !hex.Equals(Unit.Position) && 2 * Unit.Position.Distance(hex) <= allowance &&
-                CombatGeometry.CanJump(map, Unit.Position, hex, allowance, Unit.Definition.Profile,
-                    originLevel: Unit.BridgeDeckLevel.HasValue ? Unit.BridgeDeckLevel.Value - map[Unit.Position].Elevation : Unit.BuildingFloor,
-                    bridgeDeck: bridge?.DeckLevel);
+            if (!Active || !HasElevatedRouting || !map.Contains(hex)) return null;
+            if (HasChoice(hex)) return elevationChoice.Value.Altitude;
+            if (!IsJump) return bridgeRoutes?.DestinationElevation(hex, RouteFor(hex));
+            var spans = map.BridgesAt(hex);
+            for (int i = 0; i < spans.Count; i++)
+                if (!spans[i].Collapsed && BridgePreference != BridgeRoutePreference.Below && CanJumpTo(hex, spans[i].DeckLevel))
+                    return spans[i].DeckLevel;
+            return null;
+        }
+
+        private bool CanJumpTo(Hex hex, int? elevation) =>
+            !hex.Equals(Unit.Position) && 2 * Unit.Position.Distance(hex) <= allowance &&
+            (!elevation.HasValue || map.LiveBridgeAt(hex, elevation) != null) &&
+            CombatGeometry.CanJump(map, Unit.Position, hex, allowance, Unit.Definition.Profile,
+                originLevel: Unit.LevelOn(map[Unit.Position]) - map[Unit.Position].Elevation, bridgeDeck: elevation);
+
+        private bool JumpReachable(Hex hex) => CanJumpTo(hex, PreviewBridgeElevation(hex));
+
+        private bool TryPlannedGroundRoute(Hex hex, List<FlightStep> output, out int cost, out bool minimum)
+        {
+            if (HasChoice(hex))
+                return bridgeRoutes != null
+                    ? bridgeRoutes.TryPath(elevationChoice.Value, output, out cost, out minimum)
+                    : TryGroundRoute(hex, BridgeRoutePreference.Below, out cost, out minimum, output) && !elevationChoice.Value.Altitude.HasValue;
+            return TryGroundRoute(hex, RouteFor(hex), out cost, out minimum, output);
         }
 
         private bool RoofStep(Hex target, out int level, out int cost, out bool minimumMove, List<FlightStep> route = null)
@@ -268,6 +347,9 @@ namespace AlphaStrike.Battlefield
                 Unit.Definition.Profile is not { } profile || (!profile.IsMech && !profile.IsInfantry) ||
                 map.BuildingAt(target) is not { Collapsed: false } structure) return false;
             level = structure.Height;
+            int roof = map[target].Elevation + level;
+            if ((HasChoice(target) && elevationChoice.Value.Altitude != roof) ||
+                !map.HasBridgeClearance(target, roof, profile.Height)) return false;
             var origin = IsJump ? Unit.Position : Destination;
             if (IsJump)
             {
@@ -279,8 +361,8 @@ namespace AlphaStrike.Battlefield
             }
             else
             {
-                if (map.IsRooftopConnection(target) && RouteFor(target) == BridgeRoutePreference.Deck &&
-                    GroundReachable(target, BridgeRoutePreference.Deck)) return false;
+                if (map.IsRooftopConnection(target) && (HasChoice(target) || RouteFor(target) == BridgeRoutePreference.Deck) &&
+                    bridgeRoutes?.TryPath(new FlightStep(target, roof), null, out _, out _) == true) return false;
                 int best = int.MaxValue;
                 var approach = origin;
                 if (DestinationBridgeLevel == null && origin.Distance(target) <= 1 &&
@@ -367,12 +449,14 @@ namespace AlphaStrike.Battlefield
             Active && map.Contains(hex) && CanStop(hex) &&
             (IsFlight ? CanPreviewFlight(hex) && !IsUnsafeFlightLanding(hex) :
                 RoofStep(hex, out _, out _, out _) ||
-                GroundEndpoint(hex) && (IsJump ? JumpReachable(hex) : GroundReachable(hex, RouteFor(hex))));
+                GroundEndpoint(hex) && (IsJump ? JumpReachable(hex) : TryPlannedGroundRoute(hex, null, out _, out _)));
 
         private bool GroundEndpoint(Hex hex)
         {
             bool interior = map.BuildingAt(hex) is { Collapsed: false };
+            if (HasChoice(hex) && elevationChoice.Value.Altitude.HasValue && BuildingEntry.HasValue) return false;
             if (BuildingEntry.HasValue) return interior == BuildingEntry.Value;
+            if (HasChoice(hex)) return !interior || !IsJump;
             return !interior || hex.Equals(Destination) || Unit.BuildingPosition == BuildingPosition.Interior ||
                 AttackIntent != PhysicalAttackIntent.None ||
                 bridgeRoutes?.DestinationElevation(hex, RoutePreference).HasValue == true;
@@ -412,7 +496,7 @@ namespace AlphaStrike.Battlefield
             }
             if (bridgeRoutes != null)
             {
-                if (!TryGroundRoute(destination, RouteFor(destination), out _, out _, bridgeSegment)) return false;
+                if (!TryPlannedGroundRoute(destination, bridgeSegment, out _, out _)) return false;
                 foreach (var step in bridgeSegment) output.Add(step.Hex);
                 flightOutput?.AddRange(bridgeSegment);
                 return true;
@@ -468,7 +552,7 @@ namespace AlphaStrike.Battlefield
             history.Push((locked.Count, spent, usedMinimum));
             if (bridgeRoutes != null)
             {
-                if (!bridgeRoutes.TryPath(target, RouteFor(target), bridgeSegment, out int cost, out usedMinimum)) return false;
+                if (!TryPlannedGroundRoute(target, bridgeSegment, out int cost, out usedMinimum)) return false;
                 spent += cost;
                 for (int i = 1; i < bridgeSegment.Count; i++)
                 {
@@ -565,7 +649,7 @@ namespace AlphaStrike.Battlefield
                 if (IsJump) cost = 2 * Unit.Position.Distance(endpoint);
                 else if (bridgeRoutes != null)
                 {
-                    if (!bridgeRoutes.TryPath(endpoint, BridgePreference, null, out int segmentCost, out bool minimumMove) || minimumMove)
+                    if (!TryPlannedGroundRoute(endpoint, null, out int segmentCost, out bool minimumMove) || minimumMove)
                         return false;
                     cost += segmentCost;
                 }
@@ -576,7 +660,7 @@ namespace AlphaStrike.Battlefield
                 }
             }
             int? approachLevel = ApproachStaged ? DestinationBridgeLevel : PreviewBridgeElevation(endpoint);
-            if (approachLevel.HasValue && map.LiveBridgeAt(endpoint) is { } bridge &&
+            if (approachLevel.HasValue && map.LiveBridgeAt(endpoint, approachLevel) is { } bridge &&
                 (Unit.Definition.Profile?.Size ?? 1) > bridge.MaximumSize) return false;
             for (int side = 0; side < 6; side++)
             {
@@ -650,7 +734,7 @@ namespace AlphaStrike.Battlefield
             }
             if (bridgeRoutes != null)
             {
-                bridgeRoutes.Search(Destination, lockedBridge[^1].Altitude.HasValue && map.UpperSurface(Destination).HasValue, Remaining,
+                bridgeRoutes.Search(lockedBridge[^1], Remaining,
                     !Dismounting && history.Count == 0 && Mode == MovementMode.Ground, locked.Count == 1);
                 return;
             }

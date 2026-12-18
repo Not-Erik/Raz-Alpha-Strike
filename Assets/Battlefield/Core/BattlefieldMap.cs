@@ -34,17 +34,42 @@ namespace AlphaStrike.Battlefield
         private readonly Dictionary<Hex, BattlefieldBuilding> buildingsByHex = new();
         private readonly List<BattlefieldBuilding> buildings = new();
         public IReadOnlyList<BattlefieldBuilding> Buildings { get; }
-        private readonly Dictionary<Hex, BattlefieldBridge> bridgesByHex = new();
+        private readonly Dictionary<Hex, List<BattlefieldBridge>> bridgesByHex = new();
         private readonly Dictionary<Hex, BattlefieldBridge> rooftopConnections = new();
         private readonly List<BattlefieldBridge> bridges = new();
         public IReadOnlyList<BattlefieldBridge> Bridges { get; }
-        public BattlefieldBridge BridgeAt(Hex hex) => bridgesByHex.GetValueOrDefault(hex);
-        public BattlefieldBridge LiveBridgeAt(Hex hex) => BridgeAt(hex) is { Collapsed: false } bridge ? bridge : null;
-        public BattlefieldStructure StructureAt(Hex hex) => (BattlefieldStructure)BuildingAt(hex) ?? BridgeAt(hex);
+        public IReadOnlyList<BattlefieldBridge> BridgesAt(Hex hex) =>
+            bridgesByHex.TryGetValue(hex, out var spans) ? spans : Array.Empty<BattlefieldBridge>();
+
+        public BattlefieldBridge BridgeAt(Hex hex) => AtLevel(hex, null, live: false);
+        public BattlefieldBridge LiveBridgeAt(Hex hex, int? level = null) => AtLevel(hex, level, live: true);
+        internal BattlefieldBridge BridgeAtLevel(Hex hex, int level) => AtLevel(hex, level, live: false);
+
+        private BattlefieldBridge AtLevel(Hex hex, int? level, bool live)
+        {
+            var spans = BridgesAt(hex);
+            for (int i = spans.Count - 1; i >= 0; i--)
+                if ((!live || !spans[i].Collapsed) && (!level.HasValue || spans[i].DeckLevel == level))
+                    return spans[i];
+            return null;
+        }
+
+        internal bool HasBridgeClearance(Hex hex, int level, int height, bool onDeck = false)
+        {
+            var spans = BridgesAt(hex);
+            for (int i = 0; i < spans.Count; i++)
+            {
+                var span = spans[i];
+                if (span.Collapsed) continue;
+                if ((level == span.DeckLevel && !onDeck) || !span.HasClearance(level, height)) return false;
+            }
+            return true;
+        }
+        public BattlefieldStructure StructureAt(Hex hex) => (BattlefieldStructure)BuildingAt(hex) ?? LiveBridgeAt(hex) ?? BridgeAt(hex);
         public bool HasStructureAt(Hex hex) => this[hex].BuildingHeight > 0 || LiveBridgeAt(hex) != null;
         internal bool IsRooftopConnection(Hex hex) => rooftopConnections.ContainsKey(hex) && BuildingAt(hex) is { Collapsed: false };
-        internal int? UpperSurface(Hex hex) => LiveBridgeAt(hex)?.DeckLevel ??
-            (IsRooftopConnection(hex) ? this[hex].Elevation + this[hex].BuildingHeight : (int?)null);
+        internal int? RoofLevel(Hex hex) => BuildingAt(hex) is { Collapsed: false } ?
+            this[hex].Elevation + this[hex].BuildingHeight : (int?)null;
         public BattlefieldBuilding BuildingAt(Hex point) => buildingsByHex.GetValueOrDefault(point);
         public int Width { get; }
         public int Height => 17;
@@ -75,15 +100,15 @@ namespace AlphaStrike.Battlefield
             if (bridge == null) throw new ArgumentNullException(nameof(bridge));
             var deck = new HashSet<Hex>();
             foreach (var hex in bridge.Footprint)
-                if (!Contains(hex) || !deck.Add(hex) || bridgesByHex.ContainsKey(hex) || BuildingAt(hex) != null ||
-                    this[hex].SurfaceElevation >= bridge.DeckLevel)
+                if (!Contains(hex) || !deck.Add(hex) || BridgeAtLevel(hex, bridge.DeckLevel) != null ||
+                    this[hex].SurfaceElevation + this[hex].BuildingHeight >= bridge.DeckLevel)
                     throw new ArgumentException("A bridge needs distinct hexes above unoccupied terrain or water surfaces.", nameof(bridge));
             foreach (var access in bridge.Accesses)
             {
                 if (!deck.Contains(access.Deck) || !Contains(access.Approach) || deck.Contains(access.Approach) ||
                     access.Deck.Distance(access.Approach) != 1 ||
                     (access.Roof ? BuildingAt(access.Approach) is not { Collapsed: false } :
-                        BridgeAt(access.Approach) != null || BuildingAt(access.Approach) != null))
+                        BuildingAt(access.Approach) != null))
                     throw new ArgumentException("Each bridge entrance must connect to an adjacent ground or rooftop hex.", nameof(bridge));
             }
             var reached = new HashSet<Hex>();
@@ -97,7 +122,14 @@ namespace AlphaStrike.Battlefield
                     if (deck.Contains(neighbor) && reached.Add(neighbor)) queue.Enqueue(neighbor);
                 }
             if (reached.Count != deck.Count) throw new ArgumentException("The bridge footprint must be connected.", nameof(bridge));
-            foreach (var point in deck) bridgesByHex.Add(point, bridge);
+            foreach (var point in deck)
+            {
+                if (!bridgesByHex.TryGetValue(point, out var spans))
+                    bridgesByHex.Add(point, spans = new List<BattlefieldBridge>());
+                int index = spans.FindIndex(span => span.DeckLevel > bridge.DeckLevel);
+                if (index < 0) spans.Add(bridge);
+                else spans.Insert(index, bridge);
+            }
             foreach (var access in bridge.Accesses)
                 if (access.Roof) rooftopConnections[access.Approach] = bridge;
             bridges.Add(bridge);
@@ -110,8 +142,9 @@ namespace AlphaStrike.Battlefield
                 throw new ArgumentException("Author walls in individual two-inch breach segments.", nameof(building));
             var unique = new HashSet<Hex>();
             foreach (var point in building.Footprint)
-                if (!Contains(point) || buildingsByHex.ContainsKey(point) || bridgesByHex.ContainsKey(point) || !unique.Add(point) ||
-                    this[point].TerrainId == "water" || this[point].BuildingHeight > 0)
+                if (!Contains(point) || buildingsByHex.ContainsKey(point) || !unique.Add(point) ||
+                    this[point].TerrainId == "water" || this[point].BuildingHeight > 0 ||
+                    BridgesAt(point).Count > 0 && BridgesAt(point)[0].DeckLevel <= this[point].Elevation + building.Height)
                     throw new ArgumentException("Building footprint must contain distinct, unoccupied dry hexes.", nameof(building));
             buildings.Add(building);
             foreach (var point in building.Footprint) buildingsByHex.Add(point, building);

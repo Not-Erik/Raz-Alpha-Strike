@@ -49,8 +49,8 @@ namespace AlphaStrike.Battlefield
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             var atlas = Object.FindObjectsByType<UnitPiece>().Single(u => u.State.Position.Equals(Hex.FromOffset(11, 5)));
             view.SelectUnit(atlas, 1);
-            Assert.That(view.Movement.Plan.SetBridgePreference(BridgeRoutePreference.Deck), Is.True);
             var crossing = Hex.FromOffset(12, 6);
+            Assert.That(view.Movement.Plan.ChooseDestinationElevation(crossing, 1), Is.True);
             Assert.That(view.Movement.Plan.IsReachable(crossing), Is.True);
             view.Animation.Speed = PlaybackSpeed.Instant;
             view.Movement.Press(crossing, Vector2.zero, 1, false);

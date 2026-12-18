@@ -49,7 +49,7 @@ namespace AlphaStrike.Battlefield
                     var hex = Hex.FromOffset(col, row);
                     var center = Position(map, hex, elevationStep,
                         plan.IsFlight ? null : plan.Unit.Definition.Profile) + Vector3.up * (0.012f + plan.PreviewBuildingLevel(hex) * elevationStep);
-                    if (plan.PreviewBridgeElevation(hex) is { } deck) center.y = deck * elevationStep + 0.012f;
+                    if (plan.PreviewSurfaceElevation(hex) is { } deck) center.y = deck * elevationStep + 0.012f;
                     else if (map[hex].TerrainId == "water") center.y = map[hex].WaterSurface * elevationStep + 0.012f;
                     if (plan.IsReachable(hex)) HexTile(center);
                     else if (plan.IsFlight && plan.IsUnsafeFlightLanding(hex) && plan.CanPreviewFlight(hex))
@@ -68,7 +68,7 @@ namespace AlphaStrike.Battlefield
             foreach (var hex in destinations)
             {
                 var center = Position(map, hex, step, profile) + Vector3.up * 0.016f;
-                if (plan?.PreviewBridgeElevation(hex) is { } deck) center.y = deck * step + 0.016f;
+                if (plan?.PreviewSurfaceElevation(hex) is { } deck) center.y = deck * step + 0.016f;
                 else if (map[hex].TerrainId == "water") center.y = map[hex].WaterSurface * step + 0.016f;
                 Outline(center, new Color32(255, 210, 83, 255));
             }
@@ -327,7 +327,7 @@ namespace AlphaStrike.Battlefield
 
         private static bool Access(FlightStep deck, FlightStep approach, BattlefieldMap map)
         {
-            if (map.LiveBridgeAt(deck.Hex) is not { } bridge || deck.Altitude != bridge.DeckLevel) return false;
+            if (!deck.Altitude.HasValue || map.LiveBridgeAt(deck.Hex, deck.Altitude) is not { } bridge) return false;
             foreach (var access in bridge.Accesses)
                 if (access.Deck.Equals(deck.Hex) && access.Approach.Equals(approach.Hex) &&
                     access.Roof == approach.Altitude.HasValue) return true;

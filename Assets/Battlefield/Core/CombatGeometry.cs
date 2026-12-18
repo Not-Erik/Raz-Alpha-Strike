@@ -704,12 +704,14 @@ namespace AlphaStrike.Battlefield
                 if (landing.Wall && landing.Elevation + landing.BuildingHeight * 2L > ceiling && profile?.IsInfantry != true) return false;
                 landing = GroundMovement.RoofSurface(landing);
             }
-            if (landing.BuildingHeight > 0 || landing.Elevation > ceiling || !GroundMovement.CanOccupy(landing, profile) ||
+            if (map.LiveBridgeAt(to) is { } overheadAtDestination && landing.Elevation < overheadAtDestination.DeckLevel ||
+                !map.HasBridgeClearance(to, GroundMovement.Level(landing, profile), profile?.Height ?? 2, bridgeDeck.HasValue) ||
+                landing.BuildingHeight > 0 || landing.Elevation > ceiling || !GroundMovement.CanOccupy(landing, profile) ||
                 landing.TerrainId is not ("clear" or "rough" or "woods" or "water" or "rubble" or "ultra-rubble" or "ice" or "paved")) return false;
             var (x, z) = from.ToPlane();
             var (tx, tz) = to.ToPlane();
             foreach (var cell in Candidates(map, from, to))
-                if (Math.Max(Top(map[cell]), map.LiveBridgeAt(cell)?.DeckLevel ?? int.MinValue) > ceiling &&
+                if (Math.Max(Top(map[cell]), cell.Equals(to) && bridgeDeck.HasValue ? bridgeDeck.Value : map.LiveBridgeAt(cell)?.DeckLevel ?? int.MinValue) > ceiling &&
                     Clip(cell, x, z, tx - x, tz - z, out _, out _, out _)) return false;
             return true;
         }

@@ -22,6 +22,8 @@ namespace AlphaStrike.Battlefield
             {
                 var point = hex.ToOffset();
                 bool ramp = overpass && point is (6, 7) or (10, 7) || showcase && point is (15, 4) or (20, 6);
+                if (showcase && point is (8, 4) or (8, 8)) return new Tile("clear", 2);
+                if (showcase && point is (8, 3) or (7, 8)) return new Tile("clear", 1);
                 return new Tile(showcase && point is (17, 5) or (18, 5) ? "rough" : "clear", ramp ? 1 : 0);
             }, conditions);
             void Building(string name, BuildingKind kind, int height, Hex[] cells, int? cf = null, bool wall = false)
@@ -35,9 +37,14 @@ namespace AlphaStrike.Battlefield
             Building("Bunker", BuildingKind.HeavyCastle, 4, new[] { At(16, 12), At(16, 13) });
             if (overpass) AddUrbanBridges(battlefield);
             if (showcase)
+            {
                 battlefield.AddBridge(new BattlefieldBridge("North elevated road", 7, 2,
                     new[] { At(16, 5), At(17, 5), At(18, 5), At(19, 5), At(18, 4) },
                     new BridgeAccess(At(16, 5), At(15, 4)), new BridgeAccess(At(19, 5), At(20, 6))));
+                battlefield.AddBridge(new BattlefieldBridge("Upper crossing", 8, 4,
+                    new[] { At(8, 5), At(8, 6), At(8, 7) },
+                    new BridgeAccess(At(8, 5), At(8, 4)), new BridgeAccess(At(8, 7), At(8, 8))));
+            }
             if (conditions.FireRules) conditions.AddZone(At(7, 9), EnvironmentalHex.Fire);
             return battlefield;
         }
@@ -76,7 +83,9 @@ namespace AlphaStrike.Battlefield
                 {
                     if (selectedRenderer == renderer) SelectTerrain(hex, urbanTerrain[hex]);
                     renderer.gameObject.SetActive(false);
-                    if (streetRenderers.TryGetValue(hex, out var roofStreet)) roofStreet.gameObject.SetActive(false);
+                    foreach (var entry in approachRenderers)
+                        if (entry.Key.Access.Approach.Equals(hex) && entry.Key.Access.Roof)
+                            entry.Value.gameObject.SetActive(false);
                     urbanTerrain[hex].sharedMaterial = materials[map[hex].TerrainId];
                 }
                 return;
@@ -106,7 +115,7 @@ namespace AlphaStrike.Battlefield
             if (building.Collapsed)
             {
                 foreach (var piece in units.Visuals)
-                    if (!piece.State.IsDestroyed && piece.State.Carrier == null && !piece.State.Airborne &&
+                    if (!piece.State.IsDestroyed && piece.State.Carrier == null && !piece.State.Airborne && !piece.State.OnBridgeDeck &&
                         map.BuildingAt(piece.State.Position) == building)
                         piece.transform.localPosition = MovementOverlay.Position(map, piece.State.Position, ElevationStep, piece.State.Definition.Profile);
                 Physics.SyncTransforms();

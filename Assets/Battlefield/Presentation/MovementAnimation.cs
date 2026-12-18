@@ -38,8 +38,8 @@ namespace AlphaStrike.Battlefield
             {
                 for (int i = 0; i < points.Length; i++)
                     if (surfaceRoute[i].Altitude is { } level) points[i].y = level * step;
-                if (map.BridgeAt(path[^1])?.Collapsed == true)
-                    points[^1] = MovementOverlay.Position(map, path[^1], step, unit.State.Definition.Profile);
+                if (surfaceRoute[^1].Altitude.HasValue && unit.State.Position.Equals(path[^1]))
+                    points[^1].y = unit.State.LevelOn(map[path[^1]]) * step;
             }
             straightGrades = null;
             if (surfaceRoute != null && surfaceRoute.Count == path.Count && map.Bridges.Count > 0)

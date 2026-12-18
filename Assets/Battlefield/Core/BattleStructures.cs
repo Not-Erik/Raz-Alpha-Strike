@@ -68,7 +68,7 @@ namespace AlphaStrike.Battlefield
             int weight = 0;
             foreach (var unit in roster.Units)
             {
-                if (unit.Airborne || unit.IsDestroyed || roster.Map.BuildingAt(unit.Position) != building) continue;
+                if (unit.Airborne || unit.OnBridgeDeck || unit.IsDestroyed || roster.Map.BuildingAt(unit.Position) != building) continue;
                 var profile = unit.Definition.Profile;
                 if (profile?.HasAnyAbility("LG", "VLG", "SLG") == true && !building.IsHangar)
                 {
@@ -182,7 +182,7 @@ namespace AlphaStrike.Battlefield
         {
             var shot = result.Declaration;
             var map = roster.Map;
-            if (shot.Building is { } bridgePoint && map.BridgeAt(bridgePoint) is { } bridge)
+            if (shot.Building is { } bridgePoint && map.LiveBridgeAt(bridgePoint) is { } bridge)
             {
                 DamageBridge(bridge, result.TargetDamage, "direct bridge attack");
                 return;

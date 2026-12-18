@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace AlphaStrike.Battlefield
 {
@@ -19,7 +21,7 @@ namespace AlphaStrike.Battlefield
         internal void ResolveBridgeMovement(MovementPlan plan)
         {
             if (!plan.Unit.OnBridgeDeck || plan.CommittedMode == MovementMode.Standstill ||
-                roster.Map.LiveBridgeAt(plan.Unit.Position) is not { } bridge) return;
+                roster.Map.LiveBridgeAt(plan.Unit.Position, plan.Unit.BridgeDeckLevel) is not { } bridge) return;
             var unit = plan.Unit;
             int size = unit.Definition.Profile?.Size ?? 1;
             Log(null, detail: $"{BattleDamage.Name(unit)} on {bridge.Name}: size {size}, deck level {bridge.DeckLevel}, CF {bridge.Cf} supports size {bridge.MaximumSize}.");
@@ -35,13 +37,30 @@ namespace AlphaStrike.Battlefield
             {
                 Log($"{bridge.Name} deck collapses.", detail: "Underlying terrain and water depth remain unchanged.");
                 var effects = immediate ? immediateStructuralDamage : damage;
+                var overloaded = new HashSet<BattlefieldBridge>();
                 foreach (var unit in roster.Units)
                 {
-                    if (!unit.OnBridgeDeck || roster.Map.BridgeAt(unit.Position) != bridge) continue;
+                    if (unit.BridgeDeckLevel != bridge.DeckLevel || !bridge.Footprint.Contains(unit.Position)) continue;
                     var tile = roster.Map[unit.Position];
-                    unit.BridgeDeckLevel = null;
                     int landing = GroundMovement.Level(tile, unit.Definition.Profile);
-                    if (!GroundMovement.CanOccupy(tile, unit.Definition.Profile))
+                    BattlefieldBridge lower = null;
+                    var spans = roster.Map.BridgesAt(unit.Position);
+                    for (int i = spans.Count - 1; i >= 0; i--)
+                        if (!spans[i].Collapsed && spans[i].DeckLevel < bridge.DeckLevel)
+                        {
+                            lower = spans[i];
+                            landing = lower.DeckLevel;
+                            break;
+                        }
+                    unit.BridgeDeckLevel = lower?.DeckLevel;
+                    if (lower == null && roster.Map.RoofLevel(unit.Position) is { } roof)
+                    {
+                        landing = roof;
+                        unit.BuildingFloor = roof - tile.Elevation;
+                        unit.BuildingPosition = BuildingPosition.Roof;
+                    }
+                    if (lower != null && (unit.Definition.Profile?.Size ?? 1) > lower.MaximumSize) overloaded.Add(lower);
+                    if (lower == null && unit.BuildingPosition != BuildingPosition.Roof && !GroundMovement.CanOccupy(tile, unit.Definition.Profile))
                     {
                         Log($"{BattleDamage.Name(unit)} falls from {bridge.Name} into prohibited terrain.",
                             detail: $"Deck {bridge.DeckLevel} → underlying {landing}; automatic destruction.");
@@ -57,6 +76,8 @@ namespace AlphaStrike.Battlefield
                     }
                 }
                 roster.BuildingCollapsed();
+                foreach (var span in roster.Map.Bridges)
+                    if (overloaded.Contains(span)) DamageBridge(span, span.Cf, "overload from falling unit", immediate);
             }
             BridgeChanged?.Invoke(bridge);
         }

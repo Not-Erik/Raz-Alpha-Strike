@@ -207,7 +207,6 @@ namespace AlphaStrike.Battlefield
             if (support != null) LayoutSupport();
             LayoutBsp();
             LayoutEnvironment();
-            LayoutBridgeMovement();
             LayoutShot();
             if (open != Drawer.None) DrawDrawer(keepLogScroll: true);
         }

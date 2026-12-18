@@ -162,7 +162,8 @@ namespace AlphaStrike.Battlefield
                 case BattlefieldFixture.UrbanBridgeShowcase:
                     Place(6, 7, 0, map, step, HexDirection.NorthEast);
                     Place(10, 7, 3, map, step, HexDirection.NorthWest);
-                    Place(8, 8, 4, map, step, definition: PrototypeUnitData.Load("PrototypeBattleArmor"));
+                    Place(7, 8, 4, map, step, definition: PrototypeUnitData.Load("PrototypeBattleArmor"));
+                    Place(8, 8, 8, map, step, HexDirection.South);
                     Place(15, 4, 6, map, step, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeTracked"));
                     Place(20, 6, 7, map, step, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeWheeled"));
                     break;

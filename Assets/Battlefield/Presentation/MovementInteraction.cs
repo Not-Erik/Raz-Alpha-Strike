@@ -31,6 +31,10 @@ namespace AlphaStrike.Battlefield
         private readonly List<Hex> path = new();
         private readonly List<FlightStep> flightPath = new();
         private readonly List<Hex> contactDestinations = new(6);
+        private readonly List<int?> hoverElevations = new(), lockedElevations = new();
+        private readonly Stack<int?[]> elevationHistory = new();
+        private Hex? elevationHex;
+        private int elevationIndex;
         private MovementPlan plan;
         private UnitPiece ghost;
         private BattlefieldMap map;
@@ -53,6 +57,7 @@ namespace AlphaStrike.Battlefield
             this.onCommitted = onCommitted;
             overlay = new MovementOverlay(parent);
             hud.CreateFlightControls(ChangeAltitude);
+            hud.CreateElevationArrows(ChangeElevation);
         }
 
         internal bool Active => plan != null && plan.Active;
@@ -161,10 +166,11 @@ namespace AlphaStrike.Battlefield
                 return;
             }
 
-            if (plan.VerticalOnly) return;
+            if (plan.VerticalOnly || hud.IsOverElevationArrows(pointer)) return;
             if (overUi) hex = null;
             if (Nullable.Equals(lastHover, hex)) return;
             lastHover = hex;
+            ReadElevationOptions(hex);
             if (hex.HasValue && plan.Preview(hex.Value, path, flightPath))
             {
                 facing = plan.ArrivalFacing(path);
@@ -190,9 +196,50 @@ namespace AlphaStrike.Battlefield
                 path.Count > 0 ? plan.PreviewBuildingLevel(path[^1]) : 0, plan.HasElevatedRouting ? flightPath : null);
         }
 
-        internal void SetBridgePreference(BridgeRoutePreference preference)
+        private void ReadElevationOptions(Hex? hovered)
         {
-            if (Active && plan.SetBridgePreference(preference)) Refresh();
+            hoverElevations.Clear();
+            elevationHex = hovered ?? (plan.WaypointCount > 0 ? plan.Destination : null);
+            if (elevationHex is not { } hex) return;
+            if (plan.WaypointCount > 0 && hex.Equals(plan.Destination))
+            {
+                hoverElevations.AddRange(lockedElevations);
+                elevationIndex = hoverElevations.IndexOf(plan.LockedBridge[^1].Altitude);
+            }
+            else
+            {
+                plan.CollectDestinationElevations(hex, hoverElevations);
+                elevationIndex = hoverElevations.IndexOf(plan.PreviewSurfaceElevation(hex));
+                if (hoverElevations.Count < 2 && plan.WaypointCount > 0 && lockedElevations.Count > 1)
+                    ReadElevationOptions(null);
+            }
+        }
+
+        internal void PositionElevationArrows()
+        {
+            if (!Active || animation.Busy || plan.ChoosingFacing || AttackIntent != PhysicalAttackIntent.None ||
+                elevationHex is not { } hex || hoverElevations.Count < 2 || elevationIndex < 0)
+            {
+                hud.ShowElevationArrows(default);
+                return;
+            }
+            var point = Position(hex);
+            if (hoverElevations[elevationIndex] is { } level) point.y = elevationStep * level;
+            hud.ShowElevationArrows(camera.WorldToScreenPoint(parent.TransformPoint(point)),
+                higher: elevationIndex < hoverElevations.Count - 1, lower: elevationIndex > 0);
+        }
+
+        private void ChangeElevation(int direction)
+        {
+            int next = elevationIndex + direction;
+            if (!Active || animation.Busy || elevationHex is not { } hex || next < 0 || next >= hoverElevations.Count) return;
+            bool locked = plan.WaypointCount > 0 && hex.Equals(plan.Destination);
+            if (!(locked ? plan.ChangeLockedElevation(hoverElevations[next]) :
+                plan.ChooseDestinationElevation(hex, hoverElevations[next]))) return;
+            Refresh();
+            if (!locked) Hover(hex, default, false);
+            else ReadElevationOptions(hex);
+            PositionElevationArrows();
         }
 
         internal bool ChooseBuildingEntry(bool? enter)
@@ -208,7 +255,15 @@ namespace AlphaStrike.Battlefield
             if (!Active || AttackIntent != PhysicalAttackIntent.None || overUi || plan.ChoosingFacing || !tile.HasValue) return false;
             if (!plan.MatchesDestination(tile.Value))
             {
-                if (plan.LockWaypoint(tile.Value)) Refresh();
+                plan.CollectDestinationElevations(tile.Value, hoverElevations);
+                if (plan.LockWaypoint(tile.Value))
+                {
+                    if (plan.Mode == MovementMode.Jump) elevationHistory.Clear();
+                    elevationHistory.Push(hoverElevations.ToArray());
+                    lockedElevations.Clear();
+                    lockedElevations.AddRange(hoverElevations);
+                    Refresh();
+                }
                 return false;
             }
 
@@ -273,7 +328,14 @@ namespace AlphaStrike.Battlefield
         internal void Undo()
         {
             facingPointerId = null;
-            if (Active && plan.Undo()) Refresh();
+            bool undoFacing = plan?.ChoosingFacing == true;
+            if (Active && plan.Undo())
+            {
+                if (!undoFacing && elevationHistory.Count > 0) elevationHistory.Pop();
+                lockedElevations.Clear();
+                if (elevationHistory.TryPeek(out var options)) lockedElevations.AddRange(options);
+                Refresh();
+            }
         }
 
         internal void Cancel()
@@ -281,6 +343,11 @@ namespace AlphaStrike.Battlefield
             facingPointerId = null;
             plan?.Cancel();
             plan = null;
+            elevationHistory.Clear();
+            lockedElevations.Clear();
+            hoverElevations.Clear();
+            elevationHex = null;
+            hud.ShowElevationArrows(default);
             HoveredContact = null;
             ContactPreview = null;
             if (ghost != null)
@@ -323,6 +390,8 @@ namespace AlphaStrike.Battlefield
                 plan.Preview(plan.Unit.Position, path, flightPath);
             DrawPreview();
             hud.ShowFlightPlan(plan, showVerticalPreview ? plan.Unit.Position : null);
+            ReadElevationOptions(null);
+            PositionElevationArrows();
             if (showVerticalPreview) ShowGhost(plan.Unit.Position, preview: true);
             else if (plan.WaypointCount > 0 || plan.ChoosingFacing) ShowGhost(plan.Destination);
             else HideGhost();
@@ -333,7 +402,7 @@ namespace AlphaStrike.Battlefield
             SetStationaryGhost(hex.Equals(plan.Unit.Position));
             ghost.transform.localPosition = Position(hex) + Vector3.up * elevationStep *
                 (preview ? plan.PreviewBuildingLevel(hex) : plan.DestinationBuildingLevel);
-            if ((preview ? plan.PreviewBridgeElevation(hex) : plan.DestinationBridgeLevel) is { } deck)
+            if ((preview ? plan.PreviewSurfaceElevation(hex) : plan.DestinationBridgeLevel) is { } deck)
             {
                 var pos = ghost.transform.localPosition;
                 pos.y = deck * elevationStep;

@@ -140,6 +140,56 @@ namespace AlphaStrike.Battlefield
             Assert.That(map.BuildingAt(FarBank).Cf, Is.EqualTo(12));
         }
 
+        [Test]
+        public void LowBridgeRejectsPlacementAndGroundRoutesIncludingIntermediateHexes()
+        {
+            var map = Map(0, deckLevel: 1);
+            var roster = new UnitRoster(map);
+            var unit = Place(roster, Side, Team.Allied, 2);
+            Assert.That(roster.TryPlace(unit.Definition, Team.Allied, Deck, HexDirection.North, out _), Is.False);
+            var plan = roster.BeginMovement(unit);
+            Assert.That(plan.ChooseDestinationElevation(Deck, null), Is.False);
+            var path = new List<Hex>();
+            Assert.That(plan.Preview(Opposite, path), Is.True);
+            Assert.That(path.Contains(Deck) || path.Contains(FarDeck), Is.False);
+        }
+
+        [TestCase(3, new int[] { 0, 3 })]
+        [TestCase(4, new int[] { 0, 2, 4 })]
+        public void StackedDecksOfferOnlyHeightsWithClearanceAndCommitExactSurface(int upper, int[] expected)
+        {
+            var map = BattlefieldMap.Create(MapSize.Small, hex =>
+                new Tile("clear", hex.Equals(Deck.Neighbor(HexDirection.SouthWest)) ? 2 : 0));
+            var upperBank = Deck.Neighbor(HexDirection.SouthWest);
+            map.AddBridge(new BattlefieldBridge("Upper", 8, upper, new[] { Deck }, new BridgeAccess(Deck, upperBank)));
+            map.AddBridge(new BattlefieldBridge("Lower", 8, 2, new[] { Deck }, new BridgeAccess(Deck, Approach)));
+            var roster = new UnitRoster(map);
+            var unit = Place(roster, Approach, Team.Allied, 2);
+            var plan = roster.BeginMovement(unit);
+            var levels = new List<int?>();
+            plan.CollectDestinationElevations(Deck, levels);
+            Assert.That(levels.ConvertAll(level => level ?? 0), Is.EqualTo(expected));
+            Assert.That(plan.ChooseDestinationElevation(Deck, null) && plan.LockWaypoint(Deck), Is.True);
+            Assert.That(plan.ChangeLockedElevation(upper), Is.True);
+            Assert.That(plan.LockedBridge[^1].Altitude, Is.EqualTo(upper));
+            Assert.That(plan.LockDestination() && plan.Confirm(HexDirection.North), Is.True);
+            Assert.That(unit.BridgeDeckLevel, Is.EqualTo(upper));
+        }
+
+        [Test]
+        public void NewlyObstructedLockedRouteCannotCommit()
+        {
+            var map = Map(0, deckLevel: 3);
+            var roster = new UnitRoster(map);
+            var unit = Place(roster, Side, Team.Allied, 2);
+            var plan = roster.BeginMovement(unit);
+            Assert.That(plan.ChooseDestinationElevation(Deck, null) && plan.LockWaypoint(Deck), Is.True);
+            Assert.That(plan.LockWaypoint(Opposite), Is.True);
+            map.AddBridge(new BattlefieldBridge("Low deck", 8, 1, new[] { Deck }, new BridgeAccess(Deck, Approach)));
+            Assert.That(plan.LockDestination() && plan.Confirm(HexDirection.North), Is.False);
+            Assert.That(unit.Position, Is.EqualTo(Side));
+        }
+
         private static BattlefieldMap Map(int depth, int cf = 8, int deckLevel = 1)
         {
             var map = BattlefieldMap.Create(MapSize.Small, hex => hex.Equals(Deck) || hex.Equals(FarDeck) ?

@@ -36,7 +36,8 @@ namespace AlphaStrike.Battlefield
             var atlas = Object.FindObjectsByType<UnitPiece>().Single(piece => piece.State.Position.Equals(Hex.FromOffset(11, 7)));
             view.SelectUnit(atlas, 1);
             yield return null;
-            Click("Bridge Deck");
+            Assert.That(GameObject.Find("Bridge Deck"), Is.Null);
+            Assert.That(view.Movement.Plan.ChooseDestinationElevation(Hex.FromOffset(13, 8), 1), Is.True);
             view.Movement.Press(Hex.FromOffset(13, 8), Vector2.zero, 1, false);
             Assert.That(view.CombatShortcut(false), Is.True);
             Assert.That(atlas.State.OnBridgeDeck, Is.True);
@@ -49,6 +50,61 @@ namespace AlphaStrike.Battlefield
             yield return null;
             Assert.That(GameObject.Find("Urban overpass (8, 6)").transform.position.y, Is.EqualTo(2 * BattlefieldView.ElevationStep));
             Assert.That(GameObject.Find("Building skybridge (10, 9)").transform.position.y, Is.EqualTo(4 * BattlefieldView.ElevationStep));
+        }
+
+        [UnityTest]
+        public IEnumerator ContextualArrowsSwitchTheLockedDestinationAndProtectBoardInput()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            Click("Menu");
+            Click("Scenarios");
+            Click("Urban overpass scenario");
+            yield return null;
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
+            var atlas = Object.FindObjectsByType<UnitPiece>().Single(piece => piece.State.Position.Equals(Hex.FromOffset(6, 7)));
+            view.SelectUnit(atlas, 1);
+            Assert.That(GameObject.Find("Bridge Below"), Is.Null);
+            Assert.That(GameObject.Find("Higher elevation"), Is.Null);
+            var hex = Hex.FromOffset(7, 6);
+            Assert.That(view.Movement.Press(hex, Vector2.zero, 1, false), Is.False);
+            var higher = GameObject.Find("Higher elevation").GetComponent<Button>();
+            var lower = GameObject.Find("Lower elevation").GetComponent<Button>();
+            Assert.That(higher.transform.position.y, Is.GreaterThan(lower.transform.position.y));
+            var before = view.Movement.Plan.LockedBridge[^1].Altitude;
+            var enabled = before.HasValue ? lower : higher;
+            Assert.That(enabled.interactable, Is.True);
+            Assert.That((before.HasValue ? higher : lower).interactable, Is.False);
+            Assert.That(view.Hud.Contains(enabled.transform.position), Is.True);
+            Assert.That(view.PressBoard(enabled.transform.position, 1, 1.1f), Is.False);
+            enabled.onClick.Invoke();
+            Assert.That(view.Movement.Plan.LockedBridge[^1].Altitude, Is.EqualTo(before.HasValue ? (int?)null : 2));
+            Assert.That(atlas.State.Position, Is.EqualTo(Hex.FromOffset(6, 7)));
+            Assert.That(view.CombatShortcut(false), Is.True);
+            Assert.That(atlas.State.Position, Is.EqualTo(hex));
+            Assert.That(atlas.State.BridgeDeckLevel, Is.EqualTo(before.HasValue ? (int?)null : 2));
+        }
+
+        [UnityTest]
+        public IEnumerator UrbanShowcaseCanMoveOntoUpperDeckAboveTheOverpass()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            Click("Menu");
+            Click("Scenarios");
+            Click("Urban bridge showcase");
+            yield return null;
+            Assert.That(GameObject.Find("Urban overpass (8, 6)").transform.position.y, Is.EqualTo(2 * BattlefieldView.ElevationStep));
+            Assert.That(GameObject.Find("Upper crossing (8, 6)").transform.position.y, Is.EqualTo(4 * BattlefieldView.ElevationStep));
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
+            var atlas = Object.FindObjectsByType<UnitPiece>().Single(piece => piece.State.Position.Equals(Hex.FromOffset(8, 8)));
+            view.SelectUnit(atlas, 1);
+            var hex = Hex.FromOffset(8, 6);
+            Assert.That(view.Movement.Plan.ChooseDestinationElevation(hex, 4), Is.True);
+            view.Movement.Press(hex, Vector2.zero, 1, false);
+            Assert.That(view.CombatShortcut(false), Is.True);
+            Assert.That(atlas.State.BridgeDeckLevel, Is.EqualTo(4));
+            Assert.That(atlas.transform.position.y, Is.EqualTo(4 * BattlefieldView.ElevationStep));
         }
 
         private static MeshRenderer Surface(int row) => GameObject.Find($"Water surface (12, {row})").GetComponent<MeshRenderer>();
