@@ -67,6 +67,12 @@ namespace AlphaStrike.Battlefield
 
         internal void QueueStructuralDestruction(UnitState unit) => pending.Add((unit, Effect.Destroy));
 
+        internal void RecordDepthPressure(UnitState target)
+        {
+            if (target.Definition.Profile.IsInfantry) RecordHazard(target, 1);
+            else QueueCritical(target, "extreme water depth", reengineered: false);
+        }
+
         internal void RecordHazard(UnitState target, int points, int depth = 0)
         {
             if (target.Definition.Profile == null || target.Lethal) return;

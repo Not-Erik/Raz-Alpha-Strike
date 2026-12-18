@@ -12,7 +12,7 @@ namespace AlphaStrike.Battlefield
         public readonly bool MinimalDamage;
         public readonly int HeatOnHit;
         public readonly int MinimumDamageOnHit;
-        public readonly int Skill, Attacker, Target, Woods, Cover, Water, EnvironmentModifier;
+        public readonly int Skill, Attacker, Target, Woods, Cover, Water, EnvironmentModifier, Fields;
         public readonly bool SwordsmanCritical, SwordsmanAvailable;
         public readonly int PilotDamage;
         internal readonly PhysicalAttackFactors Audit;
@@ -23,7 +23,7 @@ namespace AlphaStrike.Battlefield
             int cost, int skill, int attacker, int target, int woods, int cover, int water,
             int damage, int selfOnHit, int selfOnMiss, int targetWaterDepth, int attackerWaterDepth, bool minimalDamage = false,
             int heatOnHit = 0, int? minimum = null, bool swordsmanCritical = false, bool swordsmanAvailable = false, int pilotDamage = 0,
-            int environment = 0, PhysicalAttackFactors audit = default)
+            int environment = 0, PhysicalAttackFactors audit = default, int fields = 0)
         {
             Kind = kind;
             Destination = destination;
@@ -34,6 +34,7 @@ namespace AlphaStrike.Battlefield
             Target = target;
             Woods = woods;
             Cover = cover;
+            Fields = fields;
             Water = water;
             EnvironmentModifier = environment;
             Audit = audit;
@@ -62,9 +63,9 @@ namespace AlphaStrike.Battlefield
             var profile = attacker?.Definition.Profile;
             bool antiMech = kind == PhysicalAttackIntent.AntiMech;
             if (profile == null || target?.Definition.Profile == null || attacker.Team == target.Team ||
-                target.IsDestroyed || target.Carrier != null || !attacker.CanAttack || map.Environment?.CanAttack(attacker) == false ||
+                target.IsDestroyed || target.Carrier != null || !attacker.CanAttack || attacker.DiggingIn || map.Environment?.CanAttack(attacker) == false ||
                 !profile.AllowsPhysical(kind) || attacker.Movement == MovementMode.Sprint ||
-                attacker.Airborne || attacker.UsedVtolMovement || ((kind == PhysicalAttackIntent.Dfa || antiMech) && target.Airborne) ||
+                attacker.Airborne || attacker.UsedVtolMovement || (attacker.HullDown && profile.IsVehicle) || ((kind == PhysicalAttackIntent.Dfa || antiMech) && target.Airborne) ||
                 (kind == PhysicalAttackIntent.Dfa && attacker.JumpMove < 2) || !map.Contains(from) || !map.Contains(target.Position) ||
                 from.Distance(target.Position) != 1 || profile.HasFacing && !CombatGeometry.InArc(from, facing, target.Position))
                 return false;
@@ -79,7 +80,8 @@ namespace AlphaStrike.Battlefield
             if (height > 1) return false;
             var sight = CombatGeometry.Trace(map, from, target.Position, attackerProfile: profile, targetProfile: targetProfile,
                 attackerAltitude: approachLevel ?? (from.Equals(attacker.Position) ? CombatGeometry.SightAltitude(map, attacker) : null),
-                targetAltitude: CombatGeometry.SightAltitude(map, target));
+                targetAltitude: CombatGeometry.SightAltitude(map, target),
+                attackerHullDown: attacker.HullDown, targetHullDown: target.HullDown);
             if (sight.BlockedBy != null) return false;
 
             bool dfa = kind == PhysicalAttackIntent.Dfa;
@@ -89,19 +91,22 @@ namespace AlphaStrike.Battlefield
             // Physical attacks retain their own movement and DFA modifiers. Jumping Jack is for weapons.
             if (!special && attacker.Movement == MovementMode.Jump && attacker.HasSpa(PilotAbility.JumpingJack)) movement = 2;
             int specialTn = special || antiMech ? 1 : 0, infantryTn = antiMech && profile.Kind == UnitKind.ConventionalInfantry ? 3 : 0;
+            int deckTn = antiMech && attacker.HitTheDeck ? 1 : 0;
             int industrialTn = industrialTsm ? 2 : 0, specialist = attacker.HasSpa(PilotAbility.MeleeSpecialist) ? -1 : 0;
-            int attackerModifier = profile.FireControlPenalty + movement + specialTn + infantryTn + industrialTn + specialist;
-            var targetFactors = CombatGeometry.ReadTargetFactors(target);
+            int attackerModifier = profile.FireControlPenalty + movement + specialTn + infantryTn + deckTn + industrialTn + specialist;
+            var targetFactors = CombatGeometry.ReadTargetFactors(target, CombatGeometry.RearBonus(target, from) > 0);
             int mechanized = target.ExternalPassenger != null ? 3 : 0, dodge = target.HasSpa(PilotAbility.Dodge) ? 2 : 0;
             int targetModifier = targetFactors.Total + mechanized + dodge;
             int size = profile.Size, halfTmm = (dfa ? attacker.JumpTmm : attacker.GroundTmm) / 2;
             int jumpJets = profile.JumpTmmAdjustment;
             int jetsDamage = dfa && Math.Abs(jumpJets) >= 2 ? Math.Sign(jumpJets) : 0;
             int kindDamage = dfa || kind == PhysicalAttackIntent.Mel ? 1 : 0;
-            var shortDamage = antiMech ? attacker.WeaponDamage(WeaponRange.Short) : default;
+            var shortDamage = antiMech ? attacker.ModifyHullDownDamage(attacker.WeaponDamage(WeaponRange.Short)) : default;
             int heat = antiMech && !targetProfile.HasAbility("FR") ? attacker.AbilityDamage("HT", WeaponRange.Short).Points : 0;
             if (antiMech && !shortDamage.Present && heat == 0) return false;
-            int baseDamage = antiMech ? shortDamage.Minimal ? 1 : shortDamage.Points : size;
+            int baseDamage = antiMech ? shortDamage.Minimal ? 1 : shortDamage.Points :
+                attacker.HullDown && profile.IsMech ? Math.Max(1, size - 1) : size;
+            bool minimalDamage = shortDamage.Minimal || !antiMech && attacker.HullDown && profile.IsMech && size == 1;
             int heatDamage = antiMech && !target.TracksHeat ? heat : 0;
             heat -= heatDamage;
             int tsmDamage = (kind is PhysicalAttackIntent.Standard or PhysicalAttackIntent.Mel) &&
@@ -117,7 +122,7 @@ namespace AlphaStrike.Battlefield
             int damage = baseDamage + (special ? halfTmm : 0) + kindDamage + jetsDamage + heatDamage + tsmDamage + pilotDamage + rear;
             int rawHeat = heat;
             if (target.HasArmorAbility("RFA") && heat > 0) heat = Math.Max(1, heat / 2);
-            int minimum = WeaponDefense.Physical(target, damage - (shortDamage.Minimal ? 1 : 0), out var minimumSteps);
+            int minimum = WeaponDefense.Physical(target, damage - (minimalDamage ? 1 : 0), out var minimumSteps);
             damage = WeaponDefense.Physical(target, damage, out var maximumSteps);
             int selfHit = dfa ? size : special ? halfTmm + (target.Definition.Profile.Size >= 3 ? 1 : 0) : 0;
             int selfMiss = dfa ? size + 1 : 0;
@@ -127,16 +132,16 @@ namespace AlphaStrike.Battlefield
             int defendedSelfMiss = dfa ? WeaponDefense.Physical(attacker, selfMiss, out missSteps, selfDfa: true) : 0;
             var environmental = map.Environment?.AttackModifiers(map, attacker, from, target.Position, weapon: false) ?? default;
             preview = new PhysicalAttackPreview(kind, from, facing, cost, profile.Skill, attackerModifier, targetModifier,
-                sight.Woods ? 1 : 0, sight.Cover ? 1 : 0, sight.Underwater ? 1 : 0, damage,
+                (sight.Woods ? 1 : 0) + sight.Fields, sight.Cover ? 1 : 0, sight.Underwater ? 1 : 0, damage,
                 defendedSelfHit, defendedSelfMiss,
                 target.Airborne || target.OnBridgeDeck ? 0 : WaterState(map[target.Position], targetProfile),
                 attacker.OnBridgeDeck && from.Equals(attacker.Position) ? 0 : WaterState(map[from], profile),
-                shortDamage.Minimal, heat, minimum, swordsmanCritical, swordsman, pilotDamage,
+                minimalDamage, heat, minimum, swordsmanCritical, swordsman, pilotDamage,
                 sight.Smoke + environmental.Total,
-                new PhysicalAttackFactors((movement, profile.FireControlPenalty, specialTn, infantryTn, industrialTn, specialist, mechanized, dodge),
+                new PhysicalAttackFactors((movement, profile.FireControlPenalty, specialTn, infantryTn, industrialTn, specialist, mechanized, dodge, deckTn),
                     (baseDamage, special ? halfTmm : 0, kindDamage, jetsDamage, heatDamage, tsmDamage, rear, master, fist, zwei, sword),
                     (selfHit, selfMiss, rawHeat), targetFactors, environmental, sight.Smoke,
-                    (maximumSteps, minimumSteps, hitSteps, missSteps)));
+                    (maximumSteps, minimumSteps, hitSteps, missSteps)), fields: sight.Fields);
             return true;
         }
 

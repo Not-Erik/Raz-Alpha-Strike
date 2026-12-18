@@ -70,7 +70,22 @@ namespace AlphaStrike.Battlefield
         private IReadOnlyList<UnitPiece> pieces = Array.Empty<UnitPiece>();
         private Drawer open;
         private string explanation, lastHover, lastSelection;
-        private Action showGroundFixture, showAirSupportFixture;
+        private Action showGroundFixture, showAirSupportFixture, showOptionalFixture;
+        private Func<OptionalBattleRules> nextOptionalRules;
+        private Action<OptionalBattleRules> toggleOptionalRule;
+        private static readonly (OptionalBattleRules Flag, string Name)[] optionalRules =
+        {
+            (OptionalBattleRules.HullDown, "Hull down"),
+            (OptionalBattleRules.PlantedFields, "Planted fields"),
+            (OptionalBattleRules.ExtremeDepth, "Extreme water depth"),
+            (OptionalBattleRules.HitTheDeck, "Hit the deck"),
+            (OptionalBattleRules.DiggingIn, "Digging in"),
+            (OptionalBattleRules.ExpandedRanges, "Expanded ground ranges"),
+            (OptionalBattleRules.Minefields, "Minefields")
+        };
+
+        internal void ConfigureOptionalRules(Func<OptionalBattleRules> current, Action<OptionalBattleRules> toggle, Action scenario) =>
+            (nextOptionalRules, toggleOptionalRule, showOptionalFixture) = (current, toggle, scenario);
         private float userScale, touch, width, height, drawerWidth, drawerCursor;
         private int screenWidth, screenHeight;
         private float screenDpi;
@@ -396,6 +411,9 @@ namespace AlphaStrike.Battlefield
                 notes.Add($"Avg {outcome.ExpectedDamage:0.00} damage");
             }
             if (p.NetworkRange is { } network) notes.Add($"C3 range modifier: {network}");
+            if (p.RangeObserver is { } observer) notes.Add($"Sensor LOS: {observer.Definition.DisplayName}");
+            if (p.BeforeHullDown is { } upright) notes.Add($"Hull down: {upright} → {p.Damage}");
+            if (p.ExpandedRangeBase is { } longDamage) notes.Add($"{p.Range}: Long {longDamage} → {p.Damage}");
             if (p.EnvironmentModifier != 0) notes.Add($"Environment {p.EnvironmentModifier:+0;-0} TN");
             if (p.Spotter != null) notes.Add($"Spotter: {p.Spotter.Definition.Profile.Variant} ({p.IndirectModifier:+0;-0;0} TN)");
             if (p.Spotterless) notes.Add("Oblique Attacker: no spotter (+2 TN)");
@@ -1000,6 +1018,12 @@ namespace AlphaStrike.Battlefield
                         AddButton("BSP test budget", bspTierLabel(), () => { changeBspTier(); DrawDrawer(); });
                         drawerCursor += touch + 4;
                     }
+                    foreach (var (flag, name) in optionalRules)
+                    {
+                        bool enabled = (nextOptionalRules() & flag) != 0;
+                        AddButton(name, $"{name}: {(enabled ? "on" : "off")}", () => { toggleOptionalRule(flag); DrawDrawer(); });
+                        drawerCursor += touch + 4;
+                    }
                     AddButton("Detailed combat log", $"Detailed combat log: {(detailedCombatLog ? "on" : "off")}", ToggleDetailedLog);
                     drawerCursor += touch + 4;
                     if (nextEnvironment != null)
@@ -1019,6 +1043,7 @@ namespace AlphaStrike.Battlefield
                         AddScenario("Water bridge showcase", showWaterShowcase);
                         AddScenario("Urban bridge showcase", showUrbanShowcase);
                     }
+                    AddScenario("Optional rules scenario", showOptionalFixture);
                     if (showStreets != null) AddScenario("Street tiles scenario", showStreets);
                     if (showRiver != null)
                     {

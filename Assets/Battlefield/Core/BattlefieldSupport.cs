@@ -148,10 +148,17 @@ namespace AlphaStrike.Battlefield
         public int SupportCount(Team side, BattlefieldSupport kind) =>
             (uint)side < 2 && (uint)kind < SupportRules.Count ? supportInventory[(int)side, (int)kind] : 0;
 
-        public bool PurchaseSupport(Team side, BattlefieldSupport kind)
+        public bool CanPurchaseSupport(Team side, BattlefieldSupport kind)
         {
             var profile = SupportRules.Profile(kind);
-            if (SupportSetupTeam != side || profile.Name == null || profile.HalfPoints > supportUnallocated[(int)side]) return false;
+            return SupportSetupTeam == side && profile.Name != null && profile.HalfPoints <= supportUnallocated[(int)side] &&
+                (profile.Target != SupportTarget.Minefield || roster.Map.HasRule(OptionalBattleRules.Minefields));
+        }
+
+        public bool PurchaseSupport(Team side, BattlefieldSupport kind)
+        {
+            if (!CanPurchaseSupport(side, kind)) return false;
+            var profile = SupportRules.Profile(kind);
             supportUnallocated[(int)side] -= profile.HalfPoints;
             supportInventory[(int)side, (int)kind]++;
             return true;
@@ -168,7 +175,7 @@ namespace AlphaStrike.Battlefield
         public bool CanPlaceSupportMinefield(Team side, BattlefieldSupport kind, Hex point)
         {
             var profile = SupportRules.Profile(kind);
-            return SupportSetupTeam == side && profile.Target == SupportTarget.Minefield && SupportCount(side, kind) > 0 &&
+            return roster.Map.HasRule(OptionalBattleRules.Minefields) && SupportSetupTeam == side && profile.Target == SupportTarget.Minefield && SupportCount(side, kind) > 0 &&
                 roster.Map.Contains(point) && !supportMinefields.Exists(field =>
                     field.Center.Distance(point) <= field.Profile.Radius + profile.Radius);
         }

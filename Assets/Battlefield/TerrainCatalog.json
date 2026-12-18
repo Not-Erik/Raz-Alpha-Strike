@@ -6,6 +6,7 @@
     {"id":"water","label":"Water","color":[0.28,0.50,0.62]},
     {"id":"ice","label":"Solid ice","color":[0.59,0.74,0.80]},
     {"id":"rubble","label":"Rubble","color":[0.40,0.39,0.37]},
+    {"id":"planted-fields","label":"Planted fields","color":[0.60,0.61,0.31]},
     {"id":"ultra-rubble","label":"Ultra-rubble","color":[0.30,0.30,0.32]}
   ]
 }

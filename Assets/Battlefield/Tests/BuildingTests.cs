@@ -270,6 +270,129 @@ namespace AlphaStrike.Battlefield
             Assert.That(environment.At(Annex).HasFlag(EnvironmentalHex.Fire), Is.False);
         }
 
+        [Test]
+        public void HullDownReservesMovementAndPersistsUntilTheUnitMoves()
+        {
+            var (map, roster, turn) = Battle();
+            var unit = Place(roster, Home, Team.Allied);
+            var enemy = Place(roster, Outside, Team.Enemy, facing: HexDirection.South);
+            turn.RollInitiative();
+            var plan = roster.BeginMovement(unit);
+            Assert.That(plan.HullDownAvailable, Is.EqualTo(3));
+            Assert.That(plan.CycleHullDownAttempts() && plan.LockDestination() && plan.Confirm(HexDirection.North), Is.True);
+            Assert.That(unit.HullDown, Is.True);
+            Assert.That(turn.Hold(enemy), Is.True);
+            var preview = CombatGeometry.Preview(map, enemy, unit);
+            Assert.That(preview.Target, Is.EqualTo(1));
+            Assert.That(preview.Cover, Is.Zero);
+            Assert.That(CombatGeometry.Preview(map, unit, enemy).Damage.Points, Is.EqualTo(4));
+            EndTurn(turn);
+            turn.RollInitiative();
+            var exit = roster.BeginMovement(unit);
+            Assert.That(exit.Remaining, Is.EqualTo(8));
+            Assert.That(exit.LockWaypoint(Home.Neighbor(HexDirection.South)) && exit.LockDestination() &&
+                exit.Confirm(HexDirection.North), Is.True);
+            Assert.That(unit.HullDown, Is.False);
+        }
+
+        [Test]
+        public void InfantryFieldworksCompleteAtEndAndChangeCombatLegalityAndTmm()
+        {
+            var (map, roster, turn) = Battle();
+            var infantry = Place(roster, Home, Team.Allied, UnitKind.ConventionalInfantry);
+            var enemy = Place(roster, Outside, Team.Enemy, facing: HexDirection.South);
+            turn.RollInitiative();
+            Assert.That(turn.PrepareInfantry(infantry, OptionalBattleRules.DiggingIn), Is.True);
+            Assert.That(map.FieldworkAt(Home), Is.False);
+            Assert.That(turn.Hold(enemy), Is.True);
+            Assert.That(turn.IsCombatAttacker(infantry), Is.False);
+            EndTurn(turn);
+            Assert.That(infantry.DiggingIn, Is.False);
+            Assert.That(map.FieldworkAt(Home), Is.True);
+            var covered = CombatGeometry.Preview(map, enemy, infantry);
+            Assert.That(covered.Target, Is.EqualTo(2));
+            turn.RollInitiative();
+            Assert.That(turn.PrepareInfantry(infantry, OptionalBattleRules.HitTheDeck), Is.True);
+            Assert.That(infantry.HitTheDeck, Is.True);
+        }
+
+        [TestCase(22, WeaponRange.Extreme, 6, 4, AttackMethod.Standard)]
+        [TestCase(31, WeaponRange.Horizon, 8, 2, AttackMethod.MultipleAttackRolls)]
+        [TestCase(31, WeaponRange.Horizon, 8, 2, AttackMethod.DualFactor)]
+        public void ExpandedRangesRequireFriendlySensorLosAndReduceLongDamage(int range, WeaponRange bracket, int modifier, int damage, AttackMethod method)
+        {
+            var map = BattlefieldMap.Create(MapSize.Large, _ => new Tile("clear", 0));
+            var roster = new UnitRoster(map);
+            var attacker = Place(roster, new Hex(2, 6), Team.Allied, facing: HexDirection.NorthEast);
+            var target = Place(roster, new Hex(2 + range, 6 - range / 2), Team.Enemy);
+            int initiative = 0;
+            int[] dice = { 1, 1, 6, 6 };
+            var turn = new BattleTurn(roster, () => dice[initiative++ % dice.Length], method: method, combatDie: () => 6);
+            Assert.That(CombatGeometry.Preview(map, attacker, target).Reason, Does.Contain("observer"));
+            var ally = Place(roster, target.Position.Neighbor(HexDirection.North), Team.Allied);
+            turn.RollInitiative();
+            var units = new[] { attacker, ally, target };
+            while (turn.Phase == TurnPhase.Movement)
+                foreach (var unit in units)
+                    if (turn.CanMove(unit)) Assert.That(turn.Hold(unit), Is.True);
+            var preview = turn.PreviewAttack(attacker, target);
+            Assert.That(preview.RangeObserver, Is.SameAs(ally));
+            Assert.That(preview.Range, Is.EqualTo(bracket));
+            Assert.That(preview.DistanceModifier, Is.EqualTo(modifier));
+            Assert.That(preview.Damage.Points, Is.EqualTo(damage));
+            Assert.That(turn.MaxOverheat(attacker, preview), Is.Zero);
+            Assert.That(turn.DeclareAttack(attacker, target), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            var result = turn.CombatResults[0];
+            Assert.That(result.TargetDamage, Is.EqualTo(damage));
+            Assert.That(result.Calculations, Has.Some.Contains("sensor LOS"));
+        }
+
+        [TestCase(2, 1, false)]
+        [TestCase(6, 0, true)]
+        public void PlantedFieldsUseActualInterveningDistance(int cells, int modifier, bool blocked)
+        {
+            var from = Hex.FromOffset(6, 3);
+            var target = Hex.FromOffset(6, 4 + cells);
+            var map = BattlefieldMap.Create(MapSize.Small, hex =>
+                new Tile(hex.Q == from.Q && hex.R > from.R && hex.R < target.R ? "planted-fields" : "clear", 0));
+            TurnForOptionalRange(new UnitRoster(map));
+            var sight = CombatGeometry.Trace(map, from, target);
+            Assert.That(sight.BlockedBy != null, Is.EqualTo(blocked));
+            Assert.That(sight.Fields, Is.EqualTo(modifier));
+        }
+
+        [Test]
+        public void ExtremeDepthChecksBedOccupantsBeforeCombat()
+        {
+            var map = BattlefieldMap.Create(MapSize.Small, hex => hex.Equals(Home) ? new Tile("water", -11) : new Tile("clear", 0));
+            var roster = new UnitRoster(map);
+            int index = 0;
+            int[] dice = { 1, 1, 6, 6 };
+            var turn = new BattleTurn(roster, () => dice[index++ % dice.Length], criticalDie: () => 4);
+            var log = new List<string>();
+            turn.DetailedHistoryLogged += (message, _, detail) => log.Add(message + " " + detail);
+            var underwater = Place(roster, Home, Team.Allied);
+            var enemy = Place(roster, Outside, Team.Enemy);
+            turn.RollInitiative();
+            Assert.That(turn.Hold(underwater) && turn.Hold(enemy), Is.True);
+            Assert.That(turn.Phase, Is.EqualTo(TurnPhase.Combat));
+            Assert.That(log, Has.Some.Contains("immediate pressure check"));
+            Assert.That(log, Has.Some.Contains("extreme water depth"));
+        }
+
+        [Test]
+        public void MinefieldToggleDoesNotDisableOtherBattlefieldSupport()
+        {
+            var map = BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0));
+            var turn = new BattleTurn(new UnitRoster(map), 1u, alliedBsp: 5,
+                optionalRules: OptionalBattleRules.All & ~OptionalBattleRules.Minefields);
+            Assert.That(turn.PurchaseSupport(Team.Allied, BattlefieldSupport.LightMines), Is.False);
+            Assert.That(turn.PurchaseSupport(Team.Allied, BattlefieldSupport.LightStrike), Is.True);
+        }
+
+        private static BattleTurn TurnForOptionalRange(UnitRoster roster) => new(roster, 1u);
+
         private static BattlefieldBuilding Add(BattlefieldMap map, BuildingKind type, int height, params Hex[] footprint)
         {
             var building = new BattlefieldBuilding("Test structure", type, height, footprint);

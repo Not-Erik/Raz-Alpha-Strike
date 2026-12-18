@@ -75,6 +75,11 @@ namespace AlphaStrike.Battlefield
         public int Height => 17;
         public int Count => tiles.Length;
         public BattlefieldEnvironment Environment { get; private set; }
+        public OptionalBattleRules OptionalRules { get; internal set; }
+        private readonly HashSet<Hex> fieldworks = new();
+        public bool HasRule(OptionalBattleRules rule) => (OptionalRules & rule) != 0;
+        public bool FieldworkAt(Hex hex) => fieldworks.Contains(hex);
+        internal void CompleteFieldwork(Hex hex) => fieldworks.Add(hex);
         internal IReadOnlyList<UnitState> EnvironmentUnits { get; set; } = Array.Empty<UnitState>();
 
         public bool IsIlluminated(Hex target)
@@ -163,6 +168,8 @@ namespace AlphaStrike.Battlefield
                 if (!Contains(hex)) throw new ArgumentOutOfRangeException(nameof(hex));
                 var (column, row) = hex.ToOffset();
                 var tile = tiles[row * Width + column];
+                if (tile.TerrainId == "planted-fields" && !HasRule(OptionalBattleRules.PlantedFields))
+                    tile = new Tile("clear", tile.Elevation);
                 if (BuildingAt(hex) is not { } building) return tile;
                 if (building.Collapsed) return new Tile(building.Rubble, tile.Elevation);
                 return new Tile(tile.TerrainId, tile.Elevation, building.Height, tile.WaterSurface,

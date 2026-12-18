@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules }
 
     internal sealed class BattlefieldUnits
     {
@@ -55,7 +55,7 @@ namespace AlphaStrike.Battlefield
 
         internal void Reset(Transform parent, BattlefieldMap map, float elevationStep, int benchmarkCount, int pickingLayer, int elevationTestStart,
             AttackMethod method = AttackMethod.Standard, BattlefieldFixture fixture = BattlefieldFixture.Regular,
-            bool alternateAmmunition = true, bool pilotAbilities = true, bool battlefieldSupport = true, int bspBudget = 0)
+            bool alternateAmmunition = true, bool pilotAbilities = true, bool battlefieldSupport = true, int bspBudget = 0, OptionalBattleRules optionalRules = OptionalBattleRules.All)
         {
             if (root != null)
             {
@@ -69,9 +69,21 @@ namespace AlphaStrike.Battlefield
             int bsp = fixture == BattlefieldFixture.BattlefieldSupport ? bspBudget : 0;
             Turn = new BattleTurn(roster, 1u, sprintingEnabled: true, method: method,
                 alternateAmmunition: alternateAmmunition, pilotAbilities: pilotAbilities,
-                battlefieldSupport: battlefieldSupport, alliedBsp: bsp, enemyBsp: bsp);
+                battlefieldSupport: battlefieldSupport, alliedBsp: bsp, enemyBsp: bsp, optionalRules: optionalRules);
             visuals.Clear();
             selected = null;
+
+            if (fixture == BattlefieldFixture.OptionalRules)
+            {
+                Place(3, 7, 0, map, elevationStep, HexDirection.NorthEast);
+                Place(26, 7, 1, map, elevationStep, HexDirection.NorthWest);
+                Place(36, 8, 3, map, elevationStep, HexDirection.NorthWest);
+                Place(29, 4, 4, map, elevationStep, HexDirection.NorthEast);
+                Place(34, 5, 6, map, elevationStep, HexDirection.NorthEast);
+                Place(4, 6, 2, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeInfantry"));
+                Place(6, 6, 5, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeBattleArmor"));
+                return;
+            }
 
             if (fixture == BattlefieldFixture.Ammunition)
             {

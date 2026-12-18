@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot, Charge, Dfa, Physical, Load, Unload, FinishTransport, Menu, EndPhase, Elevation }
+    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot, Charge, Dfa, Physical, Load, Unload, FinishTransport, Menu, EndPhase, Elevation, HitTheDeck, DigIn, HullDown }
 
     internal sealed class BattleActionBar
     {
@@ -29,6 +29,9 @@ namespace AlphaStrike.Battlefield
             new(BattleAction.Load, TurnPhase.Movement, 7, "Load into a building or carrier. Press again to change the choice."),
             new(BattleAction.Unload, TurnPhase.Movement, 8, "Exit a building or unload a passenger. Press again to change the choice."),
             new(BattleAction.FinishTransport, TurnPhase.Movement, 9, "Finish unloading and continue the turn."),
+            new(BattleAction.HullDown, TurnPhase.Movement, 0, "Reserve a hull down attempt. Repeat to add retries or clear the order. Confirm movement normally."),
+            new(BattleAction.HitTheDeck, TurnPhase.Movement, 0, "Hit the deck. Stay in this hex for +1 incoming attack TN."),
+            new(BattleAction.DigIn, TurnPhase.Movement, 0, "Dig in. Spend this turn creating fieldworks."),
             new(BattleAction.Elevation, TurnPhase.Movement, 0, "Cycle destination elevation. Keyboard: the key immediately left of 1."),
             new(BattleAction.Attack, TurnPhase.Combat, 1, "Attack — declare the selected legal attack (also Space)."),
             new(BattleAction.Next, TurnPhase.Combat, 2, "Next Target — cycle enemies (also Ctrl+Tab)."),
@@ -42,7 +45,7 @@ namespace AlphaStrike.Battlefield
         private readonly Func<BattleAction, bool> execute;
         private readonly Func<BattleAction, bool> selectedAction;
         private bool jumpVisible, physicalVisible, groundVisible, chargeVisible, dfaVisible, actingUnitSelected;
-        private bool loadVisible, unloadVisible, finishVisible, elevationVisible;
+        private bool loadVisible, unloadVisible, finishVisible, elevationVisible, deckVisible, digVisible, hullVisible;
         private readonly RectTransform root;
         private readonly Button specialToggle;
         private readonly RawImage specialChevron;
@@ -67,9 +70,9 @@ namespace AlphaStrike.Battlefield
                 Definition item = definitions[i];
                 var button = buttons[i] = HudWidgets.Button(root, "Action " + item.Id, "", () => Activate(item, true), label: false);
                 glyphs[i] = CreateIcon(button.transform, item.Id);
-                if (item.Key > 0)
+                if (item.Key > 0 || item.Id == BattleAction.Elevation)
                 {
-                    var number = HudWidgets.Label(button.transform, "Hotkey", item.Key.ToString(), 11, HudWidgets.Secondary);
+                    var number = HudWidgets.Label(button.transform, "Hotkey", item.Id == BattleAction.Elevation ? "'" : item.Key.ToString(), 11, HudWidgets.Secondary);
                     HudWidgets.Place(number.rectTransform, 4, 1, 12, 16);
                 }
                 hints[i] = button.gameObject.AddComponent<HudHint>();
@@ -148,7 +151,10 @@ namespace AlphaStrike.Battlefield
             bool unload = value == TurnPhase.Movement && reason(BattleAction.Unload) == null;
             bool finish = value == TurnPhase.Movement && reason(BattleAction.FinishTransport) == null;
             bool elevation = value == TurnPhase.Movement && reason(BattleAction.Elevation) == null;
-            if (elevationVisible != elevation || loadVisible != load || unloadVisible != unload || finishVisible != finish || phase != value || jumpVisible != canJump || physicalVisible != canMelee || actingUnitSelected != show ||
+            bool deck = value == TurnPhase.Movement && reason(BattleAction.HitTheDeck) == null;
+            bool dig = value == TurnPhase.Movement && reason(BattleAction.DigIn) == null;
+            bool hull = value == TurnPhase.Movement && reason(BattleAction.HullDown) == null;
+            if (hullVisible != hull || deckVisible != deck || digVisible != dig || elevationVisible != elevation || loadVisible != load || unloadVisible != unload || finishVisible != finish || phase != value || jumpVisible != canJump || physicalVisible != canMelee || actingUnitSelected != show ||
                 groundVisible != ground || chargeVisible != charge || dfaVisible != dfa)
             {
                 phase = value;
@@ -156,6 +162,9 @@ namespace AlphaStrike.Battlefield
                 unloadVisible = unload;
                 finishVisible = finish;
                 elevationVisible = elevation;
+                deckVisible = deck;
+                digVisible = dig;
+                hullVisible = hull;
                 jumpVisible = canJump;
                 physicalVisible = canMelee;
                 groundVisible = ground;
@@ -197,6 +206,9 @@ namespace AlphaStrike.Battlefield
                 BattleAction.Unload => unloadVisible,
                 BattleAction.FinishTransport => finishVisible,
                 BattleAction.Elevation => elevationVisible,
+                BattleAction.HullDown => hullVisible,
+                BattleAction.HitTheDeck => deckVisible,
+                BattleAction.DigIn => digVisible,
                 _ => true
             });
 

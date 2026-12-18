@@ -116,6 +116,7 @@ namespace AlphaStrike.Battlefield
         internal static (int Base, int Mastery, int Sniper) RangeFactors(UnitState attacker, WeaponRange range, bool indirect)
         {
             int ordinary = range is WeaponRange.Medium or WeaponRange.Long ? (int)range * 2 : 0;
+            if (range is WeaponRange.Extreme or WeaponRange.Horizon) return (range == WeaponRange.Extreme ? 6 : 8, 0, 0);
             bool sniper = !indirect && attacker.HasSpa(PilotAbility.Sniper);
             var mastery = range == WeaponRange.Medium ? PilotAbility.RangeMasterMedium : PilotAbility.RangeMasterLong;
             if (range is WeaponRange.Medium or WeaponRange.Long && attacker.HasSpa(mastery))

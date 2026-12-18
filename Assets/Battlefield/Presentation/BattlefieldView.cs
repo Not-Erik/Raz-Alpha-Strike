@@ -84,6 +84,8 @@ namespace AlphaStrike.Battlefield
         internal const float ElevationStep = 0.775f;
         private const int TerrainLayer = 0;
 
+        private OptionalBattleRules nextOptionalRules = OptionalBattleRules.All;
+
         private void Awake()
         {
             mesh = HexGeometry.CreateMesh();
@@ -101,6 +103,8 @@ namespace AlphaStrike.Battlefield
             ConfigureSupport();
             ConfigureBsp();
             ConfigureEnvironment();
+            hud.ConfigureOptionalRules(() => nextOptionalRules, flag => nextOptionalRules ^= flag,
+                () => ShowMap(MapSize.Large, 0, scenario: BattlefieldFixture.OptionalRules));
             ConfigureUrban();
             ConfigureBridges();
             hud.ConfigureStreets(ShowStreetFixture);
@@ -186,6 +190,9 @@ namespace AlphaStrike.Battlefield
             map = scenario switch
             {
                 BattlefieldFixture.Regular => BattlefieldMap.CreateFixture(size, normal),
+                BattlefieldFixture.OptionalRules => BattlefieldMap.Create(size, hex =>
+                    new Tile(hex.ToOffset() is (4, 6) or (5, 6) ? "woods" :
+                        hex.ToOffset() is (5, 8) or (6, 8) or (7, 8) ? "planted-fields" : "clear", 0), normal),
                 BattlefieldFixture.Ammunition => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.Storm or BattlefieldFixture.LowGravity => EnvironmentalFixture(scenario),
                 BattlefieldFixture.Urban or BattlefieldFixture.UrbanFire => UrbanFixture(scenario == BattlefieldFixture.UrbanFire),
@@ -196,6 +203,8 @@ namespace AlphaStrike.Battlefield
                 BattlefieldFixture.UrbanOverpass => UrbanFixture(false, overpass: true),
                 _ => BattlefieldMap.CreateGroundFixture(normal)
             };
+            units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart,
+                nextAttackMethod, scenario, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, bspBudgets[bspTier], nextOptionalRules);
             selected = null;
             selectedRenderer = null;
             hud.Inspect(null, null);
@@ -230,8 +239,6 @@ namespace AlphaStrike.Battlefield
                 else bounds.Encapsulate(renderer.bounds);
                 if (tile.TerrainId == "water") CreateWater(hex, tile);
             }
-            units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart,
-                nextAttackMethod, scenario, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, bspBudgets[bspTier]);
             CreateUrbanVolumes();
             CreateBridgeVolumes();
             CreateStreets();
@@ -870,6 +877,12 @@ namespace AlphaStrike.Battlefield
             if (movement.IsAiming) return "Release or undo the facing gesture first.";
             var turn = units.Turn;
             if (aimBsp || turn.SupportDefender.HasValue) return "Finish or cancel the battlefield support choice first.";
+            if (action == BattleAction.HullDown) return movement.Plan?.HullDownAvailable > 0 && loadingBay == null
+                ? null : "Hull down requires standard ground movement and enough remaining allowance.";
+            if (action is BattleAction.HitTheDeck or BattleAction.DigIn)
+                return movement.Active && movement.Plan.WaypointCount == 0 && movement.AttackIntent == PhysicalAttackIntent.None &&
+                    loadingBay == null && turn.CanPrepareInfantry(movement.Plan.Unit, InfantryAction(action))
+                    ? null : "Select eligible stationary infantry before planning movement.";
             if (action == BattleAction.Elevation) return movement.CanCycleElevation && !hud.HasOpenDrawer &&
                 loadingBay == null && unloadingPassenger == null && supportAim == SupportAim.None
                 ? null : "Choose a destination with more than one legal elevation.";
@@ -905,6 +918,9 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
+        private static OptionalBattleRules InfantryAction(BattleAction action) => action == BattleAction.DigIn
+            ? OptionalBattleRules.DiggingIn : OptionalBattleRules.HitTheDeck;
+
         private bool WeaponAvailable(UnitState attacker)
         {
             if (weaponAvailabilityActor != attacker)
@@ -919,6 +935,22 @@ namespace AlphaStrike.Battlefield
         {
             if (ActionReason(action) != null) return false;
             if (action == BattleAction.Elevation) return movement.CycleElevation();
+            if (action == BattleAction.HullDown)
+            {
+                if (!movement.Plan.CycleHullDownAttempts()) return false;
+                hud.ShowTransportHint(movement.Plan.HullDownAttempts > 0
+                    ? $"Hull down attempts reserved: {movement.Plan.HullDownAttempts}" : null);
+                hud.RefreshActions();
+                return true;
+            }
+            if (action is BattleAction.HitTheDeck or BattleAction.DigIn)
+            {
+                if (!units.Turn.PrepareInfantry(movement.Plan.Unit, InfantryAction(action))) return false;
+                movement.Cancel();
+                hud.ShowTurn(units.Turn);
+                EnsureActingSelection();
+                return true;
+            }
             if (action == BattleAction.Load)
             {
                 var plan = movement.Plan;
@@ -1057,6 +1089,7 @@ namespace AlphaStrike.Battlefield
         private bool IsActionSelected(BattleAction action) => action switch
         {
             BattleAction.Hold => movement.VerticalOnly,
+            BattleAction.HullDown => movement.Plan?.HullDownAttempts > 0,
             BattleAction.Load => loadingBay.HasValue || movement.Plan?.BuildingEntry == true,
             BattleAction.Unload => unloadingPassenger != null || movement.Plan?.BuildingEntry == false,
             BattleAction.Ground or BattleAction.Sprint or BattleAction.Jump => !movement.VerticalOnly && movement.Mode == ModeFor(action),
@@ -1457,6 +1490,7 @@ namespace AlphaStrike.Battlefield
             var tile = map[hex.Value];
             var (column, row) = hex.Value.ToOffset();
             string effects = DescribeEnvironment(hex.Value);
+            if (map.FieldworkAt(hex.Value)) effects += " · Fieldworks";
             string surface = tile.TerrainId == "water" ? $"Surface {tile.WaterSurface} · Depth {tile.WaterDepth}″" : $"Elev. {tile.Elevation}";
             return $"{terrains[tile.TerrainId].label}  ({column}, {row})  {surface}{effects}{DescribeStructure(hex.Value)}{DescribeBridge(hex.Value)}";
         }

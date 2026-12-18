@@ -245,3 +245,7 @@ Movement routes keep each reachable surface distinct and verify headroom along t
 ### Phase 2F.5 elevation action and fixed HUD dock height
 
 Moved elevation cycling to the movement action bar and bound it to the physical key left of 1. The unit sheet uses a fixed height with three visible ability rows. The expanded combat log shares the sheet height and stays aligned with the turn header.
+
+### Phase 2F.6 optional ground rules and elevation preselection
+
+Added default-on individual switches for Hull Down, Hitting the Deck, Digging In, Expanded Ground Ranges, Planted Fields, Extreme Depth and existing BSP minefields. Added the optional-rules fixture, posture and range calculations in the detailed log, and coverage for remaining dependencies. The apostrophe action now appears on selection when multiple elevations are reachable and supports preselection before a waypoint.

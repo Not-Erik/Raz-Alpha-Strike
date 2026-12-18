@@ -98,7 +98,7 @@ namespace AlphaStrike.Battlefield
         public int? FlakMinimalDie { get; }
         public int FlakDamage { get; }
         public (int First, int Second)? HullSave { get; }
-        public int? SharedPilotDie => Method == AttackMethod.DualFactor ? Rolls[0].First : null;
+        public int? SharedPilotDie => Method == AttackMethod.DualFactor && Rolls.Count > 0 ? Rolls[0].First : null;
         public int TargetDamage { get; }
         public int SelfDamage { get; }
         public int TargetHeat { get; }
@@ -186,6 +186,9 @@ namespace AlphaStrike.Battlefield
                 if (source.EngineSteps is { } engine)
                     calculations.Add($"Vehicle profile: {source.Printed} → {engine.BeforeHalving} after {engine.Before} weapon hits before engine; " +
                         $"divide by 2 → {engine.Halved}; {engine.After} subsequent weapon hits → {source.Effective}.");
+                if (weapon.BeforeHullDown is { } upright) calculations.Add($"Hull down reduces {upright} to {weapon.Damage}.");
+                if (weapon.ExpandedRangeBase is { } longDamage)
+                    calculations.Add($"{weapon.Range} range: effective Long {longDamage} → {weapon.Damage} before additional bonuses.");
                 calculations.Add($"Profile used: {weapon.Damage}; rear +{weapon.RearBonus}, declared OV +{attack.Overheat}, " +
                     $"Narc +{(weapon.NarcBonus ? 1 : 0)}, Sandblaster +{weapon.PilotBonuses.Sandblaster}, " +
                     $"Cluster Hitter +{weapon.PilotBonuses.ClusterHitter}; HT {weapon.HeatRating}; FLK {weapon.FlakRating}.");
@@ -197,7 +200,7 @@ namespace AlphaStrike.Battlefield
             int hits = 0, coverDamage = 0, flakDamage = 0;
             bool minimalToCover = false, naturalTwelve = false;
             int heatHits = 0, flakHits = 0, ammunitionHits = 0;
-            int? pilot = method == AttackMethod.DualFactor ? die() : null;
+            int? pilot = method == AttackMethod.DualFactor && count > 0 ? die() : null;
             if (pilot.HasValue) calculations.Add($"Dual-Factor shared pilot die: {pilot.Value}.");
             int pointLogIndex = calculations.Count;
             for (int i = 0; i < rolls.Length; i++)
@@ -323,7 +326,7 @@ namespace AlphaStrike.Battlefield
                     $"{dice} = {roll.First + roll.Second} vs TN {roll.TargetNumber} → {outcome}; {contributions}; cover damage {coverByPoint[i]}.");
             }
             var checks = DamageChecks(attack.Target, damage, depth, normalMinimal && rolls[0].Hit, die, out var hullSave);
-            if (attack.Target != null && attack.Target.Definition.Profile?.IsInfantry != true)
+            if (count > 0 && attack.Target != null && attack.Target.Definition.Profile?.IsInfantry != true)
             {
                 if ((damage > 0 || heat > 0) && naturalTwelve) checks |= CriticalTrigger.NaturalTwelve;
                 if (hits > 0 && physical?.Kind == PhysicalAttackIntent.Dfa) checks |= CriticalTrigger.DeathFromAbove;

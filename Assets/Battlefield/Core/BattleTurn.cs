@@ -77,21 +77,22 @@ namespace AlphaStrike.Battlefield
 
         public BattleTurn(UnitRoster roster, uint seed, bool sprintingEnabled = false, AttackMethod method = AttackMethod.Standard,
             bool alternateAmmunition = true, bool pilotAbilities = true, bool battlefieldSupport = true,
-            int alliedBsp = 0, int enemyBsp = 0)
+            int alliedBsp = 0, int enemyBsp = 0, OptionalBattleRules optionalRules = OptionalBattleRules.All)
             : this(roster, SeededDie(seed), sprintingEnabled: sprintingEnabled, method: method, combatDie: SeededDie(seed ^ 0xCA55A017u),
                 criticalDie: SeededDie(seed ^ 0x635194E3u), alternateAmmunition: alternateAmmunition, pilotAbilities: pilotAbilities,
-                battlefieldSupport: battlefieldSupport, alliedBsp: alliedBsp, enemyBsp: enemyBsp) { }
+                battlefieldSupport: battlefieldSupport, alliedBsp: alliedBsp, enemyBsp: enemyBsp, optionalRules: optionalRules) { }
 
         public BattleTurn(UnitRoster roster, Func<int> die, Func<UnitState, bool> eligible = null, bool sprintingEnabled = false,
             AttackMethod method = AttackMethod.Standard, Func<int> combatDie = null, Func<int> criticalDie = null,
             bool alternateAmmunition = true, bool pilotAbilities = true, bool battlefieldSupport = true,
-            int alliedBsp = 0, int enemyBsp = 0)
+            int alliedBsp = 0, int enemyBsp = 0, OptionalBattleRules optionalRules = OptionalBattleRules.All)
         {
             this.roster = roster ?? throw new ArgumentNullException(nameof(roster));
             this.die = die ?? throw new ArgumentNullException(nameof(die));
             this.eligible = eligible;
             if ((uint)method > (uint)AttackMethod.DualFactor) throw new ArgumentOutOfRangeException(nameof(method));
             Method = method;
+            roster.Map.OptionalRules = optionalRules;
             AlternateAmmunitionEnabled = alternateAmmunition;
             PilotAbilitiesEnabled = pilotAbilities;
             this.combatDie = combatDie ?? SeededDie(0xCA55A017u);
@@ -156,7 +157,7 @@ namespace AlphaStrike.Battlefield
         public bool CanEmbark(MovementPlan plan, UnitState carrier, TransportBay bay)
         {
             if (plan == null || !plan.Active || plan.Dismounting || plan.ApproachStaged || plan.ChoosingFacing ||
-                plan.Mode == MovementMode.Sprint || plan.CommittedMode == MovementMode.Minimum || plan.AttackIntent != PhysicalAttackIntent.None ||
+                plan.Unit.HullDown || plan.HullDownAttempts > 0 || plan.Mode == MovementMode.Sprint || plan.CommittedMode == MovementMode.Minimum || plan.AttackIntent != PhysicalAttackIntent.None ||
                 plan.Remaining < TransportRules.BoardingCost || carrier == null || !roster.Owns(carrier) ||
                 carrier.HasActed || !CanMove(plan.Unit)) return false;
             return TransportRules.Fits(carrier, plan.Unit, bay) &&
@@ -267,6 +268,7 @@ namespace AlphaStrike.Battlefield
             Team loser = Opposite(Winner.Value);
             if (allied == 0 && enemy == 0)
             {
+                ResolveExtremeDepth();
                 Phase = TurnPhase.Combat;
                 ActiveTeam = loser;
                 Log($"Combat begins • {loser} acts first.");
@@ -327,7 +329,7 @@ namespace AlphaStrike.Battlefield
 
         public bool IsCombatAttacker(UnitState unit) => Conclusion == BattleConclusion.Ongoing && Phase == TurnPhase.Combat && unit != null &&
             unit.Team == ActiveTeam && !unit.IsDestroyed && roster.Owns(unit) && !declared.Contains(unit) &&
-            unit.CanAttack && unit.Movement != MovementMode.Sprint && Environment?.CanAttack(unit) != false;
+            unit.CanAttack && !unit.DiggingIn && unit.Movement != MovementMode.Sprint && Environment?.CanAttack(unit) != false;
 
         public AttackPreview PreviewAttack(UnitState attacker, UnitState target) => PreviewAttack(attacker, target, 0);
 
@@ -375,7 +377,7 @@ namespace AlphaStrike.Battlefield
 
         public int MaxOverheat(UnitState attacker, AttackPreview preview) =>
             preview.Legal && !preview.HeatOnly && preview.Mode == WeaponMode.Direct && attacker != null && (preview.Range is WeaponRange.Short or WeaponRange.Medium ||
-                (preview.Range == WeaponRange.Long && CombatGeometry.HasAbility(attacker.Definition.Profile, "OVL"))) ? attacker.Overheat : 0;
+                (preview.Range is (WeaponRange.Long or WeaponRange.Extreme or WeaponRange.Horizon) && CombatGeometry.HasAbility(attacker.Definition.Profile, "OVL"))) ? attacker.Overheat : 0;
 
         public bool CanUseHumanTro(UnitState attacker, UnitState target) => IsCombatAttacker(attacker) &&
             attacker.HasSpa(PilotAbility.HumanTro) && !attacker.HumanTroSpent && target != null &&
@@ -654,6 +656,7 @@ namespace AlphaStrike.Battlefield
                     Environment?.AdvanceFire(roster.Map, Number, CombatD6, (message, detail) => Log(message, detail: detail), TickBuildingFire);
                     if (burningStructures.Count > 0) FlushStructuralEffects();
                     if (Conclusion != BattleConclusion.Ongoing) return true;
+                    FinishFieldworks();
                     EndTurn?.Invoke();
                     Number++;
                     Phase = TurnPhase.Initiative;

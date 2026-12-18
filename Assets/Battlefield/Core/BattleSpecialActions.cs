@@ -46,7 +46,7 @@ namespace AlphaStrike.Battlefield
 
         public bool CanUseSupplemental(UnitState unit) => Conclusion == BattleConclusion.Ongoing &&
             Phase == TurnPhase.Combat && unit != null && ActiveTeam == unit.Team && roster.Owns(unit) &&
-            unit.CanAttack && unit.Movement != MovementMode.Sprint && Environment?.CanAttack(unit) != false &&
+            unit.CanAttack && !unit.DiggingIn && unit.Movement != MovementMode.Sprint && Environment?.CanAttack(unit) != false &&
             !declinedSupport.Contains(unit);
 
         private bool HasTag(UnitState unit) => unit.Definition.Profile?.HasAnyAbility("TAG", "LTAG") == true;
@@ -151,7 +151,7 @@ namespace AlphaStrike.Battlefield
 
         public bool HasSupportAction(UnitState unit)
         {
-            if (!CanUseSupplemental(unit)) return false;
+            if (!CanUseSupplemental(unit) || unit.HullDown && unit.Definition.Profile.IsVehicle) return false;
             if (CanTag(unit))
                 foreach (var target in roster.Units)
                     if (target.Team != unit.Team && PreviewTag(unit, target).Legal) return true;
@@ -229,7 +229,7 @@ namespace AlphaStrike.Battlefield
                 return new ArtilleryPreview("Aim artillery at the building rather than its infantry occupants.");
             var sight = CombatGeometry.Trace(map, unit.Position, point, attackerProfile: shooter, targetProfile: target?.Definition.Profile,
                 attackerAltitude: CombatGeometry.SightAltitude(map, unit), targetAltitude: CombatGeometry.SightAltitude(map, target),
-                targetPoint: target == null);
+                targetPoint: target == null, attackerHullDown: unit.HullDown, targetHullDown: target?.HullDown == true);
             if (sight.Underwater) return new ArtilleryPreview("Artillery cannot fire underwater.");
             UnitState spotter = null;
             int indirect = 0;
@@ -239,10 +239,10 @@ namespace AlphaStrike.Battlefield
                 int best = int.MaxValue;
                 foreach (var other in roster.Units)
                 {
-                    if (other == unit || other.Team != unit.Team || !other.CanAttack || other.Movement == MovementMode.Sprint ||
+                    if (other == unit || other.Team != unit.Team || !other.CanAttack || other.DiggingIn || other.HullDown || other.Movement == MovementMode.Sprint ||
                         other.Position.Distance(point) > 21 || !CanSpot(other, point)) continue;
                     var view = CombatGeometry.Trace(map, other.Position, point, attackerProfile: other.Definition.Profile,
-                        attackerAltitude: CombatGeometry.SightAltitude(map, other), targetPoint: true);
+                        attackerAltitude: CombatGeometry.SightAltitude(map, other), targetPoint: true, attackerHullDown: other.HullDown);
                     if (view.BlockedBy != null) continue;
                     int value = IndirectArtilleryModifier(other, point) + (view.Woods ? 1 : 0);
                     if (value >= best) continue;
@@ -321,7 +321,7 @@ namespace AlphaStrike.Battlefield
                     (firing && (!CanSpot(unit, point) || !unit.HasSpa(PilotAbility.ForwardObserver) && artillery.Exists(order =>
                         order.Fired == Number && order.Shot.OffBoard && order.Shot.Spotter == unit)))) continue;
                 var sight = CombatGeometry.Trace(roster.Map, unit.Position, point, attackerProfile: unit.Definition.Profile,
-                    attackerAltitude: CombatGeometry.SightAltitude(roster.Map, unit), targetPoint: true);
+                    attackerAltitude: CombatGeometry.SightAltitude(roster.Map, unit), targetPoint: true, attackerHullDown: unit.HullDown);
                 if (sight.BlockedBy != null) continue;
                 int modifier = OffBoardSpotterModifier(unit);
                 if (best != null && modifier >= bestModifier) continue;

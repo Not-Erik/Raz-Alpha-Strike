@@ -68,11 +68,14 @@ namespace AlphaStrike.Battlefield
             view.SelectUnit(atlas, 1);
             Assert.That(GameObject.Find("Bridge Below"), Is.Null);
             Assert.That(GameObject.Find("Destination elevation"), Is.Null);
-            Assert.That(GameObject.Find("Action Elevation"), Is.Null);
+            var action = GameObject.Find("Action Elevation").GetComponent<Button>();
+            Assert.That(action.transform.Find("Hotkey").GetComponent<HudText>().text, Is.EqualTo("'"));
+            action.onClick.Invoke();
+            action.onClick.Invoke();
 
             var hex = Hex.FromOffset(7, 6);
             Assert.That(view.Movement.Press(hex, Vector2.zero, 1, false), Is.False);
-            var action = GameObject.Find("Action Elevation").GetComponent<Button>();
+            Assert.That(view.Movement.Plan.LockedBridge[^1].Altitude, Is.EqualTo(2));
             Assert.That(action.transform.parent.name, Is.EqualTo("Battle actions"));
             var before = view.Movement.Plan.LockedBridge[^1].Altitude;
             var expected = before.HasValue ? (int?)null : 2;

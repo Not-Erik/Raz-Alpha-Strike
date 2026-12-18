@@ -52,3 +52,5 @@ Phase 2F.3 adds scenario-funded Battlefield Support. See the [implementation mat
 Phase 2F.4 implements the [environmental fixture matrix](Action_Audit.md#phase-2f4-environmental-matrix). Building and CF work remains in 2F.5.
 
 Phase 2F.5 adds the [urban combat fixtures and structural rules](Action_Audit.md#phase-2f5-buildings-and-urban-terrain). General map editing remains in Phase 5.
+
+Phase 2F.6 adds the verified optional-rule paths in the [coverage matrix](Action_Audit.md#phase-2f6-optional-rule-coverage). The matrix records rules still blocked on scenario data, timing, or hex adaptations. MAR split-fire UI remains Phase 2G and the final compliance review remains Phase 2H.

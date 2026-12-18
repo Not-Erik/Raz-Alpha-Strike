@@ -23,6 +23,15 @@ namespace AlphaStrike.Battlefield
                     Line(mesh, 11, -5, 5, -4); Line(mesh, 11, -5, 10, 1); break;
                 case BattleAction.Hold:
                     Line(mesh, -4, -7, -4, 7); Line(mesh, 4, -7, 4, 7); break;
+                case BattleAction.HullDown:
+                    Line(mesh, -9, 0, 9, 0); Line(mesh, -7, -6, 7, -6);
+                    Line(mesh, -6, 0, -3, 6); Line(mesh, -3, 6, 3, 6); Line(mesh, 3, 6, 6, 0); break;
+                case BattleAction.HitTheDeck:
+                    Line(mesh, 0, 9, 0, -4); Line(mesh, -4, 0, 0, -4); Line(mesh, 0, -4, 4, 0);
+                    Line(mesh, -8, -8, 8, -8); break;
+                case BattleAction.DigIn:
+                    Line(mesh, -9, 5, -6, 5); Line(mesh, -6, 5, -4, -5); Line(mesh, -4, -5, 4, -5);
+                    Line(mesh, 4, -5, 6, 5); Line(mesh, 6, 5, 9, 5); break;
                 case BattleAction.Elevation:
                     Line(mesh, 0, -9, 0, 9);
                     Line(mesh, -5, 4, 0, 9); Line(mesh, 0, 9, 5, 4);

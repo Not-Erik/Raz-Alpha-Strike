@@ -30,11 +30,14 @@ namespace AlphaStrike.Battlefield
         public static bool Covers(UnitState unit, Hex hex) =>
             CoverageRadius(unit) is var radius && radius > 0 && unit.Position.Distance(hex) <= radius;
 
-        internal static int Jamming(UnitRoster roster, Team team, Hex hex, bool angelOnly)
+        internal static int Jamming(UnitRoster roster, Team team, Hex hex, bool angelOnly) =>
+            Jamming(roster.Units, team, hex, angelOnly);
+
+        private static int Jamming(IEnumerable<UnitState> units, Team team, Hex hex, bool angelOnly)
         {
             int hostileEcm = 0, hostileEccm = 0, friendlyEcm = 0, friendlyEccm = 0;
             bool fullAngel = false;
-            foreach (var unit in roster.Units)
+            foreach (var unit in units)
             {
                 if (!Covers(unit, hex)) continue;
                 int count = SuiteCount(unit);
@@ -71,10 +74,13 @@ namespace AlphaStrike.Battlefield
             int range = ProbeRadius(source);
             if (range == 0 || target == null || target.IsDestroyed || target.Carrier != null ||
                 source.Team == target.Team || source.Position.Distance(target.Position) > range) return false;
-            bool angelOnly = source.Definition.Profile.HasAbility("BH");
-            return !CombatGeometry.AnyOnLine(roster.Map, source.Position, target.Position,
-                hex => Jamming(roster, source.Team, hex, angelOnly) > 0);
+            return CanExtendSensorRange(roster.Map, source, target.Position);
         }
+
+        internal static bool CanExtendSensorRange(BattlefieldMap map, UnitState source, Hex target) =>
+            source.Position.Distance(target) <= ProbeRadius(source) &&
+            !CombatGeometry.AnyOnLine(map, source.Position, target,
+                hex => Jamming(map.EnvironmentUnits, source.Team, hex, source.Definition.Profile.HasAbility("BH")) > 0);
 
         private static int NetworkType(UnitProfile profile) => profile?.HasAbility("C3I") == true ? 2 :
             profile?.HasAnyAbility("C3M", "C3M1", "C3S", "C3BSM", "C3BSM1", "C3BSS") == true ? 1 : 0;

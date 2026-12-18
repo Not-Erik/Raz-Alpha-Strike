@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace AlphaStrike.Battlefield
 {
-    public enum WeaponRange { Short, Medium, Long, Outside }
+    public enum WeaponRange { Short, Medium, Long, Extreme, Horizon, Outside }
 
     public struct AttackPreview
     {
@@ -119,6 +119,26 @@ namespace AlphaStrike.Battlefield
             return copy;
         }
 
+        public DamagePotential? BeforeHullDown { get; private set; }
+        internal AttackPreview WithPostureDamage(DamagePotential? damage)
+        {
+            var copy = this;
+            copy.BeforeHullDown = damage;
+            return copy;
+        }
+
+        public int? ExpandedRangeBase { get; private set; }
+        public UnitState RangeObserver { get; private set; }
+        public int FieldModifier { get; private set; }
+        internal AttackPreview WithExpandedRange(int? longDamage, UnitState observer, int fields)
+        {
+            var copy = this;
+            copy.ExpandedRangeBase = longDamage;
+            copy.RangeObserver = observer;
+            copy.FieldModifier = fields;
+            return copy;
+        }
+
         internal AttackPreview WithAudit(WeaponAttackFactors audit, EnvironmentAttackFactors environment, int smoke, Hex? coverHex,
             (int Base, int Mastery, int Sniper) range, Hex? wall)
         {
@@ -187,9 +207,10 @@ namespace AlphaStrike.Battlefield
         internal AttackPreview WithNetworkRange(UnitState attacker, WeaponRange range)
         {
             var copy = this;
-            if (range < Range)
+            if (range < Range && Range != WeaponRange.Horizon)
             {
                 copy.RangeFactors = PilotRules.RangeFactors(attacker, range, false);
+                if (Range == WeaponRange.Extreme) copy.RangeFactors = (copy.RangeFactors.Base + 2, copy.RangeFactors.Mastery, copy.RangeFactors.Sniper);
                 copy.DistanceModifier = copy.RangeFactors.Base + copy.RangeFactors.Mastery + copy.RangeFactors.Sniper;
                 copy.NetworkRange = range;
             }
@@ -296,6 +317,7 @@ namespace AlphaStrike.Battlefield
         public int MaximumDamage => MagneticPulse ? 0 : Defense.Resolve(RawMaximumDamage, 0, HeatRating.Minimal ? 1 : HeatRating.Points).Damage;
         public int MinimumDamageOnHit => MagneticPulse ? 0 : Defense.Resolve(RawMinimumDamage, 0, HeatRating.Points).Damage;
         internal int RollCount(AttackMethod method) => method == AttackMethod.Standard ? 1 :
+            ExpandedRangeBase.HasValue && RawMaximumDamage == 0 && !HeatOnly ? 0 :
             HeatOnly ? Math.Max(1, heatRollLimit) : Math.Max(1, (PairedAmmunition || Mode == WeaponMode.AcFlechette
                 ? ModifyDamage(AmmunitionRating + BonusDamage) : RawMaximumDamage)
                 - discardedAmmunitionPoints);
@@ -396,6 +418,7 @@ namespace AlphaStrike.Battlefield
     {
         public string BlockedBy { get; }
         public bool Woods { get; }
+        public int Fields { get; }
         public bool Cover { get; }
         public bool Underwater { get; }
         public int Smoke { get; }
@@ -404,7 +427,7 @@ namespace AlphaStrike.Battlefield
         public Hex? CoverBuilding { get; }
 
         internal Sight(string blocked, bool woods = false, bool cover = false, bool underwater = false, Hex? coverBuilding = null, int smoke = 0,
-            Hex? coverHex = null, Hex? shieldingWall = null)
+            Hex? coverHex = null, Hex? shieldingWall = null, int fields = 0)
         {
             BlockedBy = blocked;
             Woods = woods;
@@ -414,6 +437,7 @@ namespace AlphaStrike.Battlefield
             Smoke = smoke;
             CoverHex = coverHex;
             ShieldingWall = shieldingWall;
+            Fields = fields;
         }
 
     }
@@ -470,6 +494,9 @@ namespace AlphaStrike.Battlefield
             var profile = attacker?.Definition.Profile;
             if (profile == null || !map.Contains(attacker.Position) || !map.Contains(target))
                 return AttackPreview.Unavailable("An on-map unit profile is required.");
+            if (attacker.HullDown && profile.IsVehicle && (mode != WeaponMode.Turret || targetingOnly))
+                return AttackPreview.Unavailable("A hull down vehicle can fire only its TUR profile.");
+            if (attacker.DiggingIn) return AttackPreview.Unavailable("Infantry digging in cannot attack this turn.");
             if (!attacker.CanAttack)
                 return AttackPreview.Unavailable("Attacker cannot fire (shutdown, stunned crew or destruction).");
             if (map.Environment?.CanAttack(attacker) == false)
@@ -496,7 +523,7 @@ namespace AlphaStrike.Battlefield
             if (code != null && !profile.HasRatedAbility(code)) return AttackPreview.Unavailable("No matching weapon ability.");
             int distance = attacker.Position.Distance(target);
             var sight = Trace(map, attacker.Position, target, building, profile, targetProfile, SightAltitude(map, attacker), SightAltitude(map, unit),
-                torpedo: mode == WeaponMode.Torpedo);
+                torpedo: mode == WeaponMode.Torpedo, attackerHullDown: attacker.HullDown, targetHullDown: unit?.HullDown == true);
             if (profile.IsInfantry && attacker.BuildingPosition == BuildingPosition.Interior &&
                 originBuilding is { Collapsed: false } && !sharedInterior && !target.Equals(attacker.Position))
             {
@@ -508,7 +535,7 @@ namespace AlphaStrike.Battlefield
             bool spotterless = indirect && spotter == null && attacker.HasSpa(PilotAbility.ObliqueAttacker);
             if (indirect)
             {
-                if (!spotterless && (spotter == null || spotter == attacker || spotter.Team != attacker.Team || !spotter.CanAttack ||
+                if (!spotterless && (spotter == null || spotter == attacker || spotter.Team != attacker.Team || !spotter.CanAttack || spotter.DiggingIn ||
                     spotter.Movement == MovementMode.Sprint || spotter.Position.Distance(target) > 21))
                     return AttackPreview.Unavailable("Indirect fire needs an eligible friendly spotter within 21 hexes.");
                 if (sight.Underwater || GroundMovement.WaterDepth(map[target], targetProfile) >= targetProfile.Height ||
@@ -516,7 +543,8 @@ namespace AlphaStrike.Battlefield
                     return AttackPreview.Unavailable("Indirect fire cannot engage a submerged unit.");
                 sight = spotterless ? new Sight(null) :
                     Trace(map, spotter.Position, target, attackerProfile: spotter.Definition.Profile, targetProfile: targetProfile,
-                        attackerAltitude: SightAltitude(map, spotter), targetAltitude: SightAltitude(map, unit));
+                        attackerAltitude: SightAltitude(map, spotter), targetAltitude: SightAltitude(map, unit),
+                        attackerHullDown: spotter.HullDown, targetHullDown: unit?.HullDown == true);
             }
             int depth = building ? 0 : unit.WaterDepthOn(map[target]);
             bool submerged = depth > 0 && depth >= targetProfile.Height;
@@ -525,7 +553,15 @@ namespace AlphaStrike.Battlefield
             bool halve = underwater && depth > 0 && !profile.HasAbility("ENE");
             int rear = building ? 0 : RearBonus(unit, attacker.Position);
             var range = RangeOf(distance, underwater);
-            var printed = code == null ? attacker.Definition.PrintedWeaponDamage(range) : profile.RangeAbility(code, range);
+            if (range == WeaponRange.Outside && !targetingOnly && !underwater && !torpedo && !indirect &&
+                !attacker.Airborne && unit?.Airborne != true && map.HasRule(OptionalBattleRules.ExpandedRanges))
+                range = distance <= 30 ? WeaponRange.Extreme : WeaponRange.Horizon;
+            bool expanded = range is WeaponRange.Extreme or WeaponRange.Horizon;
+            var observer = expanded ? ExpandedRangeObserver(map, attacker, target, unit, building) : null;
+            if (expanded && observer == null)
+                return AttackPreview.Unavailable("Expanded range requires a friendly observer with LOS and sensor contact.");
+            var damageRange = expanded ? WeaponRange.Long : range;
+            var printed = code == null ? attacker.Definition.PrintedWeaponDamage(damageRange) : profile.RangeAbility(code, damageRange);
             var potential = attacker.EffectiveWeaponDamage(printed, out var engineSteps);
             var originalPotential = potential;
             var flak = mode == WeaponMode.Direct && unit?.QualifiesForFlak == true ? attacker.AbilityDamage("FLK", range) : default;
@@ -583,17 +619,23 @@ namespace AlphaStrike.Battlefield
                     rear = 0;
                     break;
             }
+            if (expanded)
+                potential = new DamagePotential(range == WeaponRange.Extreme ? Math.Max(0, potential.Points - 1) : potential.Points / 2);
+            var beforeHullDown = potential;
+            potential = attacker.ModifyHullDownDamage(potential);
+            heat = attacker.ModifyHullDownDamage(heat);
+            flak = attacker.ModifyHullDownDamage(flak);
             bool heatOnly = !potential.Present && heat.Present && !building;
             if (heatOnly) { flak = default; rear = 0; }
             int movement = AttackerMovementModifier(attacker);
             int shield = profile.HasAbility("SHLD") ? 1 : 0, rearMode = mode == WeaponMode.Rear ? 1 : 0;
             int attackModifier = movement + attacker.WeaponAttackPenalty + profile.FireControlPenalty + shield + rearMode + ammoModifier;
             int stealth = StealthModifier(targetProfile, range);
-            var targetFactors = building ? new TargetAttackFactors(-4, 0, 0, 0, 0, 0) : ReadTargetFactors(unit);
+            var targetFactors = building ? new TargetAttackFactors(-4, 0, 0, 0, 0, 0) : ReadTargetFactors(unit, rear > 0);
             int targetModifier = targetFactors.Total + stealth;
             var rangeFactors = PilotRules.RangeFactors(attacker, range, indirect);
             int rangeModifier = rangeFactors.Base + rangeFactors.Mastery + rangeFactors.Sniper;
-            int woods = sight.Woods ? 1 : 0, cover = sight.Cover ? 1 : 0, water = underwater ? 1 : 0;
+            int woods = (sight.Woods ? 1 : 0) + sight.Fields, cover = sight.Cover ? 1 : 0, water = underwater ? 1 : 0;
             string reason = sight.BlockedBy ?? ammoRestriction;
             if (reason == null)
             {
@@ -601,7 +643,7 @@ namespace AlphaStrike.Battlefield
                 if (mode == WeaponMode.Rear ? inArc : !inArc && mode != WeaponMode.Turret && !attacker.HasSpa(PilotAbility.NaturalGrace))
                     reason = "Outside firing arc.";
                 else if (range == WeaponRange.Outside) reason = "Beyond weapon range.";
-                else if (!targetingOnly && !potential.Present && !heatOnly)
+                else if (!targetingOnly && !potential.Present && !heatOnly && !(expanded && originalPotential.Present && ammunition == SpecialMunitions.None))
                     reason = "No weapon damage at this range.";
             }
             var defense = new WeaponDefense(attacker, unit, mode, unit != null &&
@@ -610,6 +652,8 @@ namespace AlphaStrike.Battlefield
                 rangeModifier, woods, cover, water, potential, submerged, rear, halve,
                 partiallySubmerged: depth > 0 && !submerged, coverBuilding: sight.CoverBuilding, airborneTarget: unit?.Airborne == true, flak: flak, stealth: stealth)
                 .WithAbilities(mode, heat, heatOnly, defense)
+                .WithPostureDamage(attacker.HullDown && mode != WeaponMode.Turret ? beforeHullDown : null)
+                .WithExpandedRange(expanded ? originalPotential.Points : null, observer, sight.Fields)
                 .WithAudit(new WeaponAttackFactors(printed, originalPotential, potential, code, ammunition, movement,
                     (int)attacker.Readout.Heat, attacker.Readout.Received(CriticalKind.FireControl) * 2,
                     attacker.MagneticPulseActive ? 1 : 0, profile.FireControlPenalty, shield, rearMode, ammoModifier,
@@ -619,7 +663,7 @@ namespace AlphaStrike.Battlefield
                     map.Environment?.AttackModifiers(map, attacker, attacker.Position, target, weapon: true) ?? default, sight.Smoke,
                     sight.CoverHex, rangeFactors, sight.ShieldingWall)
                 .WithAmmunition(ammoRating, paired, extraCritical, pulse, ammunition == SpecialMunitions.Flechette && conventionalInfantry);
-            if (!targetingOnly) preview = preview.WithPilotAttack(attacker);
+            if (!targetingOnly && !(expanded && !potential.Present)) preview = preview.WithPilotAttack(attacker);
             int tolerance = mode switch
             {
                 WeaponMode.Precision when MovementTargetModifier(unit) >= 2 => 2,
@@ -665,13 +709,13 @@ namespace AlphaStrike.Battlefield
 
         internal static int TargetModifier(UnitState unit) => ReadTargetFactors(unit).Total;
 
-        internal static TargetAttackFactors ReadTargetFactors(UnitState unit)
+        internal static TargetAttackFactors ReadTargetFactors(UnitState unit, bool rear = false)
         {
             bool jump = unit.CanMove && unit.Movement == MovementMode.Jump;
             int jumpJets = jump ? unit.Definition.Profile.JumpTmmAdjustment : 0;
             return new TargetAttackFactors(MovementTargetModifier(unit) - (jump ? 1 + jumpJets : 0),
                 jump ? 1 : 0, jumpJets, unit.Airborne ? 1 : 0, unit.Definition.Profile?.Kind == UnitKind.BattleArmor ? 1 : 0,
-                unit.DroppedThisTurn ? 3 : 0);
+                unit.DroppedThisTurn ? 3 : 0, unit.HitTheDeck ? 1 : 0, unit.InFieldworks ? 2 : 0, unit.HullDown && !rear ? 1 : 0);
         }
 
         private static int StealthModifier(UnitProfile profile, WeaponRange range) =>
@@ -679,12 +723,12 @@ namespace AlphaStrike.Battlefield
             {
                 WeaponRange.Short when profile.Kind == UnitKind.BattleArmor => 1,
                 WeaponRange.Medium => 1,
-                WeaponRange.Long => 2,
+                WeaponRange.Long or WeaponRange.Extreme or WeaponRange.Horizon => 2,
                 _ => 0
             };
 
         private static int MovementTargetModifier(UnitState unit) => !unit.CanMove ? -4 :
-            unit.Movement == MovementMode.Standstill || unit.Movement == MovementMode.Minimum ? 0 :
+            unit.HasStationaryDefense || unit.Movement == MovementMode.Standstill || unit.Movement == MovementMode.Minimum ? 0 :
             unit.Movement == MovementMode.Jump ?
                 unit.JumpTmm + 1 + unit.Definition.Profile.JumpTmmAdjustment : unit.GroundTmm;
 
@@ -707,7 +751,7 @@ namespace AlphaStrike.Battlefield
             if (map.LiveBridgeAt(to) is { } overheadAtDestination && landing.Elevation < overheadAtDestination.DeckLevel ||
                 !map.HasBridgeClearance(to, GroundMovement.Level(landing, profile), profile?.Height ?? 2, bridgeDeck.HasValue) ||
                 landing.BuildingHeight > 0 || landing.Elevation > ceiling || !GroundMovement.CanOccupy(landing, profile) ||
-                landing.TerrainId is not ("clear" or "rough" or "woods" or "water" or "rubble" or "ultra-rubble" or "ice" or "paved")) return false;
+                landing.TerrainId is not ("clear" or "rough" or "woods" or "water" or "rubble" or "ultra-rubble" or "ice" or "paved" or "planted-fields")) return false;
             var (x, z) = from.ToPlane();
             var (tx, tz) = to.ToPlane();
             foreach (var cell in Candidates(map, from, to))
@@ -716,17 +760,34 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
+        private static UnitState ExpandedRangeObserver(BattlefieldMap map, UnitState shooter, Hex target, UnitState defender, bool building)
+        {
+            foreach (var observer in map.EnvironmentUnits)
+            {
+                if (observer == shooter || observer.Team != shooter.Team || !observer.CanAttack || observer.Definition.Profile == null) continue;
+                int distance = observer.Position.Distance(target);
+                if (distance > 5 && !ElectronicRules.CanExtendSensorRange(map, observer, target)) continue;
+                if (Trace(map, observer.Position, target, building, observer.Definition.Profile, defender?.Definition.Profile,
+                    SightAltitude(map, observer), SightAltitude(map, defender),
+                    attackerHullDown: observer.HullDown, targetHullDown: defender?.HullDown == true).BlockedBy == null)
+                    return observer;
+            }
+            return null;
+        }
+
         private static long Top(Tile tile) => (long)tile.Elevation + Math.Max(tile.BuildingHeight, tile.TerrainId == "woods" ? 2 : 0);
 
         public static Sight Trace(BattlefieldMap map, Hex from, Hex to, bool targetBuilding = false,
             UnitProfile attackerProfile = null, UnitProfile targetProfile = null,
-            int? attackerAltitude = null, int? targetAltitude = null, bool torpedo = false, bool targetPoint = false)
+            int? attackerAltitude = null, int? targetAltitude = null, bool torpedo = false, bool targetPoint = false,
+            bool attackerHullDown = false, bool targetHullDown = false)
         {
             if (!map.Contains(from) || !map.Contains(to)) return new Sight("Outside battlefield.");
             Tile a = map[from], b = map[to];
             int targetLevel = targetAltitude ?? GroundMovement.Level(b, targetProfile);
-            long aEye = (long)(attackerAltitude ?? GroundMovement.Level(a, attackerProfile)) + (attackerProfile?.Height ?? 2);
-            long bEye = (long)targetLevel + (targetPoint ? 1 : targetBuilding ? b.BuildingHeight : targetProfile?.Height ?? 2);
+            double aEye = (attackerAltitude ?? GroundMovement.Level(a, attackerProfile)) +
+                (attackerProfile?.Height ?? 2) * (attackerHullDown ? 0.5 : 1);
+            double bEye = targetLevel + (targetPoint ? 1 : targetBuilding ? b.BuildingHeight : targetProfile?.Height ?? 2) * (targetHullDown ? 0.5 : 1);
             if (targetBuilding && map.LiveBridgeAt(to) is { } bridge) bEye = bridge.DeckLevel + 1L;
             if (torpedo)
             {
@@ -737,7 +798,7 @@ namespace AlphaStrike.Battlefield
             bool targetUnder = !targetPoint && !targetBuilding && b.TerrainId == "water" && bEye <= b.WaterSurface;
             bool targetWet = !targetBuilding && !targetAltitude.HasValue && (torpedo ? b.TerrainId == "water" :
                 GroundMovement.WaterDepth(b, targetProfile) > 0);
-            bool canTakeCover = !targetPoint && !targetBuilding && !targetAltitude.HasValue && (targetProfile?.IsMech ?? true);
+            bool canTakeCover = !targetHullDown && !targetPoint && !targetBuilding && !targetAltitude.HasValue && (targetProfile?.IsMech ?? true);
             if ((targetUnder && !submerged) || (submerged && (!targetWet || a.WaterSurface != b.WaterSurface)))
                 return new Sight("Water surface blocks line of sight.");
             if (from.Distance(to) == 1 && a.BuildingHeight > 0 && b.BuildingHeight > 0 &&
@@ -762,17 +823,20 @@ namespace AlphaStrike.Battlefield
                 }
             }
 
+            bool plantedFields = map.HasRule(OptionalBattleRules.PlantedFields);
+            int fieldTarget = plantedFields && !targetAltitude.HasValue && !targetBuilding &&
+                targetProfile?.IsInfantry == true && b.TerrainId == "planted-fields" ? 1 : 0;
             var initial = new Interference { WoodsModifier = !targetAltitude.HasValue && b.TerrainId == "woods",
                 Cover = canTakeCover && targetWet && !targetUnder };
             foreach (var cell in crossed)
             {
-                var blocked = ReadCell(map, cell, from, to, aEye, bEye, submerged, canTakeCover, ref initial);
+                var blocked = ReadCell(map, cell, from, to, aEye, bEye, submerged, canTakeCover, plantedFields, ref initial);
                 if (blocked != null) return new Sight(blocked);
             }
 
             // The defender chooses at each shared border. Retain only distinct
             // nonblocking modifier states, so alternating favorable sides is legal.
-            if (edges.Count == 0) return new Sight(null, initial.WoodsModifier, initial.Cover, submerged, initial.CoverBuilding, initial.Smoke, initial.CoverHex, initial.Wall);
+            if (edges.Count == 0) return new Sight(null, initial.WoodsModifier, initial.Cover, submerged, initial.CoverBuilding, initial.Smoke, initial.CoverHex, initial.Wall, initial.FieldModifier + fieldTarget);
             var candidates = new List<Interference> { initial };
             var next = new List<Interference>();
             foreach (var options in edges.Values)
@@ -782,7 +846,7 @@ namespace AlphaStrike.Battlefield
                 foreach (var cell in options)
                 {
                     var candidate = state;
-                    var blocked = ReadCell(map, cell, from, to, aEye, bEye, submerged, canTakeCover, ref candidate);
+                    var blocked = ReadCell(map, cell, from, to, aEye, bEye, submerged, canTakeCover, plantedFields, ref candidate);
                     if (blocked != null) return new Sight(blocked);
                     if (!next.Exists(item => item.Key == candidate.Key)) next.Add(candidate);
                 }
@@ -791,20 +855,23 @@ namespace AlphaStrike.Battlefield
             var best = candidates[0];
             foreach (var state in candidates)
                 if (state.Score > best.Score) best = state;
-            return new Sight(null, best.WoodsModifier, best.Cover, submerged, best.CoverBuilding, best.Smoke, best.CoverHex, best.Wall);
+            return new Sight(null, best.WoodsModifier, best.Cover, submerged, best.CoverBuilding, best.Smoke, best.CoverHex, best.Wall, best.FieldModifier + fieldTarget);
         }
 
         private struct Interference
         {
             public int WoodsCount, Smoke;
+            public double FieldInches;
+            public int FieldModifier => (int)Math.Floor((FieldInches + EdgeTolerance) / 4);
             public bool WoodsModifier, Cover;
             public Hex? CoverBuilding, CoverHex, Wall;
-            public int Score => ((WoodsModifier ? 1 : 0) + (Cover ? 1 : 0) + Smoke) * 2 + (Wall.HasValue ? 1 : 0);
-            public int Key => WoodsCount * 32 + Smoke * 8 + (WoodsModifier ? 4 : 0) + (Cover ? 2 : 0) + (Wall.HasValue ? 1 : 0);
+            public int Score => ((WoodsModifier ? 1 : 0) + (Cover ? 1 : 0) + Smoke + FieldModifier) * 2 + (Wall.HasValue ? 1 : 0);
+            public (int Conditions, long Fields) Key => (WoodsCount * 32 + Smoke * 8 + (WoodsModifier ? 4 : 0) +
+                (Cover ? 2 : 0) + (Wall.HasValue ? 1 : 0), (long)Math.Round(FieldInches * 100000000));
         }
 
         private static string ReadCell(BattlefieldMap map, Hex cell, Hex from, Hex to,
-            long aEye, long bEye, bool submerged, bool canTakeCover, ref Interference state)
+            double aEye, double bEye, bool submerged, bool canTakeCover, bool plantedFields, ref Interference state)
         {
             Tile target = map[to];
             Tile tile = map[cell];
@@ -831,6 +898,15 @@ namespace AlphaStrike.Battlefield
                 if (++state.WoodsCount >= 3) return "Three intervening woods hexes.";
                 if (cell.Distance(from) > 1) state.WoodsModifier = true;
             }
+            if (plantedFields && tile.TerrainId == "planted-fields" && Intervenes(solid + 2, cell, from, to, aEye, bEye))
+            {
+                var (x, z) = from.ToPlane();
+                var (tx, tz) = to.ToPlane();
+                double dx = tx - x, dz = tz - z;
+                if (Clip(cell, x, z, dx, dz, out _, out _, out _, out double fraction))
+                    state.FieldInches += fraction * Math.Sqrt(dx * dx + dz * dz) / Apothem;
+                if (state.FieldInches + EdgeTolerance >= 12) return "Intervening planted fields block line of sight.";
+            }
             int smoke = submerged ? 0 : map.Environment?.SmokeAt(cell) ?? 0;
             if (smoke > 0 && Intervenes((long)tile.Elevation + smoke * 2, cell, from, to, aEye, bEye))
             {
@@ -842,7 +918,7 @@ namespace AlphaStrike.Battlefield
             return null;
         }
 
-        private static bool Intervenes(long height, Hex cell, Hex from, Hex to, long aEye, long bEye) =>
+        private static bool Intervenes(long height, Hex cell, Hex from, Hex to, double aEye, double bEye) =>
             (height >= aEye && height >= bEye) ||
             (cell.Distance(from) == 1 && height >= aEye) ||
             (cell.Distance(to) == 1 && height >= bEye);
@@ -870,12 +946,15 @@ namespace AlphaStrike.Battlefield
         }
 
         // Clip the exact center line against all six half-planes of a flat-top hex.
-        private static bool Clip(Hex hex, double x, double z, double dx, double dz, out bool edge, out bool point, out double middle)
+        private static bool Clip(Hex hex, double x, double z, double dx, double dz, out bool edge, out bool point, out double middle) =>
+            Clip(hex, x, z, dx, dz, out edge, out point, out middle, out _);
+
+        private static bool Clip(Hex hex, double x, double z, double dx, double dz, out bool edge, out bool point, out double middle, out double fraction)
         {
             var (cx, cz) = hex.ToPlane();
             double enter = 0, exit = 1;
             edge = point = false;
-            middle = 0;
+            middle = fraction = 0;
             for (int side = 0; side < 6; side++)
             {
                 double angle = side * Math.PI / 3;
@@ -891,7 +970,8 @@ namespace AlphaStrike.Battlefield
                 else exit = Math.Min(exit, limit / slope);
                 if (enter - exit > EdgeTolerance) return false;
             }
-            point = exit - enter < EdgeTolerance;
+            fraction = Math.Max(0, exit - enter);
+            point = fraction < EdgeTolerance;
             middle = (enter + exit) * 0.5;
             return true;
         }

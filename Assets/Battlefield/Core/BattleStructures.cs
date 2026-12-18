@@ -43,7 +43,7 @@ namespace AlphaStrike.Battlefield
             int points = profile.Size + tsmDamage + pilot + mel;
             var environment = map.Environment?.AttackModifiers(map, attacker, attacker.Position, hex, weapon: false) ?? default;
             var steps = new PhysicalDefenseSteps(points, points, points, points);
-            var audit = new PhysicalAttackFactors((movement, profile.FireControlPenalty, 0, 0, itsm, specialist, 0, 0),
+            var audit = new PhysicalAttackFactors((movement, profile.FireControlPenalty, 0, 0, itsm, specialist, 0, 0, 0),
                 (profile.Size, 0, mel, 0, 0, tsmDamage, 0, master, fist, zwei, sword), default,
                 new TargetAttackFactors(-4, 0, 0, 0, 0, 0), environment, sight.Smoke, (steps, steps, default, default));
             preview = new PhysicalAttackPreview(kind, attacker.Position, attacker.Facing, 0, profile.Skill,

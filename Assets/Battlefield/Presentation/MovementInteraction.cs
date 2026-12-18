@@ -34,8 +34,11 @@ namespace AlphaStrike.Battlefield
         private readonly List<int?> elevationOptions = new();
         private readonly Stack<int?[]> elevationHistory = new();
 
-        internal bool CanCycleElevation => Active && !animation.Busy && !plan.ChoosingFacing && plan.BuildingEntry == null &&
+        private int preferredElevation = -1, reachableElevationCount;
+        private bool CanCycleLockedElevation => Active && !animation.Busy && !plan.ChoosingFacing && plan.BuildingEntry == null &&
             AttackIntent == PhysicalAttackIntent.None && elevationHistory.TryPeek(out var options) && options.Length > 1;
+        internal bool CanCycleElevation => CanCycleLockedElevation || Active && !animation.Busy &&
+            !plan.ChoosingFacing && plan.BuildingEntry == null && AttackIntent == PhysicalAttackIntent.None && reachableElevationCount > 1;
         private MovementPlan plan;
         private UnitPiece ghost;
         private BattlefieldMap map;
@@ -198,10 +201,16 @@ namespace AlphaStrike.Battlefield
         internal bool CycleElevation()
         {
             if (!CanCycleElevation) return false;
-            var options = elevationHistory.Peek();
-            int current = Array.IndexOf(options, plan.LockedBridge[^1].Altitude);
-            if (!plan.ChangeLockedElevation(options[(current + 1) % options.Length])) return false;
+            var hovered = lastHover;
+            if (CanCycleLockedElevation)
+            {
+                var options = elevationHistory.Peek();
+                int current = Array.IndexOf(options, plan.LockedBridge[^1].Altitude);
+                if (!plan.ChangeLockedElevation(options[(current + 1) % options.Length])) return false;
+            }
+            else preferredElevation = (preferredElevation + 1) % reachableElevationCount;
             Refresh();
+            if (hovered.HasValue) Hover(hovered, default, false);
             return true;
         }
 
@@ -251,7 +260,7 @@ namespace AlphaStrike.Battlefield
             if (IsAiming) return Commit(facing);
             if (plan.VerticalOnly && !plan.MatchesDestination(plan.Unit.Position) && !plan.LockWaypoint(plan.Unit.Position))
                 return false;
-            if ((!plan.VerticalOnly && plan.WaypointCount == 0) || !plan.LockDestination()) return false;
+            if ((!plan.VerticalOnly && plan.WaypointCount == 0 && plan.HullDownAttempts == 0) || !plan.LockDestination()) return false;
             if (Commit(plan.ArrivalFacing())) return true;
             Undo();
             return false;
@@ -303,6 +312,8 @@ namespace AlphaStrike.Battlefield
             plan?.Cancel();
             plan = null;
             elevationHistory.Clear();
+            preferredElevation = -1;
+            reachableElevationCount = 0;
             elevationOptions.Clear();
             HoveredContact = null;
             ContactPreview = null;
@@ -329,6 +340,7 @@ namespace AlphaStrike.Battlefield
 
         private void Refresh()
         {
+            reachableElevationCount = plan.SetElevationPreference(preferredElevation);
             path.Clear();
             flightPath.Clear();
             lastHover = null;

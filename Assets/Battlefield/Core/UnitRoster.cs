@@ -153,6 +153,19 @@ namespace AlphaStrike.Battlefield
             int basis = speedDemon ? speedDemonMove : standard;
             return basis + (basis / 2 + basis % 2) + (basis > 0 && speedDemon ? 4 : 0);
         }
+        public bool HullDown { get; internal set; }
+        internal int HullDownMovementCost => Definition.Profile?.IsInfantry == true ? 2 : 4;
+        internal DamagePotential ModifyHullDownDamage(DamagePotential damage)
+        {
+            if (!HullDown || !damage.Present) return damage;
+            return Definition.Profile.IsMech ? new DamagePotential(Math.Max(0, damage.Points - 1), damage.Points <= 1) :
+                Definition.Profile.IsVehicle ? damage : new DamagePotential(damage.Points / 2);
+        }
+        public bool HitTheDeck { get; internal set; }
+        public bool DiggingIn { get; internal set; }
+        public bool HasStationaryDefense => HullDown || HitTheDeck || InFieldworks;
+        public bool InFieldworks => Definition.Profile?.IsInfantry == true && Carrier == null && !Airborne &&
+            !OnBridgeDeck && EnvironmentMap?.FieldworkAt(Position) == true;
         public bool PilotAbilitiesEnabled { get; private set; }
         public bool HumanTroSpent { get; private set; }
         public bool StationaryThisTurn => (Movement is MovementMode.None or MovementMode.Standstill) && AirMovementThisTurn == AirMovement.None;
@@ -217,6 +230,11 @@ namespace AlphaStrike.Battlefield
         internal void ApplyMove(Hex hex, HexDirection facing, MovementMode mode, PhysicalAttackIntent intent = PhysicalAttackIntent.None,
             FlightStep? flight = null)
         {
+            if (!position.Equals(hex) || flight.HasValue && flight.Value.Altitude != Altitude)
+            {
+                HitTheDeck = false;
+                HullDown = false;
+            }
             position = hex;
             if (Definition.Profile?.HasFacing != false) Facing = facing;
             HasActed = true;
@@ -489,6 +507,7 @@ namespace AlphaStrike.Battlefield
             stagedApproach = null;
             int normal = unit.MovementWithoutGravity(plan.Mode);
             if (plan.Dismounting) normal /= 2;
+            turn?.RecordExtremeDepth(plan);
             turn?.ResolveSupportMines(plan);
             turn?.ResolveEnvironmentMovement(plan);
             occupancy.Remove(unit.Position);
@@ -505,6 +524,7 @@ namespace AlphaStrike.Battlefield
             turn?.ApplyGravityMovement(plan, normal);
             turn?.ResolveBuildingMovement(plan);
             turn?.ResolveBridgeMovement(plan);
+            turn?.ResolveHullDown(plan);
             if (plan.CrashLanding) turn?.CrashDuringMovement(unit);
             turn?.Moved(unit);
             if (plan.AttackTarget != null) turn.RecordMovementAttack(unit, plan.AttackTarget);

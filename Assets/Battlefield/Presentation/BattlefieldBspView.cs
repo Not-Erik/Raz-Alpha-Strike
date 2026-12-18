@@ -100,7 +100,7 @@ namespace AlphaStrike.Battlefield
                 text += $"\n{turn.RemainingSupportPoints(side)} remaining · {profile.Cost} to buy";
                 shown |= BspButton(BspCommand.Buy) | BspButton(BspCommand.Refund) | BspButton(BspCommand.Ready);
                 enabled |= BspButton(BspCommand.Ready);
-                if (turn.RemainingSupportPoints(side) >= profile.Cost) enabled |= BspButton(BspCommand.Buy);
+                if (turn.CanPurchaseSupport(side, bspKind)) enabled |= BspButton(BspCommand.Buy);
                 if (count > 0) enabled |= BspButton(BspCommand.Refund);
                 if (profile.Target != SupportTarget.Minefield) shown &= ~BspButton(BspCommand.Aim);
             }

@@ -277,6 +277,27 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
+        public IEnumerator OptionalRulesMenuSnapshotsTogglesForTheNewBattle()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            Click("Menu");
+            Assert.That(GameObject.Find("Digging in").GetComponentInChildren<TMP_Text>().text, Does.EndWith("on"));
+            Click("Digging in");
+            Click("Scenarios");
+            Click("Optional rules scenario");
+            yield return null;
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            var infantry = Object.FindObjectsByType<UnitPiece>().Single(piece => piece.State.Position.Equals(Hex.FromOffset(4, 6)));
+            view.SelectUnit(infantry, 1);
+            view.Hud.RefreshActions();
+            Assert.That(GameObject.Find("Action DigIn"), Is.Null);
+            Assert.That(GameObject.Find("Action HitTheDeck"), Is.Not.Null);
+            Assert.That(GameObject.Find("Action HullDown"), Is.Not.Null);
+            Assert.That(view.ExecuteAction(BattleAction.HitTheDeck), Is.True);
+            Assert.That(infantry.State.HitTheDeck, Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator UnitCardReservesThreeScrollableAbilityRowsAndLogMatchesAcrossUnitTypes()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");

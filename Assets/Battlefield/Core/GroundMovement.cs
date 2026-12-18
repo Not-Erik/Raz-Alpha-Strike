@@ -40,7 +40,7 @@ namespace AlphaStrike.Battlefield
             int rate = to.TerrainId switch
             {
                 "clear" => profile?.Kind == UnitKind.SupportVehicle && profile.Motive == GroundMotive.Wheeled && !profile.HasAbility("ORO") ? 2 : 1,
-                "paved" => 1,
+                "paved" or "planted-fields" => 1,
                 "woods" when profile?.IsInfantry == true => 1,
                 "woods" or "rough" => 2,
                 "ice" => profile?.Motive == GroundMotive.Hover ? 1 : 2,

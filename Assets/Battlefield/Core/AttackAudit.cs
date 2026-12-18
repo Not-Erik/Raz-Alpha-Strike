@@ -35,9 +35,9 @@ namespace AlphaStrike.Battlefield
 
     internal readonly struct TargetAttackFactors
     {
-        private readonly int movement, jump, jumpJets, air, armor, drop;
+        private readonly int movement, jump, jumpJets, air, armor, drop, deck, fieldworks, hullDown;
 
-        internal TargetAttackFactors(int movement, int jump, int jumpJets, int air, int armor, int drop)
+        internal TargetAttackFactors(int movement, int jump, int jumpJets, int air, int armor, int drop, int deck = 0, int fieldworks = 0, int hullDown = 0)
         {
             this.movement = movement;
             this.jump = jump;
@@ -45,9 +45,12 @@ namespace AlphaStrike.Battlefield
             this.air = air;
             this.armor = armor;
             this.drop = drop;
+            this.deck = deck;
+            this.fieldworks = fieldworks;
+            this.hullDown = hullDown;
         }
 
-        internal int Total => movement + jump + jumpJets + air + armor + drop;
+        internal int Total => movement + jump + jumpJets + air + armor + drop + deck + fieldworks + hullDown;
 
         internal void Append(List<string> terms)
         {
@@ -57,6 +60,9 @@ namespace AlphaStrike.Battlefield
             AttackAudit.Add(terms, "target airborne", air);
             AttackAudit.Add(terms, "battle armor target", armor);
             AttackAudit.Add(terms, "airborne dismount", drop);
+            AttackAudit.Add(terms, "hitting the deck", deck);
+            AttackAudit.Add(terms, "fieldworks", fieldworks);
+            AttackAudit.Add(terms, "hull down (front/side)", hullDown);
         }
     }
 
@@ -99,19 +105,19 @@ namespace AlphaStrike.Battlefield
 
     internal readonly struct PhysicalAttackFactors
     {
-        internal readonly int Movement, Equipment, Special, InfantryAntiMech, IndustrialTsm, MeleeSpecialist, Mechanized, Dodge;
+        internal readonly int Movement, Equipment, Special, InfantryAntiMech, IndustrialTsm, MeleeSpecialist, Mechanized, Dodge, DeckTn;
         internal readonly int BaseDamage, HalfTmm, KindDamage, JumpJets, HeatDamage, TsmDamage, Rear, MeleeMaster, FistFire, Zweihander, Swordsman;
         internal readonly int SelfHit, SelfMiss, RawHeat, Smoke;
         internal readonly TargetAttackFactors Target;
         internal readonly EnvironmentAttackFactors Environment;
         internal readonly PhysicalDefenseSteps Maximum, Minimum, SelfOnHit, SelfOnMiss;
 
-        internal PhysicalAttackFactors((int Movement, int Equipment, int Special, int Infantry, int Itsm, int Specialist, int Mechanized, int Dodge) tn,
+        internal PhysicalAttackFactors((int Movement, int Equipment, int Special, int Infantry, int Itsm, int Specialist, int Mechanized, int Dodge, int DeckTn) tn,
             (int Base, int HalfTmm, int Kind, int Jets, int Heat, int Tsm, int Rear, int Master, int Fist, int Zwei, int Sword) damage,
             (int Hit, int Miss, int Heat) raw, TargetAttackFactors target, EnvironmentAttackFactors environment, int smoke,
             (PhysicalDefenseSteps Max, PhysicalDefenseSteps Min, PhysicalDefenseSteps Hit, PhysicalDefenseSteps Miss) defenses)
         {
-            (Movement, Equipment, Special, InfantryAntiMech, IndustrialTsm, MeleeSpecialist, Mechanized, Dodge) = tn;
+            (Movement, Equipment, Special, InfantryAntiMech, IndustrialTsm, MeleeSpecialist, Mechanized, Dodge, DeckTn) = tn;
             (BaseDamage, HalfTmm, KindDamage, JumpJets, HeatDamage, TsmDamage, Rear, MeleeMaster, FistFire, Zweihander, Swordsman) = damage;
             (SelfHit, SelfMiss, RawHeat) = raw;
             Target = target;
@@ -162,7 +168,9 @@ namespace AlphaStrike.Battlefield
             Add(terms, $"{weapon.NetworkRange ?? weapon.Range} range", weapon.RangeFactors.Base);
             Add(terms, "Range Master SPA", weapon.RangeFactors.Mastery);
             Add(terms, "Sniper SPA", weapon.RangeFactors.Sniper);
-            Add(terms, "woods", weapon.Woods);
+            Add(terms, "woods", weapon.Woods - weapon.FieldModifier);
+            Add(terms, "planted fields", weapon.FieldModifier);
+            if (weapon.RangeObserver is { } observer) terms.Add($"sensor LOS from {BattleDamage.Name(observer)}");
             Add(terms, "cover", weapon.Cover);
             Add(terms, "water", weapon.Water);
             Add(terms, "secondary target", weapon.Secondary);
@@ -185,12 +193,14 @@ namespace AlphaStrike.Battlefield
             Add(terms, "fire control equipment", factors.Equipment);
             Add(terms, attack.Kind.ToString(), factors.Special);
             Add(terms, "conventional infantry Anti-Mech", factors.InfantryAntiMech);
+            Add(terms, "Anti-Mech while hitting the deck", factors.DeckTn);
             Add(terms, "I-TSM", factors.IndustrialTsm);
             Add(terms, "Melee Specialist SPA", factors.MeleeSpecialist);
             factors.Target.Append(terms);
             Add(terms, "mechanized passenger", factors.Mechanized);
             Add(terms, "Dodge SPA", factors.Dodge);
-            Add(terms, "woods", attack.Woods);
+            Add(terms, "woods", attack.Woods - attack.Fields);
+            Add(terms, "planted fields", attack.Fields);
             Add(terms, "cover", attack.Cover);
             Add(terms, "water", attack.Water);
             factors.Environment.Append(terms, factors.Smoke);

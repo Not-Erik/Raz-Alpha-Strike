@@ -262,6 +262,29 @@ Terrain-Factor conversion, fire jumping across barriers, deliberate terrain targ
 | Mechanic | Implemented | Source |
 | --- | --- | --- |
 | Permanent bridge | Shared CF across its footprint. Ground and rooftop access, above/below clearance, structure attacks, area damage and current-CF overload. Each falling deck occupant uses the actual vertical drop or is destroyed in prohibited terrain. | AS:CE pp. 35, 40, 56, 68, 70; v7.02 pp. 6, 13–14; replacement Movement Cost Table |
-| Bridge planning and inspection | Auto, Deck and Below choose the movement layer at the destination. Click the deck during Combat to target the span; the terrain inspector shows deck elevation, CF and size limit. | Digital controls for the existing rules |
+| Bridge planning and inspection | The apostrophe action cycles reachable elevations. Before a waypoint, it prefers the chosen level in the ordered list of legal surfaces for each destination. A locked waypoint cycles its own options. Click the deck during Combat to target the span; the terrain inspector shows deck elevation, CF and size limit. | Digital controls for the existing rules |
 | Water | Common surface across a body of water, independent bed and physical depth, inspector depth in vertical inches. Rendering alone caps color at 11″. | AS:CE pp. 35, 68–70; digital palette |
 | Deferred | BRID construction, optional skidding, VTOL deck landings, naval/submerged movement and bridge-specific fire rules. | AS:CE pp. 64, 83; v7.02 p. 14 |
+
+## Phase 2F.6 optional-rule coverage
+
+| Rule | Coverage | Local authority |
+| --- | --- | --- |
+| Hull Down | Ground movement reservations for one or more attempts. Confirming spends the actual attempts and logs dice, terrain TN and success. Leaving pays the entry cost. Defense uses TMM 0, half LOS height, +1 against front/side attacks and no partial cover. Vehicles require TUR to shoot. | AS:CE p. 38, v7.02 p. 4 |
+| Hitting the Deck | Infantry spend their movement to gain +1 incoming TN, TMM 0 and +1 to their own Anti-Mech attempts. The posture clears when they change position. | AS:CE p. 139, v7.02 p. 23 |
+| Digging In | Eligible conventional infantry spend the activation and forgo attacks, spotting and supplemental combat actions. Fieldworks complete in End, provide infantry +2 incoming TN and set TMM to 0. | AS:CE pp. 139, 168, v7.02 pp. 23, 26 |
+| Expanded Ground Ranges | Extreme and Horizon direct ground fire uses effective Long damage minus one or halved down. A friendly observer needs sensor contact and geometric LOS. OVL and the Extreme-only C3 exception apply. Uses Standard, MAR and Dual-Factor point budgets. | AS:CE pp. 157, 162–163, v7.02 pp. 12–13 |
+| Planted Fields | Clear movement cost, two levels of vegetation, explicit clipped intervening distance, +1 TN per four full inches and LOS blocked at 12 inches. Infantry in fields gain +1 incoming TN. | AS:CE pp. 57–60 and replacement terrain table |
+| Extreme Water Depth | Entering or remaining at depth 11 inches or more triggers pressure resolution before Combat. Bridges, airborne units and surface movement avoid the depth check. Uses existing critical and damage handling. | AS:CE p. 135 |
+| Minefields toggle | Independent gate for existing BSP minefield purchase and placement. Other Battlefield Support remains available. | AS:CE pp. 54–56, 168–169, v7.02 pp. 11–12 |
+
+All seven are on for new battles by default. The Menu switches apply when a new scenario loads.
+
+### Unresolved and unsupported
+
+- Forced Withdrawal and Morale (pp. 126–127, 169–170, v7.02 pp. 22, 26) need authored home edges, retreat path and off-board scoring decisions. The full-MV instruction needs a hex convention for obstructed routes. They remain unimplemented.
+- Special Command Abilities (pp. 102–109) require force-level eligibility and commander state. Formation and hidden-unit dependencies conflict with current design exclusions. Selection of independent, applicable command abilities remains open.
+- Skidding (pp. 74–75, v7.02 p. 14), rapids (p. 135), bogging and evolving hazardous terrain (pp. 58–64) need an interrupted-route flow that can replace the planned endpoint, resolve collisions and update occupancy before the next activation.
+- Advanced woods/jungle densities, terrain-factor damage and conversion, armed buildings, ENG/TRN construction and alternate mine payloads remain outside the implemented terrain/position paths. Existing BSP mines cover the published BSP profiles. This pass does not use the optional mine-type tables as interchangeable BSP profiles.
+- Critical Success/Failure (p. 158), ejection and engine explosions (pp. 161–162), combat drops, VTOL attack passes and remaining alternate payloads remain open. Critical Success/Failure additionally needs a decision for individual MAR rolls and the shared Dual-Factor die.
+- Hex LOS stays authoritative. Physical miniature templates and the excluded Concealing Unit Data and Hidden Units systems are outside this pass. Multi-target attack presentation remains 2G and final compliance remains 2H.

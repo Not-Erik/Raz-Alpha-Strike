@@ -143,6 +143,10 @@ namespace AlphaStrike.Battlefield
                 criticalCounts[i].color = tint;
                 criticalCounts[i].text = $"{received}/{profile.CriticalLimit(kind)?.ToString() ?? "—"}";
             }
+            if (state.HullDown) damageStats.text += " · Hull down";
+            if (state.DiggingIn) damageStats.text += " · Digging in";
+            else if (state.InFieldworks) damageStats.text += " · Fieldworks";
+            else if (state.HitTheDeck) damageStats.text += " · Hitting the deck";
             if (state.Passengers.Count > 0) damageStats.text += $" · {Mark(HudIcon.Transport)} {state.Passengers.Count}";
             if (profile?.IsVtol == true) damageStats.text += state.Altitude is { } level ? $" · {Mark(HudIcon.Altitude)} {level}" : " · Landed";
             if (profile?.IsVehicle == true)
@@ -260,7 +264,8 @@ namespace AlphaStrike.Battlefield
         internal static string TmmStats(UnitState state, bool includeJump = false)
         {
             int printed = state.Definition.Profile.Tmm;
-            string ground = Changed(state.GroundTmm, state.GroundTmm != printed);
+            int effective = state.HasStationaryDefense ? 0 : state.GroundTmm;
+            string ground = Changed(effective, effective != printed);
             return includeJump && state.Definition.JumpMove > 0
                 ? $"{Mark(HudIcon.Tmm)} {ground}/{Changed(state.JumpTmm, state.JumpTmm != printed)}j" : $"{Mark(HudIcon.Tmm)} {ground}";
         }
