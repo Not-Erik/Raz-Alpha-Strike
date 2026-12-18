@@ -91,8 +91,8 @@ namespace AlphaStrike.Battlefield
                 Assert.That(catalog.Normalize(rolled), Is.EqualTo(rolled));
                 Assert.That(rolled.Count(part => catalog.Sprite(catalog.Find(part)) != null), Is.GreaterThanOrEqualTo(5));
             }
-            Assert.That(PilotEditorView.RandomIdentity(new System.Random(13)),
-                Is.EqualTo(PilotEditorView.RandomIdentity(new System.Random(13))));
+            Assert.That(PilotRandomizer.Name(new System.Random(13)),
+                Is.EqualTo(PilotRandomizer.Name(new System.Random(13))));
 
             var background = catalog.Find(resolved[0]);
             var stale = catalog.Sprite(background);
@@ -123,9 +123,14 @@ namespace AlphaStrike.Battlefield
                 TMP_InputField Name() => root.GetComponentsInChildren<TMP_InputField>().Single(field => field.name == "Pilot name input");
                 void Click(string name) => root.GetComponentsInChildren<Button>().Single(button => button.name == name).onClick.Invoke();
                 editor.Open(draft, slot, 1920, 1080, 48);
+                var original = slot.Pilot;
                 Name().text = "Discarded";
                 Click("Cancel pilot editor");
-                Assert.That(slot.Pilot.Name, Is.Empty);
+                Assert.That(slot.Pilot, Is.SameAs(original));
+                Assert.That(original.Name, Is.Not.Empty);
+                Assert.That(original.Callsign, Is.Not.Empty);
+                Assert.That(original.Skill, Is.EqualTo(4));
+                Assert.That(original.Abilities, Is.Empty);
                 editor.Open(draft, slot, 1920, 1080, 48);
                 Click("Randomize pilot");
                 Assert.That(Name().text, Is.Not.Empty);
@@ -133,7 +138,9 @@ namespace AlphaStrike.Battlefield
                 root.GetComponentsInChildren<TMP_InputField>().Single(field => field.name == "Callsign input").text = "Kite";
                 Click("Apply pilot");
                 Assert.That(editor.IsOpen, Is.False);
-                Assert.That(slot.Pilot.Skill, Is.EqualTo(4));
+                Assert.That(slot.Pilot.Skill, Is.Not.EqualTo(4));
+                Assert.That(slot.Pilot.Id, Is.EqualTo(original.Id));
+                Assert.That(draft.Blocks(Enabled), Is.Empty);
                 Assert.That(slot.Pilot.DisplayName, Is.EqualTo("Ari Reyes · Kite"));
                 Assert.That(slot.Pilot.Portrait.Count, Is.EqualTo(8));
             }

@@ -175,38 +175,32 @@ namespace AlphaStrike.Battlefield
                     .Single(item => item.name == "Library value");
                 void Name(string value) => NameField().text = value;
 
-                Click("Open army library");
-                Click("New army draft");
-                Name("Draft");
-                Click("Confirm library operation");
-                Click("Open army library");
-                Click("Save army draft");
-                Name("Saved");
-                Click("Confirm library operation");
+                TMP_InputField ForceName(string side) => canvas.GetComponentsInChildren<TMP_InputField>()
+                    .Single(item => item.name == side + " force name");
+                ForceName("BLUFOR").onEndEdit.Invoke("Saved");
+                Click("BLUFOR Save");
                 Assert.That(library.List().Single().Name, Is.EqualTo("Saved"));
+                Click("BLUFOR Load");
+                Click("Saved armies row 1");
                 Click("Rename saved army");
                 Name("Renamed");
                 Click("Confirm library operation");
                 Click("Close army library");
-                Click("Edit Enemy army");
-                Click("Open army library");
+                Assert.That(ForceName("BLUFOR").text, Is.EqualTo("Renamed"));
+                Click("REDFOR Load");
                 Click("Saved armies row 1");
                 Click("Load saved army");
                 Click("Cancel library operation");
-                Click("Save army draft");
-                Assert.That(NameField().text, Is.EqualTo("Enemy draft"));
-                Click("Cancel library operation");
+                Assert.That(ForceName("REDFOR").text, Is.EqualTo("REDFOR"));
                 Click("Load saved army");
                 Click("Confirm library operation");
-                Click("Open army library");
-                Click("Save army draft");
-                Assert.That(NameField().text, Is.EqualTo("Renamed"));
+                Assert.That(ForceName("REDFOR").text, Is.EqualTo("Renamed"));
             }
             finally { UnityEngine.Object.DestroyImmediate(canvas); }
         }
 
         [Test]
-        public void ArmyCardsWrapCollapseSelectAndRecycleWithoutChangingDraft()
+        public void ArmyCardsStackCollapseSelectAndRecycleWithoutChangingDraft()
         {
             var catalog = Catalog(35);
             var draft = Draft(catalog, out var first);
@@ -217,13 +211,13 @@ namespace AlphaStrike.Battlefield
                 ArmySlot picked = null, edited = null;
                 var grid = new ArmyCardGrid((RectTransform)canvas.transform, catalog, slot => picked = slot,
                     slot => edited = slot, _ => { }, _ => { });
-                grid.Layout(0, 0, 1580, 500, 1920);
+                grid.Layout(0, 0, 460, 500);
                 grid.Bind(draft, null, true, true);
                 Canvas.ForceUpdateCanvases();
                 var cards = ActiveCards();
-                Assert.That(cards.Length, Is.EqualTo(8));
-                Assert.That(cards.Take(4).Select(card => card.anchoredPosition.y), Is.All.EqualTo(0));
-                Assert.That(cards[4].anchoredPosition.y, Is.LessThan(0));
+                Assert.That(cards.Length, Is.InRange(2, 4));
+                Assert.That(cards[0].anchoredPosition.y, Is.Zero);
+                Assert.That(cards[1].anchoredPosition.y, Is.LessThan(0));
                 Assert.That(cards.Select(card => card.rect.width).Distinct().Count(), Is.EqualTo(1));
                 float cardWidth = cards[0].rect.width;
                 var firstPreview = cards[0].GetComponentsInChildren<RawImage>().Single(image => image.name == "Army miniature");
@@ -252,10 +246,9 @@ namespace AlphaStrike.Battlefield
                 Assert.That(draft.Slots.First(), Is.SameAs(first));
                 Assert.That(draft.Slots.Count, Is.EqualTo(18));
 
-                grid.Layout(0, 0, 1170, 500, 1280);
+                grid.Layout(0, 0, 345, 500);
                 grid.Bind(draft, first, true, true);
-                Assert.That(ActiveCards().Count(card => card.anchoredPosition.y == 0), Is.EqualTo(3));
-                Assert.That(ArmyCardGrid.ColumnCount(920, 960), Is.EqualTo(2));
+                Assert.That(ActiveCards().Count(card => card.anchoredPosition.y == 0), Is.EqualTo(1));
 
                 RectTransform[] ActiveCards() => canvas.GetComponentsInChildren<RectTransform>()
                     .Where(rect => rect.name == "Army unit card").ToArray();
@@ -263,6 +256,104 @@ namespace AlphaStrike.Battlefield
                     card.GetComponentsInChildren<Button>().Single(button => button.name == name).onClick.Invoke();
             }
             finally { UnityEngine.Object.DestroyImmediate(canvas); }
+        }
+
+        [Test]
+        public void RosterDragReordersTransfersRejectsAndRestoresStableIdentity()
+        {
+            var catalog = Catalog(35, lockSecond: true);
+            var left = Draft(catalog, out var first);
+            Assert.That(left.TryDuplicate(first, out var second), Is.Null);
+            var right = new ArmyDraft(catalog) { Historical = true };
+            var pilot = new BattlePilot(first.Pilot.Id, "Eve Park", "Arc", 3, portrait: first.Pilot.Portrait);
+            Assert.That(left.ApplyPilot(first, pilot, ArmyOfficer.None, null, Rules), Is.Null);
+            Assert.That(left.TransferTo(left, first, 2), Is.Null);
+            Assert.That(left.Slots, Is.EqualTo(new[] { second, first }));
+
+            Assert.That(left.TransferTo(right, first, 0), Does.Contain("faction"));
+            Assert.That(left.Slots, Has.Member(first));
+            Assert.That(right.TryInsert("two", 0, out _), Is.Not.Null);
+            right.Historical = false;
+            Assert.That(left.TransferTo(right, first, 0), Is.Null);
+            Assert.That(left.Slots, Is.EqualTo(new[] { second }));
+            Assert.That(right.Slots.Single(), Is.SameAs(first));
+            Assert.That(right.Slots.Single().Pilot, Is.SameAs(pilot));
+            Assert.That(right.TotalPv, Is.EqualTo(CombatPointValue.Adjust(35, 3)));
+            Assert.That(right.Remove(first), Is.True);
+            Assert.That(right.Restore(first, 0), Is.True);
+            Assert.That(right.Restore(first, 0), Is.False);
+            Assert.That(right.Slots.Single().Pilot, Is.SameAs(pilot));
+        }
+
+        [Test]
+        public void DragHandleDisablesClickAndBuilderCancelsOrAppliesDrop()
+        {
+            var catalog = Catalog(35);
+            var canvas = new GameObject("Army drag test canvas", typeof(Canvas));
+            var events = new GameObject("Army drag test events", typeof(EventSystem));
+            try
+            {
+                var builder = new ArmyBuilderView((RectTransform)canvas.transform, catalog, () => Rules, _ => true, () => { }, library);
+                builder.Open(1280, 720, 42);
+                T Find<T>(string name) where T : Component =>
+                    canvas.GetComponentsInChildren<T>().First(item => item.name == name);
+                void Click(string name) => Find<Button>(name).onClick.Invoke();
+                Click("Selection mode");
+                Click("Configure REDFOR");
+                Click("Selection mode");
+                Canvas.ForceUpdateCanvases();
+
+                // The first row is a chassis group. Use the actual drag handler of its expanded variant.
+                Click("Unit list row 1");
+                var variant = Find<ArmyDragHandle>("Unit list row 2");
+                var data = new PointerEventData(events.GetComponent<EventSystem>())
+                    { button = PointerEventData.InputButton.Left, eligibleForClick = true, pointerDrag = variant.gameObject };
+                Vector2 Point(RectTransform rect) => RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center));
+                void Start(ArmyDragHandle handle)
+                {
+                    data.pointerDrag = handle.gameObject;
+                    data.eligibleForClick = true;
+                    data.position = Point((RectTransform)handle.transform);
+                    handle.OnBeginDrag(data);
+                    Assert.That(data.eligibleForClick, Is.False);
+                }
+                void Drop(Vector2 position)
+                {
+                    data.position = position;
+                    data.pointerDrag.GetComponent<ArmyDragSurface>().OnEndDrag(data);
+                    Canvas.ForceUpdateCanvases();
+                }
+                var blue = Find<RectTransform>("BLUFOR column");
+                var red = Find<RectTransform>("REDFOR column");
+                Start(variant);
+                Drop(Point(blue));
+                var card = Find<ArmyDragHandle>("Toggle unit card");
+                Assert.That(card.transform.IsChildOf(blue), Is.True);
+                Start(card);
+                builder.Tick(true);
+                var shield = Find<UnityEngine.UI.Image>("Army drag input shield");
+                Assert.That(shield.raycastTarget, Is.True);
+                data.pointerDrag.GetComponent<ArmyDragSurface>().OnEndDrag(new PointerEventData(events.GetComponent<EventSystem>())
+                    { button = PointerEventData.InputButton.Right, position = Point(red) });
+                Assert.That(shield.gameObject.activeSelf, Is.True);
+                Drop(Point(red));
+                Assert.That(shield.gameObject.activeSelf, Is.False);
+                Assert.That(Find<ArmyDragHandle>("Toggle unit card").transform.IsChildOf(blue), Is.True);
+                Start(card);
+                Drop(Point(red));
+                card = Find<ArmyDragHandle>("Toggle unit card");
+                Assert.That(card.transform.IsChildOf(red), Is.True);
+                Start(card);
+                Drop(Point(Find<RectTransform>("Battle configuration and Unit Browser")));
+                Assert.That(canvas.GetComponentsInChildren<RectTransform>().Any(rect => rect.name == "Army unit card"), Is.False);
+                Click("Undo unit removal");
+                Assert.That(Find<ArmyDragHandle>("Toggle unit card").transform.IsChildOf(red), Is.True);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(events);
+                UnityEngine.Object.DestroyImmediate(canvas);
+            }
         }
 
         [Test]

@@ -70,7 +70,10 @@ namespace AlphaStrike.Battlefield
         private Action<CatalogUnit> pickerSelect;
         private int? pickerYear;
         private string pickerFaction;
-        private bool showLocked, resetting;
+        private bool showLocked, resetting, embedded, filtersOpen;
+        private Button toggleFilters;
+        private RectTransform modalParent;
+        private float modalWidth, modalHeight;
         private float width, height, scaleTouch;
         private float refreshAt = float.PositiveInfinity;
         private CatalogUnit selection;
@@ -145,6 +148,61 @@ namespace AlphaStrike.Battlefield
             details.rectTransform.sizeDelta = new Vector2(-8, 0);
             root.gameObject.SetActive(false);
             model.Hide();
+        }
+
+        internal void Embed(RectTransform overlay, ArmyDragSurface drag, Func<CatalogUnit, PointerEventData, bool> begin)
+        {
+            embedded = true;
+            modalParent = overlay;
+            HudWidgets.Anchor(root, 0, 1);
+            toggleFilters = HudWidgets.Button(root, "Toggle catalog filters", "Filters", () =>
+            {
+                filtersOpen = !filtersOpen;
+                LayoutCompact();
+            });
+            header.gameObject.SetActive(false);
+            detailColumn.gameObject.SetActive(false);
+            sort.Button.transform.SetParent(filterContent, false);
+            filters.Insert(0, (RectTransform)sort.Button.transform);
+            list.EnableDrag(drag, (index, data) => index < rows.Count && rows[index].Group == null && begin(rows[index].Unit, data));
+            root.gameObject.SetActive(true);
+            Refresh();
+        }
+
+        internal void PlaceCompact(float x, float y, float w, float h, float t, float popupWidth, float popupHeight)
+        {
+            HudWidgets.Place(root, x, y, w, h);
+            (width, height, scaleTouch, modalWidth, modalHeight) = (w, h, t, popupWidth, popupHeight);
+            LayoutCompact();
+        }
+
+        private void LayoutCompact()
+        {
+            const float pad = 5, tool = 68;
+            float w = width - 2 * pad, row = Mathf.Clamp(scaleTouch, 30, 38);
+            HudWidgets.Place((RectTransform)search.transform, pad, pad, Mathf.Max(85, w - 2 * tool - 10), row);
+            Place(toggleFilters, width - pad - 2 * tool - 5, pad, tool, row);
+            Place(locked, width - pad - tool, pad, tool, row);
+            lockedLabel.text = showLocked ? "Locked ✓" : "Locked";
+            toggleFilters.GetComponentInChildren<HudText>().text = filtersOpen ? "Results" : "Filters";
+            foreach (var button in new[] { toggleFilters, locked, reset })
+                button.GetComponentInChildren<HudText>().fontSize = 13;
+            float top = row + 2 * pad, available = Mathf.Max(20, height - top - pad);
+            filterColumn.gameObject.SetActive(filtersOpen);
+            resultColumn.gameObject.SetActive(!filtersOpen);
+            reset.gameObject.SetActive(filtersOpen);
+            Place(reset, pad, top, 103, row);
+            HudWidgets.Place(filterColumn, pad, top + row + pad, w, Mathf.Max(20, available - row - pad));
+            HudWidgets.Fill((RectTransform)filterScroll.transform, 3);
+            int columns = w >= 320 ? 2 : 1;
+            float cell = (w - 20 - (columns - 1) * 4) / columns;
+            for (int i = 0; i < filters.Count; i++)
+                HudWidgets.Place(filters[i], i % columns * (cell + 4), i / columns * (row + 4), cell, row);
+            filterContent.sizeDelta = new Vector2(0, Mathf.CeilToInt((float)filters.Count / columns) * (row + 4));
+            HudWidgets.Place(resultColumn, pad, top, w, available);
+            HudWidgets.Place(status.rectTransform, 4, 0, w - 10, 24);
+            HudWidgets.Place(list.Root, 0, 25, w, Mathf.Max(20, available - 25));
+            list.Refresh();
         }
 
         internal void ConfigurePicker(string caption, int? fixedYear, string fixedFaction,
@@ -247,7 +305,7 @@ namespace AlphaStrike.Battlefield
         internal void ToggleLocked()
         {
             showLocked = !showLocked;
-            lockedLabel.text = showLocked ? "Show Locked: on" : "Show Locked: off";
+            lockedLabel.text = embedded ? showLocked ? "Locked ✓" : "Locked" : showLocked ? "Show Locked: on" : "Show Locked: off";
             lockedLabel.color = showLocked ? HudWidgets.Amber : HudWidgets.Ink;
             Refresh();
         }
@@ -264,7 +322,7 @@ namespace AlphaStrike.Battlefield
                 faction.Update(faction.Options.FirstOrDefault(option => option.Key == pickerFaction));
             }
             showLocked = false;
-            lockedLabel.text = "Show Locked: off";
+            lockedLabel.text = embedded ? "Locked" : "Show Locked: off";
             lockedLabel.color = HudWidgets.Ink;
             expanded.Clear();
             resetting = false;
@@ -304,7 +362,7 @@ namespace AlphaStrike.Battlefield
             status.text = problem ?? $"{sorted.Count:N0} variants · {groups.Count:N0} chassis groups";
             if (selection.Id != null && !sorted.Exists(unit => unit.Id == selection.Id)) SetSelection(default);
             else if (selection.Id != null) UpdateDetails(false);
-            if (problem == "Local catalog unavailable")
+            if (!embedded && problem == "Local catalog unavailable")
             {
                 details.text = "Launch with -unit-catalog and the path to your local MekBay schema v3 file. The catalog stays outside the game installation.";
                 ResizeDetail();
@@ -330,7 +388,7 @@ namespace AlphaStrike.Battlefield
             query.Year = pickerYear ?? historicalYear;
             query.Era = pickerYear.HasValue ? null : era.Key;
             query.FactionId = pickerYear.HasValue ? pickerFaction : faction.Key;
-            query.ApplyCutoff = pickerSelect == null || pickerYear.HasValue;
+            query.ApplyCutoff = !embedded && (pickerSelect == null || pickerYear.HasValue);
             query.TechnologyBase = technology.Key;
             query.UnitClass = unitClass.Key;
             query.MinimumSize = minSize;
@@ -413,8 +471,11 @@ namespace AlphaStrike.Battlefield
         private void SetSelection(CatalogUnit unit)
         {
             selection = unit;
-            UpdateDetails(true);
-            Layout(width, height, scaleTouch);
+            if (!embedded)
+            {
+                UpdateDetails(true);
+                Layout(width, height, scaleTouch);
+            }
             list.Refresh();
             UpdatePicker();
             SelectionChanged?.Invoke(selection);
@@ -422,6 +483,7 @@ namespace AlphaStrike.Battlefield
 
         private void UpdateDetails(bool resetScroll)
         {
+            if (embedded) return;
             if (selection.Id == null)
             {
                 detailTitle.text = "Select a variant";
@@ -492,7 +554,7 @@ namespace AlphaStrike.Battlefield
         private void ShowChoices(Choice choice)
         {
             ClosePopup();
-            popup = HudChoicePopup.Open(root, width, height, scaleTouch, choice.Caption,
+            popup = HudChoicePopup.Open(modalParent ?? root, embedded ? modalWidth : width, embedded ? modalHeight : height, scaleTouch, choice.Caption,
                 choice.Options.Select(option => (option.Key, option.Label)), choice.Key, (key, label) =>
                 {
                     choice.Update(new Option(key, label));

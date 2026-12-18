@@ -6,14 +6,13 @@ using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
-    internal sealed class ArmyBuilderView
+    internal sealed partial class ArmyBuilderView
     {
-        private enum Page { Force, Unit, Support }
-
         private readonly LocalUnitDatabase catalog;
         private readonly Func<ArmySetupRules> rules;
         private readonly Func<ArmyBattleSetup, bool> start;
@@ -23,37 +22,31 @@ namespace AlphaStrike.Battlefield
         private readonly ArmyLibraryView libraryView;
         private readonly ArmyLibrary.Entry?[] libraryEntries = new ArmyLibrary.Entry?[2];
         private readonly Guid[] armyIds = { Guid.NewGuid(), Guid.NewGuid() };
-        private readonly string[] armyNames = { "Allied draft", "Enemy draft" };
+        private readonly string[] armyNames = { "BLUFOR", "REDFOR" };
         private readonly ArmySlot[] selection = new ArmySlot[2];
-        private readonly RectTransform parent, root, header, rosterPanel, settingsPanel, settingsContent, reviewPanel, reviewContent, budgetBar, hintPanel;
-        private readonly ScrollRect reviewScroll;
-        private readonly ArmyCardGrid roster;
-        private readonly Image budgetFill;
-        private readonly HudText title, unitCount, budgetValue, bspValue, warnings, supportInfo, commandInfo, allowanceInfo, hintText;
-        private readonly Button close, launch, allied, enemy, add, replace, duplicate, remove, up, down;
-        private readonly Button forceTab, unitTab, supportTab, mode, budgetPolicy, faction, organization, command;
-        private readonly Button supportAllowance, reserveSupport, refundSupport;
+        private readonly string[] yearInput = new string[2], budgetInput = new string[2];
+        private readonly bool[] invalidYear = new bool[2], invalidBudget = new bool[2];
+        private readonly RectTransform root, header, left, hintPanel, notice, dragShield;
+        private readonly ArmyDragSurface dragSurface;
+        private readonly ArmyForceColumn[] columns;
+        private readonly HudText title, hintText, noticeText, ghostText;
+        private readonly Button launch, close, allied, enemy, mode, budgetPolicy, organization, command, support, options, undo;
         private readonly TMP_InputField year, budget;
-        private readonly List<(RectTransform Rect, Page Page, float MinimumWidth, bool Readout)> settingRows = new();
-        private readonly Button[] management, tabs;
         private readonly PilotEditorView pilotEditor;
-        private readonly Button openLibrary, weaponAmmo, artilleryAmmo, resetAmmo;
-        private UnitBrowser picker;
+        private readonly UnitBrowser browser;
         private RectTransform popup;
-        private Team active;
-        private Page page;
-        private string feedback;
-        private bool invalidYear, invalidBudget;
-        private float width, height, touch;
+        private Team active, librarySide;
+        private float width, height, touch, noticeUntil;
+        private const float Gap = 5, Gutter = 8;
 
         private ArmyDraft Draft => drafts[(int)active];
         private ArmySlot Selected { get => selection[(int)active]; set => selection[(int)active] = value; }
-        internal bool IsOpen => root.gameObject.activeSelf || picker?.IsOpen == true;
+        internal bool IsOpen => root.gameObject.activeSelf;
+        internal static string SideName(Team side) => side == Team.Allied ? "BLUFOR" : "REDFOR";
 
         internal ArmyBuilderView(RectTransform parent, LocalUnitDatabase catalog, Func<ArmySetupRules> rules,
             Func<ArmyBattleSetup, bool> start, Action back, ArmyLibrary armyLibrary = null)
         {
-            this.parent = parent;
             this.catalog = catalog;
             this.rules = rules;
             this.start = start;
@@ -62,87 +55,66 @@ namespace AlphaStrike.Battlefield
             library = armyLibrary ?? new ArmyLibrary(Path.Combine(Application.persistentDataPath, "Armies"));
             root = Panel(parent, "Army Builder view", HudWidgets.Background);
             HudWidgets.Fill(root);
+            dragSurface = root.gameObject.AddComponent<ArmyDragSurface>();
+            dragSurface.Move = DragMoved;
+            dragSurface.End = EndDrag;
+
             header = Panel(root, "Army Builder title bar", HudWidgets.Title);
             title = HudWidgets.Label(header, "Title", "Army Builder", 23);
-            title.richText = false;
-            title.textWrappingMode = TextWrappingModes.NoWrap;
-            title.overflowMode = TextOverflowModes.Ellipsis;
-            openLibrary = HudWidgets.Button(header, "Open army library", "Library", OpenLibrary);
             close = HudWidgets.Button(header, "Close Army Builder", "Return", Close);
             launch = HudWidgets.Button(header, "Start army battle", "Start battle", Launch, HudWidgets.Amber);
-            allied = HudWidgets.Button(header, "Edit Allied army", "Allied", () => SwitchSide(Team.Allied));
-            enemy = HudWidgets.Button(header, "Edit Enemy army", "Enemy", () => SwitchSide(Team.Enemy));
-            unitCount = HudWidgets.Label(header, "Army unit count", "", 15);
-            budgetValue = HudWidgets.Label(header, "Army PV", "", 15);
-            budgetValue.alignment = TextAlignmentOptions.Midline;
-            budgetBar = Panel(header, "PV progress", HudWidgets.Background);
-            budgetFill = HudWidgets.Surface(HudWidgets.Rect(budgetBar, "PV fill"), HudWidgets.Amber);
-            budgetFill.raycastTarget = false;
-            HudWidgets.Fill(budgetFill.rectTransform);
-            bspValue = HudWidgets.Label(header, "Army BSP remaining", "", 15);
 
-            rosterPanel = Panel(root, "Army roster panel", HudWidgets.Graphite);
-            roster = new ArmyCardGrid(rosterPanel, catalog, Select, OpenCardPilot, ShowHint, ShowHint);
-            add = HudWidgets.Button(rosterPanel, "Add unit", "Add unit", () => OpenPicker(false), HudWidgets.Amber);
-            replace = HudWidgets.Button(rosterPanel, "Replace unit", "Replace", () => OpenPicker(true));
-            duplicate = HudWidgets.Button(rosterPanel, "Duplicate unit", "Duplicate", Duplicate);
-            remove = HudWidgets.Button(rosterPanel, "Remove unit", "Remove", Remove);
-            up = HudWidgets.Button(rosterPanel, "Move unit earlier", "Up", () => Move(-1));
-            down = HudWidgets.Button(rosterPanel, "Move unit later", "Down", () => Move(1));
-            management = new[] { add, replace, duplicate, remove, up, down };
-
-            settingsPanel = Panel(root, "Army settings", HudWidgets.Graphite);
-            forceTab = HudWidgets.Button(settingsPanel, "Force settings tab", "Force", () => SwitchPage(Page.Force));
-            unitTab = HudWidgets.Button(settingsPanel, "Unit settings tab", "Unit", () => SwitchPage(Page.Unit));
-            supportTab = HudWidgets.Button(settingsPanel, "Support settings tab", "Support", () => SwitchPage(Page.Support));
-            tabs = new[] { forceTab, unitTab, supportTab };
-            settingsContent = HudWidgets.Rect(settingsPanel, "Army settings controls");
-
-            year = Field(Page.Force, "Battle year", ReadYear);
-            budget = Field(Page.Force, "PV budget", ReadBudget);
-            mode = Setting(Page.Force, "Selection mode", "Historical", () =>
+            left = Panel(root, "Battle configuration and Unit Browser", HudWidgets.Graphite);
+            allied = Setting("Configure BLUFOR", "Configure BLUFOR", () => SwitchSide(Team.Allied));
+            enemy = Setting("Configure REDFOR", "Configure REDFOR", () => SwitchSide(Team.Enemy));
+            year = Field("Battle year", "Year", ReadYear);
+            budget = Field("PV budget", "PV cap", ReadBudget);
+            mode = Setting("Selection mode", "Historical", () => { Draft.Historical = !Draft.Historical; Changed(); });
+            budgetPolicy = Setting("Sandbox PV limit", "PV enforced", () =>
             {
-                Draft.Historical = !Draft.Historical;
-                Changed();
-            });
-            budgetPolicy = Setting(Page.Force, "Sandbox PV limit", "PV limit · enforced", () =>
-            {
-                if (Draft.Historical || !Draft.Budget.HasValue) return;
                 Draft.AllowSandboxPvOverage = !Draft.AllowSandboxPvOverage;
                 Changed();
             });
-            faction = Setting(Page.Force, "Army faction", "Choose faction", PickFaction);
-            organization = Setting(Page.Force, "Organization", "Organization", PickOrganization);
-            command = Setting(Page.Force, "Select command abilities", "Command abilities", PickCommand);
-            commandInfo = Paragraph(Page.Force, "Command allowance", 235);
+            organization = Setting("Organization", "Organization", PickOrganization);
+            command = Setting("Select command abilities", "Command", PickCommand);
+            support = Setting("Manage support", "Support", PickSupportMenu);
+            options = Setting("Selected unit options", "Unit options", PickUnitOptions);
+            browser = new UnitBrowser(left, catalog, () => { });
+            browser.Embed(root, dragSurface, BeginCatalogDrag);
+            columns = new[]
+            {
+                new ArmyForceColumn(root, this, Team.Allied, catalog, dragSurface),
+                new ArmyForceColumn(root, this, Team.Enemy, catalog, dragSurface)
+            };
 
-            weaponAmmo = Setting(Page.Unit, "Equip weapon ammunition", "Weapon ammunition", () => PickLoadout(false));
-            artilleryAmmo = Setting(Page.Unit, "Equip artillery ammunition", "Artillery ammunition", () => PickLoadout(true));
-            resetAmmo = Setting(Page.Unit, "Reset unit ammunition", "Clear alternate ammunition", () =>
-                Changed(Draft.SetLoadout(Selected, SpecialMunitions.None, ArtilleryAmmo.Standard, rules())));
-            supportAllowance = Setting(Page.Support, "BSP allowance", "BSP allowance", PickSupportBudget);
-            allowanceInfo = Paragraph(Page.Support, "BSP totals", 182);
-            reserveSupport = Setting(Page.Support, "Reserve support", "Reserve support", () => PickSupport(true));
-            refundSupport = Setting(Page.Support, "Refund support", "Refund support", () => PickSupport(false));
-            supportInfo = Paragraph(Page.Support, "Reserved support list", 245);
-
-            reviewPanel = Panel(root, "Army validation", HudWidgets.Graphite);
-            reviewScroll = BrowserList.CreateScroll(reviewPanel, "Validation scroll", out reviewContent);
-            warnings = HudWidgets.Label(reviewContent, "Army warnings", "", 15);
-            warnings.alignment = TextAlignmentOptions.TopLeft;
-            warnings.textWrappingMode = TextWrappingModes.Normal;
-            warnings.rectTransform.anchorMax = new Vector2(1, 1);
             hintPanel = Panel(root, "Army details hint", HudWidgets.Background);
             hintPanel.GetComponent<Image>().raycastTarget = false;
             hintText = HudWidgets.Label(hintPanel, "Army details hint text", "", 14);
             hintText.richText = false;
-            hintText.alignment = TextAlignmentOptions.TopLeft;
             hintText.textWrappingMode = TextWrappingModes.Normal;
-            HudWidgets.Fill(hintText.rectTransform, 7);
+            HudWidgets.Fill(hintText.rectTransform, 6);
             hintPanel.gameObject.SetActive(false);
-            pilotEditor = new PilotEditorView(root, rules, Changed);
-            libraryView = new ArmyLibraryView(root, library, () => armyNames[(int)active],
-                SaveDraft, NewDraft, LoadDraft, LibraryEntryChanged);
+            notice = Panel(root, "Army notification", HudWidgets.Background);
+            notice.GetComponent<Image>().raycastTarget = false;
+            noticeText = HudWidgets.Label(notice, "Message", "", 14);
+            noticeText.richText = false;
+            noticeText.textWrappingMode = TextWrappingModes.Normal;
+            undo = HudWidgets.Button(notice, "Undo unit removal", "Undo", UndoRemoval, HudWidgets.Amber);
+            notice.gameObject.SetActive(false);
+            dragShield = Panel(root, "Army drag input shield", Color.clear);
+            HudWidgets.Fill(dragShield);
+            dragShield.gameObject.SetActive(false);
+            var ghost = Panel(root, "Army drag preview", HudWidgets.Graphite);
+            ghost.GetComponent<Image>().raycastTarget = false;
+            ghostText = HudWidgets.Label(ghost, "Drag description", "", 14);
+            ghostText.richText = false;
+            ghostText.textWrappingMode = TextWrappingModes.NoWrap;
+            ghostText.overflowMode = TextOverflowModes.Ellipsis;
+            HudWidgets.Fill(ghostText.rectTransform, 5);
+            ghost.gameObject.SetActive(false);
+            pilotEditor = new PilotEditorView(root, rules, Changed, ShowHint);
+            libraryView = new ArmyLibraryView(root, library, () => armyNames[(int)librarySide],
+                name => SaveDraft(librarySide, name), NewDraft, LoadDraft, LibraryEntryChanged);
             root.gameObject.SetActive(false);
         }
 
@@ -152,90 +124,62 @@ namespace AlphaStrike.Battlefield
             root.SetAsLastSibling();
             Layout(w, h, t);
             SyncFields();
-            Refresh(false);
+            Refresh();
         }
 
         internal void Layout(float w, float h, float t)
         {
-            width = w;
-            height = h;
-            touch = Mathf.Max(42, t);
-            if (picker?.IsOpen == true) picker.Layout(w, h, t);
-            if (popup != null) ClosePopup();
-            LayoutHeader();
-            LayoutBody();
+            (width, height, touch) = (w, h, Mathf.Clamp(t, 32, 42));
+            ClosePopup();
+            browser.DismissPopup();
+            float usable = w - 2 * Gutter;
+            float bar = touch + 8;
+            HudWidgets.Place(header, Gutter, Gutter, usable, bar);
+            HudWidgets.Place(title.rectTransform, 8, 0, usable - 220, bar);
+            Put(close, usable - 79, 4, 74, touch);
+            Put(launch, usable - 189, 4, 105, touch);
+            float top = Gutter + bar + Gap;
+            float body = h - top - Gutter;
+            float leftWidth = (usable - 2 * Gap) * .30f;
+            float forceWidth = (usable - leftWidth - 2 * Gap) * .5f;
+            HudWidgets.Place(left, Gutter, top, leftWidth, body);
+            float row = Mathf.Clamp(touch - 6, 28, 34);
+            float half = (leftWidth - 3 * Gap) * .5f;
+            var settings = new Component[] { allied, enemy, year.transform.parent, budget.transform.parent,
+                mode, budgetPolicy, organization, command, support, options };
+            for (int i = 0; i < settings.Length; i++)
+                HudWidgets.Place((RectTransform)settings[i].transform, Gap + (i % 2) * (half + Gap),
+                    Gap + (i / 2) * (row + 3), half, row);
+            float browserTop = Gap + 5 * (row + 3);
+            browser.PlaceCompact(0, browserTop, leftWidth, body - browserTop, touch, w, h);
+            for (int i = 0; i < columns.Length; i++)
+                columns[i].Layout(Gutter + leftWidth + Gap + i * (forceWidth + Gap), top, forceWidth, body, touch);
             pilotEditor.Layout(w, h, touch);
             libraryView.Layout(w, h, touch);
+            LayoutNotice();
         }
 
-        private const float Gutter = 10, Gap = 5;
-        private float BodyWidth => width - Gutter * 2;
-        private float HeaderHeight => touch + 8;
-
-        private void LayoutHeader()
+        internal void ShowHint(string value)
         {
-            float w = BodyWidth;
-            float ratio = Mathf.Min(1, w / 900);
-            HudWidgets.Place(header, Gutter, Gutter, w, HeaderHeight);
-            float x = 9;
-            HudWidgets.Place(title.rectTransform, x, 0, 151 * ratio, HeaderHeight);
-            x += 157 * ratio;
-            Put(allied, x, 4, 65 * ratio);
-            x += 69 * ratio;
-            Put(enemy, x, 4, 65 * ratio);
-            x += 77 * ratio;
-            HudWidgets.Place(unitCount.rectTransform, x, 0, 69 * ratio, HeaderHeight);
-            x += 73 * ratio;
-            float right = w - 5;
-            right = Right(close, 70 * ratio);
-            right = Right(launch, 104 * ratio);
-            right = Right(openLibrary, 69 * ratio);
-            right -= 7;
-            right -= 106 * ratio;
-            HudWidgets.Place(bspValue.rectTransform, right, 0, 101 * ratio, HeaderHeight);
-            float valueWidth = Mathf.Min(215, Mathf.Max(24, right - x - 12));
-            float valueX = x + Mathf.Max(0, right - x - 12 - valueWidth) / 2;
-            HudWidgets.Place(budgetValue.rectTransform, valueX, 1, valueWidth, HeaderHeight - 9);
-            HudWidgets.Place(budgetBar, valueX, HeaderHeight - 10, valueWidth, 4);
-
-            float Right(Button button, float size)
-            {
-                right -= size;
-                Put(button, right, 4, size);
-                return right - Gap;
-            }
-        }
-
-        private void LayoutBody()
-        {
-            if (width <= 0) return;
-            float w = BodyWidth, top = Gutter + HeaderHeight + 6;
-            float settingsHeight = LayoutSettings(w);
-            HudWidgets.Place(settingsPanel, Gutter, top, w, settingsHeight);
-            top += settingsHeight + 6;
-            float footer = Mathf.Clamp(height * 0.065f, 44, 64);
-            HudWidgets.Place(reviewPanel, Gutter, height - Gutter - footer, w, footer);
-            HudWidgets.Fill((RectTransform)reviewScroll.transform, 4);
-            float bodyHeight = Mathf.Max(touch + 24, height - top - footer - Gutter - 6);
-            HudWidgets.Place(rosterPanel, Gutter, top, w, bodyHeight);
-            float buttonWidth = Mathf.Min(105, (w - 2 * Gap - (management.Length - 1) * Gap) / management.Length);
-            for (int i = 0; i < management.Length; i++) Put(management[i], Gap + i * (buttonWidth + Gap), Gap, buttonWidth);
-            roster.Layout(Gap, touch + 2 * Gap, w - 2 * Gap, bodyHeight - touch - 3 * Gap, Screen.width);
-            LayoutWarnings();
-        }
-
-        private void ShowHint(string value)
-        {
-            hintPanel.gameObject.SetActive(!string.IsNullOrEmpty(value));
-            if (string.IsNullOrEmpty(value)) return;
+            hintPanel.gameObject.SetActive(!Dragging && !string.IsNullOrEmpty(value));
+            if (!hintPanel.gameObject.activeSelf) return;
             hintText.text = value;
-            float w = Mathf.Min(460, BodyWidth - 20);
-            float h = Mathf.Min(142, Mathf.Ceil(hintText.GetPreferredValues(value, w - 14, 0).y) + 14);
-            HudWidgets.Place(hintPanel, width - Gutter - w, height - Gutter - h - 66, w, h);
+            float w = Mathf.Min(450, width * .44f);
+            float h = Mathf.Clamp(hintText.GetPreferredValues(value, w - 12, 0).y + 12, 27, 156);
+            HudWidgets.Place(hintPanel, (width - w) * .5f, height - Gutter - h - 47, w, h);
+            hintPanel.SetAsLastSibling();
         }
 
         internal void Tick(bool escape)
         {
+            if (Dragging)
+            {
+                if (escape || Mouse.current?.rightButton.wasPressedThisFrame == true) CancelDrag(waitForRelease: true);
+                else UpdateDrag(true);
+                return;
+            }
+            if (notice.gameObject.activeSelf && removal == null && Time.unscaledTime >= noticeUntil)
+                notice.gameObject.SetActive(false);
             if (libraryView.IsOpen)
             {
                 if (escape) libraryView.Back();
@@ -244,21 +188,21 @@ namespace AlphaStrike.Battlefield
             {
                 if (escape) pilotEditor.Back();
             }
-            else if (picker?.IsOpen == true)
+            else
             {
-                picker.Tick();
-                if (escape && !picker.DismissPopup()) ReturnFromPicker();
-            }
-            else if (escape)
-            {
+                browser.Tick();
+                if (!escape) return;
                 if (popup != null) ClosePopup();
-                else Close();
+                else if (!browser.DismissPopup()) Close();
             }
         }
 
         private void Close()
         {
             ClosePopup();
+            browser.DismissPopup();
+            CancelDrag();
+            ShowHint(null);
             SetNoFocus();
             root.gameObject.SetActive(false);
             back();
@@ -266,164 +210,134 @@ namespace AlphaStrike.Battlefield
 
         private void SwitchSide(Team side)
         {
+            if (active == side) return;
             active = side;
-            feedback = null;
-            page = Page.Force;
             SyncFields();
-            Refresh(true);
-        }
-
-        private void SwitchPage(Page value)
-        {
-            page = value;
-            feedback = null;
-            Refresh(false);
+            Refresh();
         }
 
         private void SyncFields()
         {
-            year.SetTextWithoutNotify(Draft.Year.ToString(CultureInfo.InvariantCulture));
-            budget.SetTextWithoutNotify(Draft.Budget?.ToString(CultureInfo.InvariantCulture) ?? "");
-            invalidYear = invalidBudget = false;
+            year.SetTextWithoutNotify(yearInput[(int)active] ?? Draft.Year.ToString(CultureInfo.InvariantCulture));
+            budget.SetTextWithoutNotify(budgetInput[(int)active] ?? Draft.Budget?.ToString(CultureInfo.InvariantCulture) ?? "");
         }
 
         private void ReadYear(string input)
         {
-            invalidYear = !TryNumber(input, out int parsed) || parsed <= 0;
-            if (!invalidYear) Draft.Year = parsed;
+            bool invalid = !TryNumber(input, out int parsed) || parsed <= 0;
+            invalidYear[(int)active] = invalid;
+            yearInput[(int)active] = invalid ? input : null;
+            if (!invalid) Draft.Year = parsed;
             Changed();
         }
 
         private void ReadBudget(string input)
         {
             bool empty = string.IsNullOrWhiteSpace(input);
-            invalidBudget = !TryNumber(input, out int parsed) && !empty;
-            if (!invalidBudget) Draft.Budget = empty ? null : parsed;
+            bool invalid = !TryNumber(input, out int parsed) && !empty;
+            invalidBudget[(int)active] = invalid;
+            budgetInput[(int)active] = invalid ? input : null;
+            if (!invalid) Draft.Budget = empty ? null : parsed;
             Changed();
         }
 
         private static bool TryNumber(string text, out int number) =>
             int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out number);
 
-        private void OpenPicker(bool replacing)
+        internal void Select(Team team, ArmySlot slot)
         {
-            var source = Draft;
-            var target = Selected;
-            if (catalog == null || replacing && target == null) return;
-            if (source.Historical && (invalidYear || !catalog.HasNativeFaction(source.FactionId) ||
-                catalog.EraForYear(source.Year) == null))
+            int side = (int)team;
+            if (!drafts[side].Slots.Contains(slot)) return;
+            bool switched = active != team;
+            active = team;
+            selection[side] = slot;
+            if (switched) SyncFields();
+            Changed();
+        }
+
+        internal void EditPilot(Team team, ArmySlot slot)
+        {
+            Select(team, slot);
+            if (active != team || Selected != slot) return;
+            ShowHint(null);
+            ClosePopup();
+            pilotEditor.Open(Draft, slot, width, height, touch);
+        }
+
+        internal void Rename(Team team, string value)
+        {
+            int side = (int)team;
+            if (value == armyNames[side]) return;
+            try { armyNames[side] = ArmyFile.CheckedName(value); Changed(); }
+            catch (Exception error) when (ArmyLibrary.FileError(error)) { Changed(error.Message); }
+        }
+
+        internal void SaveForce(Team team)
+        {
+            SetNoFocus();
+            try
             {
-                Changed("Choose a valid battle year and faction before browsing.");
-                return;
+                var saved = Save(team, armyNames[(int)team]);
+                Changed("Saved " + saved.Name + ".");
             }
-            var scope = source.Historical ?
-                source.Year + " · " + FactionName(source) : "Unrestricted sandbox";
-            root.gameObject.SetActive(false);
-            picker ??= new UnitBrowser(parent, catalog, ReturnFromPicker);
-            picker.ConfigurePicker((replacing ? "Replace unit" : "Add unit") + " · " + scope,
-                source.Historical ? source.Year : null, source.Historical ? source.FactionId : null,
-                unit => !replacing && source.Slots.Count >= ArmyDraft.MaxUnits ?
-                    "Deployment capacity reached." : source.SelectionBlock(unit.Id),
-                unit =>
-                {
-                    string error;
-                    if (replacing) error = source.TryReplace(target, unit.Id);
-                    else
-                    {
-                        error = source.TryAdd(unit.Id, out var added);
-                        if (error == null) Selected = added;
-                    }
-                    ReturnFromPicker();
-                    Changed(error);
-                });
-            picker.Open(width, height, touch);
+            catch (Exception error) when (ArmyLibrary.FileError(error)) { Changed(error.Message); }
         }
 
-        private void ReturnFromPicker()
-        {
-            picker.Close();
-            root.gameObject.SetActive(true);
-            root.SetAsLastSibling();
-            Refresh(false);
-        }
-
-        private void Select(ArmySlot slot)
-        {
-            if (!Draft.Slots.Contains(slot)) return;
-            Selected = slot;
-            page = Page.Unit;
-            Changed();
-        }
-
-        private void OpenCardPilot(ArmySlot slot)
-        {
-            Select(slot);
-            if (Selected == slot) OpenPilot();
-        }
-
-        private void Duplicate()
-        {
-            string error = Draft.TryDuplicate(Selected, out var added);
-            if (error == null) Selected = added;
-            Changed(error);
-        }
-
-        private void Remove()
-        {
-            Draft.Remove(Selected);
-            Selected = null;
-            Changed();
-        }
-
-        private void Move(int direction)
-        {
-            Draft.Move(Selected, direction);
-            Changed();
-        }
-
-        private void OpenLibrary()
+        internal void LoadForce(Team team)
         {
             ShowHint(null);
             ClosePopup();
+            browser.DismissPopup();
             SetNoFocus();
+            librarySide = team;
             libraryView.Open(width, height, touch);
         }
 
-        private void SaveDraft(string name)
+        private ArmyLibrary.Entry Save(Team team, string name)
         {
-            if (invalidBudget || invalidYear)
+            int side = (int)team;
+            if (invalidBudget[side] || invalidYear[side])
                 throw new InvalidDataException("Correct the year and PV fields before saving this draft.");
-            int side = (int)active;
-            var file = Draft.ToFile(armyIds[side], name);
+            var file = drafts[side].ToFile(armyIds[side], name);
             var saved = library.Save(file, libraryEntries[side]?.Revision);
             libraryEntries[side] = saved;
             armyNames[side] = saved.Name;
+            return saved;
+        }
+
+        private void SaveDraft(Team team, string name)
+        {
+            var saved = Save(team, name);
             Changed();
             libraryView.RefreshAfterSave(saved);
         }
 
         private void NewDraft(string name)
         {
-            name = ArmyFile.CheckedName(name);
-            SetDraft(new ArmyDraft(catalog), Guid.NewGuid(), name, null);
+            SetDraft(librarySide, new ArmyDraft(catalog), Guid.NewGuid(), ArmyFile.CheckedName(name), null);
             libraryView.FinishNewDraft();
         }
 
         private void LoadDraft(ArmyLibrary.Entry entry, ArmyFile file) =>
-            SetDraft(ArmyDraft.FromFile(catalog, file), entry.Id, entry.Name, entry);
+            SetDraft(librarySide, ArmyDraft.FromFile(catalog, file), entry.Id, entry.Name, entry);
 
-        private void SetDraft(ArmyDraft draft, Guid id, string name, ArmyLibrary.Entry? entry)
+        private void SetDraft(Team team, ArmyDraft draft, Guid id, string name, ArmyLibrary.Entry? entry)
         {
-            int side = (int)active;
+            int side = (int)team;
+            if (removal is { } removed && removed.Draft == drafts[side])
+            {
+                removal = null;
+                notice.gameObject.SetActive(false);
+            }
             drafts[side] = draft;
             libraryEntries[side] = entry;
             armyIds[side] = id;
             armyNames[side] = name;
-            Selected = null;
-            page = Page.Force;
-            SyncFields();
-            feedback = null;
-            Refresh(true);
+            selection[side] = null;
+            invalidYear[side] = invalidBudget[side] = false;
+            yearInput[side] = budgetInput[side] = null;
+            if (active == team) SyncFields();
+            Refresh(team);
         }
 
         private void LibraryEntryChanged(ArmyLibrary.Entry before, ArmyLibrary.Entry? after)
@@ -444,6 +358,35 @@ namespace AlphaStrike.Battlefield
                 }
             }
             Changed();
+        }
+
+        private void PickUnitOptions()
+        {
+            var slot = Selected;
+            if (slot == null) return;
+            var choices = new List<(string, string)>();
+            if (browser.Selection.Id != null) choices.Add(("replace", "Replace with " + browser.Selection.Variant));
+            if (Draft.Slots.Count < ArmyDraft.MaxUnits) choices.Add(("duplicate", "Duplicate unit"));
+            if (rules().Ammunition && slot.Definition != null)
+            {
+                choices.Add(("weapon", "Weapon ammunition · " + Readable(slot.Munitions.ToString())));
+                if (slot.Definition.Artillery.Count > 0)
+                    choices.Add(("artillery", "Artillery ammunition · " + Readable(slot.Artillery.ToString())));
+            }
+            if (slot.Munitions != SpecialMunitions.None || slot.Artillery != ArtilleryAmmo.Standard)
+                choices.Add(("clear", "Clear alternate ammunition"));
+            Pick("Selected unit options", choices, null, key =>
+            {
+                if (key == "duplicate")
+                {
+                    string error = Draft.TryDuplicate(slot, out var added);
+                    if (error == null) Selected = added;
+                    Changed(error);
+                }
+                else if (key == "replace") Changed(Draft.TryReplace(slot, browser.Selection.Id));
+                else if (key == "clear") Changed(Draft.SetLoadout(slot, SpecialMunitions.None, ArtilleryAmmo.Standard, rules()));
+                else PickLoadout(key == "artillery");
+            });
         }
 
         private void PickLoadout(bool artillery)
@@ -475,19 +418,29 @@ namespace AlphaStrike.Battlefield
                 ? "Both sides contain the same saved unit or pilot ID. Duplicate a saved army for the opposing side." : null;
         }
 
-        private void OpenPilot()
-        {
-            if (Selected == null) return;
-            ShowHint(null);
-            ClosePopup();
-            pilotEditor.Open(Draft, Selected, width, height, touch);
-        }
-
-        private void PickFaction()
+        internal void PickFaction(Team side)
         {
             if (catalog == null) return;
-            Pick("Native MUL faction", catalog.BrowserFactions.Prepend(((string)null, "None")), Draft.FactionId,
-                key => { Draft.FactionId = key; Changed(); });
+            var draft = drafts[(int)side];
+            Pick("Native MUL faction · " + SideName(side), catalog.BrowserFactions.Prepend(((string)null, "None")), draft.FactionId,
+                key => { draft.FactionId = key; Changed(); });
+        }
+
+        private void PickSupportMenu()
+        {
+            var config = rules();
+            var choices = new List<(string, string)> { ("budget", "BSP allowance · " + Draft.SupportBudget) };
+            if (config.Support && Draft.SpentBsp < Draft.SupportBudget)
+                choices.Add(("reserve", "Reserve support"));
+            if (Draft.SpentBsp > 0) choices.Add(("refund", "Refund support"));
+            foreach (int i in Enumerable.Range(0, SupportRules.Count).Where(i => Draft.Support[i] > 0))
+                choices.Add(("item-" + i, $"{Draft.Support[i]} × {SupportRules.Profile((BattlefieldSupport)i).Name}"));
+            Pick($"Battlefield support · {Draft.SpentBsp:0.#}/{Draft.SupportBudget} BSP", choices, null, key =>
+            {
+                if (key == "budget") PickSupportBudget();
+                else if (key == "reserve" || key == "refund") PickSupport(key == "reserve");
+                else PickSupportMenu();
+            });
         }
 
         private void PickOrganization() =>
@@ -526,6 +479,7 @@ namespace AlphaStrike.Battlefield
         {
             ShowHint(null);
             ClosePopup();
+            browser.DismissPopup();
             popup = HudChoicePopup.Open(root, width, height, touch, heading, choices, current,
                 (key, _) => { ClosePopup(); choose(key); }, ClosePopup);
         }
@@ -540,8 +494,7 @@ namespace AlphaStrike.Battlefield
 
         private void Launch()
         {
-            if (invalidBudget || invalidYear && Draft.Historical ||
-                MatchBlock() != null || drafts.Any(draft => draft.Blocks(rules()).Any()))
+            if (!CanLaunch())
             {
                 Changed("Resolve the force validation issues before starting.");
                 return;
@@ -558,169 +511,81 @@ namespace AlphaStrike.Battlefield
         private void Changed(string message = null)
         {
             ShowHint(null);
-            feedback = message;
-            Refresh(false);
+            if (message != null) Notify(message);
+            Refresh();
         }
 
-        private void Refresh(bool resetRoster)
+        private List<string> Blockers(int side, ArmySetupRules config, string match)
+        {
+            var draft = drafts[side];
+            var issues = draft.Blocks(config).ToList();
+            if (invalidBudget[side]) issues.Insert(0, "Enter a nonnegative whole-number PV limit or leave it empty.");
+            if (invalidYear[side] && draft.Historical) issues.Insert(0, "Enter a valid battle year.");
+            if (match != null) issues.Add(match);
+            if (catalog == null) issues.Add("Local schema v3 catalog unavailable. Launch with -unit-catalog.");
+            return issues;
+        }
+
+        private bool CanLaunch()
         {
             var config = rules();
-            int count = Draft.Slots.Count;
-            unitCount.text = count == 1 ? "1 unit" : $"{count} units";
-            long pv = Draft.TotalPv;
-            int? cap = Draft.Budget;
-            budgetValue.text = $"{pv}{(Draft.HasUnpricedUnits ? "+?" : "")}/{cap?.ToString() ?? "∞"} PV";
-            budgetFill.color = cap.HasValue && pv > cap && !Draft.PvLimitWaived ? HudWidgets.Damage : HudWidgets.Amber;
-            budgetFill.rectTransform.anchorMax = new Vector2(cap is int limit
-                ? (limit == 0 ? (pv == 0 ? 0 : 1) : Mathf.Clamp01((float)pv / limit)) : 0, 1);
-            budgetFill.rectTransform.offsetMax = Vector2.zero;
-            bspValue.text = $"{Draft.SupportBudget - Draft.SpentBsp:0.#} BSP left";
-            Accent(allied, active == Team.Allied);
-            Accent(enemy, active == Team.Enemy);
-            Accent(forceTab, page == Page.Force);
-            Accent(unitTab, page == Page.Unit);
-            Accent(supportTab, page == Page.Support);
-            Caption(mode, Draft.Historical ? "Selection · Historical" : "Selection · Sandbox");
-            Caption(budgetPolicy, !Draft.Budget.HasValue ? "PV limit · unlimited" :
-                Draft.PvLimitWaived ? "PV limit · planning target" : "PV limit · enforced");
-            budgetPolicy.interactable = !Draft.Historical && Draft.Budget.HasValue;
-            Accent(budgetPolicy, Draft.PvLimitWaived && Draft.Budget.HasValue);
-            Caption(faction, FactionName(Draft));
-            Caption(organization, OrganizationName(Draft.Organization));
-            Caption(supportAllowance, $"BSP allowance · {Draft.SupportBudget}");
-            faction.interactable = catalog != null;
-            command.interactable = config.Commands || Draft.Commands.Count != 0;
-            commandInfo.text = "SCA slots " + Draft.Commands.Count + " / " + Draft.CommandLimit +
-                $" · key officers {Draft.Slots.Count(slot => slot.Officer != ArmyOfficer.None)} / {BattleTurn.OfficerSlots(Draft.Slots.Count)}" +
-                (Draft.Commands.Count == 0 ? "" : " · " + string.Join(", ", Draft.Commands.Select(value => Readable(value.ToString()))));
+            string match = MatchBlock();
+            return Blockers(0, config, match).Count == 0 && Blockers(1, config, match).Count == 0;
+        }
 
-            var chosen = Selected;
-            Caption(weaponAmmo, "Weapon ammunition · " + (chosen == null ? "—" : Readable(chosen.Munitions.ToString())));
-            Caption(artilleryAmmo, "Artillery ammunition · " + (chosen == null ? "—" : Readable(chosen.Artillery.ToString())));
-            weaponAmmo.interactable = config.Ammunition && chosen?.Definition != null;
-            artilleryAmmo.interactable = config.Ammunition && chosen?.Definition?.Artillery.Count > 0;
-            resetAmmo.interactable = chosen != null && (chosen.Munitions != SpecialMunitions.None || chosen.Artillery != ArtilleryAmmo.Standard);
-            add.interactable = catalog != null && Draft.Slots.Count < ArmyDraft.MaxUnits;
-            replace.interactable = chosen != null;
-            duplicate.interactable = chosen != null && Draft.Slots.Count < ArmyDraft.MaxUnits;
-            remove.interactable = chosen != null;
-            up.interactable = chosen != null && chosen != Draft.Slots[0];
-            down.interactable = chosen != null && chosen != Draft.Slots[^1];
-            supportAllowance.interactable = config.Support || Draft.SupportBudget != 0;
-            reserveSupport.interactable = config.Support && Draft.SpentBsp < Draft.SupportBudget;
-            refundSupport.interactable = Draft.SpentBsp > 0;
-            allowanceInfo.text = $"{Draft.SpentBsp:0.#} spent · {Draft.SupportBudget - Draft.SpentBsp:0.#} BSP available";
-            supportInfo.text = string.Join(" · ", Enumerable.Range(0, SupportRules.Count).Where(i => Draft.Support[i] > 0)
-                .Select(i => $"{Draft.Support[i]} × {SupportRules.Profile((BattlefieldSupport)i).Name}"));
-            if (supportInfo.text.Length == 0) supportInfo.text = "No support reserved.";
-
-            var issues = drafts.SelectMany((draft, i) => draft.Blocks(config).Select(issue => (i == 0 ? "Allied" : "Enemy") + " · " + issue)).ToList();
-            if (MatchBlock() is string shared) issues.Add(shared);
-            if (invalidBudget) issues.Insert(0, "Enter a nonnegative whole-number PV limit or leave it empty.");
-            if (invalidYear && Draft.Historical) issues.Insert(0, "Enter a valid battle year.");
-            launch.interactable = issues.Count == 0;
-            if (catalog == null) issues.Insert(0, "Local schema v3 catalog unavailable. Launch with -unit-catalog.");
-            for (int side = 0; side < drafts.Length; side++)
+        private void Refresh(Team? reset = null)
+        {
+            var config = rules();
+            string match = MatchBlock();
+            bool ready = true;
+            for (int i = 0; i < columns.Length; i++)
             {
-                var draft = drafts[side];
+                var draft = drafts[i];
+                var blockers = Blockers(i, config, match);
+                var notices = new List<string>();
                 if (draft.PvLimitWaived && draft.PvOverage > 0)
-                    issues.Add($"{(Team)side} · {draft.PvOverage} PV above target. Sandbox deployment allowed.");
+                    notices.Add($"{draft.PvOverage} PV above target. Sandbox deployment allowed.");
+                if (draft.Advisor() is string advice) notices.Add(advice);
+                columns[i].Bind(draft, selection[i], config.Pilots, reset == (Team)i, armyNames[i],
+                    FactionName(draft), catalog != null, blockers, notices);
+                ready &= blockers.Count == 0;
             }
-            if (Draft.Advisor() is string advice) issues.Add(advice);
-            if (feedback != null) issues.Insert(0, feedback);
-            warnings.text = issues.Count == 0 ? "Both forces are ready." : string.Join("\n", issues.Select(LocalUnitDatabase.Safe));
-            warnings.color = !launch.interactable ? HudWidgets.Damage : issues.Count > 0 ? HudWidgets.Amber : HudWidgets.Ink;
-            commandInfo.GetComponent<HudHint>().Explanation = commandInfo.text;
-            allowanceInfo.GetComponent<HudHint>().Explanation = allowanceInfo.text;
-            supportInfo.GetComponent<HudHint>().Explanation = supportInfo.text;
-            LayoutBody();
-            roster.Bind(Draft, Selected, config.Pilots, resetRoster);
+            launch.interactable = ready;
+            allied.targetGraphic.color = active == Team.Allied ? new Color32(0x30, 0x5B, 0x91, 255) : HudWidgets.Background;
+            enemy.targetGraphic.color = active == Team.Enemy ? new Color32(0x80, 0x2E, 0x35, 255) : HudWidgets.Background;
+            Caption(mode, Draft.Historical ? "Historical selection" : "Unrestricted sandbox");
+            Caption(budgetPolicy, !Draft.Budget.HasValue ? "PV unlimited" : Draft.PvLimitWaived ? "PV planning target" : "PV limit enforced");
+            budgetPolicy.interactable = !Draft.Historical && Draft.Budget.HasValue;
+            Caption(organization, OrganizationName(Draft.Organization));
+            Caption(command, $"Command · {Draft.Commands.Count}/{Draft.CommandLimit}");
+            command.interactable = config.Commands || Draft.Commands.Count != 0;
+            Caption(support, $"Support · {Draft.SpentBsp:0.#}/{Draft.SupportBudget} BSP");
+            support.interactable = config.Support || Draft.SupportBudget != 0 || Draft.SpentBsp > 0;
+            options.interactable = Selected != null;
         }
 
-        private float LayoutSettings(float panelWidth)
+        private Button Setting(string name, string caption, Action action)
         {
-            const float tabWidth = 75, padding = 5;
-            for (int i = 0; i < tabs.Length; i++) Put(tabs[i], padding + i * (tabWidth + Gap), padding, tabWidth);
-            float tabsEnd = padding + tabs.Length * (tabWidth + Gap) + 3;
-            float start = panelWidth >= 950 ? tabsEnd : padding;
-            float y = panelWidth >= 950 ? padding : touch + 2 * padding;
-            float x = start;
-            foreach (var row in settingRows)
-            {
-                bool visible = row.Page == page && (!Draft.Historical || row.Rect != budgetPolicy.transform);
-                row.Rect.gameObject.SetActive(visible);
-                if (!visible) continue;
-                float itemWidth = row.MinimumWidth;
-                if (row.Readout)
-                {
-                    var label = row.Rect.GetComponent<HudText>();
-                    itemWidth = Mathf.Max(itemWidth, Mathf.Min(panelWidth * .45f, label.GetPreferredValues(label.text).x + 12));
-                }
-                if (x > start && x + itemWidth > panelWidth - padding)
-                {
-                    y += touch + Gap;
-                    x = start = padding;
-                }
-                itemWidth = Mathf.Min(itemWidth, Mathf.Max(60, panelWidth - x - padding));
-                HudWidgets.Place(row.Rect, x, y, itemWidth, touch);
-                x += itemWidth + Gap;
-            }
-            HudWidgets.Place(settingsContent, 0, 0, panelWidth, y + touch + padding);
-            return y + touch + padding;
-        }
-
-        private void LayoutWarnings()
-        {
-            float readingWidth = Mathf.Max(30, reviewScroll.viewport.rect.width - 8);
-            float h = Mathf.Ceil(warnings.GetPreferredValues(warnings.text, readingWidth, 0).y) + 4;
-            warnings.rectTransform.sizeDelta = new Vector2(-8, h);
-            reviewContent.sizeDelta = new Vector2(0, h);
-        }
-
-        private Button Setting(Page tab, string name, string caption, Action action)
-        {
-            var button = HudWidgets.Button(settingsContent, name, caption, action);
-            float width = name switch
-            {
-                "Selection mode" or "Sandbox PV limit" or "Reset unit ammunition" => 162,
-                "Army faction" or "BSP allowance" => 195,
-                "Organization" => 112,
-                "Equip weapon ammunition" or "Equip artillery ammunition" => 208,
-                _ => 156
-            };
-            settingRows.Add(((RectTransform)button.transform, tab, width, false));
-            var text = button.GetComponentInChildren<HudText>();
-            text.textWrappingMode = TextWrappingModes.NoWrap;
-            text.overflowMode = TextOverflowModes.Ellipsis;
-            HudIcons.Hint(button.targetGraphic, name, ShowHint);
+            var button = HudWidgets.Button(left, name, caption, action);
+            var label = button.GetComponentInChildren<HudText>();
+            label.fontSize = 14;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.overflowMode = TextOverflowModes.Ellipsis;
+            HudIcons.Hint(button.targetGraphic, caption, ShowHint);
             return button;
         }
 
-        private TMP_InputField Field(Page tab, string name, Action<string> onChange)
+        private TMP_InputField Field(string name, string caption, Action<string> onChange)
         {
-            var row = Panel(settingsContent, name + " row", HudWidgets.Background);
-            var label = HudWidgets.Label(row, "Field label", name == "Battle year" ? "Year" : "PV cap", 15, HudWidgets.Secondary);
-            label.textWrappingMode = TextWrappingModes.NoWrap;
+            var row = Panel(left, name + " row", HudWidgets.Background);
+            var label = HudWidgets.Label(row, "Field label", caption, 14, HudWidgets.Secondary);
             HudWidgets.Fill(label.rectTransform);
-            label.rectTransform.anchorMax = new Vector2(.52f, 1);
+            label.rectTransform.anchorMax = new Vector2(.43f, 1);
             label.rectTransform.offsetMin = new Vector2(7, 0);
             var input = HudWidgets.Input(row, name, "", onChange);
-            var rect = (RectTransform)input.transform;
-            HudWidgets.Fill(rect, 2);
-            rect.anchorMin = new Vector2(.52f, 0);
-            input.targetGraphic.color = HudWidgets.Graphite;
-            settingRows.Add((row, tab, 119, false));
+            HudWidgets.Fill((RectTransform)input.transform, 2);
+            ((RectTransform)input.transform).anchorMin = new Vector2(.43f, 0);
             return input;
-        }
-
-        private HudText Paragraph(Page tab, string name, float width)
-        {
-            var label = HudWidgets.Label(settingsContent, name, "", 14, HudWidgets.Secondary);
-            label.textWrappingMode = TextWrappingModes.NoWrap;
-            label.overflowMode = TextOverflowModes.Ellipsis;
-            HudIcons.Hint(label, "", ShowHint);
-            settingRows.Add((label.rectTransform, tab, width, true));
-            return label;
         }
 
         private static RectTransform Panel(Transform parent, string name, Color color)
@@ -731,13 +596,14 @@ namespace AlphaStrike.Battlefield
         }
 
         private static void SetNoFocus() => EventSystem.current?.SetSelectedGameObject(null);
-        private void Put(Button button, float x, float y, float w) => HudWidgets.Place((RectTransform)button.transform, x, y, w, touch);
+        private static void Put(Button button, float x, float y, float w, float h) =>
+            HudWidgets.Place((RectTransform)button.transform, x, y, w, h);
+
         private static void Caption(Button button, string caption)
         {
             button.GetComponentInChildren<HudText>().text = caption;
             if (button.TryGetComponent<HudHint>(out var hint)) hint.Explanation = caption;
         }
-        private static void Accent(Button button, bool on) => button.targetGraphic.color = on ? HudWidgets.Title : HudWidgets.Background;
         private string FactionName(ArmyDraft draft) =>
             catalog?.HasNativeFaction(draft.FactionId) == true &&
             int.TryParse(draft.FactionId.AsSpan(4), out int id) ? catalog.NativeFactionName(id) : "Choose faction";

@@ -1,11 +1,11 @@
 # Phase 3F army persistence
 
-In **Menu > Army Builder**, select the Allied or Enemy side and open **Army library**.
+In **Menu > Army Builder**, edit the force name and click **Save** on the BLUFOR or REDFOR header. Click that force’s **Load** to open its library picker. Each button acts on its own force.
 
-- **New draft** starts an empty named army on the active side after confirmation. **Save draft** saves the roster as it stands, even if it still has deployment blockers. Renaming through the library changes the saved name and leaves in-memory roster edits intact.
-- Select a saved army to **Load**, **Rename**, **Duplicate**, **Export JSON** or **Delete**. Load replaces the active draft after confirmation. Duplicate gives the copy a new army ID and new unit and pilot IDs. Delete moves the original JSON to the library's `Trash` directory. Restore it outside the game by importing that JSON.
+- **New draft** starts an empty named army on the force whose library is open after confirmation. **Save draft** saves the roster as it stands, even if it still has deployment blockers. Renaming through the library changes the saved name and leaves in-memory roster edits intact.
+- Select a saved army to **Load**, **Rename**, **Duplicate**, **Export JSON** or **Delete**. Load replaces that force’s draft after confirmation. Duplicate gives the copy a new army ID and new unit and pilot IDs. Delete moves the original JSON to the library's `Trash` directory. Restore it outside the game by importing that JSON.
 - Import and export use an absolute path to a `.json` file. Export copies the selected saved revision and requires a new filename in an existing folder. Import validates the shape, copies the army into the library and assigns a new army ID if a library filename would collide. Imported unit and pilot IDs remain stable. Use Duplicate to field an independent copy against its original.
-- Use the Unit tab to fit compatible weapon and artillery ammunition. The separate values are the existing fitted payloads, and the established restriction of one non-standard type per attack still applies (AS:CE pp. 143–146, v7.02 replacement Alternate Munitions Table). The current battle setting governs alternate ammunition availability.
+- Use **Unit options** after selecting a unit to fit compatible weapon and artillery ammunition. The separate values are the existing fitted payloads, and the established restriction of one non-standard type per attack still applies (AS:CE pp. 143–146, v7.02 replacement Alternate Munitions Table). The current battle setting governs alternate ammunition availability.
 
 ## Schema v1
 

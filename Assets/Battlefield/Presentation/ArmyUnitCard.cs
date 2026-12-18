@@ -32,7 +32,8 @@ namespace AlphaStrike.Battlefield
         internal ArmySlot Slot { get; private set; }
 
         internal ArmyUnitCard(Transform parent, Action<ArmySlot> choose, Action<ArmySlot> toggle,
-            Action<ArmySlot> editPilot, Action<string> hint, Action<string> explain)
+            Action<ArmySlot> editPilot, Action<string> hint, Action<string> explain,
+            ArmyDragSurface drag = null, Func<ArmySlot, UnityEngine.EventSystems.PointerEventData, bool> begin = null)
         {
             this.choose = choose;
             this.toggle = toggle;
@@ -40,7 +41,8 @@ namespace AlphaStrike.Battlefield
             this.hint = hint;
             Root = HudWidgets.Rect(parent, "Army unit card");
             header = HudWidgets.Button(Root, "Toggle unit card", "", () => this.toggle(Slot), label: false);
-            Hints(header.targetGraphic, "Expand or collapse unit card");
+            Hints(header.targetGraphic, "Click to expand or collapse. Drag to move this unit.");
+            if (drag != null) header.gameObject.AddComponent<ArmyDragHandle>().Bind(drag, data => Slot != null && begin(Slot, data));
             designation = Label(header.transform, "Unit designation", 16);
             pv = Label(header.transform, "Unit PV", 14);
             pv.alignment = TextAlignmentOptions.MidlineRight;
@@ -71,9 +73,12 @@ namespace AlphaStrike.Battlefield
             preview = imageRect.gameObject.AddComponent<CatalogModelPreview>();
             preview.Initialize(picture, () => this.choose(Slot));
             Hints(picture, "Drag to rotate miniature. Click to select unit.");
-            pilot = Label(body, "Army pilot name", 15);
-            edit = HudWidgets.Button(body, "Edit card pilot", "Edit pilot", () => this.editPilot(Slot), HudWidgets.Amber);
-            edit.GetComponentInChildren<HudText>().fontSize = 13;
+            edit = ArmyUiIcon.Button(body, "Edit card pilot", ArmyGlyph.Pencil, () => this.editPilot(Slot), HudWidgets.Amber);
+            Hints(edit.targetGraphic, "Edit pilot");
+            var pencil = edit.transform.GetChild(0).GetComponent<RectTransform>();
+            HudWidgets.Anchor(pencil, 1, .5f);
+            pencil.anchoredPosition = new Vector2(-13, 0);
+            pilot = Label(edit.transform, "Army pilot name", 15);
             type = Label(body, "Unit type and assignment", 13, HudWidgets.Secondary);
             movement = StatLine("Army movement statistics", "Skill, target movement modifier and movement allowance");
             damage = StatLine("Army damage statistics", "Size, short / medium / long damage and overheat");
@@ -101,7 +106,7 @@ namespace AlphaStrike.Battlefield
             selectionBox.gameObject.SetActive(!selected);
             check.enabled = selected;
             check.color = HudWidgets.Amber;
-            header.GetComponent<HudHint>().Explanation = blocked == null ? slot.DisplayName : slot.DisplayName + "\n" + blocked;
+            header.GetComponent<HudHint>().Explanation = blocked == null ? slot.DisplayName + "\nDrag to move this unit." : slot.DisplayName + "\n" + blocked;
             pv.text = slot.Pv is long value ? $"{value} PV" : "— PV";
             chevron.rectTransform.localRotation = Quaternion.Euler(0, 0, expanded ? 90 : -90);
             body.gameObject.SetActive(expanded);
@@ -179,8 +184,8 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(body, 0, HeaderHeight, width, ExpandedHeight - HeaderHeight);
             float left = PictureWidth(width), right = DetailsWidth(width), x = left + 14;
             HudWidgets.Place(picture.rectTransform, CardPadding, 9, left, left);
-            HudWidgets.Place(pilot.rectTransform, x, 7, right - 69, 27);
-            HudWidgets.Place((RectTransform)edit.transform, x + right - 65, 7, 65, 27);
+            HudWidgets.Place((RectTransform)edit.transform, x, 7, right, 28);
+            HudWidgets.Place(pilot.rectTransform, 5, 0, right - 30, 28);
             HudWidgets.Place(type.rectTransform, x, 36, right, 18);
             HudWidgets.Place(movement.rectTransform, x, 58, right, 19);
             HudWidgets.Place(damage.rectTransform, x, 79, right, 19);

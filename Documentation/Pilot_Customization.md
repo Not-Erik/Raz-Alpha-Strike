@@ -1,6 +1,6 @@
 # Phase 3E pilot customization
 
-In **Menu > Army Builder**, add a unit, select its roster entry and open **Edit pilot** on the Unit tab. Edit the name, callsign, Skill (0–7), portrait, supported Special Pilot Abilities (SPA) and officer role. On the Commander, the command picker edits that force's Special Command Abilities (SCA). Apply validates the changes together. Cancel and Escape leave the roster alone. Random name, callsign & portrait generates an identity and compatible portrait and leaves Skill, abilities and command choices as entered.
+New units in the Army Builder receive a compatible randomized appearance, name and callsign at Skill 4 with no SPA. Click a card’s pilot name or pencil to open the pilot editor. Adjust name, callsign, Skill (0–7), portrait, supported Special Pilot Abilities (SPA) or officer role. On the Commander, the command picker edits the force’s Special Command Abilities (SCA). The name, callsign, appearance and SPA controls have individual shuffle buttons. The shuffle beside the top-right X randomizes identity, appearance, skill and eligible SPA together. It preserves the pilot ID and officer role. The amber check validates and applies the draft. The white X and Escape discard it.
 
 | Rule | Implementation and authority |
 | --- | --- |

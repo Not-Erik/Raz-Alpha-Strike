@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
 namespace AlphaStrike.Battlefield
 {
@@ -15,10 +16,18 @@ namespace AlphaStrike.Battlefield
         private readonly Func<int, (string Text, Color Ink, bool Selected)> describe;
         private readonly Action<int> choose;
         private int count;
+        private ArmyDragSurface dragSurface;
+        private Func<int, PointerEventData, bool> beginDrag;
         private int previousStart = -1;
 
         internal RectTransform Root => (RectTransform)scroll.transform;
         internal int PoolCount => pool.Count;
+
+        internal void EnableDrag(ArmyDragSurface surface, Func<int, PointerEventData, bool> start)
+        {
+            dragSurface = surface;
+            beginDrag = start;
+        }
 
         internal BrowserList(RectTransform parent, string name,
             Func<int, (string Text, Color Ink, bool Selected)> describe, Action<int> choose)
@@ -91,6 +100,12 @@ namespace AlphaStrike.Battlefield
                 HudWidgets.Fill(label.rectTransform, 2);
                 label.rectTransform.offsetMin = new Vector2(10, 2);
                 label.rectTransform.offsetMax = new Vector2(-10, -2);
+                if (dragSurface != null)
+                    rect.gameObject.AddComponent<ArmyDragHandle>().Bind(dragSurface, data =>
+                    {
+                        int row = previousStart + index;
+                        return row >= 0 && row < count && beginDrag(row, data);
+                    });
                 pool.Add((button, label));
             }
             previousStart = -1;

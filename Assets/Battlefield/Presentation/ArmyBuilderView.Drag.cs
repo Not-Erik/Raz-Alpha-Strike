@@ -1,0 +1,171 @@
+using System.Linq;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+namespace AlphaStrike.Battlefield
+{
+    internal sealed partial class ArmyBuilderView
+    {
+        private CatalogUnit catalogDrag;
+        private ArmySlot rosterDrag;
+        private Team dragSide;
+        private Camera dragCamera;
+        private int describedDrop, dragPointerId;
+        private PointerEventData.InputButton dragButton;
+        private float ghostWidth;
+        private Vector2 dragPointer;
+        private readonly string[] dropBlock = new string[2];
+        private (ArmyDraft Draft, Team Side, ArmySlot Slot, int Index)? removal;
+        private bool Dragging => rosterDrag != null || catalogDrag.Id != null;
+
+        private bool BeginCatalogDrag(CatalogUnit unit, PointerEventData data)
+        {
+            if (dragShield.gameObject.activeSelf || unit.Id == null) return false;
+            catalogDrag = unit;
+            BeginDrag(data);
+            return true;
+        }
+
+        internal bool BeginRosterDrag(Team team, ArmySlot slot, PointerEventData data)
+        {
+            if (dragShield.gameObject.activeSelf || !drafts[(int)team].Slots.Contains(slot)) return false;
+            (dragSide, rosterDrag) = (team, slot);
+            BeginDrag(data);
+            return true;
+        }
+
+        private void BeginDrag(PointerEventData data)
+        {
+            SetNoFocus();
+            ShowHint(null);
+            dragCamera = data.pressEventCamera;
+            (dragPointerId, dragButton) = (data.pointerId, data.button);
+            dragPointer = data.position;
+            for (int i = 0; i < columns.Length; i++)
+            {
+                var draft = drafts[i];
+                dropBlock[i] = rosterDrag == null ? draft.InsertBlock(catalogDrag.Id)
+                    : i == (int)dragSide ? null : draft.TransferBlock(rosterDrag);
+            }
+            dragShield.gameObject.SetActive(true);
+            dragShield.SetAsLastSibling();
+            describedDrop = -2;
+            ghostText.transform.parent.gameObject.SetActive(true);
+            ghostText.transform.parent.SetAsLastSibling();
+            UpdateDrag(false);
+        }
+
+        private bool OwnsDrag(PointerEventData data) => data.pointerId == dragPointerId && data.button == dragButton;
+
+        private void DragMoved(PointerEventData data)
+        {
+            if (!Dragging || !OwnsDrag(data)) return;
+            dragPointer = data.position;
+            UpdateDrag(false);
+        }
+
+        private int DropColumn()
+        {
+            for (int i = 0; i < columns.Length; i++)
+                if (RectTransformUtility.RectangleContainsScreenPoint(columns[i].Root, dragPointer, dragCamera)) return i;
+            return -1;
+        }
+
+        private void UpdateDrag(bool autoScroll)
+        {
+            int hovered = DropColumn();
+            for (int i = 0; i < columns.Length; i++)
+            {
+                var roster = columns[i].Roster;
+                bool valid = dropBlock[i] == null;
+                if (i == hovered && valid && autoScroll) roster.AutoScroll(dragPointer, dragCamera, Time.unscaledDeltaTime);
+                columns[i].ShowDrop(valid, i == hovered && valid ? roster.InsertionIndex(dragPointer, dragCamera) : null);
+            }
+            if (hovered != describedDrop)
+            {
+                describedDrop = hovered;
+                string unit = rosterDrag?.DisplayName ?? (catalogDrag.Chassis + " " + catalogDrag.Variant).Trim();
+                ghostText.text = hovered >= 0 ? unit + " · " + (dropBlock[hovered] ?? SideName((Team)hovered))
+                    : rosterDrag != null ? "Remove · " + unit : unit;
+                ghostWidth = Mathf.Clamp(ghostText.GetPreferredValues().x + 14, 115, 380);
+            }
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(root, dragPointer, dragCamera, out var local);
+            HudWidgets.Place((RectTransform)ghostText.transform.parent, Mathf.Clamp(local.x + 14, 0, width - ghostWidth),
+                Mathf.Clamp(-local.y + 15, 0, height - 30), ghostWidth, 30);
+        }
+
+        private void EndDrag(PointerEventData data)
+        {
+            if (!OwnsDrag(data)) return;
+            dragShield.gameObject.SetActive(false);
+            if (!Dragging) return;
+            dragPointer = data.position;
+            int destination = DropColumn();
+            var slot = rosterDrag;
+            Team from = dragSide;
+            var source = drafts[(int)from];
+            string variant = catalogDrag.Id;
+            int index = destination < 0 ? -1 : columns[destination].Roster.InsertionIndex(dragPointer, dragCamera);
+            CancelDrag();
+            if (destination < 0)
+            {
+                if (slot == null) return;
+                int previous = source.Slots.ToList().IndexOf(slot);
+                if (!source.Remove(slot)) return;
+                if (selection[(int)from] == slot) selection[(int)from] = null;
+                removal = (source, from, slot, previous);
+                Changed("Removed " + slot.DisplayName + " from " + SideName(from) + ".");
+                return;
+            }
+
+            var target = drafts[destination];
+            string error = slot == null ? target.TryInsert(variant, index, out slot) : source.TransferTo(target, slot, index);
+            if (error != null) { Changed(error); return; }
+            if (source != target && selection[(int)from] == slot) selection[(int)from] = null;
+            Select((Team)destination, slot);
+        }
+
+        private void CancelDrag(bool waitForRelease = false)
+        {
+            // Keep the shield through a cancelled gesture's release so the pointer cannot activate another control.
+            if (!waitForRelease) dragShield.gameObject.SetActive(false);
+            if (!Dragging) return;
+            catalogDrag = default;
+            rosterDrag = null;
+            dragCamera = null;
+            ghostText.transform.parent.gameObject.SetActive(false);
+            foreach (var column in columns) column.ShowDrop(null, null);
+        }
+
+        private void UndoRemoval()
+        {
+            if (removal is not { } last) return;
+            if (!last.Draft.Restore(last.Slot, last.Index))
+            {
+                Notify("Free a force slot or remove the duplicate before undoing.");
+                return;
+            }
+            removal = null;
+            Select(last.Side, last.Slot);
+            Notify("Restored " + last.Slot.DisplayName + ".");
+        }
+
+        private void Notify(string message)
+        {
+            noticeText.text = message;
+            noticeUntil = Time.unscaledTime + 5;
+            notice.gameObject.SetActive(true);
+            notice.SetAsLastSibling();
+            LayoutNotice();
+        }
+
+        private void LayoutNotice()
+        {
+            float w = Mathf.Min(405, width * .42f), h = 40, button = removal.HasValue ? 64 : 0;
+            HudWidgets.Place(notice, (width - w) * .5f, height - Gutter - h, w, h);
+            HudWidgets.Place(noticeText.rectTransform, 7, 0, w - button - 14, h);
+            undo.gameObject.SetActive(removal.HasValue);
+            Put(undo, w - button - 4, 4, button, h - 8);
+        }
+    }
+}

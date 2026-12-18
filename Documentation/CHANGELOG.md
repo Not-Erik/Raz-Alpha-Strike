@@ -1,4 +1,12 @@
 # Changelog
+## 2026-12-18 - Three-column Army Builder
+
+- Embedded the full Unit Browser alongside independently managed BLUFOR and REDFOR rosters, with per-force names, PV, BSP, file actions and expandable validation.
+- Added drag-to-add, reordering, transfers, edge scrolling and removal with Undo. Transfers keep pilot identity and enforce receiving-force restrictions.
+- Added compatible randomized starter pilots and a staged portrait, identity, Skill and SPA editor with independent and global shuffle controls.
+
+Pipeline validation passed 434 Edit Mode and 108 Play Mode tests. The 1920×1080 layout, live miniature rotation, pointer transfers, drag cancellation and battle launch were verified. The Windows x64 build completed with zero warnings and errors.
+
 ## 2026-12-15 — Design baseline v0.1
 Consolidated 15 design stages and latest decisions. Created human and Codex documentation, operating contract, specialist specifications and roadmap. No Unity project, implementation, build, rule verification or licensing review performed in this pass. Open decisions tracked in Game_Design and Rules_Reference. Future entries must distinguish design changes, code changes, test results and known issues.
 

@@ -115,15 +115,60 @@ namespace AlphaStrike.Battlefield
             return evidence == HistoricalAvailability.ListedInEra ? null : "Historical availability: " + evidence + ".";
         }
 
-        internal string TryAdd(string id, out ArmySlot slot)
+        internal string TryAdd(string id, out ArmySlot slot) => TryInsert(id, slots.Count, out slot);
+
+        internal string InsertBlock(string id) => slots.Count >= MaxUnits ? "Deployment capacity reached." : SelectionBlock(id);
+
+        internal string TryInsert(string id, int at, out ArmySlot slot)
         {
             slot = null;
-            if (slots.Count >= MaxUnits) return "Deployment capacity reached.";
+            if (InsertBlock(id) is string blocked) return blocked;
             string error = Prepare(id, 4, Array.Empty<AbilityTag>(), out var definition);
             if (error != null) return error;
-            slot = new ArmySlot(definition);
-            slots.Add(slot);
+            slot = new ArmySlot(definition, PilotRandomizer.NewPilot());
+            slots.Insert(Math.Clamp(at, 0, slots.Count), slot);
             return null;
+        }
+
+        internal string TransferBlock(ArmySlot slot)
+        {
+            if (InsertBlock(slot.VariantId) is string blocked) return blocked;
+            if (slot.ProjectionBlock != null) return slot.ProjectionBlock;
+            if (slots.Any(other => other.Id == slot.Id || other.Pilot.Id == slot.Pilot.Id))
+                return "This force already has the same unit or pilot ID.";
+            if (slot.Officer == ArmyOfficer.Commander && slots.Any(other => other.Officer == ArmyOfficer.Commander))
+                return "The receiving force already has a commander.";
+            if (slot.Officer != ArmyOfficer.None &&
+                slots.Count(other => other.Officer != ArmyOfficer.None) >= BattleTurn.OfficerSlots(slots.Count + 1))
+                return "The receiving force has no officer slot available.";
+            return null;
+        }
+
+        internal string TransferTo(ArmyDraft target, ArmySlot slot, int at)
+        {
+            int source = slots.IndexOf(slot);
+            if (source < 0) return "Select a roster entry.";
+            if (ReferenceEquals(target, this))
+            {
+                slots.RemoveAt(source);
+                slots.Insert(Math.Clamp(at - (source < at ? 1 : 0), 0, slots.Count), slot);
+                return null;
+            }
+            if (target.TransferBlock(slot) is string blocked) return blocked;
+            string error = target.Prepare(slot.VariantId, slot.Skill, slot.Training.ToArray(), out var definition, slot.Munitions, slot.Artillery);
+            if (error != null) return error;
+            slots.RemoveAt(source);
+            if (!ReferenceEquals(catalog, target.catalog))
+                slot.Update(definition, slot.Munitions, slot.Artillery);
+            target.slots.Insert(Math.Clamp(at, 0, target.slots.Count), slot);
+            return null;
+        }
+
+        internal bool Restore(ArmySlot slot, int index)
+        {
+            if (slots.Count >= MaxUnits || slots.Any(other => other.Id == slot.Id || other.Pilot.Id == slot.Pilot.Id)) return false;
+            slots.Insert(Math.Clamp(index, 0, slots.Count), slot);
+            return true;
         }
 
         internal string TryDuplicate(ArmySlot source, out ArmySlot slot)
@@ -171,6 +216,23 @@ namespace AlphaStrike.Battlefield
         internal string ApplyPilot(ArmySlot slot, BattlePilot pilot, ArmyOfficer officer,
             CommandAbility[] selectedCommands, ArmySetupRules rules)
         {
+            string error = ValidatePilot(slot, pilot, officer, selectedCommands, rules, out var definition);
+            if (error != null) return error;
+            slot.Update(definition, slot.Munitions, slot.Artillery, definition == null ? slot.ProjectionBlock : null);
+            slot.Pilot = pilot;
+            SetOfficer(slot, officer);
+            if (selectedCommands != null)
+            {
+                commands.Clear();
+                commands.UnionWith(selectedCommands);
+            }
+            return null;
+        }
+
+        internal string ValidatePilot(ArmySlot slot, BattlePilot pilot, ArmyOfficer officer,
+            CommandAbility[] selectedCommands, ArmySetupRules rules, out UnitDefinition definition)
+        {
+            definition = null;
             if (!slots.Contains(slot) || pilot == null || pilot.Id != slot.Pilot.Id) return "Select a pilot assignment.";
             if (!rules.Pilots && pilot.Abilities.Count != 0) return "Special Pilot Abilities are disabled.";
             if (!Enum.IsDefined(typeof(ArmyOfficer), officer)) return "Select a valid officer role.";
@@ -178,10 +240,12 @@ namespace AlphaStrike.Battlefield
             bool available = slot.Definition != null;
             if (!available && pilot.Abilities.Any(tag => !slot.Training.Any(saved => saved.Code == tag.Code)))
                 return "New SPAs require an available unit profile.";
-            UnitDefinition definition = null;
-            string error = available ? Prepare(slot.VariantId, pilot.Skill, pilot.Abilities.ToArray(),
-                out definition, slot.Munitions, slot.Artillery) : slot.ProjectionBlock;
-            if (available && error != null) return error;
+            if (available)
+            {
+                string error = Prepare(slot.VariantId, pilot.Skill, pilot.Abilities.ToArray(),
+                    out definition, slot.Munitions, slot.Artillery);
+                if (error != null) return error;
+            }
             if (officer != ArmyOfficer.Commander &&
                 pilot.Abilities.Any(tag => tag.Code == "Tactical Genius"))
                 return "Tactical Genius requires the force commander.";
@@ -205,14 +269,6 @@ namespace AlphaStrike.Battlefield
                     return $"Select up to {limit} compatible command abilities for this force.";
             }
 
-            slot.Update(definition, slot.Munitions, slot.Artillery, error);
-            slot.Pilot = pilot;
-            SetOfficer(slot, officer);
-            if (selectedCommands != null)
-            {
-                commands.Clear();
-                commands.UnionWith(selectedCommands);
-            }
             return null;
         }
 
