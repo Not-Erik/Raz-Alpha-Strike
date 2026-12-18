@@ -1,3 +1,4 @@
+using TMPro;
 using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
@@ -30,7 +31,7 @@ namespace AlphaStrike.Battlefield
             {
                 view.SelectUnit(pieces[i], i + 1);
                 yield return null;
-                Assert.That(GameObject.Find("Unit statistics").GetComponent<Text>().text,
+                Assert.That(GameObject.Find("Unit statistics").GetComponent<TMP_Text>().text,
                     Does.Contain($"{HudIcons.Mark(HudIcon.Movement)} 6{TacticalUnitCard.MovementSymbol}j"), names[i]);
                 var jump = GameObject.Find("Action Jump");
                 Assert.That(jump.GetComponent<HudHint>().Explanation, Does.StartWith("Jump"), names[i]);

@@ -1,3 +1,4 @@
+﻿using TMPro;
 using System.Collections;
 using System.Linq;
 using NUnit.Framework;
@@ -48,7 +49,7 @@ namespace AlphaStrike.Battlefield
             var arrow = pieces.Single(piece => piece.State.Definition.Id == "art-arrow");
             var near = pieces.Single(piece => piece.State.Position.Equals(Hex.FromOffset(16, 12)));
             var far = pieces.Single(piece => piece.State.Position.Equals(Hex.FromOffset(27, 12)));
-            var phase = GameObject.Find("Turn and phase").GetComponent<Text>();
+            var phase = GameObject.Find("Turn and phase").GetComponent<TMP_Text>();
             for (int i = 0; i < pieces.Length && phase.text.Contains("Movement"); i++)
                 Assert.That(view.CombatShortcut(true), Is.True);
 
@@ -81,7 +82,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(Readout(), Does.Contain("requires TAG").And.Contain("Impact turn 2"));
             Assert.That(view.CombatShortcut(false), Is.True);
             Click("Toggle combat log");
-            var log = GameObject.Find("Recent combat log").GetComponentInChildren<Text>();
+            var log = GameObject.Find("Recent combat log").GetComponentInChildren<TMP_Text>();
             Assert.That(log.text, Does.Contain("ART-AIS homing").And.Contain("impact turn 2"));
             var logPoint = RectTransformUtility.WorldToScreenPoint(null, log.rectTransform.TransformPoint(log.rectTransform.rect.center));
             for (int i = 0; i < 5 && !log.text.Contains("ART-LT"); i++) view.Hud.ScrollRecentLog(logPoint, 120);
@@ -106,8 +107,8 @@ namespace AlphaStrike.Battlefield
             Object.FindAnyObjectByType<BattlefieldView>().SelectUnit(craft, 2);
             Canvas.ForceUpdateCanvases();
             var identity = GameObject.Find("Unit identity");
-            var title = identity.GetComponentInChildren<Text>();
-            Assert.That(title.cachedTextGenerator.lineCount, Is.EqualTo(1));
+            var title = identity.GetComponentInChildren<TMP_Text>();
+            Assert.That(title.textInfo.lineCount, Is.EqualTo(1));
             Assert.That(title.preferredWidth, Is.LessThanOrEqualTo(title.rectTransform.rect.width + 0.01f));
             Assert.That(identity.GetComponent<HudHint>().Explanation, Does.Contain(craft.State.Definition.DisplayName));
 
@@ -124,7 +125,7 @@ namespace AlphaStrike.Battlefield
             view.PressBoard(point, 1, time);
         }
 
-        private static string Readout() => GameObject.Find("Electronic readout").GetComponent<Text>().text;
+        private static string Readout() => GameObject.Find("Electronic readout").GetComponent<TMP_Text>().text;
         private static void Click(string name) => GameObject.Find(name).GetComponent<Button>().onClick.Invoke();
     }
 }

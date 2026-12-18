@@ -183,3 +183,7 @@ Restored U+2B21 in the compact unit sheet and expanded information. The LegacyRu
 ## 2026-12-17 - Phase 2E.6 electronics and artillery
 
 Added ECM/ECCM modes and shared cyan coverage outlines, probe inspection, configured C3 networks, additional TAG and Narc attacks, semi-guided profiles and on-board artillery with area damage and seeded scatter. The mixed fixture exercises the new controls. The owner selected the nearer hex for odd-inch cannon scatter.
+
+### Native HUD typography
+
+Replaced the legacy runtime bitmap font with Roboto Regular 400 and a shared TextMeshPro SDF atlas. Retained native overlay rendering and the 100% HUD scale. Inline icons and the movement hex use explicit TMP sprites with aligned baselines.

@@ -1,3 +1,4 @@
+using TMPro;
 using System.Collections;
 using System.Linq;
 using NUnit.Framework;
@@ -36,9 +37,9 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Movement"), Is.Null);
             Assert.That(GameObject.Find("Action Jump"), Is.Null);
             Assert.That(GameObject.Find("Action Dfa"), Is.Null);
-            Assert.That(GameObject.Find("Unit damage statistics").GetComponent<Text>().text, Does.Contain("3/2/1"));
+            Assert.That(GameObject.Find("Unit damage statistics").GetComponent<TMP_Text>().text, Does.Contain("3/2/1"));
             view.Hud.ShowUnit(hover.State);
-            Assert.That(GameObject.Find("Unit damage statistics").GetComponent<Text>().text, Does.Contain("0*"));
+            Assert.That(GameObject.Find("Unit damage statistics").GetComponent<TMP_Text>().text, Does.Contain("0*"));
             Assert.That(GameObject.Find("ARS"), Is.Not.Null);
             view.Hud.ShowUnit(industrial.State);
             Assert.That(GameObject.Find("Heat counter"), Is.Not.Null);
@@ -82,7 +83,7 @@ namespace AlphaStrike.Battlefield
 
             view.SelectUnit(infantry, 3);
             Assert.That(view.ExecuteAction(BattleAction.Physical), Is.True);
-            Assert.That(GameObject.Find("Shot details").GetComponent<Text>().text, Does.Contain("Anti-Mech").And.Contain($"{HudIcons.Mark(HudIcon.Dice)} "));
+            Assert.That(GameObject.Find("Shot details").GetComponent<TMP_Text>().text, Does.Contain("Anti-Mech").And.Contain($"{HudIcons.Mark(HudIcon.Dice)} "));
         }
 
         [UnityTest]
@@ -108,7 +109,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(carrier.State.UsedInfantryCapacity, Is.EqualTo(3));
             Assert.That(view.Hud.PressAction(7), Is.False);
 
-            var phase = GameObject.Find("Turn and phase").GetComponent<Text>();
+            var phase = GameObject.Find("Turn and phase").GetComponent<TMP_Text>();
             for (int i = 0; i < 2 * pieces.Length && !phase.text.Contains("End"); i++)
                 Assert.That(view.CombatShortcut(true), Is.True);
             Assert.That(phase.text, Does.Contain("End"));
@@ -140,7 +141,7 @@ namespace AlphaStrike.Battlefield
             yield return null;
 
             var view = Object.FindAnyObjectByType<BattlefieldView>();
-            var phase = GameObject.Find("Turn and phase").GetComponent<Text>();
+            var phase = GameObject.Find("Turn and phase").GetComponent<TMP_Text>();
             for (int i = 0; i < 21 && phase.text.Contains("Movement"); i++)
                 Assert.That(view.CombatShortcut(true), Is.True);
             Assert.That(phase.text, Does.Contain("Combat"));
@@ -150,7 +151,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.Hud.PressAction(1), Is.True);
             Assert.That(GameObject.Find("Cycle weapon"), Is.Not.Null);
             Click("Cycle weapon");
-            Assert.That(GameObject.Find("Shot details").GetComponent<Text>().text, Does.Contain("AC").And.Contain($"{HudIcons.Mark(HudIcon.Dice)} "));
+            Assert.That(GameObject.Find("Shot details").GetComponent<TMP_Text>().text, Does.Contain("AC").And.Contain($"{HudIcons.Mark(HudIcon.Dice)} "));
             Assert.That(view.CombatShortcut(false), Is.True);
             Assert.That(GameObject.Find("Cycle weapon"), Is.Null);
         }

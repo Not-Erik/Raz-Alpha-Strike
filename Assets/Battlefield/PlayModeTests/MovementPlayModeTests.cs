@@ -1,3 +1,4 @@
+using TMPro;
 using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
@@ -59,7 +60,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(piece.State.Facing, Is.EqualTo(HexDirection.NorthEast));
             Assert.That(piece.transform.position, Is.Not.EqualTo(oldPosition));
             Assert.That(movement.Active, Is.True);
-            Assert.That(GameObject.Find("Pilot name").GetComponent<Text>().text, Is.EqualTo("Kestrel"));
+            Assert.That(GameObject.Find("Pilot name").GetComponent<TMP_Text>().text, Is.EqualTo("Kestrel"));
         }
 
         [UnityTest]

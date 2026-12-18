@@ -1,3 +1,4 @@
+using TMPro;
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -19,7 +20,7 @@ namespace AlphaStrike.Battlefield
                 (BattleConclusion.EnemyVictory, "Defeat"), (BattleConclusion.Draw, "Draw") })
             {
                 hud.ShowBattleEnd(outcome.Item1);
-                Assert.That(GameObject.Find("Battle outcome").GetComponent<Text>().text, Is.EqualTo(outcome.Item2));
+                Assert.That(GameObject.Find("Battle outcome").GetComponent<TMP_Text>().text, Is.EqualTo(outcome.Item2));
                 GameObject.Find("Return to battlefield").GetComponent<Button>().onClick.Invoke();
                 Assert.That(GameObject.Find("Battle result"), Is.Null);
             }

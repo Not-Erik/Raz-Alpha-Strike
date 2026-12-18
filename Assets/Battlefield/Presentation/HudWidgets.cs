@@ -1,3 +1,4 @@
+using TMPro;
 using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -47,18 +48,13 @@ namespace AlphaStrike.Battlefield
             return image;
         }
 
-        internal static Text Label(Transform parent, string name, string value, int size = 16, Color? color = null)
+        internal static HudText Label(Transform parent, string name, string value, int size = 16, Color? color = null)
         {
-            return Label<Text>(parent, name, value, size, color);
-        }
-
-        internal static T Label<T>(Transform parent, string name, string value, int size, Color? color = null) where T : Text
-        {
-            var text = Rect(parent, name).gameObject.AddComponent<T>();
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var text = Rect(parent, name).gameObject.AddComponent<HudText>();
+            text.Initialize();
             text.fontSize = size;
             text.color = color ?? Ink;
-            text.alignment = TextAnchor.MiddleLeft;
+            text.alignment = TextAlignmentOptions.MidlineLeft;
             text.raycastTarget = false;
             text.text = value;
             return text;
@@ -81,7 +77,7 @@ namespace AlphaStrike.Battlefield
             if (label)
             {
                 var text = Label(rect, "Caption", caption, 15, color);
-                text.alignment = TextAnchor.MiddleCenter;
+                text.alignment = TextAlignmentOptions.Midline;
                 Fill(text.rectTransform, 2);
             }
             button.onClick.AddListener(() => action());

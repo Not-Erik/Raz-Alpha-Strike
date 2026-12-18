@@ -1,1 +1,1 @@
-{"name":"AlphaStrike.Battlefield.PlayModeTests","references":["AlphaStrike.Battlefield.Core","AlphaStrike.Battlefield.Presentation","Unity.ugui","Unity.InputSystem"],"optionalUnityReferences":["TestAssemblies"]}
+{"name":"AlphaStrike.Battlefield.PlayModeTests","references":["AlphaStrike.Battlefield.Core","AlphaStrike.Battlefield.Presentation","Unity.ugui","Unity.InputSystem","Unity.TextMeshPro"],"optionalUnityReferences":["TestAssemblies"]}

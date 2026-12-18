@@ -1,1 +1,1 @@
-{"name":"AlphaStrike.Battlefield.Presentation","references":["AlphaStrike.Battlefield.Core","Unity.InputSystem","Unity.ugui"]}
+{"name":"AlphaStrike.Battlefield.Presentation","references":["AlphaStrike.Battlefield.Core","Unity.InputSystem","Unity.ugui","Unity.TextMeshPro"]}

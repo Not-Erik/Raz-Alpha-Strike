@@ -1,3 +1,4 @@
+using TMPro;
 using System.Collections;
 using System.Linq;
 using NUnit.Framework;
@@ -40,7 +41,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.Movement.Plan.IsReachable(pond), Is.False);
             Assert.That(view.Movement.Plan.CanPreviewFlight(pond), Is.True);
             view.Movement.Hover(pond, Vector2.zero, false);
-            Assert.That(GameObject.Find("Altitude readout").GetComponent<Text>().text, Does.Contain("Crash"));
+            Assert.That(GameObject.Find("Altitude readout").GetComponent<TMP_Text>().text, Does.Contain("Crash"));
             Assert.That(view.Hud.PressAction(4), Is.True);
             Assert.That(view.Movement.VerticalOnly, Is.True);
             Assert.That(view.Movement.Plan.CanPreviewFlight(pond), Is.False);
@@ -79,7 +80,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.Hud.PressAction(4), Is.True);
             for (int level = 3; level > 0; level--) Click("Lower altitude");
             Assert.That(view.Movement.Plan.FlightAltitude, Is.Zero);
-            Assert.That(GameObject.Find("Altitude readout").GetComponent<Text>().text, Does.Contain("Land").And.Contain("6"));
+            Assert.That(GameObject.Find("Altitude readout").GetComponent<TMP_Text>().text, Does.Contain("Land").And.Contain("6"));
             Assert.That(GameObject.Find("Lower altitude").GetComponent<Button>().interactable, Is.False);
 
             var origin = utility.State.Position;
@@ -111,7 +112,7 @@ namespace AlphaStrike.Battlefield
             var origin = scout.State.Position;
             view.SelectUnit(scout, 1);
             Assert.That(view.Hud.PressAction(4), Is.True);
-            Assert.That(GameObject.Find("Altitude readout").GetComponent<Text>().text, Does.Contain("Hold landed"));
+            Assert.That(GameObject.Find("Altitude readout").GetComponent<TMP_Text>().text, Does.Contain("Hold landed"));
             Assert.That(view.Hud.PressAction(4), Is.True);
             Assert.That(scout.State.Position, Is.EqualTo(origin));
             Assert.That(scout.State.Altitude, Is.Null);
@@ -120,7 +121,7 @@ namespace AlphaStrike.Battlefield
             origin = utility.State.Position;
             view.SelectUnit(utility, 2);
             Assert.That(view.Hud.PressAction(4), Is.True);
-            Assert.That(GameObject.Find("Altitude readout").GetComponent<Text>().text, Does.Contain("Hold level 3"));
+            Assert.That(GameObject.Find("Altitude readout").GetComponent<TMP_Text>().text, Does.Contain("Hold level 3"));
             Assert.That(view.CombatShortcut(false), Is.True);
             Assert.That(utility.State.Position, Is.EqualTo(origin));
             Assert.That(utility.State.Altitude, Is.EqualTo(3));
@@ -204,7 +205,7 @@ namespace AlphaStrike.Battlefield
 
         private static void NextAlliedMovement(BattlefieldView view, int count, int turn)
         {
-            var phase = GameObject.Find("Turn and phase").GetComponent<Text>();
+            var phase = GameObject.Find("Turn and phase").GetComponent<TMP_Text>();
             for (int i = 0; i < 2 * count && !phase.text.Contains("End"); i++)
                 Assert.That(view.CombatShortcut(true), Is.True);
             Assert.That(phase.text, Does.Contain("End"));
@@ -232,7 +233,7 @@ namespace AlphaStrike.Battlefield
             Vector2 screen = Camera.main.WorldToScreenPoint(model.TransformPoint(collider.center));
             Assert.That(view.Hud.Contains(screen), Is.False);
             view.PressBoard(screen, 12, 6);
-            Assert.That(GameObject.Find("Shot details").GetComponent<Text>().text, Does.Contain("VTL-AMP").And.Contain("Airborne +1"));
+            Assert.That(GameObject.Find("Shot details").GetComponent<TMP_Text>().text, Does.Contain("VTL-AMP").And.Contain("Airborne +1"));
             var line = GameObject.Find("Combat sight line").GetComponent<LineRenderer>();
             Assert.That(line.enabled, Is.True);
             Assert.That(line.GetPosition(1).y, Is.EqualTo(4 * BattlefieldView.ElevationStep + UnitPiece.BaseHeight).Within(0.001f));
@@ -254,7 +255,7 @@ namespace AlphaStrike.Battlefield
             var collider = utility.transform.Find("Model pivot").GetComponent<BoxCollider>();
             Vector2 screen = Camera.main.WorldToScreenPoint(collider.transform.TransformPoint(collider.center));
             view.PressBoard(screen, 12, 6);
-            string shot = GameObject.Find("Shot details").GetComponent<Text>().text;
+            string shot = GameObject.Find("Shot details").GetComponent<TMP_Text>().text;
             Assert.That(shot, Does.Contain("VTL-AMP").And.Contain("FLK 1 on near miss").And.Contain("Avg"));
         }
 

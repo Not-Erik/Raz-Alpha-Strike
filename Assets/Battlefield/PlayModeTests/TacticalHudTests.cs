@@ -1,3 +1,4 @@
+using TMPro;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -57,12 +58,26 @@ namespace AlphaStrike.Battlefield
                 yield return SceneManager.LoadSceneAsync("Battlefield");
                 var hud = GameObject.Find("Battlefield HUD");
                 Assert.That(hud.GetComponent<CanvasScaler>().scaleFactor, Is.EqualTo(ExpectedHudScale(0.8f)).Within(0.001f));
+                Assert.That(hud.GetComponent<Canvas>().renderMode, Is.EqualTo(RenderMode.ScreenSpaceOverlay));
                 Click("Toggle combat log");
                 Assert.That(TextAt("Recent combat log text"), Does.Contain(HudIcons.Mark(HudIcon.Initiative)));
-                Assert.That(hud.GetComponentsInChildren<Text>().Select(label => label.fontStyle),
-                    Is.All.EqualTo(FontStyle.Normal));
                 Click("Menu");
-                Assert.That(GameObject.Find("Increase UI scale").GetComponentInChildren<Text>().text, Does.EndWith("100%"));
+                var labels = hud.GetComponentsInChildren<TMP_Text>(true);
+                Assert.That(labels, Is.Not.Empty);
+                foreach (var label in labels)
+                {
+                    Assert.That(label.font, Is.SameAs(TMP_Settings.defaultFontAsset));
+                    Assert.That(label.fontWeight, Is.EqualTo(FontWeight.Regular));
+                    Assert.That(label.fontStyle, Is.EqualTo(FontStyles.Normal));
+                    Assert.That(label.transform.localScale, Is.EqualTo(Vector3.one));
+                }
+                var font = TMP_Settings.defaultFontAsset;
+                Assert.That(font.faceInfo.familyName, Is.EqualTo("Roboto"));
+                Assert.That(font.faceInfo.styleName, Is.EqualTo("Regular"));
+                Assert.That(font.atlasTexture.width, Is.EqualTo(2048));
+                Assert.That(font.atlasTexture.height, Is.EqualTo(2048));
+                Assert.That(font.atlasPadding, Is.EqualTo(9));
+                Assert.That(GameObject.Find("Increase UI scale").GetComponentInChildren<TMP_Text>().text, Does.EndWith("100%"));
             }
             finally
             {
@@ -131,11 +146,11 @@ namespace AlphaStrike.Battlefield
             var selectedCard = (RectTransform)GameObject.Find("Selected unit").transform;
             Assert.That(selectedCard.rect.width, Is.LessThanOrEqualTo(257));
             if (!PrototypeHud.UsesTouchSlots) Assert.That(selectedCard.rect.height, Is.InRange(155, 190));
-            Assert.That(GameObject.Find("Unit identity").GetComponentInChildren<Text>().text, Is.EqualTo("Atlas"));
-            var pilot = GameObject.Find("Pilot name").GetComponent<Text>();
+            Assert.That(GameObject.Find("Unit identity").GetComponentInChildren<TMP_Text>().text, Is.EqualTo("Atlas"));
+            var pilot = GameObject.Find("Pilot name").GetComponent<TMP_Text>();
             Assert.That(pilot.text, Is.EqualTo("Vale"));
-            Assert.That(pilot.fontStyle, Is.EqualTo(FontStyle.Normal));
-            Assert.That(pilot.fontSize, Is.EqualTo(GameObject.Find("Unit statistics").GetComponent<Text>().fontSize));
+            Assert.That(pilot.fontStyle, Is.EqualTo(FontStyles.Normal));
+            Assert.That(pilot.fontSize, Is.EqualTo(GameObject.Find("Unit statistics").GetComponent<TMP_Text>().fontSize));
             Assert.That(GameObject.Find("Pilot portrait placeholder").GetComponent<Image>().color, Is.EqualTo(Color.white));
             Assert.That(GameObject.Find("Information"), Is.Null);
             Assert.That(GameObject.Find("SPA"), Is.Null);
@@ -202,7 +217,7 @@ namespace AlphaStrike.Battlefield
             Click("Menu");
             Click("Log");
             var (column, row) = next.ToOffset();
-            Assert.That(Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(text =>
+            Assert.That(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(text =>
                 text.name == "Entry" && text.text.Contains($"({column},{row})") && text.text.Contains("SouthWest")), Is.True);
             view.Hud.ShowUnit(null);
             Assert.That(GameObject.Find("Selected unit"), Is.Null);
@@ -213,7 +228,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
-            var turn = GameObject.Find("Turn and phase").GetComponent<Text>();
+            var turn = GameObject.Find("Turn and phase").GetComponent<TMP_Text>();
             Assert.That(turn.text, Is.EqualTo("Turn 1 / Movement · Allied"));
             Assert.That(GameObject.Find("Tactical top bar"), Is.Null);
             var status = GameObject.Find("Battle status").GetComponent<RectTransform>();
@@ -231,11 +246,11 @@ namespace AlphaStrike.Battlefield
             Click("Toggle combat log");
             Canvas.ForceUpdateCanvases();
             var log = GameObject.Find("Recent combat log").GetComponent<RectTransform>();
-            var logText = log.GetComponentInChildren<Text>();
+            var logText = log.GetComponentInChildren<TMP_Text>();
             Assert.That(logText.text, Does.Contain("initiative").And.Not.Contain("<size="));
-            Assert.That(logText.resizeTextForBestFit, Is.False);
+            Assert.That(logText.enableAutoSizing, Is.False);
             Assert.That(logText.fontSize, Is.EqualTo(15));
-            Assert.That(logText.alignment, Is.EqualTo(TextAnchor.UpperLeft));
+            Assert.That(logText.alignment, Is.EqualTo(TextAlignmentOptions.TopLeft));
             var corners = new Vector3[4];
             log.GetWorldCorners(corners);
             float logBottom = corners[0].y;
@@ -269,7 +284,7 @@ namespace AlphaStrike.Battlefield
             Click("Toggle combat log");
             var recent = (RectTransform)GameObject.Find("Recent combat log").transform;
             var point = RectTransformUtility.WorldToScreenPoint(null, recent.TransformPoint(recent.rect.center));
-            var recentText = recent.GetComponentInChildren<Text>();
+            var recentText = recent.GetComponentInChildren<TMP_Text>();
             Assert.That(recentText.text, Does.EndWith("New entry 24"));
             Assert.That(view.Hud.Contains(point), Is.False);
             Assert.That(view.ReadCameraWheel(point, 120, view.Hud.Contains(point)), Is.Zero);
@@ -327,10 +342,18 @@ namespace AlphaStrike.Battlefield
                 var content = card.Root.Find("Unit stats scroll/Viewport/Content");
                 foreach (var name in new[] { "Unit statistics", "Unit damage statistics" })
                 {
-                    var renderer = content.Find(name).GetComponent<CanvasRenderer>();
+                    var label = content.Find(name).GetComponent<TMP_Text>();
+                    var renderer = label.canvasRenderer;
                     Assert.That(renderer.cull, Is.False, name);
                     Assert.That(renderer.GetMesh()?.vertexCount ?? 0, Is.GreaterThan(0), name);
+                    Assert.That(label.textInfo.characterInfo.Take(label.textInfo.characterCount)
+                        .Any(glyph => glyph.elementType == TMP_TextElementType.Sprite && glyph.isVisible), Is.True, name);
+                    Assert.That(label.textInfo.lineCount, Is.EqualTo(1), name);
+                    Assert.That(label.rectTransform.rect.height, Is.EqualTo(15).Within(0.01f), name);
                 }
+                var movement = content.Find("Unit statistics").GetComponent<TMP_Text>();
+                Assert.That(movement.textInfo.characterInfo.Take(movement.textInfo.characterCount)
+                    .Any(glyph => glyph.textElement is TMP_SpriteCharacter { unicode: 0x2B21 } && glyph.isVisible), Is.True);
             }
             finally { Object.DestroyImmediate(root); }
         }
@@ -351,7 +374,7 @@ namespace AlphaStrike.Battlefield
                 card.Bind(state);
                 card.Layout(250, 390, 48);
                 var statsRoot = card.Root.Find("Unit stats scroll/Viewport/Content");
-                string Stat(string name) => statsRoot.Find(name).GetComponent<Text>().text;
+                string Stat(string name) => statsRoot.Find(name).GetComponent<TMP_Text>().text;
                 Assert.That(Stat("Unit damage statistics"),
                     Does.Contain($"{HudIcons.Mark(HudIcon.Damage)} <color=#F08080>2</color>/<color=#F08080>0*</color>/0  {HudIcons.Mark(HudIcon.Overheat)} 2"));
                 Assert.That(Stat("Unit damage statistics"), Does.Contain($"{HudIcons.Mark(HudIcon.Critical)} <color=#F08080>+2</color>"));
@@ -389,7 +412,7 @@ namespace AlphaStrike.Battlefield
                 var heatIcon = body.Find("Heat label/Icon").GetComponent<HudIconGraphic>();
                 Assert.That(heatIcon.Icon, Is.EqualTo(HudIcon.Heat));
                 Assert.That(heatIcon.GetComponent<HudHint>().Explanation, Does.Contain("shutdown"));
-                Assert.That(body.Find("Heat counter").GetComponent<Text>().text, Is.EqualTo("4/4"));
+                Assert.That(body.Find("Heat counter").GetComponent<TMP_Text>().text, Is.EqualTo("4/4"));
                 var heat = body.Find("Heat segments").GetComponent<SegmentTrack>();
                 Assert.That(heat.Capacity, Is.EqualTo(4));
                 Assert.That(heat.Current, Is.EqualTo(4));
@@ -398,14 +421,14 @@ namespace AlphaStrike.Battlefield
                 Assert.That(engineButton.targetGraphic.color, Is.EqualTo(HudWidgets.Graphite));
                 Assert.That(engineButton.transition, Is.EqualTo(Selectable.Transition.None));
                 Assert.That(body.Find("Engine/Icon").GetComponent<RectTransform>().rect.width, Is.EqualTo(16));
-                var engine = body.Find("Engine").GetComponentInChildren<Text>();
-                var control = body.Find("FireControl").GetComponentInChildren<Text>();
+                var engine = body.Find("Engine").GetComponentInChildren<TMP_Text>();
+                var control = body.Find("FireControl").GetComponentInChildren<TMP_Text>();
                 Assert.That(engine.text, Is.EqualTo("1/2"));
                 Assert.That(control.text, Is.EqualTo("7/—"));
                 Assert.That(engine.color, Is.EqualTo(HudWidgets.Damage));
-                Assert.That(body.Find("Weapon").GetComponentInChildren<Text>().color, Is.EqualTo(HudWidgets.Secondary));
+                Assert.That(body.Find("Weapon").GetComponentInChildren<TMP_Text>().color, Is.EqualTo(HudWidgets.Secondary));
                 var tagContent = card.Root.Find("Ability tags/Viewport/Content");
-                Assert.That(tagContent.Find("JMPW1").GetComponentInChildren<Text>().text, Is.EqualTo("JMPW1"));
+                Assert.That(tagContent.Find("JMPW1").GetComponentInChildren<TMP_Text>().text, Is.EqualTo("JMPW1"));
                 Assert.That(tagContent.Cast<RectTransform>().Where(r => r.gameObject.activeSelf && r.GetComponent<Button>() != null)
                     .Select(r => r.anchoredPosition.y).Distinct().Count(), Is.GreaterThan(1));
             }
@@ -422,23 +445,23 @@ namespace AlphaStrike.Battlefield
 
         private static void VerifyNameHover(GameObject identity)
         {
-            var label = identity.GetComponentInChildren<Text>();
+            var label = identity.GetComponentInChildren<TMP_Text>();
             var hover = identity.GetComponent<UnitNameHover>();
             var underline = label.transform.Find("Unit name underline");
-            Assert.That(label.fontStyle, Is.EqualTo(FontStyle.Normal));
+            Assert.That(label.fontStyle, Is.EqualTo(FontStyles.Normal));
             Assert.That(underline.gameObject.activeSelf, Is.False);
             var mouse = InputSystem.AddDevice<Mouse>();
             try
             {
                 hover.OnPointerEnter(new PointerEventData(EventSystem.current));
-                Assert.That(label.fontStyle, Is.EqualTo(FontStyle.Normal));
+                Assert.That(label.fontStyle, Is.EqualTo(FontStyles.Normal));
                 var data = new ExtendedPointerEventData(EventSystem.current) { device = mouse };
                 hover.OnPointerEnter(data);
-                Assert.That(label.fontStyle, Is.EqualTo(FontStyle.Normal));
+                Assert.That(label.fontStyle, Is.EqualTo(FontStyles.Normal));
                 Assert.That(underline.gameObject.activeSelf, Is.True);
                 Assert.That(((RectTransform)underline).rect.width, Is.GreaterThan(0));
                 hover.OnPointerExit(data);
-                Assert.That(label.fontStyle, Is.EqualTo(FontStyle.Normal));
+                Assert.That(label.fontStyle, Is.EqualTo(FontStyles.Normal));
                 Assert.That(underline.gameObject.activeSelf, Is.False);
             }
             finally
@@ -461,6 +484,6 @@ namespace AlphaStrike.Battlefield
         }
 
         private static void Click(string name) => GameObject.Find(name).GetComponent<Button>().onClick.Invoke();
-        private static string TextAt(string name) => GameObject.Find(name).GetComponent<Text>().text;
+        private static string TextAt(string name) => GameObject.Find(name).GetComponent<TMP_Text>().text;
     }
 }

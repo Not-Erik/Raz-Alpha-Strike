@@ -1,3 +1,4 @@
+using TMPro;
 using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
@@ -75,7 +76,7 @@ namespace AlphaStrike.Battlefield
 
             view.SelectUnit(flank, 7);
             Assert.That(view.CycleTarget(), Is.True);
-            var text = GameObject.Find("Shot details").GetComponent<Text>().text;
+            var text = GameObject.Find("Shot details").GetComponent<TMP_Text>().text;
             Assert.That(text.Split('\n')[0], Is.EqualTo("ATLAS-TST-1 - 4 hexes - medium"));
             var panel = GameObject.Find("Attack preview").GetComponent<RectTransform>();
             var panelCenter = ScreenCenter(panel.gameObject);
@@ -85,12 +86,12 @@ namespace AlphaStrike.Battlefield
             panel.GetWorldCorners(corners);
             float top = RectTransformUtility.WorldToScreenPoint(null, corners[1]).y;
             Assert.That(top, Is.InRange(Screen.height - 16, Screen.height - 3));
-            var details = GameObject.Find("Shot details").GetComponent<Text>();
+            var details = GameObject.Find("Shot details").GetComponent<TMP_Text>();
             Assert.That(details.fontSize, Is.EqualTo(15));
-            Assert.That(details.resizeTextForBestFit, Is.False);
+            Assert.That(details.enableAutoSizing, Is.False);
             Assert.That(details.preferredHeight, Is.LessThanOrEqualTo(details.rectTransform.rect.height));
-            Assert.That(GameObject.Find("Action Physical").transform.Find("Hotkey").GetComponent<Text>().text, Is.EqualTo("3"));
-            Assert.That(GameObject.Find("Action Skip").transform.Find("Hotkey").GetComponent<Text>().text, Is.EqualTo("4"));
+            Assert.That(GameObject.Find("Action Physical").transform.Find("Hotkey").GetComponent<TMP_Text>().text, Is.EqualTo("3"));
+            Assert.That(GameObject.Find("Action Skip").transform.Find("Hotkey").GetComponent<TMP_Text>().text, Is.EqualTo("4"));
             Assert.That(GameObject.Find("Focus selected"), Is.Null);
             Assert.That(text, Does.Contain("4 hex").And.Contain($"{HudIcons.Mark(HudIcon.Cover)} +1").And.Contain($"{HudIcons.Mark(HudIcon.Dice)} 7").And.Contain(HudIcons.Mark(HudIcon.Damage)));
             Assert.That(line.startColor, Is.EqualTo((Color)new Color32(0xBC, 0x8F, 0xD8, 255)));
@@ -101,7 +102,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(overheatPlus.GetComponentInChildren<HudIconGraphic>().rectTransform.rect.width,
                 Is.LessThan(overheatPlus.GetComponent<RectTransform>().rect.width));
             overheatPlus.onClick.Invoke();
-            Assert.That(GameObject.Find("Overheat value").GetComponent<Text>().text, Is.EqualTo($"{HudIcons.Mark(HudIcon.Overheat)} 1 / 2"));
+            Assert.That(GameObject.Find("Overheat value").GetComponent<TMP_Text>().text, Is.EqualTo($"{HudIcons.Mark(HudIcon.Overheat)} 1 / 2"));
             GameObject.Find("Cancel target").GetComponent<Button>().onClick.Invoke();
             view.TickTargetCamera(1);
             Assert.That(Camera.main.orthographicSize, Is.EqualTo(previousZoom).Within(0.001f));
@@ -110,24 +111,24 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.CombatShortcut(false), Is.False, "Cancel must clear the target.");
             Assert.That(view.CycleTarget(), Is.True, "Cancel must keep the acting unit available.");
             Assert.That(view.Hud.PressAction(4), Is.True);
-            Assert.That(GameObject.Find("Turn and phase").GetComponent<Text>().text, Does.Contain("Combat · Enemy"));
+            Assert.That(GameObject.Find("Turn and phase").GetComponent<TMP_Text>().text, Does.Contain("Combat · Enemy"));
             GameObject.Find("Toggle combat log").GetComponent<Button>().onClick.Invoke();
             var recent = GameObject.Find("Recent combat log");
             Assert.That(recent.GetComponent<Image>().raycastTarget, Is.False);
-            Assert.That(recent.GetComponentInChildren<Text>().raycastTarget, Is.True);
+            Assert.That(recent.GetComponentInChildren<TMP_Text>().raycastTarget, Is.True);
             Assert.That(view.Hud.Contains(ScreenCenter(recent)), Is.False);
-            Assert.That(recent.GetComponentInChildren<Text>().text, Does.Contain("\u00A0+\u00A0"));
+            Assert.That(recent.GetComponentInChildren<TMP_Text>().text, Does.Contain("\u00A0+\u00A0"));
             view.Hud.ShowFloatingAttack(new Vector3(Screen.width / 2f, Screen.height / 2f, 1), "TN 7  ·  Hit 58.3%");
             var floating = GameObject.Find("Floating attack preview");
             Assert.That(floating.GetComponent<Image>().raycastTarget, Is.False);
-            Assert.That(floating.GetComponentInChildren<Text>().raycastTarget, Is.False);
+            Assert.That(floating.GetComponentInChildren<TMP_Text>().raycastTarget, Is.False);
             var floatingCenter = ScreenCenter(floating);
             bool blockedWhileVisible = view.Hud.Contains(floatingCenter);
             view.Hud.ShowFloatingAttack(default, null);
             Assert.That(view.Hud.Contains(floatingCenter), Is.EqualTo(blockedWhileVisible));
             GameObject.Find("Menu").GetComponent<Button>().onClick.Invoke();
             GameObject.Find("Log").GetComponent<Button>().onClick.Invoke();
-            Assert.That(System.Array.Exists(Object.FindObjectsByType<Text>(FindObjectsSortMode.None),
+            Assert.That(System.Array.Exists(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None),
                 label => label.text.Contains("(Standard, TN") && label.text.Contains("damage") && label.text.Contains("checks")), Is.True);
             Assert.That(enemy.State.Readout.Armor, Is.LessThanOrEqualTo(enemy.State.Definition.Profile.Armor));
         }
@@ -138,21 +139,21 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             GameObject.Find("Menu").GetComponent<Button>().onClick.Invoke();
             var setting = GameObject.Find("Resolution method").GetComponent<Button>();
-            Assert.That(setting.GetComponentInChildren<Text>().text, Does.Contain("Standard"));
+            Assert.That(setting.GetComponentInChildren<TMP_Text>().text, Does.Contain("Standard"));
             setting.onClick.Invoke();
             yield return null;
             setting = GameObject.Find("Resolution method").GetComponent<Button>();
-            Assert.That(setting.GetComponentInChildren<Text>().text, Does.Contain("MAR"));
-            Assert.That(System.Array.Exists(Object.FindObjectsByType<Text>(FindObjectsSortMode.None),
+            Assert.That(setting.GetComponentInChildren<TMP_Text>().text, Does.Contain("MAR"));
+            Assert.That(System.Array.Exists(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None),
                 label => label.text == "Current battle: Standard"), Is.True);
             GameObject.Find("Small").GetComponent<Button>().onClick.Invoke();
             yield return null;
             GameObject.Find("Menu").GetComponent<Button>().onClick.Invoke();
-            Assert.That(System.Array.Exists(Object.FindObjectsByType<Text>(FindObjectsSortMode.None),
+            Assert.That(System.Array.Exists(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None),
                 label => label.text == "Current battle: MAR"), Is.True);
             GameObject.Find("Resolution method").GetComponent<Button>().onClick.Invoke();
             yield return null;
-            Assert.That(GameObject.Find("Resolution method").GetComponentInChildren<Text>().text, Does.Contain("Dual-Factor"));
+            Assert.That(GameObject.Find("Resolution method").GetComponentInChildren<TMP_Text>().text, Does.Contain("Dual-Factor"));
         }
 
         [TestCase(1280, 720)]

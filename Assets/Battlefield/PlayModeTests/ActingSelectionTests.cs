@@ -1,3 +1,4 @@
+using TMPro;
 using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
@@ -187,6 +188,6 @@ namespace AlphaStrike.Battlefield
             Assert.That(ghost.a, Is.EqualTo(alpha).Within(0.001f));
         }
 
-        private static string Pilot() => GameObject.Find("Pilot name").GetComponent<Text>().text;
+        private static string Pilot() => GameObject.Find("Pilot name").GetComponent<TMP_Text>().text;
     }
 }

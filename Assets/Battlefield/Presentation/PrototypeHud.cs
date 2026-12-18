@@ -1,3 +1,4 @@
+using TMPro;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -16,7 +17,7 @@ namespace AlphaStrike.Battlefield
 
         private readonly List<RectTransform> blocking = new();
         private readonly List<CombatHistoryEntry> events = new();
-        private readonly Text recentLog, floatingAttack;
+        private readonly HudText recentLog, floatingAttack;
         private int recentLogOffset;
         private bool logExpanded;
         private float recentLogHeight;
@@ -24,7 +25,7 @@ namespace AlphaStrike.Battlefield
         private readonly RawImage logChevron;
         private readonly HudHint logToggleHint;
         private const int CombatLogFontSize = 15;
-        private const float TextLineSpacing = 1.18f;
+        private const float TextLineSpacing = 2f;
         private const float ShotTopMargin = 10;
         private const float ShotHorizontalPadding = 8;
         private const float ShotVerticalPadding = 6;
@@ -36,12 +37,12 @@ namespace AlphaStrike.Battlefield
         private readonly RectTransform canvasRect, turnPanel, terrain, drawer, drawerHeader, drawerScroll, drawerContent, hint;
         private readonly HudIconGraphic phaseIcon;
         private readonly HudHint passHint;
-        private readonly Text turnText, inspection, drawerTitle, hintText, shotText;
+        private readonly HudText turnText, inspection, drawerTitle, hintText, shotText;
         private readonly RectTransform shot, shotContent;
         private readonly ScrollRect shotScroll;
         private readonly LayoutElement shotDetailsLayout;
         private RectTransform support;
-        private Text supportText;
+        private HudText supportText;
         private Button supportTag, supportNarc, supportArtillery, supportProbe, supportHoming, supportGuide, modeEcm, modeEccm, modeSplit;
         private Button[] specialButtons, inspectionButtons;
         private RectTransform specialRow;
@@ -50,7 +51,7 @@ namespace AlphaStrike.Battlefield
         private UnitState specialOwner;
         private RectTransform overheatRow, battleEnd, weaponRow;
         private Button weaponChoice, heatChoice, flakChoice;
-        private Text overheatLabel, battleEndLabel;
+        private HudText overheatLabel, battleEndLabel;
         private Button overheatMinus, overheatPlus;
         private HudIconGraphic overheatMinusIcon, overheatPlusIcon;
         private readonly Button closeDrawer, phaseAction, menuButton, declareShot, cancelShot;
@@ -76,7 +77,7 @@ namespace AlphaStrike.Battlefield
         private float screenDpi;
         private RectTransform flightBar;
         private Button flightDown, flightUp;
-        private Text flightCaption;
+        private HudText flightCaption;
         private static readonly string[] EffectiveWeaponCodes = { "REAR", "FLK", "LRM", "SRM", "TUR", "TOR", "HT", "IF", "AC" };
         private const string LegacyScaleSetting = "AlphaStrike.TacticalUiScale";
         private const string ScaleSetting = "AlphaStrike.HudScale";
@@ -113,10 +114,7 @@ namespace AlphaStrike.Battlefield
             logToggle.targetGraphic.color = HudWidgets.Title;
             blocking.Add((RectTransform)logToggle.transform);
             turnText = HudWidgets.Label(logToggle.transform, "Turn and phase", "Turn 1 / Movement", 15);
-            turnText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            turnText.resizeTextForBestFit = true;
-            turnText.resizeTextMinSize = 10;
-            turnText.resizeTextMaxSize = 15;
+            turnText.textWrappingMode = TextWrappingModes.NoWrap;
             HudWidgets.Fill(turnText.rectTransform, 5);
             turnText.rectTransform.offsetMax = new Vector2(-24, -5);
             logChevron = HudWidgets.Lucide(logToggle.transform, "chevron-right");
@@ -154,9 +152,9 @@ namespace AlphaStrike.Battlefield
             shotScroll = detailsScroll.GetComponent<ScrollRect>();
             shotDetailsLayout = detailsScroll.gameObject.AddComponent<LayoutElement>();
             shotText = IconText(shotContent, "Shot details", "", 15, "Attack preview and modifiers");
-            shotText.alignment = TextAnchor.UpperLeft;
+            shotText.alignment = TextAlignmentOptions.TopLeft;
             shotText.lineSpacing = TextLineSpacing;
-            shotText.verticalOverflow = VerticalWrapMode.Overflow;
+            shotText.overflowMode = TextOverflowModes.Overflow;
             var controls = HudWidgets.Rect(shot, "Attack controls");
             ConfigureButtonRow(controls, 24);
             declareShot = ShotButton(controls, "Declare shot", "check", Amber, "Declare (Space)", () => combatAction(false));
@@ -175,11 +173,11 @@ namespace AlphaStrike.Battlefield
             recentLog = PassiveOverlay("Recent combat log", 0.78f);
             ((RectTransform)recentLog.transform.parent).SetParent(turnPanel, false);
             FormatCombatLog(recentLog);
-            recentLog.horizontalOverflow = HorizontalWrapMode.Wrap;
-            recentLog.verticalOverflow = VerticalWrapMode.Truncate;
+            recentLog.textWrappingMode = TextWrappingModes.Normal;
+            recentLog.overflowMode = TextOverflowModes.Truncate;
             UpdateLogExpansion();
             floatingAttack = PassiveOverlay("Floating attack preview", 0.93f);
-            floatingAttack.horizontalOverflow = HorizontalWrapMode.Overflow;
+            floatingAttack.textWrappingMode = TextWrappingModes.NoWrap;
 
             drawer = Panel("Tactical drawer");
             HudWidgets.Anchor(drawer, 1, 1);
@@ -424,7 +422,7 @@ namespace AlphaStrike.Battlefield
             if (logExpanded) UpdateRecentLog();
             PositionActions();
         }
-        private Text PassiveOverlay(string name, float opacity)
+        private HudText PassiveOverlay(string name, float opacity)
         {
             var rect = HudWidgets.Rect(canvasRect, name);
             var color = HudWidgets.Graphite;
@@ -486,19 +484,19 @@ namespace AlphaStrike.Battlefield
             recentLog.text = visible;
         }
 
-        private static void FormatCombatLog(Text text)
+        private static void FormatCombatLog(HudText text)
         {
             text.fontSize = CombatLogFontSize;
-            text.fontStyle = FontStyle.Normal;
+            text.fontStyle = FontStyles.Normal;
             text.lineSpacing = TextLineSpacing;
-            text.alignment = TextAnchor.UpperLeft;
-            text.resizeTextForBestFit = false;
+            text.alignment = TextAlignmentOptions.TopLeft;
+            text.enableAutoSizing = false;
             text.color = Color.white;
         }
 
-        private MovementGlyphText IconText(Transform parent, string name, string value, int size, string explanation = null)
+        private HudText IconText(Transform parent, string name, string value, int size, string explanation = null)
         {
-            var label = HudWidgets.Label<MovementGlyphText>(parent, name, value, size);
+            var label = HudWidgets.Label(parent, name, value, size);
             label.ShowHint = explanation == null ? null : ShowHint;
             label.DefaultHint = explanation;
             label.raycastTarget = explanation != null;
@@ -573,8 +571,8 @@ namespace AlphaStrike.Battlefield
             heatChoice.gameObject.SetActive(heat);
             flakChoice.gameObject.SetActive(flak);
             if (selected && alternate) weaponChoice.GetComponent<HudHint>().Explanation = $"Cycle weapon · {WeaponLabel(preview.Mode)}";
-            if (heat) heatChoice.GetComponentInChildren<Text>().text = $"{Mark(HudIcon.Heat)} {preview.Allocation.Heat}";
-            if (flak) flakChoice.GetComponentInChildren<Text>().text = $"{Mark(HudIcon.Target)} {preview.Allocation.Flak}";
+            if (heat) heatChoice.GetComponentInChildren<HudText>().text = $"{Mark(HudIcon.Heat)} {preview.Allocation.Heat}";
+            if (flak) flakChoice.GetComponentInChildren<HudText>().text = $"{Mark(HudIcon.Target)} {preview.Allocation.Flak}";
             bool show = selected && (alternate || heat || flak);
             bool changed = weaponRow.gameObject.activeSelf != show;
             weaponRow.gameObject.SetActive(show);
@@ -585,7 +583,7 @@ namespace AlphaStrike.Battlefield
         {
             var button = HudWidgets.Button(parent, name, "", click, label: false);
             var text = IconText(button.transform, "Value", Mark(icon), 11);
-            text.alignment = TextAnchor.MiddleCenter;
+            text.alignment = TextAlignmentOptions.Midline;
             HudWidgets.Fill(text.rectTransform);
             HintControl(button, name);
             return button;
@@ -744,7 +742,7 @@ namespace AlphaStrike.Battlefield
             overheatMinus = IconButton(overheatRow, "Decrease overheat", HudIcon.Minus, () => change(-1));
             overheatLabel = IconText(overheatRow, "Overheat value", "", 12, "Overheat selected / available");
             overheatLabel.color = Amber;
-            overheatLabel.alignment = TextAnchor.MiddleCenter;
+            overheatLabel.alignment = TextAlignmentOptions.Midline;
             overheatPlus = IconButton(overheatRow, "Increase overheat", HudIcon.Plus, () => change(1));
             float size = overheatRow.GetComponent<LayoutElement>().preferredHeight;
             SquareButton(overheatMinus, size);
@@ -1091,7 +1089,7 @@ namespace AlphaStrike.Battlefield
             string key = piece.name == $"{unit.Team} Atlas" ? unit.Team.ToString() : piece.name;
             string caption = $"{unit.Definition.DisplayName} · {unit.Team}   {state}\nA {unit.Readout.Armor}   S {unit.Readout.Structure}   ({column},{row})";
             var button = AddButton("Select " + key, caption, () => select(piece), 0, 0.70f);
-            var text = button.GetComponentInChildren<Text>();
+            var text = button.GetComponentInChildren<HudText>();
             text.color = unit == card.State ? Amber : HudWidgets.Ink;
             if (unit.Carrier != null) button.interactable = false;
             else AddButton("Focus " + key, "Focus", () => { select(piece); focus(piece); }, 0.72f, 0.28f);
@@ -1115,13 +1113,12 @@ namespace AlphaStrike.Battlefield
             var label = movementGlyph || open == Drawer.Explanation
                 ? IconText(drawerContent, "Entry", value, 15, "Unit details")
                 : HudWidgets.Label(drawerContent, "Entry", value, 15);
-            label.alignment = TextAnchor.UpperLeft;
+            label.alignment = TextAlignmentOptions.TopLeft;
             if (open == Drawer.Log) FormatCombatLog(label);
-            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.overflowMode = TextOverflowModes.Overflow;
             var inner = drawerWidth - 20;
             HudWidgets.Place(label.rectTransform, 2, drawerCursor + 3, inner, 0);
-            float lines = label.preferredHeight;
-            float rowHeight = Mathf.Max(30, lines + 14);
+            float rowHeight = label.MeasureCompactHeight(17) + 14;
             HudWidgets.Place(label.rectTransform, 2, drawerCursor + 3, inner, rowHeight);
             drawerRows.Add(label.rectTransform);
             drawerCursor += rowHeight;
@@ -1214,7 +1211,7 @@ namespace AlphaStrike.Battlefield
             HintControl(flightUp, "Raise VTOL altitude");
             flightCaption = IconText(flightBar, "Altitude readout", "", 13, "VTOL altitude and movement cost");
             flightCaption.color = Amber;
-            flightCaption.alignment = TextAnchor.MiddleCenter;
+            flightCaption.alignment = TextAlignmentOptions.Midline;
             flightBar.gameObject.SetActive(false);
             LayoutFlightControls();
         }

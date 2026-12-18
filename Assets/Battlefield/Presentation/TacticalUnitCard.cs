@@ -1,3 +1,4 @@
+using TMPro;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -12,11 +13,11 @@ namespace AlphaStrike.Battlefield
         private readonly Button identity;
         private readonly UnitNameHover nameHover;
         private readonly RectTransform portrait;
-        private readonly Text title, pilot, stats, damageStats;
-        private readonly (HudIconGraphic Label, Text Counter, SegmentTrack Track) armor, structure, heat;
+        private readonly HudText title, pilot, stats, damageStats;
+        private readonly (HudIconGraphic Label, HudText Counter, SegmentTrack Track) armor, structure, heat;
         private readonly Button[] criticalButtons = new Button[4];
         private readonly CriticalIcon[] criticalIcons = new CriticalIcon[4];
-        private readonly Text[] criticalCounts = new Text[4];
+        private readonly HudText[] criticalCounts = new HudText[4];
         private readonly List<(RectTransform Rect, float Width, bool Button)> tags = new();
         private static readonly Color32[] heatColors =
         {
@@ -42,11 +43,11 @@ namespace AlphaStrike.Battlefield
             MatchCardHitTarget(identity);
             identity.targetGraphic.color = HudWidgets.Title;
             HudIcons.Hint(identity.targetGraphic, "Open detailed unit information", showHint);
-            title = identity.GetComponentInChildren<Text>();
-            title.alignment = TextAnchor.MiddleLeft;
+            title = identity.GetComponentInChildren<HudText>();
+            title.alignment = TextAlignmentOptions.MidlineLeft;
             title.fontSize = 16;
-            title.horizontalOverflow = HorizontalWrapMode.Overflow;
-            title.verticalOverflow = VerticalWrapMode.Overflow;
+            title.textWrappingMode = TextWrappingModes.NoWrap;
+            title.overflowMode = TextOverflowModes.Overflow;
             HudWidgets.Fill(title.rectTransform);
             title.rectTransform.offsetMin = new Vector2(2, 0);
             title.rectTransform.offsetMax = new Vector2(-2, 0);
@@ -143,18 +144,18 @@ namespace AlphaStrike.Battlefield
         internal void Layout(float width, float maxHeight, float target, float minHeight = 0)
         {
             if (State == null) return;
-            const float padding = 5, portraitMargin = 3, nameHeight = 22 * PrototypeHud.ButtonScale, pilotHeight = 16, statRowHeight = 14;
+            const float padding = 5, portraitMargin = 3, nameHeight = 22 * PrototypeHud.ButtonScale, pilotHeight = 16, statRowHeight = 15;
             bool hasPilot = portrait.gameObject.activeSelf;
             float header = portraitMargin + nameHeight + (hasPilot ? pilotHeight : 0);
             float portraitSize = hasPilot ? nameHeight + pilotHeight + statRowHeight : 0;
             float inner = width - 2 * padding;
             HudWidgets.Place(stats.rectTransform, 0, 0, inner - portraitSize + padding, statRowHeight);
             // The damage row starts below the portrait and follows the measured movement row.
-            float firstRowHeight = Mathf.Max(statRowHeight, Mathf.Ceil(stats.preferredHeight));
+            float firstRowHeight = stats.MeasureCompactHeight(statRowHeight);
             if (hasPilot) portraitSize = nameHeight + pilotHeight + firstRowHeight;
             HudWidgets.Place(stats.rectTransform, 0, 0, inner - portraitSize + padding, firstRowHeight);
             HudWidgets.Place(damageStats.rectTransform, 0, firstRowHeight, inner, statRowHeight);
-            float damageHeight = Mathf.Max(statRowHeight, Mathf.Ceil(damageStats.preferredHeight));
+            float damageHeight = damageStats.MeasureCompactHeight(statRowHeight);
             damageStats.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, damageHeight);
             float cursor = firstRowHeight + damageHeight;
 
@@ -203,12 +204,9 @@ namespace AlphaStrike.Battlefield
             const string ellipsis = "…";
             string fullName = State.Definition.DisplayName;
             float width = title.rectTransform.rect.width;
-            var settings = title.GetGenerationSettings(Vector2.zero);
-            var generator = title.cachedTextGeneratorForLayout;
-            float limit = width * title.pixelsPerUnit;
             string displayName = fullName;
             for (int length = fullName.Length; length > 0 &&
-                generator.GetPreferredWidth(displayName, settings) > limit; length--)
+                title.GetPreferredValues(displayName).x > width; length--)
                 displayName = fullName[..(length - 1)].TrimEnd() + ellipsis;
             title.text = displayName;
             identity.GetComponent<HudHint>().Explanation = displayName == fullName
@@ -220,7 +218,7 @@ namespace AlphaStrike.Battlefield
         private static string Changed<T>(T value, bool changed) =>
             changed ? $"<color=#F08080>{value}</color>" : value.ToString();
 
-        internal const string MovementSymbol = MovementGlyphText.Symbol;
+        internal const string MovementSymbol = HudText.Symbol;
 
         internal static string MovementStats(UnitState state, bool compact = false)
         {
@@ -288,7 +286,7 @@ namespace AlphaStrike.Battlefield
             {
                 var button = HudWidgets.Button(abilityContent, tag.Code, tag.Code,
                     () => showExplanation(tag.Explanation), HudWidgets.Amber);
-                button.GetComponentInChildren<Text>().fontSize = 12;
+                button.GetComponentInChildren<HudText>().fontSize = 12;
                 var hint = button.gameObject.AddComponent<HudHint>();
                 hint.Explanation = tag.Explanation;
                 hint.Show = showHint;
@@ -315,18 +313,18 @@ namespace AlphaStrike.Battlefield
             return height;
         }
 
-        private MovementGlyphText StatLine(Transform parent, string name, string explanation)
+        private HudText StatLine(Transform parent, string name, string explanation)
         {
-            var label = HudWidgets.Label<MovementGlyphText>(parent, name, "", 13);
+            var label = HudWidgets.Label(parent, name, "", 13);
             // Let the card's viewport clip scrolling content, not the text generator's rounded line height.
-            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.overflowMode = TextOverflowModes.Overflow;
             label.raycastTarget = true;
             label.ShowHint = showHint;
             label.DefaultHint = explanation;
             return label;
         }
 
-        private (HudIconGraphic, Text, SegmentTrack) Readout(HudIcon icon)
+        private (HudIconGraphic, HudText, SegmentTrack) Readout(HudIcon icon)
         {
             string name = icon.ToString();
             Color color = icon == HudIcon.Structure ? HudWidgets.Amber : HudWidgets.Ink;
@@ -336,20 +334,20 @@ namespace AlphaStrike.Battlefield
             HudIcons.Hint(label, name, showHint);
             var counter = HudWidgets.Label(content, name + " counter", "", 12, color);
             HudIcons.Hint(counter, $"{name} remaining / maximum", showHint);
-            counter.alignment = TextAnchor.MiddleRight;
+            counter.alignment = TextAlignmentOptions.MidlineRight;
             var track = HudWidgets.Rect(content, name + " segments").gameObject.AddComponent<SegmentTrack>();
             track.raycastTarget = false;
             return (label, counter, track);
         }
 
-        private static void BindReadout((HudIconGraphic Label, Text Counter, SegmentTrack Track) row, int capacity,
+        private static void BindReadout((HudIconGraphic Label, HudText Counter, SegmentTrack Track) row, int capacity,
             int current, Color color, Color32[] gradient = null)
         {
             row.Counter.text = $"{current}/{capacity}";
             row.Track.Bind(capacity, current, color, gradient);
         }
 
-        private static float LayoutReadout((HudIconGraphic Label, Text Counter, SegmentTrack Track) row, float width, float y)
+        private static float LayoutReadout((HudIconGraphic Label, HudText Counter, SegmentTrack Track) row, float width, float y)
         {
             const float labelWidth = 21, counterWidth = 40;
             float trackWidth = width - labelWidth - counterWidth - 5;

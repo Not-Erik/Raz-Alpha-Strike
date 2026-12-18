@@ -1,3 +1,4 @@
+using TMPro;
 using System.Collections;
 using System.Linq;
 using NUnit.Framework;
@@ -32,9 +33,9 @@ namespace AlphaStrike.Battlefield
                 button.onClick.Invoke();
                 Assert.That(unit.State.HasActed, Is.True);
             }
-            Assert.That(GameObject.Find("Turn and phase").GetComponent<Text>().text, Does.Contain("Combat"));
+            Assert.That(GameObject.Find("Turn and phase").GetComponent<TMP_Text>().text, Does.Contain("Combat"));
             for (int i = 0; i < 4; i++) Assert.That(view.CombatShortcut(true), Is.True);
-            Assert.That(GameObject.Find("Turn and phase").GetComponent<Text>().text, Does.Contain("Turn 2 / Movement"));
+            Assert.That(GameObject.Find("Turn and phase").GetComponent<TMP_Text>().text, Does.Contain("Turn 2 / Movement"));
             Assert.That(enemy.State.HasActed || allied.State.HasActed, Is.False);
         }
     }

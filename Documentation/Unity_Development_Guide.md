@@ -337,6 +337,10 @@ Aim at (27,12) to test a delayed shot. The preview shows its impact turn. For Ar
 
 Windows starts borderless at the current display's native resolution. The validation shortcut opens on display 1, the Full HD primary monitor on this workstation. The desktop settings use 1920×1080, and the PC URP asset renders at 1.0 with 4× MSAA. The battlefield camera uses the display backbuffer with dynamic resolution and camera post-processing disabled. The HUD renders directly through the pixel-perfect overlay canvas. The former 80% UI dimensions now display as 100%. Saved values migrate once, preserving the old physical range from 80–130% as the new 100–162.5%.
 
+The overlay HUD uses TextMeshPro and a shared Roboto Regular 400 distance-field font. The baked 2048×2048 SDF16 atlas samples the face at 90 points with 9 texels of padding. Text draws directly into the native backbuffer. The default 100% HUD uses a 1.2 canvas scale at 1920×1080, with unit local text transforms. Inline HUD icons and the hollow movement hex use the shared TMP sprite atlas built from the existing vector shapes.
+
+After editing those vector shapes, use Tools > AlphaStrike > Rebuild HUD typography assets to refresh the inline atlas. The Roboto source font and its license are in `Assets/Battlefield/Presentation/Typography`. [Roboto Regular source](https://github.com/googlefonts/roboto/blob/main/src/hinted/Roboto-Regular.ttf)
+
 Validate Windows rendering with a graphics-enabled player and a framebuffer screenshot. Check the capture dimensions, camera target dimensions and DPI context. A windowed screenshot follows the actual client size.
 
 ### Phase 2E.7 mixed-unit acceptance

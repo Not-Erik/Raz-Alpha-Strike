@@ -8,12 +8,12 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed class UnitNameHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     {
-        private Text title;
+        private HudText title;
         private RectTransform line;
         private Texture2D hand;
         private bool hovered;
 
-        internal void Bind(Text label)
+        internal void Bind(HudText label)
         {
             title = label;
             line = HudWidgets.Rect(label.transform, "Unit name underline");
