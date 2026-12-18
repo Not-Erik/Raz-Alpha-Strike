@@ -103,6 +103,7 @@ namespace AlphaStrike.Battlefield
             ConfigureEnvironment();
             ConfigureUrban();
             ConfigureBridges();
+            hud.ConfigureStreets(ShowStreetFixture);
             hud.ConfigureBattleEnd(() => ShowMap(currentSize, 0, scenario: fixture));
             hud.ConfigureMixedFixtures(ShowGroundFixture, () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.AirSupport));
             hud.ConfigureAlternateAmmunition(() => nextAlternateAmmunition,
@@ -185,6 +186,7 @@ namespace AlphaStrike.Battlefield
                 BattlefieldFixture.Storm or BattlefieldFixture.LowGravity => EnvironmentalFixture(scenario),
                 BattlefieldFixture.Urban or BattlefieldFixture.UrbanFire => UrbanFixture(scenario == BattlefieldFixture.UrbanFire),
                 BattlefieldFixture.RiverBridges => BridgeFixture(),
+                BattlefieldFixture.Streets => StreetFixture(normal),
                 BattlefieldFixture.UrbanOverpass => UrbanFixture(false, overpass: true),
                 _ => BattlefieldMap.CreateGroundFixture(normal)
             };
@@ -226,6 +228,7 @@ namespace AlphaStrike.Battlefield
                 nextAttackMethod, scenario, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, bspBudgets[bspTier]);
             CreateUrbanVolumes();
             CreateBridgeVolumes();
+            CreateStreets();
             units.Turn.BridgeChanged += OnBridgeChanged;
             units.Turn.BuildingChanged += OnBuildingChanged;
             CancelBsp();
@@ -1336,11 +1339,18 @@ namespace AlphaStrike.Battlefield
         private void SelectTerrain(Hex? hex, MeshRenderer renderer)
         {
             if (selectedRenderer != null && selected.HasValue)
-                selectedRenderer.sharedMaterial = selectedTerrainOriginal;
+            {
+                if (selectedTerrainOriginal == streetDeckMaterial) SetDeckSelection(selectedRenderer, false);
+                else selectedRenderer.sharedMaterial = selectedTerrainOriginal;
+            }
             selected = hex;
             selectedRenderer = renderer;
             selectedTerrainOriginal = renderer != null ? renderer.sharedMaterial : null;
-            if (renderer != null) renderer.sharedMaterial = highlight;
+            if (renderer != null)
+            {
+                if (selectedTerrainOriginal == streetDeckMaterial) SetDeckSelection(renderer, true);
+                else renderer.sharedMaterial = highlight;
+            }
         }
 
         private void ClearSelection()
@@ -1415,6 +1425,7 @@ namespace AlphaStrike.Battlefield
             foreach (var material in materials.Values) Destroy(material);
             foreach (var material in urbanMaterials) Destroy(material);
             DisposeBridgeMaterials();
+            DisposeStreets();
             Destroy(sightInk);
             Destroy(explosionInk);
             movement?.Dispose();

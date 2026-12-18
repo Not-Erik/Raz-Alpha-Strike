@@ -75,6 +75,7 @@ namespace AlphaStrike.Battlefield
                 {
                     if (selectedRenderer == renderer) SelectTerrain(hex, urbanTerrain[hex]);
                     renderer.gameObject.SetActive(false);
+                    if (streetRenderers.TryGetValue(hex, out var roofStreet)) roofStreet.gameObject.SetActive(false);
                     urbanTerrain[hex].sharedMaterial = materials[map[hex].TerrainId];
                 }
                 return;

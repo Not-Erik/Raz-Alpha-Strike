@@ -10,7 +10,6 @@ namespace AlphaStrike.Battlefield
         private readonly HashSet<Collider> waterColliders = new();
         private readonly Dictionary<Hex, MeshRenderer> bridgeVolumes = new();
         private readonly HashSet<Collider> bridgeColliders = new();
-        private Material bridgeMaterial;
 
         private void ConfigureBridges() => hud.ConfigureBridges(
             () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.RiverBridges),
@@ -89,23 +88,19 @@ namespace AlphaStrike.Battlefield
             bridgeVolumes.Clear();
             bridgeColliders.Clear();
             if (map.Bridges.Count == 0) return;
-            bridgeMaterial ??= CreateMaterial(new Color32(103, 113, 124, 255));
             foreach (var bridge in map.Bridges)
             foreach (var hex in bridge.Footprint)
             {
-                var deck = new GameObject($"{bridge.Name} {hex.ToOffset()}", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
+                var renderer = CreateStreetRenderer($"{bridge.Name} {hex.ToOffset()}", hex, bridge.DeckLevel,
+                    BridgeStreetPorts(map, bridge, hex), deck: true);
+                var deck = renderer.gameObject;
                 deck.layer = TerrainLayer;
-                deck.transform.SetParent(terrainRoot.transform, false);
-                var (x, z) = hex.ToPlane();
-                deck.transform.localPosition = new Vector3((float)x, bridge.DeckLevel * ElevationStep, (float)z);
-                deck.transform.localScale = new Vector3(1, 0.22f * ElevationStep, 1);
-                deck.GetComponent<MeshFilter>().sharedMesh = mesh;
-                var collider = deck.GetComponent<MeshCollider>();
-                collider.sharedMesh = mesh;
+                var collider = deck.AddComponent<MeshCollider>();
+                collider.sharedMesh = deck.GetComponent<MeshFilter>().sharedMesh;
                 bridgeColliders.Add(collider);
-                var renderer = deck.GetComponent<MeshRenderer>();
-                renderer.sharedMaterial = bridgeMaterial;
                 bridgeVolumes.Add(hex, renderer);
+                foreach (var access in bridge.Accesses)
+                    if (access.Deck.Equals(hex)) CreateApproachRiser(deck.transform, bridge, access);
                 bounds.Encapsulate(renderer.bounds);
             }
         }
@@ -124,8 +119,7 @@ namespace AlphaStrike.Battlefield
                     {
                         urbanTint ??= new MaterialPropertyBlock();
                         renderer.GetPropertyBlock(urbanTint);
-                        urbanTint.SetColor("_BaseColor", Color.Lerp(new Color32(52, 57, 63, 255),
-                            new Color32(103, 113, 124, 255), (float)bridge.Cf / bridge.MaxCf));
+                        urbanTint.SetFloat("_Condition", (float)bridge.Cf / bridge.MaxCf);
                         renderer.SetPropertyBlock(urbanTint);
                     }
                 }
@@ -150,7 +144,6 @@ namespace AlphaStrike.Battlefield
         {
             foreach (var material in waterSurfaces) Destroy(material);
             Destroy(waterPlane);
-            Destroy(bridgeMaterial);
         }
     }
 }

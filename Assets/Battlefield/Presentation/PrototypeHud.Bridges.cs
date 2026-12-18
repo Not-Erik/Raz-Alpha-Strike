@@ -6,7 +6,9 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed partial class PrototypeHud
     {
-        private Action showRiver, showOverpass;
+        private Action showRiver, showOverpass, showStreets;
+
+        internal void ConfigureStreets(Action open) => showStreets = open;
         private RectTransform bridgeControls;
         private Button[] bridgeButtons;
         private HudText[] bridgeLabels;

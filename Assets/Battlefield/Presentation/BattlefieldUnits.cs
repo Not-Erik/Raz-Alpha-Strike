@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets }
 
     internal sealed class BattlefieldUnits
     {
@@ -84,7 +84,7 @@ namespace AlphaStrike.Battlefield
                 return;
             }
 
-            if (fixture != BattlefieldFixture.Regular)
+            if (fixture is not (BattlefieldFixture.Regular or BattlefieldFixture.Streets))
             {
                 var atlasStart = fixture switch
                 {

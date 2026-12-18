@@ -19,3 +19,6 @@
 *.stl.meta
 /Assets/PrivateUnitAssets/
 /Assets/PrivateUnitAssets.meta
+
+/Assets/PrivateStreetAssets/
+/Assets/PrivateStreetAssets.meta

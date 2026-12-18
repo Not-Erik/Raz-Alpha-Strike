@@ -225,3 +225,7 @@ Enabled SPAs and alternate ammunition by default, with independent next-battle t
 ## 2026-12-18 - Phase 2F.5 bridges and water depth
 
 Added shared-CF elevated spans, ground and rooftop access, below-deck clearance, deck targeting and collapse with fall damage. Added a level water surface independent of bed elevation, the 0–11″ depth palette and physical depth readouts. Added River crossing and Urban overpass scenarios with a deep channel span and a building skybridge. Detailed history records structural damage, overload, fall distance and destruction.
+
+## 2026-12-18 - Phase 2F.5 street and bridge art
+
+Added a private STL import workflow for 13 reusable street patterns, a shared stylized paint texture, terrain-backed street tops, cropped bridge meshes, and a street catalog scenario. River and urban spans use the same connector geometry and retain their bridge rules. Licensed redistribution remains unverified, so the adapted meshes are local and the tracked project includes native fallbacks.

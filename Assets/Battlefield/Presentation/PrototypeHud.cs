@@ -1012,7 +1012,9 @@ namespace AlphaStrike.Battlefield
                         drawerCursor += touch + 4;
                     }
                     Paragraph("Test maps");
-                    if (showRiver != null)
+                    if (showStreets != null)
+                AddButton("Street tiles scenario", "Street tiles scenario", () => { showStreets(); SetDrawer(Drawer.None); });
+            if (showRiver != null)
             {
                 AddButton("River crossing scenario", "River crossing scenario", () => { showRiver(); SetDrawer(Drawer.None); });
                 AddButton("Urban overpass scenario", "Urban overpass scenario", () => { showOverpass(); SetDrawer(Drawer.None); });

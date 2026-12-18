@@ -19,3 +19,7 @@ The landscape HUD uses compact Graphite & Amber panels. The selected card sits b
 ## UI icons
 
 Lucide is the preferred UI icon source. Keep upstream SVGs locally and ship the Lucide license in StreamingAssets/ThirdPartyNotices. The action bar uses local white raster exports to preserve native Unity tinting and sizing. Charge adds a shaft to Lucide chevrons-right. DFA rotates that same icon 90 degrees downward. Reserve arrow-to-line icons for transport loading and unloading.
+
+## Street and bridge kit
+
+The kit uses blue-grey asphalt, warm grey curbs and muted ochre markings. A shared seamless brush texture adds soft world-space variation across tile joins. Regular streets retain the terrain hex and outline underneath, including the water depth palette. The bridge version draws the cropped road deck and fascia without hex filler. A vertical fascia meets an approach on a different level. Both playable surfaces sit exactly at their assigned level.
