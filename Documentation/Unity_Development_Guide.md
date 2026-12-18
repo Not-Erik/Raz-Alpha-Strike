@@ -376,3 +376,9 @@ Open **Menu > Low gravity and fire scenario** to compare ground and jump allowan
 Open **Menu > Urban combat scenario** or **Urban fire scenario**. Hover a structure to see type, height and CF. Inspect a Mech, infantry or BA during its move. Choose **Inside** for ground/interior travel, **Floor** to cycle interior levels for infantry or BA, or **Roof** for a final climb or jump waypoint. A Mech can lock an exterior waypoint before choosing Roof. Confirm movement with the existing Space or facing controls.
 
 In Combat, click a building or click its protected interior infantry to target the structure. The existing Melee mode can attack a structure in contact. Compare CF loss and occupant damage in the Detailed combat log. Inspect artillery impacts and End-phase fire in the fire variant.
+
+### Phase 2F.5 bridge fixtures
+
+Open **Menu > River crossing scenario** or **Urban overpass scenario**. With a ground or jump plan active, use **Auto**, **Deck** or **Below** to choose the destination layer. Inspect connected water for elevation and depth and inspect an intact deck for its current CF and load limit. In Combat, click the deck to target the whole span. Review the CF change, collapse and fall calculations in the detailed log.
+
+See [bridge and water acceptance](Testing.md#phase-2f5-bridge-and-water-acceptance) for fixture coordinates. Run full Edit and Play Mode Pipeline tests, then rebuild the existing Phase2F5 Windows x64 artifact.

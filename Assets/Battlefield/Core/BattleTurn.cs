@@ -160,7 +160,7 @@ namespace AlphaStrike.Battlefield
                 plan.Remaining < TransportRules.BoardingCost || carrier == null || !roster.Owns(carrier) ||
                 carrier.HasActed || !CanMove(plan.Unit)) return false;
             return TransportRules.Fits(carrier, plan.Unit, bay) &&
-                TransportRules.Contact(roster.Map, carrier, plan.Unit, plan.Destination, plan.DestinationBuildingLevel);
+                TransportRules.Contact(roster.Map, carrier, plan.Unit, plan.Destination, plan.DestinationBuildingLevel, plan.DestinationBridgeLevel);
         }
 
         public bool Embark(MovementPlan plan, UnitState carrier, TransportBay bay)
@@ -557,7 +557,7 @@ namespace AlphaStrike.Battlefield
             for (int col = 0; col < roster.Map.Width; col++)
             {
                 var hex = Hex.FromOffset(col, row);
-                if (roster.Map[hex].BuildingHeight > 0 &&
+                if (roster.Map.HasStructureAt(hex) &&
                     (PreviewBuilding(unit, hex).Legal || PreviewBuildingMelee(unit, hex, out _))) return true;
             }
             return false;
@@ -702,7 +702,7 @@ namespace AlphaStrike.Battlefield
                 if (fired && old < (int)HeatStage.Shutdown)
                 {
                     var tile = roster.Map[unit.Position];
-                    cooling = GroundMovement.WaterDepth(tile, unit.Definition.Profile) > 0 ? 1 : 0;
+                    cooling = unit.WaterDepthOn(tile) > 0 ? 1 : 0;
                     heat = Math.Max(0, old + overheat + engine - cooling);
                 }
                 incomingHeat.TryGetValue(unit, out int appliedHeat);

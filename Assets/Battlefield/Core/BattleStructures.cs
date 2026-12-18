@@ -15,18 +15,20 @@ namespace AlphaStrike.Battlefield
         public bool PreviewBuildingMelee(UnitState attacker, Hex hex, out PhysicalAttackPreview preview)
         {
             preview = default;
-            if (!IsCombatAttacker(attacker) || roster.Map.BuildingAt(hex) is not { Collapsed: false }) return false;
+            if (!IsCombatAttacker(attacker) || !roster.Map.Contains(hex) || !roster.Map.HasStructureAt(hex)) return false;
             var map = roster.Map;
             var profile = attacker.Definition.Profile;
             var kind = profile.HasAbility("MEL") ? PhysicalAttackIntent.Mel : PhysicalAttackIntent.Standard;
             int level = attacker.LevelOn(map[attacker.Position]);
             var structure = map[hex];
+            var bridge = map.LiveBridgeAt(hex);
+            int bottom = bridge?.DeckLevel ?? structure.Elevation;
+            int top = bridge?.DeckLevel ?? (structure.Elevation + structure.BuildingHeight);
             if (!profile.AllowsPhysical(kind) || attacker.Airborne || attacker.UsedVtolMovement ||
-                attacker.Position.Distance(hex) > 1 || level < structure.Elevation - 1 ||
-                level > structure.Elevation + structure.BuildingHeight + 1 ||
+                attacker.Position.Distance(hex) > 1 || level < bottom - 1 || level > top + 1 ||
                 !attacker.Position.Equals(hex) && profile.HasFacing && !CombatGeometry.InArc(attacker.Position, attacker.Facing, hex)) return false;
             var sight = CombatGeometry.Trace(map, attacker.Position, hex, targetBuilding: true, attackerProfile: profile,
-                attackerAltitude: CombatGeometry.SightAltitude(map, attacker));
+                attackerAltitude: CombatGeometry.SightAltitude(map, attacker), targetAltitude: bridge?.DeckLevel, targetPoint: bridge != null);
             if (sight.BlockedBy != null) return false;
             int movement = attacker.Movement == MovementMode.Jump ? 2 : CombatGeometry.AttackerMovementModifier(attacker);
             int itsm = profile.HasAbility("I-TSM") ? 2 : 0;
@@ -56,7 +58,7 @@ namespace AlphaStrike.Battlefield
             if (!PreviewBuildingMelee(attacker, hex, out var preview)) return false;
             declared.Add(attacker);
             attacks.Add(new AttackDeclaration(attacker, null, hex, physical: preview));
-            Log($"{BattleDamage.Name(attacker)} declares {preview.Kind} against {roster.Map.BuildingAt(hex).Name}.");
+            Log($"{BattleDamage.Name(attacker)} declares {preview.Kind} against {roster.Map.StructureAt(hex).Name}.");
             return true;
         }
 
@@ -93,9 +95,10 @@ namespace AlphaStrike.Battlefield
                     Hex from = plan.LockedPath[i - 1], to = plan.LockedPath[i];
                     var previous = map.BuildingAt(from);
                     var next = map.BuildingAt(to);
-                    bool leavesRoof = i == 1 && plan.StartingBuildingLevel > 0 &&
-                        previous != null && plan.StartingBuildingLevel == previous.Height;
-                    bool arrivesRoof = i == plan.LockedPath.Count - 1 && unit.BuildingPosition == BuildingPosition.Roof;
+                    bool leavesRoof = plan.LockedBridge[i - 1].Altitude.HasValue ||
+                        i == 1 && plan.StartingBuildingLevel > 0 && previous?.Height == plan.StartingBuildingLevel;
+                    bool arrivesRoof = plan.LockedBridge[i].Altitude.HasValue ||
+                        i == plan.LockedPath.Count - 1 && unit.BuildingPosition == BuildingPosition.Roof;
                     if (from.Equals(to)) continue;
                     if (previous != null && previous == next && !leavesRoof && !arrivesRoof)
                         DamageBuilding(previous, 2, $"interior travel by {BattleDamage.Name(unit)} (2 inches)", traveler: unit, travelerInside: true, immediate: true);
@@ -127,11 +130,7 @@ namespace AlphaStrike.Battlefield
         private void DamageBuilding(BattlefieldBuilding building, int points, string source, UnitState traveler = null,
             bool travelerInside = false, bool immediate = false)
         {
-            if (building == null || building.Collapsed || points <= 0) return;
-            int prior = building.Cf;
-            building.Cf = Math.Max(0, prior - points);
-            Log($"{building.Name} CF {prior} → {building.Cf}.",
-                detail: $"{source}: {prior} CF − {points} structural damage → {building.Cf}; excess {Math.Max(0, points - prior)}.");
+            if (!ReduceConstruction(building, points, source)) return;
             if (building.Collapsed)
             {
                 var effects = immediate ? immediateStructuralDamage : damage;
@@ -183,6 +182,11 @@ namespace AlphaStrike.Battlefield
         {
             var shot = result.Declaration;
             var map = roster.Map;
+            if (shot.Building is { } bridgePoint && map.BridgeAt(bridgePoint) is { } bridge)
+            {
+                DamageBridge(bridge, result.TargetDamage, "direct bridge attack");
+                return;
+            }
             if (shot.Building is { } rubble && map.BuildingAt(rubble) is { Collapsed: true } destroyed)
             {
                 Log(null, detail: $"{destroyed.Name} already collapsed; no CF remains to absorb this attack.");
@@ -249,6 +253,13 @@ namespace AlphaStrike.Battlefield
                 int distance = int.MaxValue;
                 foreach (var point in building.Footprint) distance = Math.Min(distance, point.Distance(impact));
                 if (distance <= radius) DamageBuilding(building, pointsAt(distance), $"{source}, nearest footprint hex {distance} hexes away");
+            }
+            foreach (var bridge in roster.Map.Bridges)
+            {
+                if (bridge.Collapsed) continue;
+                int distance = int.MaxValue;
+                foreach (var point in bridge.Footprint) distance = Math.Min(distance, point.Distance(impact));
+                if (distance <= radius) DamageBridge(bridge, pointsAt(distance), $"{source}, nearest deck hex {distance} hexes away");
             }
         }
 

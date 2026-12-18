@@ -11,6 +11,8 @@ namespace AlphaStrike.Battlefield
         public readonly int Elevation;
         public readonly int BuildingHeight;
         public readonly int WaterSurface;
+        public int WaterDepth => TerrainId == "water" ? (int)Math.Clamp((long)WaterSurface - Elevation, 0, int.MaxValue) : 0;
+        public int SurfaceElevation => TerrainId == "water" ? WaterSurface : Elevation;
         public readonly bool Wall;
         public readonly int BuildingSurcharge;
 
@@ -32,6 +34,17 @@ namespace AlphaStrike.Battlefield
         private readonly Dictionary<Hex, BattlefieldBuilding> buildingsByHex = new();
         private readonly List<BattlefieldBuilding> buildings = new();
         public IReadOnlyList<BattlefieldBuilding> Buildings { get; }
+        private readonly Dictionary<Hex, BattlefieldBridge> bridgesByHex = new();
+        private readonly Dictionary<Hex, BattlefieldBridge> rooftopConnections = new();
+        private readonly List<BattlefieldBridge> bridges = new();
+        public IReadOnlyList<BattlefieldBridge> Bridges { get; }
+        public BattlefieldBridge BridgeAt(Hex hex) => bridgesByHex.GetValueOrDefault(hex);
+        public BattlefieldBridge LiveBridgeAt(Hex hex) => BridgeAt(hex) is { Collapsed: false } bridge ? bridge : null;
+        public BattlefieldStructure StructureAt(Hex hex) => (BattlefieldStructure)BuildingAt(hex) ?? BridgeAt(hex);
+        public bool HasStructureAt(Hex hex) => this[hex].BuildingHeight > 0 || LiveBridgeAt(hex) != null;
+        internal bool IsRooftopConnection(Hex hex) => rooftopConnections.ContainsKey(hex) && BuildingAt(hex) is { Collapsed: false };
+        internal int? UpperSurface(Hex hex) => LiveBridgeAt(hex)?.DeckLevel ??
+            (IsRooftopConnection(hex) ? this[hex].Elevation + this[hex].BuildingHeight : (int?)null);
         public BattlefieldBuilding BuildingAt(Hex point) => buildingsByHex.GetValueOrDefault(point);
         public int Width { get; }
         public int Height => 17;
@@ -54,6 +67,40 @@ namespace AlphaStrike.Battlefield
             Width = (int)size;
             tiles = new Tile[Width * Height];
             Buildings = buildings.AsReadOnly();
+            Bridges = bridges.AsReadOnly();
+        }
+
+        public void AddBridge(BattlefieldBridge bridge)
+        {
+            if (bridge == null) throw new ArgumentNullException(nameof(bridge));
+            var deck = new HashSet<Hex>();
+            foreach (var hex in bridge.Footprint)
+                if (!Contains(hex) || !deck.Add(hex) || bridgesByHex.ContainsKey(hex) || BuildingAt(hex) != null ||
+                    this[hex].SurfaceElevation >= bridge.DeckLevel)
+                    throw new ArgumentException("A bridge needs distinct hexes above unoccupied terrain or water surfaces.", nameof(bridge));
+            foreach (var access in bridge.Accesses)
+            {
+                if (!deck.Contains(access.Deck) || !Contains(access.Approach) || deck.Contains(access.Approach) ||
+                    access.Deck.Distance(access.Approach) != 1 ||
+                    (access.Roof ? BuildingAt(access.Approach) is not { Collapsed: false } :
+                        BridgeAt(access.Approach) != null || BuildingAt(access.Approach) != null))
+                    throw new ArgumentException("Each bridge entrance must connect to an adjacent ground or rooftop hex.", nameof(bridge));
+            }
+            var reached = new HashSet<Hex>();
+            var queue = new Queue<Hex>();
+            queue.Enqueue(bridge.Footprint[0]);
+            reached.Add(bridge.Footprint[0]);
+            while (queue.TryDequeue(out var hex))
+                for (int side = 0; side < 6; side++)
+                {
+                    var neighbor = hex.Neighbor((HexDirection)side);
+                    if (deck.Contains(neighbor) && reached.Add(neighbor)) queue.Enqueue(neighbor);
+                }
+            if (reached.Count != deck.Count) throw new ArgumentException("The bridge footprint must be connected.", nameof(bridge));
+            foreach (var point in deck) bridgesByHex.Add(point, bridge);
+            foreach (var access in bridge.Accesses)
+                if (access.Roof) rooftopConnections[access.Approach] = bridge;
+            bridges.Add(bridge);
         }
 
         public void AddBuilding(BattlefieldBuilding building)
@@ -63,7 +110,7 @@ namespace AlphaStrike.Battlefield
                 throw new ArgumentException("Author walls in individual two-inch breach segments.", nameof(building));
             var unique = new HashSet<Hex>();
             foreach (var point in building.Footprint)
-                if (!Contains(point) || buildingsByHex.ContainsKey(point) || !unique.Add(point) ||
+                if (!Contains(point) || buildingsByHex.ContainsKey(point) || bridgesByHex.ContainsKey(point) || !unique.Add(point) ||
                     this[point].TerrainId == "water" || this[point].BuildingHeight > 0)
                     throw new ArgumentException("Building footprint must contain distinct, unoccupied dry hexes.", nameof(building));
             buildings.Add(building);
@@ -97,6 +144,22 @@ namespace AlphaStrike.Battlefield
             for (int row = 0; row < map.Height; row++)
             for (int column = 0; column < map.Width; column++)
                 map.tiles[row * map.Width + column] = tileAt(Hex.FromOffset(column, row));
+            for (int row = 0; row < map.Height; row++)
+            for (int column = 0; column < map.Width; column++)
+            {
+                var hex = Hex.FromOffset(column, row);
+                var tile = map.tiles[row * map.Width + column];
+                if (tile.TerrainId != "water") continue;
+                for (int side = 0; side < 3; side++)
+                {
+                    var adjacent = hex.Neighbor((HexDirection)side);
+                    if (!map.Contains(adjacent)) continue;
+                    var (nextColumn, nextRow) = adjacent.ToOffset();
+                    var neighbor = map.tiles[nextRow * map.Width + nextColumn];
+                    if (neighbor.TerrainId == "water" && neighbor.WaterSurface != tile.WaterSurface)
+                        throw new ArgumentException("Connected water hexes must share one surface elevation.", nameof(tileAt));
+                }
+            }
             return map;
         }
 

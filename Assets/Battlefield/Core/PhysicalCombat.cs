@@ -56,7 +56,7 @@ namespace AlphaStrike.Battlefield
     {
         internal static bool TryPreview(BattlefieldMap map, UnitState attacker, UnitState target,
             PhysicalAttackIntent kind, Hex from, HexDirection facing, int cost, out PhysicalAttackPreview preview,
-            bool swordsmanCritical = false)
+            bool swordsmanCritical = false, int? approachLevel = null)
         {
             preview = default;
             var profile = attacker?.Definition.Profile;
@@ -73,12 +73,12 @@ namespace AlphaStrike.Battlefield
             var structure = map.BuildingAt(target.Position);
             if (target.BuildingPosition == BuildingPosition.Interior && targetProfile.IsInfantry && structure is { Collapsed: false } &&
                 !(profile.IsInfantry && attacker.BuildingPosition == BuildingPosition.Interior && map.BuildingAt(from) == structure)) return false;
-            int height = Math.Abs((from.Equals(attacker.Position) ? attacker.LevelOn(map[from]) : GroundMovement.Level(map[from], profile)) -
+            int height = Math.Abs((approachLevel ?? (from.Equals(attacker.Position) ? attacker.LevelOn(map[from]) : GroundMovement.Level(map[from], profile))) -
                 target.LevelOn(map[target.Position]));
             // Use the hex contact limit for all supported physical attacks.
             if (height > 1) return false;
             var sight = CombatGeometry.Trace(map, from, target.Position, attackerProfile: profile, targetProfile: targetProfile,
-                attackerAltitude: from.Equals(attacker.Position) ? CombatGeometry.SightAltitude(map, attacker) : null,
+                attackerAltitude: approachLevel ?? (from.Equals(attacker.Position) ? CombatGeometry.SightAltitude(map, attacker) : null),
                 targetAltitude: CombatGeometry.SightAltitude(map, target));
             if (sight.BlockedBy != null) return false;
 
@@ -129,7 +129,8 @@ namespace AlphaStrike.Battlefield
             preview = new PhysicalAttackPreview(kind, from, facing, cost, profile.Skill, attackerModifier, targetModifier,
                 sight.Woods ? 1 : 0, sight.Cover ? 1 : 0, sight.Underwater ? 1 : 0, damage,
                 defendedSelfHit, defendedSelfMiss,
-                target.Airborne ? 0 : WaterState(map[target.Position], targetProfile), WaterState(map[from], profile),
+                target.Airborne || target.OnBridgeDeck ? 0 : WaterState(map[target.Position], targetProfile),
+                attacker.OnBridgeDeck && from.Equals(attacker.Position) ? 0 : WaterState(map[from], profile),
                 shortDamage.Minimal, heat, minimum, swordsmanCritical, swordsman, pilotDamage,
                 sight.Smoke + environmental.Total,
                 new PhysicalAttackFactors((movement, profile.FireControlPenalty, specialTn, infantryTn, industrialTn, specialist, mechanized, dodge),

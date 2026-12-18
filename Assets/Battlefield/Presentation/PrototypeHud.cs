@@ -208,6 +208,7 @@ namespace AlphaStrike.Battlefield
             LayoutBsp();
             LayoutEnvironment();
             LayoutUrban();
+            LayoutBridgeMovement();
             LayoutShot();
             if (open != Drawer.None) DrawDrawer(keepLogScroll: true);
         }
@@ -1011,7 +1012,12 @@ namespace AlphaStrike.Battlefield
                         drawerCursor += touch + 4;
                     }
                     Paragraph("Test maps");
-                    if (showUrban != null)
+                    if (showRiver != null)
+            {
+                AddButton("River crossing scenario", "River crossing scenario", () => { showRiver(); SetDrawer(Drawer.None); });
+                AddButton("Urban overpass scenario", "Urban overpass scenario", () => { showOverpass(); SetDrawer(Drawer.None); });
+            }
+            if (showUrban != null)
                     {
                         AddButton("Urban combat scenario", "Urban combat scenario", () => { showUrban(); SetDrawer(Drawer.None); });
                         drawerCursor += touch + 4;

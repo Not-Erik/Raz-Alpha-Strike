@@ -10,8 +10,8 @@ namespace AlphaStrike.Battlefield
         public static int Level(Tile tile, UnitProfile profile) =>
             tile.TerrainId == "water" && (profile?.Motive == GroundMotive.Hover || profile?.IsVtol == true) ? tile.WaterSurface : tile.Elevation;
 
-        internal static int WaterDepth(Tile tile, UnitProfile profile) => tile.TerrainId == "water"
-            ? (int)Math.Clamp((long)tile.WaterSurface - Level(tile, profile), 0, int.MaxValue) : 0;
+        internal static int WaterDepth(Tile tile, UnitProfile profile) =>
+            profile?.Motive is GroundMotive.Hover or GroundMotive.Vtol ? 0 : tile.WaterDepth;
 
         internal static bool CanOccupy(Tile tile, UnitProfile profile)
         {
@@ -40,6 +40,7 @@ namespace AlphaStrike.Battlefield
             int rate = to.TerrainId switch
             {
                 "clear" => profile?.Kind == UnitKind.SupportVehicle && profile.Motive == GroundMotive.Wheeled && !profile.HasAbility("ORO") ? 2 : 1,
+                "paved" => 1,
                 "woods" when profile?.IsInfantry == true => 1,
                 "woods" or "rough" => 2,
                 "ice" => profile?.Motive == GroundMotive.Hover ? 1 : 2,

@@ -64,6 +64,12 @@ namespace AlphaStrike.Battlefield
         private void Offer(FlightStep to, FlightStep from, int cost)
         {
             if (!map.Contains(to.Hex) || to.Altitude <= Clearance(map[to.Hex]) || routes.ContainsKey(to)) return;
+            if (map.LiveBridgeAt(to.Hex) is { } bridge)
+            {
+                if (to.Altitude.Value == bridge.DeckLevel || !bridge.HasClearance(to.Altitude.Value, unit.Definition.Profile.Height)) return;
+                int fromLevel = from.Altitude ?? Surface(map[from.Hex]);
+                if (from.Hex.Equals(to.Hex) && (fromLevel < bridge.DeckLevel) != (to.Altitude.Value < bridge.DeckLevel)) return;
+            }
             if (roster.TryGet(to.Hex, out var other) && other.Team != unit.Team &&
                 other.LevelOn(map[to.Hex]) == to.Altitude) return;
             routes.Add(to, (cost, from));
@@ -81,7 +87,10 @@ namespace AlphaStrike.Battlefield
                 // Descent to the base is the deliberate landing attempt, including
                 // the prohibited woods/water case. A rooftop is outside this adapter.
                 if (tile.BuildingHeight > 0) return false;
-                airEnd = new FlightStep(destination.Hex, checked((int)Clearance(tile) + 1));
+                int level = checked((int)Clearance(tile) + 1);
+                if (map.LiveBridgeAt(destination.Hex) is { } bridge &&
+                    (level >= bridge.DeckLevel || !bridge.HasClearance(level, unit.Definition.Profile.Height))) return false;
+                airEnd = new FlightStep(destination.Hex, level);
                 cost = 2 * (airEnd.Altitude.Value - Surface(tile));
             }
             if (!routes.TryGetValue(airEnd, out var route) || route.Cost > budget - cost) return false;

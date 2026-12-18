@@ -1,0 +1,156 @@
+﻿using System.Collections.Generic;
+using UnityEngine;
+
+namespace AlphaStrike.Battlefield
+{
+    public sealed partial class BattlefieldView
+    {
+        private Mesh waterPlane;
+        private readonly Material[] waterSurfaces = new Material[12];
+        private readonly HashSet<Collider> waterColliders = new();
+        private readonly Dictionary<Hex, MeshRenderer> bridgeVolumes = new();
+        private readonly HashSet<Collider> bridgeColliders = new();
+        private Material bridgeMaterial;
+
+        private void ConfigureBridges() => hud.ConfigureBridges(
+            () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.RiverBridges),
+            () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.UrbanOverpass),
+            preference =>
+            {
+                if (movement.Active && !animation.Busy) movement.SetBridgePreference(preference);
+            });
+
+        private BattlefieldMap BridgeFixture()
+        {
+            var conditions = new BattlefieldEnvironment(nextEnvironmentEnabled);
+            var field = BattlefieldMap.Create(MapSize.Standard, hex =>
+            {
+                var (column, row) = hex.ToOffset();
+                if (column is not (12 or 13 or 14)) return new Tile("clear", 0);
+                int depth = row switch { 2 => 0, 4 => 3, 5 => 11, 6 => 14, 7 => 16, _ => 1 };
+                return new Tile("water", -depth, waterSurface: 0);
+            }, conditions);
+            Hex At(int column, int row) => Hex.FromOffset(column, row);
+            field.AddBridge(new BattlefieldBridge("River crossing", 8, 1,
+                new[] { At(12, 8), At(13, 8), At(14, 8) },
+                new BridgeAccess(At(12, 8), At(11, 8)), new BridgeAccess(At(14, 8), At(15, 8))));
+            field.AddBridge(new BattlefieldBridge("Deep channel span", 5, 1,
+                new[] { At(12, 6), At(13, 6), At(14, 6) },
+                new BridgeAccess(At(12, 6), At(11, 6)), new BridgeAccess(At(14, 6), At(15, 6))));
+            return field;
+        }
+
+        private void AddUrbanBridges(BattlefieldMap field)
+        {
+            Hex At(int column, int row) => Hex.FromOffset(column, row);
+            field.AddBridge(new BattlefieldBridge("Urban overpass", 5, 2,
+                new[] { At(7, 6), At(8, 6), At(9, 6) },
+                new BridgeAccess(At(7, 6), At(6, 6)), new BridgeAccess(At(9, 6), At(10, 6))));
+            field.AddBridge(new BattlefieldBridge("Building skybridge", 6, 4,
+                new[] { At(10, 9), At(11, 9) },
+                new BridgeAccess(At(10, 9), At(9, 9), roof: true), new BridgeAccess(At(11, 9), At(12, 10), roof: true)));
+        }
+
+        internal static Color32 DepthColor(int inches)
+        {
+            float fraction = Mathf.Clamp01(inches / 11f);
+            return new Color32((byte)Mathf.RoundToInt(Mathf.Lerp(0x82, 0x16, fraction)),
+                (byte)Mathf.RoundToInt(Mathf.Lerp(0xC6, 0x2F, fraction)),
+                (byte)Mathf.RoundToInt(Mathf.Lerp(0xE5, 0x80, fraction)), 255);
+        }
+
+        private void CreateWater(Hex hex, Tile tile)
+        {
+            waterPlane ??= HexGeometry.CreateMesh(surfaceOnly: true);
+            int depth = Mathf.Min(tile.WaterDepth, 11);
+            if (waterSurfaces[depth] == null)
+            {
+                waterSurfaces[depth] = new Material(Resources.Load<Shader>("WaterSurface"));
+                waterSurfaces[depth].SetColor("_WaterColor", DepthColor(depth));
+                waterSurfaces[depth].SetTexture("_Border", border);
+            }
+            var surface = new GameObject($"Water surface {hex.ToOffset()}", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
+            surface.layer = TerrainLayer;
+            surface.transform.SetParent(terrainRoot.transform, false);
+            var (x, z) = hex.ToPlane();
+            surface.transform.localPosition = new Vector3((float)x, tile.WaterSurface * ElevationStep, (float)z);
+            surface.GetComponent<MeshFilter>().sharedMesh = waterPlane;
+            var collider = surface.GetComponent<MeshCollider>();
+            collider.sharedMesh = waterPlane;
+            waterColliders.Add(collider);
+            var renderer = surface.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = waterSurfaces[depth];
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            bounds.Encapsulate(renderer.bounds);
+        }
+
+        private void CreateBridgeVolumes()
+        {
+            bridgeVolumes.Clear();
+            bridgeColliders.Clear();
+            if (map.Bridges.Count == 0) return;
+            bridgeMaterial ??= CreateMaterial(new Color32(103, 113, 124, 255));
+            foreach (var bridge in map.Bridges)
+            foreach (var hex in bridge.Footprint)
+            {
+                var deck = new GameObject($"{bridge.Name} {hex.ToOffset()}", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
+                deck.layer = TerrainLayer;
+                deck.transform.SetParent(terrainRoot.transform, false);
+                var (x, z) = hex.ToPlane();
+                deck.transform.localPosition = new Vector3((float)x, bridge.DeckLevel * ElevationStep, (float)z);
+                deck.transform.localScale = new Vector3(1, 0.22f * ElevationStep, 1);
+                deck.GetComponent<MeshFilter>().sharedMesh = mesh;
+                var collider = deck.GetComponent<MeshCollider>();
+                collider.sharedMesh = mesh;
+                bridgeColliders.Add(collider);
+                var renderer = deck.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = bridgeMaterial;
+                bridgeVolumes.Add(hex, renderer);
+                bounds.Encapsulate(renderer.bounds);
+            }
+        }
+
+        private void OnBridgeChanged(BattlefieldBridge bridge)
+        {
+            foreach (var hex in bridge.Footprint)
+                if (bridgeVolumes.TryGetValue(hex, out var renderer))
+                {
+                    if (bridge.Collapsed)
+                    {
+                        if (selectedRenderer == renderer) SelectTerrain(hex, null);
+                        renderer.gameObject.SetActive(false);
+                    }
+                    else
+                    {
+                        urbanTint ??= new MaterialPropertyBlock();
+                        renderer.GetPropertyBlock(urbanTint);
+                        urbanTint.SetColor("_BaseColor", Color.Lerp(new Color32(52, 57, 63, 255),
+                            new Color32(103, 113, 124, 255), (float)bridge.Cf / bridge.MaxCf));
+                        renderer.SetPropertyBlock(urbanTint);
+                    }
+                }
+            if (bridge.Collapsed)
+                foreach (var piece in units.Visuals)
+                    if (!piece.State.OnBridgeDeck && !piece.State.Airborne && piece.State.Carrier == null &&
+                        map.BridgeAt(piece.State.Position) == bridge)
+                        piece.transform.localPosition = MovementOverlay.Position(map, piece.State.Position, ElevationStep, piece.State.Definition.Profile);
+            Physics.SyncTransforms();
+            hud.Inspect(Describe(previousHover), Describe(selected));
+        }
+
+        private string DescribeBridge(Hex hex)
+        {
+            var bridge = map.BridgeAt(hex);
+            if (bridge == null) return "";
+            if (bridge.Collapsed) return $" · {bridge.Name} collapsed, CF 0/{bridge.MaxCf}";
+            return $" · {bridge.Name}, deck {bridge.DeckLevel}, CF {bridge.Cf}/{bridge.MaxCf}, size limit {bridge.MaximumSize}";
+        }
+
+        private void DisposeBridgeMaterials()
+        {
+            foreach (var material in waterSurfaces) Destroy(material);
+            Destroy(waterPlane);
+            Destroy(bridgeMaterial);
+        }
+    }
+}

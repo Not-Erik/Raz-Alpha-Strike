@@ -19,11 +19,12 @@ namespace AlphaStrike.Battlefield
                 if (movement.Active && !animation.Busy) movement.SetBuildingLevel(level);
             });
 
-        private BattlefieldMap UrbanFixture(bool fire)
+        private BattlefieldMap UrbanFixture(bool fire, bool overpass = false)
         {
             var conditions = new BattlefieldEnvironment(nextEnvironmentEnabled,
                 wind: fire ? 1 : 0, windDirection: fire ? HexDirection.SouthEast : null, fireRules: fire && nextFireEnabled);
-            var battlefield = BattlefieldMap.Create(MapSize.Standard, _ => new Tile("clear", 0), conditions);
+            var battlefield = BattlefieldMap.Create(MapSize.Standard, hex =>
+                new Tile("clear", overpass && hex.ToOffset() is (6, 6) or (10, 6) ? 1 : 0), conditions);
             void Building(string name, BuildingKind kind, int height, Hex[] cells, int? cf = null, bool wall = false)
                 => battlefield.AddBuilding(new BattlefieldBuilding(name, kind, height, cells, cf, wall));
             Hex At(int x, int y) => Hex.FromOffset(x, y);
@@ -33,6 +34,7 @@ namespace AlphaStrike.Battlefield
             Building("Barricade", BuildingKind.Medium, 1, new[] { At(8, 10) }, wall: true);
             Building("Command post", BuildingKind.Hardened, 4, new[] { At(12, 10), At(12, 11) });
             Building("Bunker", BuildingKind.HeavyCastle, 4, new[] { At(16, 12), At(16, 13) });
+            if (overpass) AddUrbanBridges(battlefield);
             if (conditions.FireRules) conditions.AddZone(At(7, 9), EnvironmentalHex.Fire);
             return battlefield;
         }
@@ -150,6 +152,9 @@ namespace AlphaStrike.Battlefield
             foreach (var building in map.Buildings)
             foreach (var hex in building.Footprint)
                 if (units.Turn.PreviewBuildingMelee(attacker, hex, out _)) return hex;
+            foreach (var bridge in map.Bridges)
+            foreach (var hex in bridge.Footprint)
+                if (units.Turn.PreviewBuildingMelee(attacker, hex, out _)) return hex;
             return null;
         }
 
@@ -160,10 +165,12 @@ namespace AlphaStrike.Battlefield
             ClearShot(keepTargetCamera: true);
             physicalSelected = melee;
             shotBuilding = hex;
-            var building = map.BuildingAt(hex);
+            var building = map.StructureAt(hex);
             string name = building != null ? $"{building.Name} · CF {building.Cf}/{building.MaxCf}" : "Building";
-            if (changed) FocusTarget(transform.TransformPoint(MovementOverlay.Position(map, hex, ElevationStep) +
-                Vector3.up * (map[hex].BuildingHeight * ElevationStep * 0.5f)));
+            var focusPoint = MovementOverlay.Position(map, hex, ElevationStep);
+            focusPoint.y = map.LiveBridgeAt(hex) is { } bridge ? bridge.DeckLevel * ElevationStep :
+                focusPoint.y + map[hex].BuildingHeight * ElevationStep * 0.5f;
+            if (changed) FocusTarget(transform.TransformPoint(focusPoint));
             if (melee)
             {
                 shotLegal = units.Turn.PreviewBuildingMelee(units.Selected.State, hex, out var preview);

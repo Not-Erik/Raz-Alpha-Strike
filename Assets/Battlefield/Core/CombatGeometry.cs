@@ -459,7 +459,7 @@ namespace AlphaStrike.Battlefield
 
         public static AttackPreview PreviewBuilding(BattlefieldMap map, UnitState attacker, Hex target)
         {
-            if (!map.Contains(target) || map[target].BuildingHeight == 0)
+            if (!map.Contains(target) || !map.HasStructureAt(target))
                 return AttackPreview.Unavailable("Select a building.");
             return Evaluate(map, attacker, target, null, true);
         }
@@ -486,7 +486,7 @@ namespace AlphaStrike.Battlefield
             if (unit?.BuildingPosition == BuildingPosition.Interior && targetStructure is { Collapsed: false } &&
                 targetProfile.IsInfantry && !(sharedInterior && profile.IsInfantry))
                 return AttackPreview.Unavailable("Attack the building to hit its infantry occupants.");
-            if (mode == WeaponMode.Torpedo && (map[attacker.Position].TerrainId != "water" || map[target].TerrainId != "water" ||
+            if (mode == WeaponMode.Torpedo && (attacker.OnBridgeDeck || unit.OnBridgeDeck || map[attacker.Position].TerrainId != "water" || map[target].TerrainId != "water" ||
                 attacker.Airborne || unit.Airborne))
                 return AttackPreview.Unavailable("Torpedoes require a water launch and target hex.");
             var ammunition = AlternateAmmunition.Type(mode);
@@ -518,7 +518,7 @@ namespace AlphaStrike.Battlefield
                     Trace(map, spotter.Position, target, attackerProfile: spotter.Definition.Profile, targetProfile: targetProfile,
                         attackerAltitude: SightAltitude(map, spotter), targetAltitude: SightAltitude(map, unit));
             }
-            int depth = building || unit.Airborne ? 0 : GroundMovement.WaterDepth(map[target], targetProfile);
+            int depth = building ? 0 : unit.WaterDepthOn(map[target]);
             bool submerged = depth > 0 && depth >= targetProfile.Height;
             bool torpedo = mode == WeaponMode.Torpedo;
             bool underwater = sight.Underwater && !torpedo;
@@ -689,24 +689,28 @@ namespace AlphaStrike.Battlefield
                 unit.JumpTmm + 1 + unit.Definition.Profile.JumpTmmAdjustment : unit.GroundTmm;
 
         internal static int? SightAltitude(BattlefieldMap map, UnitState unit) => unit == null ? null :
-            unit.Altitude ?? (unit.BuildingFloor > 0 ? unit.LevelOn(map[unit.Position]) : (int?)null);
+            unit.Altitude ?? unit.BridgeDeckLevel ?? (unit.BuildingFloor > 0 ? unit.LevelOn(map[unit.Position]) : (int?)null);
 
         internal static bool CanJump(BattlefieldMap map, Hex from, Hex to, int jumpMove, UnitProfile profile = null,
-            bool roof = false, int originLevel = 0)
+            bool roof = false, int originLevel = 0, int? bridgeDeck = null)
         {
             Tile landing = map[to];
+            if (map.LiveBridgeAt(from) is { } overhead && map[from].Elevation + originLevel < overhead.DeckLevel)
+                return false;
             long ceiling = (long)map[from].Elevation + originLevel + jumpMove / 2;
+            if (bridgeDeck.HasValue) landing = new Tile("paved", bridgeDeck.Value);
             if (roof)
             {
                 if (landing.Wall && landing.Elevation + landing.BuildingHeight * 2L > ceiling && profile?.IsInfantry != true) return false;
                 landing = GroundMovement.RoofSurface(landing);
             }
             if (landing.BuildingHeight > 0 || landing.Elevation > ceiling || !GroundMovement.CanOccupy(landing, profile) ||
-                landing.TerrainId is not ("clear" or "rough" or "woods" or "water" or "rubble" or "ultra-rubble" or "ice")) return false;
+                landing.TerrainId is not ("clear" or "rough" or "woods" or "water" or "rubble" or "ultra-rubble" or "ice" or "paved")) return false;
             var (x, z) = from.ToPlane();
             var (tx, tz) = to.ToPlane();
             foreach (var cell in Candidates(map, from, to))
-                if (Top(map[cell]) > ceiling && Clip(cell, x, z, tx - x, tz - z, out _, out _, out _)) return false;
+                if (Math.Max(Top(map[cell]), map.LiveBridgeAt(cell)?.DeckLevel ?? int.MinValue) > ceiling &&
+                    Clip(cell, x, z, tx - x, tz - z, out _, out _, out _)) return false;
             return true;
         }
 
@@ -721,6 +725,7 @@ namespace AlphaStrike.Battlefield
             int targetLevel = targetAltitude ?? GroundMovement.Level(b, targetProfile);
             long aEye = (long)(attackerAltitude ?? GroundMovement.Level(a, attackerProfile)) + (attackerProfile?.Height ?? 2);
             long bEye = (long)targetLevel + (targetPoint ? 1 : targetBuilding ? b.BuildingHeight : targetProfile?.Height ?? 2);
+            if (targetBuilding && map.LiveBridgeAt(to) is { } bridge) bEye = bridge.DeckLevel + 1L;
             if (torpedo)
             {
                 aEye = Math.Min(aEye, a.WaterSurface);

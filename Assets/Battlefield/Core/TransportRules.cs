@@ -74,16 +74,20 @@ namespace AlphaStrike.Battlefield
             };
         }
 
-        internal static bool Contact(BattlefieldMap map, UnitState carrier, UnitState passenger, Hex passengerHex, int passengerFloor = 0)
+        internal static bool Contact(BattlefieldMap map, UnitState carrier, UnitState passenger, Hex passengerHex, int passengerFloor = 0, int? passengerDeck = null)
         {
             if (!map.Contains(passengerHex) || carrier.Position.Distance(passengerHex) != 1) return false;
             var passengerTile = map[passengerHex];
             var carrierTile = map[carrier.Position];
             var profile = passenger.Definition.Profile;
-            bool occupiable = GroundMovement.CanOccupy(passengerTile, profile) ||
+            int passengerLevel = passengerDeck ?? (GroundMovement.Level(passengerTile, profile) + passengerFloor);
+            bool occupiable = passengerDeck.HasValue || GroundMovement.CanOccupy(passengerTile, profile) ||
                 passengerTile.Wall && passengerFloor > 0 && passengerFloor == passengerTile.BuildingHeight;
-            return occupiable && Math.Abs((long)GroundMovement.Level(passengerTile, profile) + passengerFloor -
-                GroundMovement.Level(carrierTile, carrier.Definition.Profile) - carrier.BuildingFloor) <= 1;
+            return occupiable && (map.LiveBridgeAt(passengerHex) is not { } bridge ||
+                (passengerDeck.HasValue ? (profile?.Size ?? 1) <= bridge.MaximumSize :
+                    bridge.HasClearance(passengerLevel, profile?.Height ?? 2))) &&
+                Math.Abs((long)passengerLevel - (carrier.BridgeDeckLevel ??
+                    (GroundMovement.Level(carrierTile, carrier.Definition.Profile) + carrier.BuildingFloor))) <= 1;
         }
 
         internal static Hex? EmergencyExit(UnitRoster roster, UnitState carrier, UnitState passenger)

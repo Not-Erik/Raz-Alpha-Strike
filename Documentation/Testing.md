@@ -61,3 +61,9 @@ Use 1920×1080 and 80% HUD scale. The fixture actions below use prototype profil
 | HUD and controls | At 1080p/80%, inspect both unit-stat rows, effective modifiers, top-center confirmation, expanded log, contextual transport and electronic icons, and AoE/ECM overlays. Check Escape, right-click undo, mouse-wheel log scrolling and camera isolation. |
 
 Run both complete project suites through Pipeline. Build StandaloneWindows64 to D:/UnityDev/AlphaStrike-Artifacts/Phase2E7/AlphaStrike.exe.
+
+## Phase 2F.5 bridge and water acceptance
+
+- **River crossing scenario** — Inspect the water at column 12, rows 2, 4, 5 and 7 (0″, 3″, 11″ and 16″). Check the common surface, color progression and the color clamp at 11″. Select the Atlas at (11, 8), choose Deck and cross using the deck on row 8. Compare with Below and inspect the deep channel span on row 6.
+- **Urban overpass scenario** — Use the entrances at (6, 6) and (10, 6) for the deck. Approach the overpass from the side with Below to compare the lower route. Use the Foundry and Command post rooftops for the skybridge. Confirm that the deck does not block a shot across it, then target the structure and verify shared CF, collapse and the detailed log.
+- Run the complete Edit and Play Mode suites through Pipeline. Build Windows x64 to `D:/UnityDev/AlphaStrike-Artifacts/Phase2F5/AlphaStrike.exe`.

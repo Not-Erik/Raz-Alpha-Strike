@@ -24,7 +24,7 @@ namespace AlphaStrike.Battlefield
 
         internal void Start(UnitPiece unit, IReadOnlyList<Hex> path, BattlefieldMap map,
             float step, MovementMode mode, HexDirection? arrivalFacing = null, IReadOnlyList<FlightStep> flight = null,
-            int initialFloor = 0)
+            int initialFloor = 0, IReadOnlyList<FlightStep> surfaceRoute = null, int? destinationFloor = null)
         {
             piece = unit;
             this.mode = mode;
@@ -32,7 +32,14 @@ namespace AlphaStrike.Battlefield
             points = new Vector3[path.Count];
             for (int i = 0; i < path.Count; i++) points[i] = MovementOverlay.Position(map, path[i], step, piece.State.Definition.Profile);
             points[0].y += initialFloor * step;
-            if (points.Length > 1) points[^1].y += piece.State.BuildingFloor * step;
+            if (points.Length > 1) points[^1].y += (destinationFloor ?? piece.State.BuildingFloor) * step;
+            if (surfaceRoute != null && surfaceRoute.Count == path.Count)
+            {
+                for (int i = 0; i < points.Length; i++)
+                    if (surfaceRoute[i].Altitude is { } level) points[i].y = level * step;
+                if (map.BridgeAt(path[^1])?.Collapsed == true)
+                    points[^1] = MovementOverlay.Position(map, path[^1], step, unit.State.Definition.Profile);
+            }
             startFacing = unit.transform.localRotation;
             flightBases = null;
             if (flight != null)

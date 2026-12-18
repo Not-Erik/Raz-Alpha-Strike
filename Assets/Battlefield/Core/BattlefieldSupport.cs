@@ -229,7 +229,7 @@ namespace AlphaStrike.Battlefield
 
         private bool SupportTargetEligible(UnitState target) => target?.Definition.Profile is { } profile &&
             roster.Owns(target) && !target.IsDestroyed && target.Carrier == null &&
-            (target.Airborne || GroundMovement.WaterDepth(roster.Map[target.Position], profile) < profile.Height);
+            (target.WaterDepthOn(roster.Map[target.Position]) < profile.Height);
 
         private bool HasBspAttack(Team side)
         {
@@ -375,12 +375,14 @@ namespace AlphaStrike.Battlefield
             if (supportMinefields.Count == 0 || plan.CommittedMode == MovementMode.Standstill) return;
             if (plan.Mode == MovementMode.Jump || plan.IsFlight)
             {
-                if (!plan.IsFlight || plan.FlightDestination?.Altitude == null)
+                if ((!plan.IsFlight || plan.FlightDestination?.Altitude == null) && !plan.DestinationBridgeLevel.HasValue)
                     CheckSupportMine(plan.Unit, plan.Destination, entryFrom: null);
                 return;
             }
             for (int i = 1; i < plan.LockedPath.Count; i++)
-                CheckSupportMine(plan.Unit, plan.LockedPath[i], plan.LockedPath[i - 1]);
+                if (!plan.HasBridgeRouting || !plan.LockedBridge[i].Altitude.HasValue)
+                    CheckSupportMine(plan.Unit, plan.LockedPath[i], plan.HasBridgeRouting && plan.LockedBridge[i - 1].Altitude.HasValue
+                        ? null : plan.LockedPath[i - 1]);
         }
 
         private void CheckSupportMine(UnitState unit, Hex point, Hex? entryFrom)

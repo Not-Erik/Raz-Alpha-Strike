@@ -49,6 +49,8 @@ namespace AlphaStrike.Battlefield
                     var hex = Hex.FromOffset(col, row);
                     var center = Position(map, hex, elevationStep,
                         plan.IsFlight ? null : plan.Unit.Definition.Profile) + Vector3.up * (0.012f + plan.PreviewBuildingLevel(hex) * elevationStep);
+                    if (plan.PreviewBridgeElevation(hex) is { } deck) center.y = deck * elevationStep + 0.012f;
+                    else if (map[hex].TerrainId == "water") center.y = map[hex].WaterSurface * elevationStep + 0.012f;
                     if (plan.IsReachable(hex)) HexTile(center);
                     else if (plan.IsFlight && plan.IsUnsafeFlightLanding(hex) && plan.CanPreviewFlight(hex))
                         Outline(center, new Color32(240, 128, 128, 255));
@@ -56,15 +58,18 @@ namespace AlphaStrike.Battlefield
             Upload(reach);
             if (plan.IsFlight) DrawFlight(locked, map, plan.LockedFlight, elevationStep, plan.Unit.Definition.Profile, false);
             else DrawRoute(locked, map, plan.LockedPath, elevationStep, false, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0,
-                plan.Unit.Definition.Profile, plan.StartingBuildingLevel, plan.DestinationBuildingLevel);
+                plan.Unit.Definition.Profile, plan.StartingBuildingLevel, plan.DestinationBuildingLevel,
+                plan.HasBridgeRouting ? plan.LockedBridge : null);
         }
 
-        internal void DrawContact(BattlefieldMap map, IReadOnlyList<Hex> destinations, float step, UnitProfile profile)
+        internal void DrawContact(BattlefieldMap map, IReadOnlyList<Hex> destinations, float step, UnitProfile profile, MovementPlan plan = null)
         {
             Reset();
             foreach (var hex in destinations)
             {
                 var center = Position(map, hex, step, profile) + Vector3.up * 0.016f;
+                if (plan?.PreviewBridgeElevation(hex) is { } deck) center.y = deck * step + 0.016f;
+                else if (map[hex].TerrainId == "water") center.y = map[hex].WaterSurface * step + 0.016f;
                 Outline(center, new Color32(255, 210, 83, 255));
             }
             Upload(reach);
@@ -213,8 +218,8 @@ namespace AlphaStrike.Battlefield
         }
 
         internal void DrawPreview(BattlefieldMap map, IReadOnlyList<Hex> path, float elevationStep, int jumpMove, UnitProfile profile,
-            int initialFloor = 0, int destinationFloor = 0) =>
-            DrawRoute(preview, map, path, elevationStep, true, jumpMove, profile, initialFloor, destinationFloor);
+            int initialFloor = 0, int destinationFloor = 0, IReadOnlyList<FlightStep> elevated = null) =>
+            DrawRoute(preview, map, path, elevationStep, true, jumpMove, profile, initialFloor, destinationFloor, elevated);
 
         internal void Clear()
         {
@@ -272,7 +277,7 @@ namespace AlphaStrike.Battlefield
                 center + new Vector3(x1, 0, z1), center + new Vector3(x0, 0, z1));
 
         private void DrawRoute(Mesh mesh, BattlefieldMap map, IReadOnlyList<Hex> path, float elevationStep, bool dashed, int jumpMove, UnitProfile profile,
-            int initialFloor, int destinationFloor)
+            int initialFloor, int destinationFloor, IReadOnlyList<FlightStep> elevated = null)
         {
             Reset();
             for (int i = 1; i < path.Count; i++)
@@ -281,6 +286,11 @@ namespace AlphaStrike.Battlefield
                 var b = Position(map, path[i], elevationStep, profile) + Vector3.up * 0.028f;
                 if (i == 1) a.y += initialFloor * elevationStep;
                 if (i == path.Count - 1) b.y += destinationFloor * elevationStep;
+                if (elevated != null && elevated.Count == path.Count)
+                {
+                    if (elevated[i - 1].Altitude is { } fromDeck) a.y = fromDeck * elevationStep + 0.028f;
+                    if (elevated[i].Altitude is { } toDeck) b.y = toDeck * elevationStep + 0.028f;
+                }
                 var flat = new Vector3(b.x - a.x, 0, b.z - a.z);
                 var wing = new Vector3(-flat.z, 0, flat.x).normalized * 0.055f;
                 if (flat.sqrMagnitude < 0.001f) wing = Vector3.right * 0.055f;

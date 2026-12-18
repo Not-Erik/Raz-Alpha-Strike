@@ -221,3 +221,7 @@ Enabled SPAs and alternate ammunition by default, with independent next-battle t
 - Added replacement-table construction profiles, shared footprints and CF, interiors, rooftop and floor movement, building LOS and wall protection.
 - Added urban attacks, collateral damage, capacity collapse, rubble, artillery/BSP and fire interactions. Detailed history records structural calculations.
 - Added Urban Combat and Urban Fire test scenarios with building and CF inspection.
+
+## 2026-12-18 - Phase 2F.5 bridges and water depth
+
+Added shared-CF elevated spans, ground and rooftop access, below-deck clearance, deck targeting and collapse with fall damage. Added a level water surface independent of bed elevation, the 0–11″ depth palette and physical depth readouts. Added River crossing and Urban overpass scenarios with a deep channel span and a building skybridge. Detailed history records structural damage, overload, fall distance and destruction.

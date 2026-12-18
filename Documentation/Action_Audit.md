@@ -256,3 +256,12 @@ Terrain-Factor conversion, fire jumping across barriers, deliberate terrain targ
 | LOS, cover and attacks | Building elevations affect LOS. Direct building attacks use immobile TN. Infantry and BA inside are hit via attacks on the structure, with the same-building infantry exception. Non-infantry absorption redirects damage to CF. Same-building protection is halved where applicable. Walls absorb qualifying adjacent shots. Covers building melee, artillery and BSP blasts. | pp. 40, 45–49, 68–74; v7.02 pp. 6–7, 13–14 |
 | Collapse and hazards | CF depletion or load overload creates rubble, or ultra-rubble for Castle Brian. Collapse destroys infantry and BA inside; rooftop occupants take normal collapse damage with the rooftop point. Fire consumes two CF per burning structure in End. | pp. 60, 74, 166–167; rooftop owner ruling |
 | Deferred | Armed building profiles, aerospace hangar movement, direct charges and DFA against structures without a defined target size, building-specific objectives, skids and other unimplemented terrain conversion. Full map editing remains in Phase 5. | pp. 72–75 and optional scenario/terrain rules |
+
+## Phase 2F.5 bridge and water additions
+
+| Mechanic | Implemented | Source |
+| --- | --- | --- |
+| Permanent bridge | Shared CF across its footprint. Ground and rooftop access, above/below clearance, structure attacks, area damage and current-CF overload. Each falling deck occupant uses the actual vertical drop or is destroyed in prohibited terrain. | AS:CE pp. 35, 40, 56, 68, 70; v7.02 pp. 6, 13–14; replacement Movement Cost Table |
+| Bridge planning and inspection | Auto, Deck and Below choose the movement layer at the destination. Click the deck during Combat to target the span; the terrain inspector shows deck elevation, CF and size limit. | Digital controls for the existing rules |
+| Water | Common surface across a body of water, independent bed and physical depth, inspector depth in vertical inches. Rendering alone caps color at 11″. | AS:CE pp. 35, 68–70; digital palette |
+| Deferred | BRID construction, optional skidding, VTOL deck landings, naval/submerged movement and bridge-specific fire rules. | AS:CE pp. 64, 83; v7.02 p. 14 |

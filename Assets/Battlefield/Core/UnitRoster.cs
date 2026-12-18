@@ -117,8 +117,11 @@ namespace AlphaStrike.Battlefield
         public bool QualifiesForFlak => Airborne || AirMovementThisTurn is AirMovement.Vtol or AirMovement.WiGe or AirMovement.Thrust;
         public BuildingPosition BuildingPosition { get; internal set; }
         public int BuildingFloor { get; internal set; }
+        public int? BridgeDeckLevel { get; internal set; }
+        public bool OnBridgeDeck => BridgeDeckLevel.HasValue;
         internal bool IsInteriorInfantry => BuildingPosition == BuildingPosition.Interior && Definition.Profile?.IsInfantry == true;
-        public int LevelOn(Tile tile) => Altitude ?? (GroundMovement.Level(tile, Definition.Profile) + BuildingFloor);
+        public int LevelOn(Tile tile) => Altitude ?? BridgeDeckLevel ?? (GroundMovement.Level(tile, Definition.Profile) + BuildingFloor);
+        internal int WaterDepthOn(Tile tile) => OnBridgeDeck || Airborne ? 0 : GroundMovement.WaterDepth(tile, Definition.Profile);
         internal void Crash() { Altitude = null; PermanentGroundMove = 0; JumpTmm = 0; }
         public bool HasActed { get; private set; }
         public UnitReadout Readout { get; private set; }
@@ -362,19 +365,28 @@ namespace AlphaStrike.Battlefield
             map.EnvironmentUnits = allUnits;
         }
 
-        public bool TryPlace(UnitDefinition definition, Team team, Hex position, HexDirection facing, out UnitState unit, UnitReadout? snapshot = null, string pilotName = null, int? overheatOverride = null, (int Armor, int Structure)? durabilityOverride = null, int? altitude = null)
+        public bool TryPlace(UnitDefinition definition, Team team, Hex position, HexDirection facing, out UnitState unit, UnitReadout? snapshot = null, string pilotName = null, int? overheatOverride = null, (int Armor, int Structure)? durabilityOverride = null, int? altitude = null, bool onBridgeDeck = false)
         {
             unit = null;
+            var bridge = map.LiveBridgeAt(position);
+            if (onBridgeDeck && (bridge == null || altitude.HasValue || definition?.Profile?.IsVtol == true ||
+                (definition?.Profile?.Size ?? 1) > bridge.MaximumSize)) return false;
             if (definition?.Profile?.IsVtol == true && map.Contains(position) && altitude == VtolRoutes.Surface(map[position]))
                 altitude = null;
             if (definition == null || !map.Contains(position) || occupancy.ContainsKey(position) ||
                 (definition.Profile != null && !definition.Profile.SupportsGroundBattle) ||
                 (altitude.HasValue ? definition.Profile?.IsVtol != true || altitude.Value <= VtolRoutes.Clearance(map[position]) :
-                    !GroundMovement.CanOccupy(map[position], definition.Profile)) ||
+                    !onBridgeDeck && !GroundMovement.CanOccupy(map[position], definition.Profile)) ||
                 (uint)facing >= 6 || (uint)team >= 2) return false;
+            if (bridge != null && !onBridgeDeck)
+            {
+                int level = altitude ?? GroundMovement.Level(map[position], definition.Profile);
+                if (!bridge.HasClearance(level, definition.Profile?.Height ?? 2)) return false;
+            }
             unit = new UnitState(definition, team, position, facing, snapshot, pilotName, overheatOverride, durabilityOverride,
                 altitude, turn?.PilotAbilitiesEnabled ?? true);
             unit.EnvironmentMap = map;
+            unit.BridgeDeckLevel = onBridgeDeck ? bridge.DeckLevel : null;
             unit.BuildingPosition = !altitude.HasValue && map.BuildingAt(position) is { Collapsed: false }
                 ? BuildingPosition.Interior : BuildingPosition.Ground;
             occupancy.Add(position, unit);
@@ -405,6 +417,7 @@ namespace AlphaStrike.Battlefield
             occupancy.Remove(unit.Position);
             unit.BuildingPosition = BuildingPosition.Ground;
             unit.BuildingFloor = 0;
+            unit.BridgeDeckLevel = null;
             unit.Board(carrier, bay);
             if (Selected == unit) Selected = null;
             Revision++;
@@ -415,6 +428,7 @@ namespace AlphaStrike.Battlefield
             unit.Leave(hex, dropped);
             unit.BuildingPosition = map.BuildingAt(hex) is { Collapsed: false } ? BuildingPosition.Interior : BuildingPosition.Ground;
             unit.BuildingFloor = 0;
+            unit.BridgeDeckLevel = null;
             occupancy.Add(hex, unit);
             Revision++;
         }
@@ -440,7 +454,8 @@ namespace AlphaStrike.Battlefield
                 case MovementMode.Jump:
                     if (unit.JumpMove < 2) return "No jump allowance for a full hex.";
                     Tile start = map[unit.Position];
-                    return GroundMovement.WaterDepth(start, unit.Definition.Profile) > 0 ? "Cannot jump out of depth-1 or deeper water." : null;
+                    if (!unit.OnBridgeDeck && map.LiveBridgeAt(unit.Position) != null) return "An intact bridge obstructs jump takeoff.";
+                    return unit.WaterDepthOn(start) > 0 ? "Cannot jump out of depth-1 or deeper water." : null;
                 default: return "This movement mode is unavailable.";
             }
         }
@@ -481,6 +496,7 @@ namespace AlphaStrike.Battlefield
             occupancy.Remove(unit.Position);
             int floor = plan.DestinationBuildingLevel;
             unit.ApplyMove(destination, facing, plan.CommittedMode, plan.CommittedIntent, plan.FlightDestination);
+            unit.BridgeDeckLevel = plan.DestinationBridgeLevel;
             var building = map.BuildingAt(destination);
             unit.BuildingFloor = building is { Collapsed: false } && !unit.Airborne ? floor : 0;
             unit.BuildingPosition = building is not { Collapsed: false } || unit.Airborne ? BuildingPosition.Ground :
@@ -490,6 +506,7 @@ namespace AlphaStrike.Battlefield
             Revision++;
             turn?.ApplyGravityMovement(plan, normal);
             turn?.ResolveBuildingMovement(plan);
+            turn?.ResolveBridgeMovement(plan);
             if (plan.CrashLanding) turn?.CrashDuringMovement(unit);
             turn?.Moved(unit);
             if (plan.AttackTarget != null) turn.RecordMovementAttack(unit, plan.AttackTarget);

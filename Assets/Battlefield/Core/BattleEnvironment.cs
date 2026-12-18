@@ -31,7 +31,7 @@ namespace AlphaStrike.Battlefield
             {
                 unit.WindMoveOnly = conditions.WindUnderMinimum(unit);
                 unit.FireExposure = false;
-                if (!unit.Airborne && (conditions.At(unit.Position) & EnvironmentalHex.CorrosivePool) != 0)
+                if (!unit.Airborne && !unit.OnBridgeDeck && (conditions.At(unit.Position) & EnvironmentalHex.CorrosivePool) != 0)
                     ApplyCorrosion(unit, unit.Position, 1);
             }
         }
@@ -42,13 +42,14 @@ namespace AlphaStrike.Battlefield
             var unit = plan.Unit;
             if (plan.Mode == MovementMode.Jump || plan.IsFlight)
             {
-                if (!plan.IsFlight || plan.FlightDestination?.Altitude == null)
+                if ((!plan.IsFlight || plan.FlightDestination?.Altitude == null) && !plan.DestinationBridgeLevel.HasValue)
                     ReadHazard(unit, plan.Destination, conditions.At(plan.Destination), 0, false);
             }
             else
             {
                 for (int i = 1; i < plan.LockedPath.Count; i++)
                 {
+                    if (plan.HasBridgeRouting && plan.LockedBridge[i].Altitude.HasValue) continue;
                     Hex from = plan.LockedPath[i - 1], to = plan.LockedPath[i];
                     var before = conditions.At(from);
                     GroundMovement.TryUnitCost(roster.Map[from], roster.Map[to], unit, out int cost);

@@ -89,17 +89,18 @@ namespace AlphaStrike.Battlefield
 
             if (Nullable.Equals(lastHover, hex)) return;
             lastHover = hex;
-            if (hex.HasValue && contactDestinations.Contains(hex.Value) && plan.Preview(hex.Value, path))
+            if (hex.HasValue && contactDestinations.Contains(hex.Value) && plan.Preview(hex.Value, path, flightPath))
             {
                 facing = plan.ArrivalFacing(path);
-                ShowGhost(hex.Value);
+                ShowGhost(hex.Value, preview: true);
             }
             else
             {
                 path.Clear();
+                flightPath.Clear();
                 HideGhost();
             }
-            overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0, plan.Unit.Definition.Profile);
+            DrawPreview();
         }
 
         internal bool PressContact(Hex tile)
@@ -107,7 +108,9 @@ namespace AlphaStrike.Battlefield
             if (!Active || !plan.StageAttackApproach(tile)) return false;
             HideGhost();
             overlay.Clear();
-            animation.Start(units.Selected, plan.LockedPath, map, elevationStep, plan.Mode, plan.ArrivalFacing());
+            animation.Start(units.Selected, plan.LockedPath, map, elevationStep, plan.Mode, plan.ArrivalFacing(),
+                initialFloor: plan.StartingBuildingLevel, surfaceRoute: plan.HasBridgeRouting ? plan.LockedBridge : null,
+                destinationFloor: plan.DestinationBuildingLevel);
             return true;
         }
 
@@ -184,7 +187,12 @@ namespace AlphaStrike.Battlefield
             if (plan.IsFlight) overlay.DrawFlightPreview(map, flightPath, elevationStep, plan.Unit.Definition.Profile);
             else overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0,
                 plan.Unit.Definition.Profile, plan.WaypointCount == 0 || plan.Mode == MovementMode.Jump ? plan.StartingBuildingLevel : 0,
-                path.Count > 0 ? plan.PreviewBuildingLevel(path[^1]) : 0);
+                path.Count > 0 ? plan.PreviewBuildingLevel(path[^1]) : 0, plan.HasBridgeRouting ? flightPath : null);
+        }
+
+        internal void SetBridgePreference(BridgeRoutePreference preference)
+        {
+            if (Active && plan.SetBridgePreference(preference)) Refresh();
         }
 
         internal void SetBuildingLevel(int? level)
@@ -245,7 +253,8 @@ namespace AlphaStrike.Battlefield
             if (!plan.Confirm(finalFacing)) return false;
             if (!plan.Unit.IsDestroyed)
                 animation.Start(piece, plan.LockedPath, map, elevationStep, plan.Unit.Movement,
-                    flight: plan.IsFlight ? plan.LockedFlight : null, initialFloor: plan.StartingBuildingLevel);
+                    flight: plan.IsFlight ? plan.LockedFlight : null, initialFloor: plan.StartingBuildingLevel,
+                    surfaceRoute: plan.HasBridgeRouting ? plan.LockedBridge : null);
             hud.ShowUnit(plan.Unit.IsDestroyed ? null : plan.Unit);
             hud.RecordMovement(plan.Unit, from, edges, plan.IsFlight ? plan.LockedCost : null);
             hud.ShowTurn(units.Turn);
@@ -306,7 +315,7 @@ namespace AlphaStrike.Battlefield
             else
             {
                 plan.CollectAttackDestinations(contactDestinations);
-                overlay.DrawContact(map, contactDestinations, elevationStep, plan.Unit.Definition.Profile);
+                overlay.DrawContact(map, contactDestinations, elevationStep, plan.Unit.Definition.Profile, plan);
             }
             bool showVerticalPreview = plan.VerticalOnly && !plan.MatchesDestination(plan.Unit.Position) &&
                 plan.Preview(plan.Unit.Position, path, flightPath);
@@ -322,6 +331,12 @@ namespace AlphaStrike.Battlefield
             SetStationaryGhost(hex.Equals(plan.Unit.Position));
             ghost.transform.localPosition = Position(hex) + Vector3.up * elevationStep *
                 (preview ? plan.PreviewBuildingLevel(hex) : plan.DestinationBuildingLevel);
+            if ((preview ? plan.PreviewBridgeElevation(hex) : plan.DestinationBridgeLevel) is { } deck)
+            {
+                var pos = ghost.transform.localPosition;
+                pos.y = deck * elevationStep;
+                ghost.transform.localPosition = pos;
+            }
             if (plan.IsFlight)
             {
                 var step = preview ? flightPath[^1] : plan.FlightDestination.Value;

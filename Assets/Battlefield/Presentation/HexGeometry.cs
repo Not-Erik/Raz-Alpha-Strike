@@ -5,7 +5,7 @@ namespace AlphaStrike.Battlefield
 {
     internal static class HexGeometry
     {
-        public static Mesh CreateMesh()
+        public static Mesh CreateMesh(bool surfaceOnly = false)
         {
             var vertices = new List<Vector3> { Vector3.zero };
             var uv = new List<Vector2> { Vector2.one * 0.5f };
@@ -21,6 +21,7 @@ namespace AlphaStrike.Battlefield
             {
                 int next = i % 6 + 1;
                 triangles.AddRange(new[] { 0, next, i });
+                if (surfaceOnly) continue;
                 int start = vertices.Count;
                 Vector3 a = vertices[i], b = vertices[next];
                 vertices.AddRange(new[] { a, b, b + Vector3.down, a + Vector3.down });

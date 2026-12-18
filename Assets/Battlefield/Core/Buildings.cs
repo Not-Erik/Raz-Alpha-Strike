@@ -35,35 +35,44 @@ namespace AlphaStrike.Battlefield
         };
     }
 
-    public sealed class BattlefieldBuilding
+    public abstract class BattlefieldStructure
     {
         public string Name { get; }
+        public int MaxCf { get; }
+        public int Cf { get; internal set; }
+        public bool Collapsed => Cf == 0;
+        public IReadOnlyList<Hex> Footprint { get; }
+
+        protected BattlefieldStructure(string name, IReadOnlyList<Hex> footprint, int cf, int minimum, int maximum)
+        {
+            if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A structure name is required.", nameof(name));
+            if (footprint == null || footprint.Count == 0) throw new ArgumentException("A structure needs a footprint.", nameof(footprint));
+            if (cf < minimum || cf > maximum) throw new ArgumentOutOfRangeException(nameof(cf));
+            Name = name;
+            MaxCf = Cf = cf;
+            Footprint = new List<Hex>(footprint).AsReadOnly();
+        }
+    }
+
+    public sealed class BattlefieldBuilding : BattlefieldStructure
+    {
         public BuildingKind Kind { get; }
         public BuildingProfile Profile => BuildingProfile.For(Kind);
         public int Height { get; }
-        public int MaxCf { get; }
-        public int Cf { get; internal set; }
         public bool IsWall { get; }
         public bool IsHangar { get; }
-        public bool Collapsed => Cf == 0;
-        public IReadOnlyList<Hex> Footprint { get; }
         public string Rubble => Kind >= BuildingKind.HeavyCastle ? "ultra-rubble" : "rubble";
 
         public BattlefieldBuilding(string name, BuildingKind kind, int height, IReadOnlyList<Hex> footprint,
             int? construction = null, bool wall = false, bool hangar = false)
+            : base(name, footprint, construction ?? BuildingProfile.For(kind).DefaultCf,
+                BuildingProfile.For(kind).MinimumCf, BuildingProfile.For(kind).MaximumCf)
         {
-            if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A building name is required.", nameof(name));
             if (height < 1) throw new ArgumentOutOfRangeException(nameof(height));
-            if (footprint == null || footprint.Count == 0) throw new ArgumentException("A building needs a footprint.", nameof(footprint));
             Kind = kind;
-            int cf = construction ?? Profile.DefaultCf;
-            if (cf < Profile.MinimumCf || cf > Profile.MaximumCf) throw new ArgumentOutOfRangeException(nameof(construction));
-            Name = name;
             Height = height;
-            MaxCf = Cf = cf;
             IsWall = wall;
             IsHangar = hangar;
-            Footprint = new List<Hex>(footprint).AsReadOnly();
         }
 
         public int CollapseDamage(bool roof) => Profile.CollapsePerFourLevels * Math.Max(1, Height / 4) + (roof ? 1 : 0);

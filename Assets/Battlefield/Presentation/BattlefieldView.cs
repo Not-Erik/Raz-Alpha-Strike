@@ -102,6 +102,7 @@ namespace AlphaStrike.Battlefield
             ConfigureBsp();
             ConfigureEnvironment();
             ConfigureUrban();
+            ConfigureBridges();
             hud.ConfigureBattleEnd(() => ShowMap(currentSize, 0, scenario: fixture));
             hud.ConfigureMixedFixtures(ShowGroundFixture, () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.AirSupport));
             hud.ConfigureAlternateAmmunition(() => nextAlternateAmmunition,
@@ -183,6 +184,8 @@ namespace AlphaStrike.Battlefield
                 BattlefieldFixture.Ammunition => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.Storm or BattlefieldFixture.LowGravity => EnvironmentalFixture(scenario),
                 BattlefieldFixture.Urban or BattlefieldFixture.UrbanFire => UrbanFixture(scenario == BattlefieldFixture.UrbanFire),
+                BattlefieldFixture.RiverBridges => BridgeFixture(),
+                BattlefieldFixture.UrbanOverpass => UrbanFixture(false, overpass: true),
                 _ => BattlefieldMap.CreateGroundFixture(normal)
             };
             selected = null;
@@ -190,6 +193,7 @@ namespace AlphaStrike.Battlefield
             hud.Inspect(null, null);
             terrainRoot = new GameObject("Terrain");
             urbanTerrain.Clear();
+            waterColliders.Clear();
             terrainRoot.transform.SetParent(transform, false);
             int lowestElevation = 0;
             for (int row = 0; row < map.Height; row++)
@@ -216,10 +220,13 @@ namespace AlphaStrike.Battlefield
                 cell.GetComponent<MeshCollider>().sharedMesh = mesh;
                 if (row == 0 && column == 0) bounds = renderer.bounds;
                 else bounds.Encapsulate(renderer.bounds);
+                if (tile.TerrainId == "water") CreateWater(hex, tile);
             }
             units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart,
                 nextAttackMethod, scenario, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, bspBudgets[bspTier]);
             CreateUrbanVolumes();
+            CreateBridgeVolumes();
+            units.Turn.BridgeChanged += OnBridgeChanged;
             units.Turn.BuildingChanged += OnBuildingChanged;
             CancelBsp();
             units.Turn.SupportMinefieldsChanged += DrawBspMines;
@@ -247,6 +254,7 @@ namespace AlphaStrike.Battlefield
             RefreshBsp();
             RefreshEnvironment();
             RefreshUrban();
+            hud.ShowBridgeMovement(movement.Active && movement.AttackIntent == PhysicalAttackIntent.None && !animation.Busy ? movement.Plan : null);
         }
 
         private void FocusMap()
@@ -269,6 +277,7 @@ namespace AlphaStrike.Battlefield
             RefreshBsp();
             RefreshEnvironment();
             RefreshUrban();
+            hud.ShowBridgeMovement(movement.Active && movement.AttackIntent == PhysicalAttackIntent.None && !animation.Busy ? movement.Plan : null);
             RefreshContactHighlights();
             if (animation.Busy)
             {
@@ -466,7 +475,7 @@ namespace AlphaStrike.Battlefield
                     }
                     return false;
                 }
-                if (hex.HasValue && map[hex.Value].BuildingHeight > 0 && piece == null)
+                if (hex.HasValue && map.HasStructureAt(hex.Value) && piece == null)
                 {
                     SelectBuilding(hex.Value);
                     return false;
@@ -921,7 +930,7 @@ namespace AlphaStrike.Battlefield
                     for (int col = 0; col < map.Width; col++)
                     {
                         var hex = Hex.FromOffset(col, row);
-                        if (map[hex].BuildingHeight == 0) continue;
+                        if (!map.HasStructureAt(hex)) continue;
                         var preview = units.Turn.PreviewBuilding(units.Selected.State, hex);
                         if (!preview.Legal) continue;
                         SelectBuilding(hex);
@@ -1044,7 +1053,7 @@ namespace AlphaStrike.Battlefield
                 if (movement.ContactPreview is { } contact && movement.HoveredContact != null)
                     ShowTipAt(movement.HoveredContact.Position, PrototypeHud.CompactAttack(contact.Hits / 36.0,
                         contact.TargetDamage, contact.TargetDamage) + $" · Self {contact.SelfOnHit}/{contact.SelfOnMiss}",
-                        movement.HoveredContact.Definition.Profile, movement.HoveredContact.Altitude);
+                        movement.HoveredContact.Definition.Profile, movement.HoveredContact.Altitude ?? movement.HoveredContact.BridgeDeckLevel);
                 else hud.ShowFloatingAttack(default, null);
                 return;
             }
@@ -1074,7 +1083,7 @@ namespace AlphaStrike.Battlefield
                         else tipText = null;
                     }
                     ShowTipAt(target.State.Position, tipText, target.State.Definition.Profile,
-                        target.State.Altitude ?? (target.State.BuildingFloor > 0 ? target.State.LevelOn(map[target.State.Position]) : (int?)null));
+                        target.State.Altitude ?? target.State.BridgeDeckLevel ?? (target.State.BuildingFloor > 0 ? target.State.LevelOn(map[target.State.Position]) : (int?)null));
                     return;
                 }
                 if (shotBuilding is { } building && physicalSelected)
@@ -1082,12 +1091,13 @@ namespace AlphaStrike.Battlefield
                     hud.ShowFloatingAttack(default, null);
                     if (units.Turn.PreviewBuildingMelee(attacker, building, out var melee))
                         ShowTipAt(building, PrototypeHud.CompactAttack(melee.DamageChance, melee.MinimumDamageOnHit, melee.TargetDamage),
-                            altitude: map[building].Elevation + map[building].BuildingHeight);
+                            altitude: map.LiveBridgeAt(building)?.DeckLevel ?? map[building].Elevation + map[building].BuildingHeight);
                     return;
                 }
                 if (shotBuilding.HasValue && buildingPreview.HasValue)
                 {
-                    ShowTipAt(shotBuilding.Value, hud.AttackTip(buildingPreview.Value));
+                    ShowTipAt(shotBuilding.Value, hud.AttackTip(buildingPreview.Value),
+                        altitude: map.LiveBridgeAt(shotBuilding.Value)?.DeckLevel);
                     return;
                 }
             }
@@ -1108,9 +1118,9 @@ namespace AlphaStrike.Battlefield
             var attacker = units.Selected.State;
             var targetProfile = building ? null : shotTarget?.State.Definition.Profile;
             var sightOrigin = preview.Spotter ?? attacker;
-            Vector3 start = MovementOverlay.FlightPosition(map, new FlightStep(sightOrigin.Position, sightOrigin.Altitude),
+            Vector3 start = MovementOverlay.FlightPosition(map, new FlightStep(sightOrigin.Position, sightOrigin.Altitude ?? sightOrigin.BridgeDeckLevel),
                 ElevationStep, sightOrigin.Definition.Profile);
-            Vector3 end = MovementOverlay.FlightPosition(map, new FlightStep(target, building ? null : shotTarget?.State.Altitude), ElevationStep, targetProfile);
+            Vector3 end = MovementOverlay.FlightPosition(map, new FlightStep(target, building ? map.LiveBridgeAt(target)?.DeckLevel : shotTarget?.State.Altitude ?? shotTarget?.State.BridgeDeckLevel), ElevationStep, targetProfile);
             Vector3 origin = start + Vector3.up * ((sightOrigin.BuildingFloor + sightOrigin.Definition.Profile.Height) * ElevationStep + UnitPiece.BaseHeight);
             Vector3 destination = end + Vector3.up * (building ? map[target].BuildingHeight * ElevationStep :
                 ((targetProfile?.Height ?? 2) + (shotTarget?.State.BuildingFloor ?? 0)) * ElevationStep + UnitPiece.BaseHeight);
@@ -1217,7 +1227,9 @@ namespace AlphaStrike.Battlefield
                 var preview = turn.PreviewBuilding(attacker, hex);
                 overheat = Mathf.Clamp(overheat + delta, 0, turn.MaxOverheat(attacker, preview));
                 buildingPreview = turn.PreviewBuilding(attacker, hex, overheat);
-                PreviewShot(hex, "Building", buildingPreview.Value, true);
+                var structure = map.StructureAt(hex);
+                PreviewShot(hex, structure == null ? "Building" : $"{structure.Name} · CF {structure.Cf}/{structure.MaxCf}",
+                    buildingPreview.Value, true);
             }
             tipTarget = null;
             UpdateAttackTip(null);
@@ -1307,16 +1319,27 @@ namespace AlphaStrike.Battlefield
         {
             Ray ray = viewCamera.ScreenPointToRay(position);
             if (!Physics.Raycast(ray, out var unitHit, viewCamera.farClipPlane, 1 << UnitPickingLayer)) return null;
-            if (Physics.Raycast(ray, unitHit.distance, 1 << TerrainLayer)) return null;
+            float remaining = unitHit.distance;
+            while (remaining > 0 && Physics.Raycast(ray, out var terrainHit, remaining, 1 << TerrainLayer))
+            {
+                if (!waterColliders.Contains(terrainHit.collider) &&
+                    !(movement.Active && movement.Plan.BridgePreference == BridgeRoutePreference.Below && bridgeColliders.Contains(terrainHit.collider))) return null;
+                float advance = terrainHit.distance + 0.01f;
+                ray.origin = ray.GetPoint(advance);
+                remaining -= advance;
+            }
             return unitHit.transform.GetComponentInParent<UnitPiece>();
         }
+
+        private Material selectedTerrainOriginal;
 
         private void SelectTerrain(Hex? hex, MeshRenderer renderer)
         {
             if (selectedRenderer != null && selected.HasValue)
-                selectedRenderer.sharedMaterial = materials[map[selected.Value].TerrainId];
+                selectedRenderer.sharedMaterial = selectedTerrainOriginal;
             selected = hex;
             selectedRenderer = renderer;
+            selectedTerrainOriginal = renderer != null ? renderer.sharedMaterial : null;
             if (renderer != null) renderer.sharedMaterial = highlight;
         }
 
@@ -1383,13 +1406,15 @@ namespace AlphaStrike.Battlefield
             var tile = map[hex.Value];
             var (column, row) = hex.Value.ToOffset();
             string effects = DescribeEnvironment(hex.Value);
-            return $"{terrains[tile.TerrainId].label}  ({column}, {row})  Elev. {tile.Elevation}{effects}{DescribeStructure(hex.Value)}";
+            string surface = tile.TerrainId == "water" ? $"Surface {tile.WaterSurface} · Depth {tile.WaterDepth}″" : $"Elev. {tile.Elevation}";
+            return $"{terrains[tile.TerrainId].label}  ({column}, {row})  {surface}{effects}{DescribeStructure(hex.Value)}{DescribeBridge(hex.Value)}";
         }
 
         private void OnDestroy()
         {
             foreach (var material in materials.Values) Destroy(material);
             foreach (var material in urbanMaterials) Destroy(material);
+            DisposeBridgeMaterials();
             Destroy(sightInk);
             Destroy(explosionInk);
             movement?.Dispose();

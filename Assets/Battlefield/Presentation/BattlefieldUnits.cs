@@ -3,10 +3,12 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass }
 
     internal sealed class BattlefieldUnits
     {
+        // Water colors the board before opaque unit models without writing depth.
+        private const int OpaqueUnitQueue = (int)UnityEngine.Rendering.RenderQueue.Geometry + 10;
         private readonly UnitDefinition atlas = PrototypeUnitData.Load();
         private readonly Mesh[] atlasMeshes = new Mesh[4];
         private readonly Mesh baseMesh, proxyBox;
@@ -28,7 +30,7 @@ namespace AlphaStrike.Battlefield
             allied = Paint(shader, new Color32(0x30, 0x5B, 0x91, 255));
             enemy = Paint(shader, new Color32(0x80, 0x2E, 0x35, 255));
             // Serialized keyword retains the Lit emission variant in the player.
-            body = new Material(Resources.Load<Material>("UnitBodyHeat"));
+            body = new Material(Resources.Load<Material>("UnitBodyHeat")) { renderQueue = OpaqueUnitQueue };
             body.SetColor("_BaseColor", new Color32(0x8C, 0x96, 0x9F, 255));
             front = Paint(shader, new Color32(0xEB, 0xE9, 0xE4, 255));
             selection = Paint(shader, PrototypeHud.Amber);
@@ -84,7 +86,13 @@ namespace AlphaStrike.Battlefield
 
             if (fixture != BattlefieldFixture.Regular)
             {
-                Place(5, 9, 0, map, elevationStep, HexDirection.NorthEast);
+                var atlasStart = fixture switch
+                {
+                    BattlefieldFixture.RiverBridges => (11, 8),
+                    BattlefieldFixture.UrbanOverpass => (6, 7),
+                    _ => (5, 9)
+                };
+                Place(atlasStart.Item1, atlasStart.Item2, 0, map, elevationStep, HexDirection.NorthEast);
                 Place(5, 6, 2, map, elevationStep, HexDirection.SouthEast, PrototypeUnitData.Load("PrototypeIndustrial"));
                 Place(5, 11, 4, map, elevationStep, HexDirection.SouthEast, PrototypeUnitData.Load("PrototypeTracked"));
                 Place(10, 8, 3, map, elevationStep, HexDirection.NorthWest);
@@ -383,7 +391,7 @@ namespace AlphaStrike.Battlefield
 
         private static Material Paint(Shader shader, Color color)
         {
-            var material = new Material(shader) { enableInstancing = true };
+            var material = new Material(shader) { enableInstancing = true, renderQueue = OpaqueUnitQueue };
             material.SetColor("_BaseColor", color);
             material.SetFloat("_Smoothness", 0.15f);
             return material;
