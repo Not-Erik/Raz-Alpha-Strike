@@ -143,7 +143,8 @@ namespace AlphaStrike.Battlefield
 
         public int ArtilleryRemaining(UnitState unit, int index)
         {
-            if (!CanUseSupplemental(unit) || (uint)index >= unit.Definition.Artillery.Count) return 0;
+            if (!CanUseSupplemental(unit) || unit.HullDown && unit.Definition.Profile.IsVehicle ||
+                (uint)index >= unit.Definition.Artillery.Count) return 0;
             var key = (unit, index);
             var profile = unit.Definition.Artillery[index];
             return profile.Shots - artilleryUsed.GetValueOrDefault(key);
@@ -208,6 +209,9 @@ namespace AlphaStrike.Battlefield
             if (flight > 0 || homing)
             {
                 if (target != null) return new ArtilleryPreview("Choose a point of impact.");
+                bool underwater = !unit.OnBridgeDeck && !unit.Airborne &&
+                    unit.WaterDepthOn(map[unit.Position]) >= shooter.Height;
+                if (underwater) return new ArtilleryPreview("Artillery cannot fire underwater.");
                 var observer = !homing ? FindOffBoardSpotter(unit, point, firing: true) : null;
                 var key = (unit, index);
                 bool ranged = rangedIn.TryGetValue(key, out var prior) && prior.Point.Equals(point);
@@ -281,7 +285,8 @@ namespace AlphaStrike.Battlefield
                 environment.Append(terms, sight.Smoke);
                 trace($"Artillery TN: {string.Join(", ", terms)} = {number}.");
             }
-            return new ArtilleryPreview(null, point, profile, number, distance, spotter, inner, outer, ammunition: ammunition);
+            return new ArtilleryPreview(null, point, profile, number, distance, spotter, inner, outer,
+                ammunition: ammunition, directTargetLevel: target?.LevelOn(map[point]));
         }
 
         private readonly Dictionary<UnitState, Hex> artillerySpots = new();
@@ -381,7 +386,8 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
-        public bool CanGuideHoming(UnitState unit) => unit != null && Phase == TurnPhase.Combat && ActiveTeam == unit.Team &&
+        public bool CanGuideHoming(UnitState unit) => unit != null && roster.Owns(unit) && !unit.IsDestroyed && unit.Carrier == null &&
+            Phase == TurnPhase.Combat && ActiveTeam == unit.Team &&
             artillery.Exists(order => order.Attacker.Team == unit.Team && order.Shot.Homing && order.Arrival == Number &&
                 order.GuidedTarget == null);
 
@@ -401,7 +407,7 @@ namespace AlphaStrike.Battlefield
         }
 
         private bool EligiblePaint(ArtilleryOrder order, UnitState target) =>
-            target != null && roster.Owns(target) && !target.IsDestroyed && target.Team != order.Attacker.Team &&
+            target != null && roster.Owns(target) && !target.IsDestroyed && target.Carrier == null && target.Team != order.Attacker.Team &&
             (!order.AirborneLaunch || !target.Airborne) && target.Position.Distance(order.Shot.Point) <= 21 &&
             designations.Any(tag => tag.Key.Team == order.Attacker.Team && tag.Value.Hit && tag.Value.Target == target);
 
@@ -474,15 +480,17 @@ namespace AlphaStrike.Battlefield
                             $"{shot.Point.ToOffset()} → {impact.ToOffset()} ({shot.Point.Distance(impact)} hexes)." :
                             locked ? " Ranged-in automatic hit; no dice consumed." : $" {first}+{second} = {first + second}, hit."));
                 if (!roster.Map.Contains(impact)) continue;
+                int impactLevel = (hit ? shot.DirectTargetLevel : null) ?? VtolRoutes.Surface(roster.Map[impact]);
                 ArtilleryImpact?.Invoke(impact, shot.Radius);
                 if (shot.Ammunition != ArtilleryAmmo.Standard)
                 {
                     EnvironmentalBlast(impact, shot.Radius, shot.Inner.Points, shot.Outer.Points);
                     foreach (var target in roster.Units)
                     {
-                        if (shot.Ammunition == ArtilleryAmmo.Flechette && target.Definition.Profile.Kind != UnitKind.ConventionalInfantry)
+                        if (target.Carrier != null || target.IsDestroyed || target.Definition.Profile == null ||
+                            shot.Ammunition == ArtilleryAmmo.Flechette && target.Definition.Profile.Kind != UnitKind.ConventionalInfantry)
                             continue;
-                        var rating = shot.DamageAt(target.Position.Distance(impact));
+                        var rating = shot.DamageAt(ArtilleryBlastRing(impact, impactLevel, target, shot.Radius));
                         int points = ResolveArtilleryDamage(rating, $"{ArtilleryName(shot)} at {BattleDamage.Name(target)}", rating.Points);
                         damage.RecordArtillery(target, ApplyAreaShelter(target, points), hit && first == 6 && second == 6);
                     }
@@ -496,7 +504,8 @@ namespace AlphaStrike.Battlefield
                 EnvironmentalBlast(impact, shot.Radius, inner, outer);
                 foreach (var target in roster.Units)
                 {
-                    int distance = target.Position.Distance(impact);
+                    if (target.Carrier != null || target.IsDestroyed || target.Definition.Profile == null) continue;
+                    int distance = ArtilleryBlastRing(impact, impactLevel, target, shot.Radius);
                     if (distance > shot.Profile.Radius) continue;
                     damage.RecordArtillery(target, ApplyAreaShelter(target, distance < 2 ? inner : outer), hit && first == 6 && second == 6);
                 }

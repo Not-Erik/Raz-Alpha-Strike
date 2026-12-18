@@ -117,6 +117,9 @@ namespace AlphaStrike.Battlefield
                     _ => (5, 9)
                 };
                 Place(atlasStart.Item1, atlasStart.Item2, 0, map, elevationStep, HexDirection.NorthEast);
+                bool urban = fixture is BattlefieldFixture.Urban or BattlefieldFixture.UrbanFire or BattlefieldFixture.UrbanOverpass;
+                if (urban)
+                    Place(5, 10, 64, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeInfantry"));
                 Place(5, 6, 2, map, elevationStep, HexDirection.SouthEast, PrototypeUnitData.Load("PrototypeIndustrial"));
                 Place(5, 11, 4, map, elevationStep, HexDirection.SouthEast, PrototypeUnitData.Load("PrototypeTracked"));
                 Place(10, 8, 3, map, elevationStep, HexDirection.NorthWest);
@@ -129,7 +132,7 @@ namespace AlphaStrike.Battlefield
                     Place(10, 3, 9, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeVtolSupport"), altitude: 3);
                 Place(9, 8, 8, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeInfantry"));
                 Place(9, 10, 11, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeBattleArmor"));
-                Place(9, 9, 10, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeTransport"));
+                Place(urban ? 10 : 9, 9, 10, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeTransport"));
                 Place(10, 11, 13, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeOmni"));
                 Place(3, 3, 14, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeVtolTransport"), altitude: 2);
                 Place(3, 2, 16, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeVtolPassenger"));
@@ -137,7 +140,7 @@ namespace AlphaStrike.Battlefield
                 Place(4, 13, 20, map, elevationStep, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeLongTom"));
                 Place(5, 15, 22, map, elevationStep, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeArrowIv"));
                 Place(24, 12, 24, map, elevationStep, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeArtilleryObserver"));
-                Place(16, 12, 15, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeArtilleryTarget"));
+                Place(urban ? 15 : 16, 12, 15, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeArtilleryTarget"));
                 Place(17, 13, 17, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeArtilleryTarget"));
                 Place(27, 12, 19, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeArtilleryTarget"));
                 if (fixture == BattlefieldFixture.UiReview)
@@ -147,6 +150,11 @@ namespace AlphaStrike.Battlefield
                         new[] { PilotRules.Tag("Human TRO") });
                     Place(17, 12, 60, map, elevationStep, HexDirection.North,
                         new UnitDefinition("hud-review", "HUD Review Test Mech", 12, profile), pilotName: "Review");
+                    var amphibious = new UnitProfile("UI-AMP", UnitKind.CombatVehicle, true, 0, 4, 2, 2,
+                        "2", "2", "1", 0, 5, 3, new[] { new AbilityTag("AMP", "Crosses water at surface elevation.") },
+                        motive: GroundMotive.Tracked);
+                    Place(5, 5, 62, map, elevationStep, HexDirection.NorthEast,
+                        new UnitDefinition("hud-amphibious", "Amphibious Test Vehicle", 12, amphibious));
                 }
                 return;
             }
@@ -367,7 +375,7 @@ namespace AlphaStrike.Battlefield
             piece.transform.SetParent(root.transform, false);
             var (x, z) = hex.ToPlane();
             piece.transform.localPosition = new Vector3((float)x,
-                (definition.Profile.IsVtol ? map[hex].Elevation : GroundMovement.Level(map[hex], definition.Profile)) * elevationStep, (float)z);
+                (definition.Profile.IsVtol ? map[hex].Elevation : state.LevelOn(map[hex])) * elevationStep, (float)z);
             piece.Initialize(state, definition == atlas ? atlasMeshes : null, baseMesh, team == Team.Allied ? allied : enemy, body, front, selection, proxyBox: proxyBox);
             if (definition.Profile.IsVtol) piece.SetFlightHeight((altitude ?? GroundMovement.Level(map[hex], definition.Profile)) * elevationStep);
             visuals.Add(piece);

@@ -253,3 +253,9 @@ Added default-on individual switches for Hull Down, Hitting the Deck, Digging In
 ## 2026-12-18 - Phase 2G gameplay UI
 
 Added the contextual MAR Multi-target editor, shared authoritative previews and allocation validation, target markers, linked rear/forward controls and dedicated MAR and mixed HUD review scenarios. Updated the action audit and regression checks for target admission, point editing, confirmation, log output and menu coverage.
+
+## 2026-12-18 - Phase 2H tactical rules audit
+
+Added tracked/wheeled AMP surface movement from the replacement tables. Verified same-turn on-board Arrow IV homing through 42 inches with arrival-turn TAG. Corrected off-board scatter distance, unit-artillery blast elevation and passengers, and launch-turn heat handling. Added boundary regressions, an amphibious test unit in Mixed HUD review and a final tactical acceptance checklist.
+
+Applied the approved building adaptation. One infantry or BA unit can occupy the highest interior floor per footprint. Entry and exit use Load/Unload. Adjacent interior LOS requires matching absolute elevations. The HUD reports occupancy and keeps normal rooftop destinations available.

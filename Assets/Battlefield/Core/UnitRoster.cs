@@ -397,14 +397,17 @@ namespace AlphaStrike.Battlefield
                 (altitude.HasValue ? definition.Profile?.IsVtol != true || altitude.Value <= VtolRoutes.Clearance(map[position]) :
                     !onBridgeDeck && !GroundMovement.CanOccupy(map[position], definition.Profile)) ||
                 (uint)facing >= 6 || (uint)team >= 2) return false;
-            int level = onBridgeDeck ? bridge.DeckLevel : altitude ?? GroundMovement.Level(map[position], definition.Profile);
+            bool inside = !onBridgeDeck && !altitude.HasValue && map.BuildingAt(position) is { Collapsed: false };
+            if (inside && !CanEnterBuilding(position, definition.Profile)) return false;
+            int level = onBridgeDeck ? bridge.DeckLevel : altitude ??
+                (inside ? map.InteriorLevel(position).Value : GroundMovement.Level(map[position], definition.Profile));
             if (!map.HasBridgeClearance(position, level, definition.Profile?.Height ?? 2, onBridgeDeck)) return false;
             unit = new UnitState(definition, team, position, facing, snapshot, pilotName, overheatOverride, durabilityOverride,
                 altitude, turn?.PilotAbilitiesEnabled ?? true);
             unit.EnvironmentMap = map;
             unit.BridgeDeckLevel = onBridgeDeck ? bridge.DeckLevel : null;
-            unit.BuildingPosition = !onBridgeDeck && !altitude.HasValue && map.BuildingAt(position) is { Collapsed: false }
-                ? BuildingPosition.Interior : BuildingPosition.Ground;
+            unit.BuildingPosition = inside ? BuildingPosition.Interior : BuildingPosition.Ground;
+            unit.BuildingFloor = inside ? level - map[position].Elevation : 0;
             occupancy.Add(position, unit);
             allUnits.Add(unit);
             Revision++;
@@ -427,6 +430,14 @@ namespace AlphaStrike.Battlefield
 
         public bool TryGet(Hex position, out UnitState unit) => occupancy.TryGetValue(position, out unit);
 
+        internal bool CanEnterBuilding(Hex hex, UnitProfile profile)
+        {
+            if (profile?.IsInfantry != true || !map.InteriorLevel(hex).HasValue || occupancy.ContainsKey(hex)) return false;
+            foreach (var cell in map.BuildingAt(hex).Footprint)
+                if (occupancy.TryGetValue(cell, out var unit) && unit.BuildingPosition == BuildingPosition.Interior) return false;
+            return true;
+        }
+
         internal void Embark(UnitState unit, UnitState carrier, TransportBay bay)
         {
             if (unit.Searchlight) map.Environment?.RefreshLighting();
@@ -442,7 +453,7 @@ namespace AlphaStrike.Battlefield
         internal void Disembark(UnitState unit, Hex hex, bool dropped)
         {
             unit.Leave(hex, dropped);
-            unit.BuildingPosition = map.BuildingAt(hex) is { Collapsed: false } ? BuildingPosition.Interior : BuildingPosition.Ground;
+            unit.BuildingPosition = BuildingPosition.Ground;
             unit.BuildingFloor = 0;
             unit.BridgeDeckLevel = null;
             occupancy.Add(hex, unit);
@@ -456,6 +467,8 @@ namespace AlphaStrike.Battlefield
                 return turn.DismountAllowance(mode) >= 2 ? null : "This movement mode is unavailable after unloading.";
             if (unit.Definition.Profile?.IsVtol == true && unit.ExternalPassenger != null && mode != MovementMode.Standstill)
                 return "Externally carried battle armor prevents VTOL movement.";
+            if (unit.BuildingPosition == BuildingPosition.Interior && mode is (MovementMode.Jump or MovementMode.Sprint))
+                return "Use Unload to leave the building interior.";
             switch (mode)
             {
                 case MovementMode.Standstill: return null;

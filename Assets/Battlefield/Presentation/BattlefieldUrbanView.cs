@@ -145,8 +145,21 @@ namespace AlphaStrike.Battlefield
         {
             if (map.BuildingAt(hex) is not { } building) return "";
             if (building.Collapsed) return $" · {building.Name} collapsed, CF 0/{building.MaxCf}";
+            string interior = "";
+            if (!building.IsWall)
+            {
+                bool occupied = false;
+                foreach (var piece in units.Visuals)
+                    if (piece.State.BuildingPosition == BuildingPosition.Interior && !piece.State.IsDestroyed &&
+                        map.BuildingAt(piece.State.Position) == building)
+                    {
+                        occupied = true;
+                        break;
+                    }
+                interior = occupied ? " · Interior occupied" : " · Interior vacant";
+            }
             return $" · {building.Name} ({building.Kind}{(building.IsWall ? " wall" : "")}), {building.Height} levels, " +
-                $"CF {building.Cf}/{building.MaxCf}, damage {building.MaxCf - building.Cf}";
+                $"CF {building.Cf}/{building.MaxCf}, damage {building.MaxCf - building.Cf}{interior}";
         }
 
         private Hex? LegalBuildingMelee()

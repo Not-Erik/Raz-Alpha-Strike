@@ -245,6 +245,18 @@ namespace AlphaStrike.Battlefield
             if (delivered < points) DamageBuilding(roster.Map.BuildingAt(target.Position), points - delivered, "homing damage absorbed");
         }
 
+        private int ArtilleryBlastRing(Hex impact, int impactLevel, UnitState target, int radius)
+        {
+            int horizontalHexes = impact.Distance(target.Position);
+            if (horizontalHexes > radius) return horizontalHexes;
+            // Preserve the two-inch hex footprint and add the vertical separation in inches (AS:CE p. 48).
+            long verticalInches = Math.Abs((long)target.LevelOn(roster.Map[target.Position]) - impactLevel);
+            int ring = (int)Math.Min(int.MaxValue, horizontalHexes + (verticalInches + 1) / 2);
+            Log(null, detail: $"{BattleDamage.Name(target)} blast distance: {2 * horizontalHexes} horizontal + " +
+                $"{verticalInches} vertical inches → ring {ring} of {radius}.");
+            return ring;
+        }
+
         private void DamageBuildingsInBlast(Hex impact, int radius, Func<int, int> pointsAt, string source)
         {
             foreach (var building in roster.Map.Buildings)

@@ -508,11 +508,11 @@ namespace AlphaStrike.Battlefield
             var targetProfile = unit?.Definition.Profile;
             var originBuilding = map.BuildingAt(attacker.Position);
             var targetStructure = map.BuildingAt(target);
-            bool sharedInterior = originBuilding != null && originBuilding == targetStructure &&
-                attacker.BuildingPosition == BuildingPosition.Interior && unit?.BuildingPosition == BuildingPosition.Interior;
-            if (unit?.BuildingPosition == BuildingPosition.Interior && targetStructure is { Collapsed: false } &&
-                targetProfile.IsInfantry && !(sharedInterior && profile.IsInfantry))
-                return AttackPreview.Unavailable("Attack the building to hit its infantry occupants.");
+            bool adjacentInterior = HasAdjacentInteriorSight(map, attacker, unit);
+            if (unit?.IsInteriorInfantry == true && targetStructure is { Collapsed: false } && !adjacentInterior)
+                return AttackPreview.Unavailable(attacker.IsInteriorInfantry && attacker.Position.Distance(target) == 1
+                    ? "Adjacent interiors must share an absolute floor elevation." :
+                    "Attack the building to hit its infantry occupant.");
             if (mode == WeaponMode.Torpedo && (attacker.OnBridgeDeck || unit.OnBridgeDeck || map[attacker.Position].TerrainId != "water" || map[target].TerrainId != "water" ||
                 attacker.Airborne || unit.Airborne))
                 return AttackPreview.Unavailable("Torpedoes require a water launch and target hex.");
@@ -525,7 +525,7 @@ namespace AlphaStrike.Battlefield
             var sight = Trace(map, attacker.Position, target, building, profile, targetProfile, SightAltitude(map, attacker), SightAltitude(map, unit),
                 torpedo: mode == WeaponMode.Torpedo, attackerHullDown: attacker.HullDown, targetHullDown: unit?.HullDown == true);
             if (profile.IsInfantry && attacker.BuildingPosition == BuildingPosition.Interior &&
-                originBuilding is { Collapsed: false } && !sharedInterior && !target.Equals(attacker.Position))
+                originBuilding is { Collapsed: false } && !adjacentInterior && !target.Equals(attacker.Position))
             {
                 var reciprocal = Trace(map, target, attacker.Position, targetBuilding: true,
                     attackerProfile: targetProfile, attackerAltitude: SightAltitude(map, unit));
@@ -732,8 +732,13 @@ namespace AlphaStrike.Battlefield
             unit.Movement == MovementMode.Jump ?
                 unit.JumpTmm + 1 + unit.Definition.Profile.JumpTmmAdjustment : unit.GroundTmm;
 
+        public static bool HasAdjacentInteriorSight(BattlefieldMap map, UnitState attacker, UnitState target) =>
+            attacker?.IsInteriorInfantry == true && target?.IsInteriorInfantry == true &&
+            attacker.Position.Distance(target.Position) == 1 && attacker.LevelOn(map[attacker.Position]) == target.LevelOn(map[target.Position]);
+
         internal static int? SightAltitude(BattlefieldMap map, UnitState unit) => unit == null ? null :
-            unit.Altitude ?? unit.BridgeDeckLevel ?? (unit.BuildingFloor > 0 ? unit.LevelOn(map[unit.Position]) : (int?)null);
+            unit.Altitude ?? unit.BridgeDeckLevel ?? (unit.BuildingPosition != BuildingPosition.Ground
+                ? unit.LevelOn(map[unit.Position]) : (int?)null);
 
         internal static bool CanJump(BattlefieldMap map, Hex from, Hex to, int jumpMove, UnitProfile profile = null,
             bool roof = false, int originLevel = 0, int? bridgeDeck = null)
@@ -801,10 +806,15 @@ namespace AlphaStrike.Battlefield
             bool canTakeCover = !targetHullDown && !targetPoint && !targetBuilding && !targetAltitude.HasValue && (targetProfile?.IsMech ?? true);
             if ((targetUnder && !submerged) || (submerged && (!targetWet || a.WaterSurface != b.WaterSurface)))
                 return new Sight("Water surface blocks line of sight.");
+            if (from.Distance(to) == 1 && !targetBuilding && !targetPoint &&
+                attackerProfile?.IsInfantry == true && targetProfile?.IsInfantry == true &&
+                attackerAltitude is { } fromFloor && targetAltitude is { } toFloor &&
+                map.InteriorLevel(from) == fromFloor && map.InteriorLevel(to) == toFloor && fromFloor != toFloor)
+                return new Sight("Adjacent interiors must share an absolute floor elevation.");
             if (from.Distance(to) == 1 && a.BuildingHeight > 0 && b.BuildingHeight > 0 &&
                 map.BuildingAt(from) == null && map.BuildingAt(to) == null &&
                 a.Elevation != b.Elevation && !targetBuilding)
-                return new Sight("Adjacent buildings at different levels require an interior LOS ruling.");
+                return new Sight("Adjacent buildings at different levels block line of sight.");
 
             var (x, z) = from.ToPlane();
             var (tx, tz) = to.ToPlane();

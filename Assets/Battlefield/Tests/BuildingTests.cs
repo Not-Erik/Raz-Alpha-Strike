@@ -25,35 +25,31 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
-        public void InteriorCostAndEntryDamageUseTheSameFootprintAndInfantryIsExempt()
+        public void InfantryEntryUsesOneHighestFloorSlotAcrossTheFootprint()
         {
             var (map, roster, turn) = Battle();
             var building = Add(map, BuildingKind.Heavy, 3, Door, Annex);
-            var mech = Place(roster, Home, Team.Allied);
+            var infantry = Place(roster, Home, Team.Allied, UnitKind.ConventionalInfantry);
+            var reserve = Place(roster, Home.Neighbor(HexDirection.South), Team.Allied, UnitKind.BattleArmor);
+            var mech = Place(roster, Home.Neighbor(HexDirection.NorthWest), Team.Allied);
             Place(roster, Outside, Team.Enemy);
             turn.RollInitiative();
-            var plan = roster.BeginMovement(mech);
+            Assert.That(roster.BeginMovement(mech).SetBuildingEntry(true), Is.False);
+            var plan = roster.BeginMovement(infantry);
             Assert.That(plan.SetBuildingEntry(true) && plan.LockWaypoint(Door), Is.True);
-            Assert.That(plan.LockedCost, Is.EqualTo(5));
+            Assert.That(plan.LockedCost, Is.EqualTo(2));
+            Assert.That(plan.LockWaypoint(Annex), Is.False, "A Load ends the route in the building.");
             Assert.That(plan.LockDestination() && plan.Confirm(HexDirection.North), Is.True);
-            Assert.That(building.Cf, Is.EqualTo(11));
-            Assert.That(mech.BuildingPosition, Is.EqualTo(BuildingPosition.Interior));
-            Assert.That(map.BuildingAt(Annex), Is.SameAs(building));
-
-            var (infMap, infRoster, infTurn) = Battle();
-            var infBuilding = Add(infMap, BuildingKind.Heavy, 3, Door, Annex);
-            var infantry = Place(infRoster, Home, Team.Allied, UnitKind.ConventionalInfantry);
-            Place(infRoster, Outside, Team.Enemy);
-            infTurn.RollInitiative();
-            var infantryMove = infRoster.BeginMovement(infantry);
-            Assert.That(infantryMove.SetBuildingEntry(true) && infantryMove.LockWaypoint(Door), Is.True);
-            Assert.That(infantryMove.LockedCost, Is.EqualTo(2));
-            Assert.That(infantryMove.LockDestination() && infantryMove.Confirm(HexDirection.North), Is.True);
-            Assert.That(infBuilding.Cf, Is.EqualTo(12));
+            Assert.That(infantry.BuildingPosition, Is.EqualTo(BuildingPosition.Interior));
+            Assert.That(infantry.BuildingFloor, Is.EqualTo(2));
+            Assert.That(building.Cf, Is.EqualTo(12));
+            Assert.That(roster.TryPlace(reserve.Definition, reserve.Team, Annex, reserve.Facing, out _), Is.False);
+            Assert.That(roster.BeginMovement(reserve).CanChooseBuildingEntry(true), Is.False);
+            Assert.That(roster.BeginMovement(reserve).IsReachable(Annex), Is.True, "The other hex remains available for rooftop movement.");
         }
 
         [Test]
-        public void SameHexOffersInteriorAndRooftopWithSeparatePaths()
+        public void OrdinaryElevationSelectionOnlyOffersTheRoof()
         {
             var (map, roster, turn) = Battle();
             Add(map, BuildingKind.Heavy, 2, Door);
@@ -63,10 +59,9 @@ namespace AlphaStrike.Battlefield
             var plan = roster.BeginMovement(mech);
             var options = new List<int?>();
             plan.CollectDestinationElevations(Door, options);
-            Assert.That(options, Is.EqualTo(new int?[] { null, 2 }));
-            Assert.That(plan.ChooseDestinationElevation(Door, null) && plan.LockWaypoint(Door), Is.True);
-            Assert.That(plan.LockedCost, Is.EqualTo(5));
-            Assert.That(plan.ChangeLockedElevation(2), Is.True);
+            Assert.That(options, Is.EqualTo(new int?[] { 2 }));
+            Assert.That(plan.ChooseDestinationElevation(Door, null), Is.False);
+            Assert.That(plan.LockWaypoint(Door), Is.True);
             Assert.That(plan.LockedCost, Is.EqualTo(6));
             Assert.That(plan.LockDestination() && plan.Confirm(HexDirection.North), Is.True);
             Assert.That(mech.BuildingPosition, Is.EqualTo(BuildingPosition.Roof));
@@ -89,37 +84,48 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
-        public void UnloadUsesBuildingExitCostAndSpendsNormalMovement()
+        public void OnlyUnloadOpensAnExteriorRouteFromAnInterior()
         {
             var (map, roster, turn) = Battle();
             var building = Add(map, BuildingKind.Heavy, 3, Home, Door);
-            var mech = Place(roster, Home, Team.Allied);
+            var infantry = Place(roster, Home, Team.Allied, UnitKind.ConventionalInfantry);
             Place(roster, Hex.FromOffset(15, 16), Team.Enemy);
             turn.RollInitiative();
-            var plan = roster.BeginMovement(mech);
+            var plan = roster.BeginMovement(infantry);
+            var outside = Home.Neighbor(HexDirection.South);
+            Assert.That(plan.IsReachable(outside), Is.False);
+            Assert.That(roster.BeginMovement(infantry, MovementMode.Jump), Is.Null);
             Assert.That(plan.SetBuildingEntry(false), Is.True);
             Assert.That(plan.IsReachable(Door), Is.False);
-            var outside = Home.Neighbor(HexDirection.South);
             Assert.That(plan.LockWaypoint(outside), Is.True);
-            Assert.That(plan.LockedCost, Is.EqualTo(5));
+            Assert.That(plan.LockedCost, Is.EqualTo(2));
             Assert.That(plan.LockDestination() && plan.Confirm(HexDirection.South), Is.True);
-            Assert.That(mech.BuildingPosition, Is.EqualTo(BuildingPosition.Ground));
-            Assert.That(mech.Carrier, Is.Null);
-            Assert.That(building.Cf, Is.EqualTo(11));
+            Assert.That(infantry.BuildingPosition, Is.EqualTo(BuildingPosition.Ground));
+            Assert.That(infantry.BuildingFloor, Is.Zero);
+            Assert.That(infantry.Carrier, Is.Null);
+            Assert.That(building.Cf, Is.EqualTo(12));
         }
 
-        [Test]
-        public void DirectAttackOnMechSplitsDamageIntoStructureAndArmor()
+        [TestCase(2, true)]
+        [TestCase(3, false)]
+        public void AdjacentInteriorsUseAbsoluteElevationAndPreserveProtection(int targetHeight, bool legal)
         {
-            var (map, roster, turn) = Battle();
-            var building = Add(map, BuildingKind.Heavy, 4, Door);
-            var attacker = Place(roster, Home, Team.Allied);
-            var defender = Place(roster, Door, Team.Enemy, facing: HexDirection.South);
+            var map = BattlefieldMap.Create(MapSize.Small, hex => new Tile("clear", hex.Equals(Door) ? 1 : 0));
+            var roster = new UnitRoster(map);
+            var turn = new BattleTurn(roster, new Queue<int>(new[] { 1, 1, 6, 6 }).Dequeue, combatDie: () => 5);
+            Add(map, BuildingKind.Heavy, 3, Home);
+            var building = Add(map, BuildingKind.Heavy, targetHeight, Door);
+            var attacker = Place(roster, Home, Team.Allied, UnitKind.ConventionalInfantry);
+            var defender = Place(roster, Door, Team.Enemy, UnitKind.BattleArmor, HexDirection.South);
             StartCombat(turn, attacker, defender);
-            Assert.That(turn.DeclareAttack(attacker, defender), Is.True);
+            Assert.That(attacker.LevelOn(map[Home]), Is.EqualTo(2));
+            Assert.That(defender.LevelOn(map[Door]), Is.EqualTo(targetHeight));
+            Assert.That(turn.PreviewAttack(attacker, defender).Legal, Is.EqualTo(legal));
+            Assert.That(turn.DeclareAttack(attacker, defender), Is.EqualTo(legal));
+            if (!legal) return;
             turn.FinishCombatSide(Team.Allied);
-            Assert.That(building.Cf, Is.EqualTo(10));
-            Assert.That(defender.Readout.Armor, Is.EqualTo(5));
+            Assert.That(building.Cf, Is.EqualTo(9));
+            Assert.That(defender.Readout.Armor, Is.EqualTo(6));
         }
 
         [Test]
@@ -185,13 +191,13 @@ namespace AlphaStrike.Battlefield
             var (map, roster, turn) = Battle();
             var building = Add(map, BuildingKind.Light, 2, Door, Annex);
             var climber = Place(roster, Home, Team.Allied);
-            var defender = Place(roster, Annex, Team.Enemy);
+            var defender = Place(roster, Annex, Team.Enemy, UnitKind.BattleArmor);
             turn.RollInitiative();
             var plan = roster.BeginMovement(climber);
             Assert.That(plan.LockWaypoint(Door) && plan.LockDestination() && plan.Confirm(HexDirection.North), Is.True);
             Assert.That(building.Collapsed, Is.True);
             Assert.That(climber.Readout.Armor, Is.EqualTo(7));
-            Assert.That(defender.Readout.Armor, Is.EqualTo(8));
+            Assert.That(defender.IsDestroyed, Is.True);
             Assert.That(climber.BuildingPosition, Is.EqualTo(BuildingPosition.Ground));
         }
 
@@ -234,20 +240,17 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
-        public void ReturningToCollapsedBuildingCannotUseItsOldMovementCost()
+        public void PlacementRejectsNonInfantryAndLowerInteriorCells()
         {
-            var (map, roster, turn) = Battle();
-            var building = new BattlefieldBuilding("Unstable", BuildingKind.Light, 1, new[] { Home }, 1);
-            map.AddBuilding(building);
-            var attacker = Place(roster, Home, Team.Allied, move: 6);
-            Place(roster, Outside, Team.Enemy);
-            turn.RollInitiative();
-            var plan = roster.BeginMovement(attacker);
-            Assert.That(plan.LockWaypoint(Door) && plan.LockWaypoint(Home), Is.True);
-            Assert.That(plan.LockedCost, Is.EqualTo(6));
-            Assert.That(plan.LockDestination() && plan.Confirm(HexDirection.North), Is.False);
-            Assert.That(building.Cf, Is.EqualTo(1));
-            Assert.That(attacker.HasActed, Is.False);
+            var map = BattlefieldMap.Create(MapSize.Small, hex => new Tile("clear", hex.Equals(Annex) ? 1 : 0));
+            var roster = new UnitRoster(map);
+            Add(map, BuildingKind.Light, 2, Door, Annex);
+            var infantry = Place(roster, Home, Team.Allied, UnitKind.BattleArmor);
+            var mech = Place(roster, Outside, Team.Enemy);
+            Assert.That(roster.TryPlace(mech.Definition, mech.Team, Annex, mech.Facing, out _), Is.False);
+            Assert.That(roster.TryPlace(infantry.Definition, infantry.Team, Door, infantry.Facing, out _), Is.False);
+            Assert.That(roster.TryPlace(infantry.Definition, infantry.Team, Annex, infantry.Facing, out var occupant), Is.True);
+            Assert.That(occupant.LevelOn(map[Annex]), Is.EqualTo(2));
         }
 
         [Test]

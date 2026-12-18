@@ -400,3 +400,7 @@ Run both Pipeline test suites with AlphaStrike.Battlefield, then build Windows x
 Use Menu → Scenarios → **MAR split-fire scenario**. This scenario uses MAR without changing the new-battle setting. Hold through Movement, select the MAR test mech, and open the special action row. Select Multi-target and click two enemies. The allocation panel edits points and opens each weapon preview. Remove a target to add another. Confirm with Space, Attack (1) or the amber check. Use Menu → Log to see both target results. **Mixed HUD review scenario** combines existing unit types with BSP setup, electronics, artillery, transport and a REAR/SPA test profile.
 
 Build with the open Editor Pipeline after Edit and Play Mode tests. Phase 2G output is `D:/UnityDev/AlphaStrike-Artifacts/Phase2G/AlphaStrike.exe`. Standard remains the default outside the MAR scenario.
+
+## Phase 2H validation
+
+Run the full AlphaStrike.Battlefield Edit and Play suites from the live Editor through Pipeline. Build StandaloneWindows64 to `D:/UnityDev/AlphaStrike-Artifacts/Phase2H/AlphaStrike.exe`. For manual review use [the Phase 2H acceptance checklist](Testing.md#phase-2h-manual-acceptance).

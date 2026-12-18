@@ -98,6 +98,8 @@ namespace AlphaStrike.Battlefield
                     return false;
             }
             if (!from.Altitude.HasValue && !to.Altitude.HasValue) return groundEdge(from.Hex, to.Hex, out cost);
+            if ((!from.Altitude.HasValue && map.BuildingAt(from.Hex) is { Collapsed: false }) ||
+                (!to.Altitude.HasValue && map.BuildingAt(to.Hex) is { Collapsed: false })) return false;
             bool connected = fromBridge != null && fromBridge == toBridge ||
                 fromBridge != null && toBridge == null && fromBridge.Connects(from.Hex, to.Hex, to.Altitude.HasValue) ||
                 toBridge != null && fromBridge == null && toBridge.Connects(to.Hex, from.Hex, from.Altitude.HasValue) ||

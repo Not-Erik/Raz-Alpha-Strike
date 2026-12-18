@@ -56,3 +56,5 @@ Phase 2F.5 adds the [urban combat fixtures and structural rules](Action_Audit.md
 Phase 2F.6 adds the verified optional-rule paths in the [coverage matrix](Action_Audit.md#phase-2f6-optional-rule-coverage). The matrix records rules still blocked on scenario data, timing, or hex adaptations. MAR split-fire UI remains Phase 2G and the final compliance review remains Phase 2H.
 
 Phase 2G adds MAR split-fire and linked REAR/forward selection to the tactical HUD. The [UI action audit](Action_Audit.md#phase-2g-gameplay-ui) maps implemented commands to the MAR and mixed HUD review fixtures. The final rules compliance review remains Phase 2H.
+
+Phase 2H rechecks the supported tactical rules and the action matrix, implements tracked/wheeled AMP and corrects unit-artillery timing, scatter, blast and heat integration. The [compliance matrix](Action_Audit.md#phase-2h-compliance-matrix) and [manual acceptance checklist](Testing.md#phase-2h-manual-acceptance) record coverage and open rules. Phase 3 remains gated on owner review.

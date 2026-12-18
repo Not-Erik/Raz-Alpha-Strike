@@ -167,6 +167,119 @@ namespace AlphaStrike.Battlefield
                 line.Contains(new Hex(Target.Q, Target.R + distance).ToOffset().ToString())), Is.True);
         }
 
+        [TestCase(17, 0)]
+        [TestCase(18, 0)]
+        [TestCase(21, 0)]
+        [TestCase(22, 1)]
+        public void ArrowHomingUsesOnBoardCutoffAndArrivalTurnTag(int distance, int delay)
+        {
+            var roster = new UnitRoster(BattlefieldMap.Create(MapSize.Standard, _ => new Tile("clear", 0)));
+            var gun = Place(roster, Team.Allied, new Hex(4, 0), "ART-AIS1");
+            var point = new Hex(4 + distance, 0);
+            var observer = Place(roster, Team.Allied, point.Neighbor(HexDirection.South), "TAG");
+            var target = Place(roster, Team.Enemy, point);
+            int rolls = 0, initiative = 0;
+            var turn = new BattleTurn(roster, () => initiative++ % 4 < 2 ? 1 : 6,
+                combatDie: () => { rolls++; return 5; });
+            var log = new List<string>();
+            turn.Logged += log.Add;
+
+            Combat(turn, gun, observer, target);
+            var preview = turn.PreviewArtillery(gun, 0, point, homing: true);
+            Assert.That(preview.Legal, Is.True, preview.Reason);
+            Assert.That(preview.FlightTurns, Is.EqualTo(delay));
+            Assert.That(preview.Number, Is.EqualTo(4));
+            Assert.That(turn.DeclareArtillery(gun, 0, point, homing: true), Is.True);
+            Assert.That(rolls, Is.Zero);
+            Assert.That(turn.DeclareTag(observer, target), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(rolls, Is.EqualTo(delay == 0 ? 4 : 2));
+            Assert.That(target.Readout.Armor, Is.EqualTo(delay == 0 ? 6 : 8));
+            if (delay == 0) return;
+            Assert.That(turn.FinishCombatSide(Team.Enemy), Is.True);
+            for (int step = 0; step < 3; step++) Assert.That(turn.AdvanceEnd(), Is.True);
+            Combat(turn, gun, observer, target);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(rolls, Is.EqualTo(2), "Last turn's TAG does not guide the arrival.");
+            Assert.That(log, Has.Some.Contains("turn 2 without a TAG"));
+        }
+
+        [Test]
+        public void OffBoardArtilleryUsesTwoInchesPerPointOfFailure()
+        {
+            var roster = new UnitRoster(BattlefieldMap.Create(MapSize.Standard, _ => new Tile("clear", 0)));
+            var gun = Place(roster, Team.Allied, new Hex(4, 0), "ART-AIS1");
+            var target = Place(roster, Team.Enemy, new Hex(26, 0));
+            int initiative = 0;
+            var combat = new Queue<int>(new[] { 4, 4, 1 });
+            var turn = new BattleTurn(roster, () => initiative++ % 4 < 2 ? 1 : 6, combatDie: combat.Dequeue);
+            var log = new List<string>();
+            turn.Logged += log.Add;
+            Combat(turn, gun, target);
+            var shot = turn.PreviewArtillery(gun, 0, target.Position);
+            Assert.That(shot.Legal, Is.True, shot.Reason);
+            Assert.That(shot.FlightTurns, Is.EqualTo(1));
+            Assert.That(shot.Number, Is.EqualTo(11));
+            Assert.That(turn.DeclareArtillery(gun, 0, target.Position), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Enemy), Is.True);
+            for (int step = 0; step < 3; step++) Assert.That(turn.AdvanceEnd(), Is.True);
+            Combat(turn, gun, target);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(log, Has.Some.Contains($"scatter at {new Hex(26, 3).ToOffset()}"));
+            Assert.That(combat, Is.Empty);
+        }
+
+        [Test]
+        public void DistantArtilleryLaunchCountsAsAWeaponAttackForHeat()
+        {
+            var roster = new UnitRoster(BattlefieldMap.Create(MapSize.Standard, _ => new Tile("clear", 0)));
+            var profile = new UnitProfile("warm", UnitKind.BattleMech, true, 0, 4, 2, 1, "2", "1", "1", 0, 8, 5,
+                new[] { new AbilityTag("ART-AIS1", "") });
+            var heat = new UnitReadout(profile, 8, 5, HeatStage.Two);
+            Assert.That(roster.TryPlace(new UnitDefinition("warm", "Hot Artillery Test", 8, profile), Team.Allied,
+                new Hex(4, 0), HexDirection.North, out var gun, snapshot: heat), Is.True);
+            var target = Place(roster, Team.Enemy, new Hex(26, 0));
+            var turn = Turn(roster, () => throw new InvalidOperationException("A distant round must not roll on launch."));
+            Combat(turn, gun, target);
+            Assert.That(turn.DeclareArtillery(gun, 0, target.Position), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Enemy), Is.True);
+            Assert.That(turn.AdvanceEnd(), Is.True);
+            Assert.That(turn.AdvanceEnd(), Is.True);
+            Assert.That(gun.Readout.Heat, Is.EqualTo(HeatStage.Two));
+        }
+
+        [Test]
+        public void DirectArtilleryHitUsesTheTargetLevelAsImpactCenter()
+        {
+            var roster = Roster();
+            var gun = Place(roster, Team.Allied, Start, "ART-LT1");
+            var target = PlaceVtol(roster, Team.Enemy, Target, 5);
+            var below = Place(roster, Team.Enemy, Target.Neighbor(HexDirection.North));
+            var turn = Turn(roster, () => 5);
+            Combat(turn, gun, target, below);
+            Assert.That(turn.DeclareArtillery(gun, 0, Target, target), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(target.Readout.Armor, Is.EqualTo(5));
+            Assert.That(below.Readout.Armor, Is.EqualTo(8));
+        }
+
+        [Test]
+        public void ArtilleryBlastUsesHeightAsWellAsHorizontalDistance()
+        {
+            var roster = new UnitRoster(BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0)));
+            var gun = Place(roster, Team.Allied, Start, "ART-LT1");
+            var near = PlaceVtol(roster, Team.Enemy, Target.Neighbor(HexDirection.North), 1);
+            var high = PlaceVtol(roster, Team.Enemy, Target.Neighbor(HexDirection.NorthEast), 4);
+            var turn = Turn(roster, () => 5);
+            Combat(turn, gun, near, high);
+            Assert.That(turn.DeclareArtillery(gun, 0, Target), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(near.Readout.Armor, Is.EqualTo(7), "One vertical inch pushes the adjacent target into the fringe.");
+            Assert.That(high.Readout.Armor, Is.EqualTo(8), "Higher target is outside both rings.");
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void DistantArtilleryArrivesNextTurnAndHomingUsesArrivalTurnTag(bool homing)

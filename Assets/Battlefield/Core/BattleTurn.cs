@@ -185,6 +185,7 @@ namespace AlphaStrike.Battlefield
 
         public bool CanDisembark(UnitState passenger, Hex hex) => DismountCarrier != null && FollowingDismount == null &&
             passenger != null && CanLeave(DismountCarrier, passenger) && !roster.TryGet(hex, out _) &&
+            roster.Map.BuildingAt(hex) is not { Collapsed: false } &&
             TransportRules.Contact(roster.Map, DismountCarrier, passenger, hex);
 
         public bool Disembark(UnitState passenger, Hex hex)
@@ -724,6 +725,8 @@ namespace AlphaStrike.Battlefield
         private void ApplyHeat()
         {
             var fire = new Dictionary<UnitState, int>();
+            // A launch is a weapon attack in its own turn, even if the round arrives later.
+            foreach (var (unit, _) in artilleryUsed.Keys) fire.TryAdd(unit, 0);
             var incomingHeat = new Dictionary<UnitState, int>();
             foreach (var result in results)
             {

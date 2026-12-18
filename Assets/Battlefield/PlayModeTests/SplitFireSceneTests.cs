@@ -85,6 +85,18 @@ namespace AlphaStrike.Battlefield
             Assert.That(pieces.Select(piece => piece.State.Definition.Profile.Kind).Distinct().Count(), Is.GreaterThanOrEqualTo(5));
             Assert.That(GameObject.Find("Selected unit"), Is.Not.Null);
             Assert.That(GameObject.Find("Multi-target"), Is.Null, "Standard remains the default in review.");
+
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            var amphibious = Find("UI-AMP");
+            if (CountLabel("Turn and phase").Contains("Enemy")) Assert.That(view.CombatShortcut(true), Is.True);
+            view.SelectUnit(amphibious, 1);
+            var plan = view.Movement.Plan;
+            Assert.That(plan, Is.Not.Null);
+            Assert.That(plan.LockWaypoint(Hex.FromOffset(6, 5)), Is.True);
+            Assert.That(plan.LockedCost, Is.EqualTo(4));
+            Assert.That(plan.LockDestination(), Is.True);
+            Assert.That(plan.Confirm(amphibious.State.Facing), Is.True);
+            Assert.That(amphibious.State.Position, Is.EqualTo(Hex.FromOffset(6, 5)));
         }
 
         private static UnitPiece Find(string variant) => Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None)

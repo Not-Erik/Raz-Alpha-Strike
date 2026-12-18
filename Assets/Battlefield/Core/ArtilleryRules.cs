@@ -80,23 +80,25 @@ namespace AlphaStrike.Battlefield
         public int FlightTurns { get; }
         public bool Homing { get; }
         public ArtilleryAmmo Ammunition { get; }
+        internal int? DirectTargetLevel { get; }
         public int Radius => Homing ? 0 : Ammunition == ArtilleryAmmo.Cluster ? Profile.Radius + 1 : Profile.Radius;
         public DamagePotential Fringe => Ammunition != ArtilleryAmmo.Cluster ? default :
             Profile.Radius == 2 ? Scale(Outer, -1) : Half(Scale(Inner, -1));
-        internal bool OffBoard => FlightTurns > 0;
+        internal bool OffBoard => UsesOffBoardRules(Distance);
         public double HitChance => Legal ? CombatGeometry.SuccessfulRolls(Number) / 36.0 : 0;
 
         internal ArtilleryPreview(string reason, Hex point = default, ArtilleryProfile profile = default,
             int number = 0, int distance = 0, UnitState spotter = null, DamagePotential inner = default,
-            DamagePotential outer = default, int flightTurns = 0, bool homing = false, ArtilleryAmmo ammunition = ArtilleryAmmo.Standard)
+            DamagePotential outer = default, int flightTurns = 0, bool homing = false, ArtilleryAmmo ammunition = ArtilleryAmmo.Standard, int? directTargetLevel = null)
         {
             Reason = reason; Point = point; Profile = profile; Number = number; Distance = distance;
             Spotter = spotter; Inner = inner; Outer = outer; FlightTurns = flightTurns; Homing = homing;
             Ammunition = ammunition;
+            DirectTargetLevel = directTargetLevel;
         }
 
         internal ArtilleryPreview WithNumber(int number) => new(Reason, Point, Profile, number, Distance,
-            Spotter, Inner, Outer, FlightTurns, Homing, Ammunition);
+            Spotter, Inner, Outer, FlightTurns, Homing, Ammunition, DirectTargetLevel);
 
         public DamagePotential DamageAt(int distance)
         {
@@ -113,10 +115,14 @@ namespace AlphaStrike.Battlefield
         private static DamagePotential Half(DamagePotential rating) =>
             new(rating.Points / 2, rating.Minimal || rating.Points == 1);
 
+        // AS:CE p. 151 classifies on-map shots through 42 inches as on-board. The
+        // p. 209 Off-Board table applies only after that test, including to homing.
+        internal static bool UsesOffBoardRules(int distance) => distance > 21;
+
         internal static int FlightTime(ArtilleryProfile profile, int distance)
         {
+            if (!UsesOffBoardRules(distance)) return 0;
             int inches = distance * 2;
-            if (inches <= 42) return 0;
             if (profile.Code?.StartsWith("ART-CM", StringComparison.Ordinal) == true) return 1 + inches / 170;
             return inches <= 90 ? 1 : inches <= 170 ? 2 : inches <= 240 ? 3 : inches <= 300 ? 4 : 5;
         }
@@ -126,7 +132,7 @@ namespace AlphaStrike.Battlefield
             var adjacent = Point.Neighbor(direction);
             int miss = Math.Max(0, Number - roll);
             // The hex adapter uses the owner's nearer-hex ruling for odd-inch cannon scatter.
-            int steps = Profile.IsCannon || OffBoard ? miss / 2 : miss;
+            int steps = Profile.IsCannon ? miss / 2 : miss;
             return new Hex(Point.Q + (adjacent.Q - Point.Q) * steps, Point.R + (adjacent.R - Point.R) * steps);
         }
     }

@@ -61,6 +61,34 @@ namespace AlphaStrike.Battlefield
             Assert.That((supportCost, offRoadCost), Is.EqualTo((4, 2)));
         }
 
+        [TestCase(UnitKind.CombatVehicle, GroundMotive.Tracked)]
+        [TestCase(UnitKind.SupportVehicle, GroundMotive.Wheeled)]
+        public void AmphibiousGroundRouteUsesSurfaceAndTheReplacementTable(UnitKind kind, GroundMotive motive)
+        {
+            var profile = Profile(kind, motive, new AbilityTag("AMP", ""));
+            var deep = new Tile("water", -11);
+            var shallow = new Tile("water", -1);
+            var second = North.Neighbor(HexDirection.North);
+            var map = BattlefieldMap.Create(MapSize.Small, hex => hex.Equals(North) ? deep : hex.Equals(second) ? shallow : Clear);
+            var roster = new UnitRoster(map);
+            Assert.That(roster.TryPlace(new UnitDefinition("amp", "Test Amphibious", 8, profile),
+                Team.Allied, Start, HexDirection.North, out var unit), Is.True);
+            Assert.That(GroundMovement.TryCost(Clear, deep, profile, out int enter) && enter == 4, Is.True);
+            Assert.That(GroundMovement.TryCost(deep, shallow, profile, out int cross) && cross == 4, Is.True);
+            Assert.That(GroundMovement.TryCost(shallow, Clear, profile, out int exit), Is.True);
+            Assert.That(exit, Is.EqualTo(kind == UnitKind.SupportVehicle ? 4 : 2));
+            Assert.That(GroundMovement.TryCost(new Tile("clear", 2), deep, profile, out _), Is.False, "The bank still has a legal slope limit.");
+            var plan = roster.BeginMovement(unit);
+            Assert.That(plan.LockWaypoint(North), Is.True);
+            Assert.That(plan.LockWaypoint(second), Is.True);
+            Assert.That(plan.LockedCost, Is.EqualTo(8));
+            Assert.That(plan.LockDestination(), Is.True);
+            Assert.That(plan.Confirm(HexDirection.North), Is.True);
+            Assert.That(unit.LevelOn(shallow), Is.EqualTo(shallow.WaterSurface));
+            Assert.That(unit.LevelOn(deep), Is.EqualTo(deep.WaterSurface), "AMP stays above an eleven-inch bed.");
+            Assert.That(CombatGeometry.Trace(map, Start, North, targetProfile: profile).BlockedBy, Is.Null);
+        }
+
         [Test]
         public void LogicalHeightDistinguishesVehicleBlockingWaterAndMechCover()
         {

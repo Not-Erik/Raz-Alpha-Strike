@@ -7,11 +7,18 @@ namespace AlphaStrike.Battlefield
     {
         public static bool TryCost(Tile from, Tile to, out int inches) => TryCost(from, to, null, out inches);
 
-        public static int Level(Tile tile, UnitProfile profile) =>
-            tile.TerrainId == "water" && (profile?.Motive == GroundMotive.Hover || profile?.IsVtol == true) ? tile.WaterSurface : tile.Elevation;
+        // The replacement p. 199 movement table gives tracked and wheeled AMP a +1 inch surface surcharge.
+        internal static bool AmphibiousGround(UnitProfile profile) =>
+            profile?.IsVehicle == true && profile.Motive is (GroundMotive.Tracked or GroundMotive.Wheeled) &&
+            profile.HasAbility("AMP");
 
-        internal static int WaterDepth(Tile tile, UnitProfile profile) =>
-            profile?.Motive is GroundMotive.Hover or GroundMotive.Vtol ? 0 : tile.WaterDepth;
+        private static bool UsesWaterSurface(UnitProfile profile) =>
+            profile?.Motive is GroundMotive.Hover or GroundMotive.Vtol || AmphibiousGround(profile);
+
+        public static int Level(Tile tile, UnitProfile profile) =>
+            tile.TerrainId == "water" && UsesWaterSurface(profile) ? tile.WaterSurface : tile.Elevation;
+
+        internal static int WaterDepth(Tile tile, UnitProfile profile) => UsesWaterSurface(profile) ? 0 : tile.WaterDepth;
 
         internal static bool CanOccupy(Tile tile, UnitProfile profile)
         {
@@ -46,6 +53,7 @@ namespace AlphaStrike.Battlefield
                 "ice" => profile?.Motive == GroundMotive.Hover ? 1 : 2,
                 "rubble" => 2,
                 "ultra-rubble" => 3,
+                "water" when AmphibiousGround(profile) => 2,
                 "water" => depth == 0 ? 1 : depth == 1 ? 2 : 4,
                 _ => 0
             };

@@ -47,17 +47,18 @@ namespace AlphaStrike.Battlefield
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             view.Animation.Speed = PlaybackSpeed.Instant;
-            var atlas = Object.FindObjectsByType<UnitPiece>().Single(piece => piece.State.Position.Equals(Hex.FromOffset(5, 9)));
+            var infantry = Object.FindObjectsByType<UnitPiece>().Single(piece => piece.State.Position.Equals(Hex.FromOffset(5, 10)));
             var interior = Hex.FromOffset(7, 10);
-            view.SelectUnit(atlas, 1);
+            view.SelectUnit(infantry, 1);
             Assert.That(view.ExecuteAction(BattleAction.Load), Is.True);
             Assert.That(view.Movement.Plan.BuildingEntry, Is.True);
             Assert.That(view.Movement.Plan.IsReachable(interior), Is.True);
             Assert.That(view.Movement.Plan.IsReachable(Hex.FromOffset(6, 10)), Is.False);
             view.Movement.Press(interior, Vector2.zero, 1, false);
             Assert.That(view.CombatShortcut(false), Is.True);
-            Assert.That(atlas.State.BuildingPosition, Is.EqualTo(BuildingPosition.Interior));
-            Assert.That(atlas.State.Carrier, Is.Null);
+            Assert.That(infantry.State.BuildingPosition, Is.EqualTo(BuildingPosition.Interior));
+            Assert.That(infantry.State.BuildingFloor, Is.EqualTo(1));
+            Assert.That(infantry.State.Carrier, Is.Null);
         }
 
         private static void Click(string name) => GameObject.Find(name).GetComponent<Button>().onClick.Invoke();

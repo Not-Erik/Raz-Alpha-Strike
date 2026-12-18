@@ -70,6 +70,15 @@ namespace AlphaStrike.Battlefield
         internal bool IsRooftopConnection(Hex hex) => rooftopConnections.ContainsKey(hex) && BuildingAt(hex) is { Collapsed: false };
         internal int? RoofLevel(Hex hex) => BuildingAt(hex) is { Collapsed: false } ?
             this[hex].Elevation + this[hex].BuildingHeight : (int?)null;
+        internal int? InteriorLevel(Hex hex)
+        {
+            if (BuildingAt(hex) is not { Collapsed: false, IsWall: false } building) return null;
+            int level = this[hex].Elevation + building.Height - 1;
+            foreach (var cell in building.Footprint)
+                if (this[cell].Elevation > this[hex].Elevation) return null;
+            return level;
+        }
+
         public BattlefieldBuilding BuildingAt(Hex point) => buildingsByHex.GetValueOrDefault(point);
         public int Width { get; }
         public int Height => 17;

@@ -57,7 +57,7 @@ namespace AlphaStrike.Battlefield
         internal static bool Fits(UnitState carrier, UnitState passenger, TransportBay bay)
         {
             if (carrier == passenger || carrier.Team != passenger.Team || carrier.Airborne || passenger.Airborne ||
-                carrier.Carrier != null || passenger.Carrier != null || passenger.Passengers.Count != 0 ||
+                carrier.Carrier != null || passenger.Carrier != null || passenger.BuildingPosition == BuildingPosition.Interior || passenger.Passengers.Count != 0 ||
                 carrier.IsDestroyed) return false;
             var type = passenger.Definition.Profile;
             var capacity = carrier.Definition.Transport;
@@ -96,7 +96,7 @@ namespace AlphaStrike.Battlefield
             for (int side = 0; side < 6; side++)
             {
                 var hex = carrier.Position.Neighbor((HexDirection)side);
-                if (!Contact(map, carrier, passenger, hex)) continue;
+                if (map.BuildingAt(hex) is { Collapsed: false } || !Contact(map, carrier, passenger, hex)) continue;
                 if (!roster.TryGet(hex, out _)) return hex;
                 open.Add(hex);
                 costs.Add(hex, 0);
@@ -114,7 +114,7 @@ namespace AlphaStrike.Battlefield
                 for (int side = 0; side < 6; side++)
                 {
                     var next = current.Neighbor((HexDirection)side);
-                    if (!map.Contains(next) || next.Equals(carrier.Position) ||
+                    if (!map.Contains(next) || next.Equals(carrier.Position) || map.BuildingAt(next) is { Collapsed: false } ||
                         !map.HasBridgeClearance(next, GroundMovement.Level(map[next], passenger.Definition.Profile), passenger.Definition.Profile?.Height ?? 2) ||
                         !GroundMovement.TryUnitCost(map[current], map[next], passenger, out int step)) continue;
                     int cost = costs[current] + step;

@@ -485,10 +485,8 @@ namespace AlphaStrike.Battlefield
                             : "No legal allocation for this target.");
                         return false;
                     }
-                    if (piece.State.BuildingPosition == BuildingPosition.Interior && piece.State.Definition.Profile.IsInfantry &&
-                        (units.Selected.State.BuildingPosition != BuildingPosition.Interior ||
-                        !units.Selected.State.Definition.Profile.IsInfantry ||
-                        map.BuildingAt(units.Selected.State.Position) != map.BuildingAt(piece.State.Position)))
+                    if (piece.State.BuildingPosition == BuildingPosition.Interior &&
+                        !CombatGeometry.HasAdjacentInteriorSight(map, units.Selected.State, piece.State))
                     {
                         SelectBuilding(piece.State.Position);
                         return false;
