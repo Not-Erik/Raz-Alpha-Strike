@@ -167,14 +167,34 @@ namespace AlphaStrike.Battlefield
             return 1 - Math.Pow(miss, rolls);
         }
 
-        internal static AttackResult Resolve(AttackDeclaration attack, AttackMethod method, Func<int> die)
+        internal static AttackDice[] RollAttack(AttackDeclaration attack, AttackMethod method, Func<int> die)
+        {
+            if (attack.Physical.HasValue) method = AttackMethod.Standard;
+            var rolls = new AttackDice[attack.Weapon.RollCount(method)];
+            int? pilot = method == AttackMethod.DualFactor && rolls.Length > 0 ? die() : null;
+            for (int i = 0; i < rolls.Length; i++) rolls[i] = RollPoint(attack, method, i, rolls.Length, die, pilot);
+            return rolls;
+        }
+
+        internal static AttackDice RollPoint(AttackDeclaration attack, AttackMethod method, int index, int count, Func<int> die, int? pilot = null)
+        {
+            var weapon = attack.Weapon;
+            var designation = method == AttackMethod.Standard ? WeaponRollKind.Standard : weapon.Allocation.KindAt(index, count);
+            int number = attack.Physical?.Number ?? (method != AttackMethod.Standard && designation != WeaponRollKind.SpecialAmmunition
+                ? weapon.OrdinaryPointNumber : weapon.Number);
+            return new AttackDice(pilot ?? die(), die(), number, designation,
+                !attack.Physical.HasValue && method == AttackMethod.Standard && weapon.FlakAvailable,
+                method == AttackMethod.Standard || designation == WeaponRollKind.SpecialAmmunition ? weapon.AmmunitionTolerance : 0);
+        }
+
+        internal static AttackResult Resolve(AttackDeclaration attack, AttackMethod method, Func<int> die, AttackDice[] acceptedRolls = null)
         {
             var physical = attack.Physical;
             var weapon = attack.Weapon;
             if (physical.HasValue) method = AttackMethod.Standard;
             int number = physical?.Number ?? weapon.Number;
             int count = weapon.RollCount(method);
-            var rolls = new AttackDice[count];
+            var rolls = acceptedRolls ?? RollAttack(attack, method, die);
             var coverByPoint = new int[count];
             var calculations = new List<string> { physical is { } contact ? AttackAudit.TargetNumber(contact) : AttackAudit.TargetNumber(weapon) };
             if (physical is { } physicalAttack) calculations.Add(AttackAudit.PhysicalDamage(physicalAttack));
@@ -192,6 +212,8 @@ namespace AlphaStrike.Battlefield
                 calculations.Add($"Profile used: {weapon.Damage}; rear +{weapon.RearBonus}, declared OV +{attack.Overheat}, " +
                     $"Narc +{(weapon.NarcBonus ? 1 : 0)}, Sandblaster +{weapon.PilotBonuses.Sandblaster}, " +
                     $"Cluster Hitter +{weapon.PilotBonuses.ClusterHitter}; HT {weapon.HeatRating}; FLK {weapon.FlakRating}.");
+                if (weapon.AmmunitionReserved > 0)
+                    calculations.Add($"Ammunition reservation: {weapon.AmmunitionReserved} from rating {weapon.AmmunitionRating}; {weapon.Allocation.SpecialAmmunition} attack rolls use it.");
                 if (method != AttackMethod.Standard)
                     calculations.Add($"Roll allocation: {count} points, {weapon.Allocation.Flak} FLK, {weapon.Allocation.Heat} HT, " +
                         $"{weapon.Allocation.SpecialAmmunition} alternate ammunition, " +
@@ -200,24 +222,21 @@ namespace AlphaStrike.Battlefield
             int hits = 0, coverDamage = 0, flakDamage = 0;
             bool minimalToCover = false, naturalTwelve = false;
             int heatHits = 0, flakHits = 0, ammunitionHits = 0;
-            int? pilot = method == AttackMethod.DualFactor && count > 0 ? die() : null;
+            int? pilot = method == AttackMethod.DualFactor && count > 0 ? rolls[0].First : null;
             if (pilot.HasValue) calculations.Add($"Dual-Factor shared pilot die: {pilot.Value}.");
             int pointLogIndex = calculations.Count;
             for (int i = 0; i < rolls.Length; i++)
             {
-                var designation = method == AttackMethod.Standard ? WeaponRollKind.Standard : weapon.Allocation.KindAt(i, count);
-                int rollNumber = method != AttackMethod.Standard && designation != WeaponRollKind.SpecialAmmunition
-                    ? weapon.OrdinaryPointNumber : number;
-                var roll = new AttackDice(pilot ?? die(), die(), rollNumber, designation,
-                    !physical.HasValue && method == AttackMethod.Standard && weapon.FlakAvailable,
-                    method == AttackMethod.Standard || designation == WeaponRollKind.SpecialAmmunition ? weapon.AmmunitionTolerance : 0);
-                rolls[i] = roll;
+                var roll = rolls[i];
+                var designation = roll.Designation;
+                int rollNumber = roll.TargetNumber;
                 if (!roll.Hit)
                 {
                     if (roll.FlakNearMiss && method != AttackMethod.Standard) flakDamage++;
                     if (!roll.FlakNearMiss && !physical.HasValue && weapon.CoverBuilding.HasValue && rollNumber - roll.First - roll.Second <= 2)
                     {
-                        if (weapon.HeatOnly || weapon.MagneticPulse) continue;
+                        if (weapon.HeatOnly || weapon.MagneticPulse &&
+                            (method == AttackMethod.Standard || designation == WeaponRollKind.SpecialAmmunition)) continue;
                         if ((weapon.Damage.Minimal || weapon.SinglePointAmmunition) && i == 0) minimalToCover = true;
                         else
                         {
@@ -274,10 +293,16 @@ namespace AlphaStrike.Battlefield
                 else if (method != AttackMethod.Standard)
                     heat = weapon.HeatRating.Minimal && heatHits > 0 ? ((minimalHeatDie = die()) >= 4 ? 1 : 0) : heatHits;
                 if (minimalHeatDie.HasValue) calculations.Add($"HT 0* gate: d6 {minimalHeatDie} vs 4 → {heat} heat.");
-                if (weapon.HeatOnly || weapon.MagneticPulse)
+                if (weapon.HeatOnly || weapon.MagneticPulse && method == AttackMethod.Standard)
                 {
                     calculations.Add($"{(weapon.MagneticPulse ? "Magnetic pulse" : "Heat-only profile")}: {damage} raw points → 0 direct damage.");
                     damage = 0;
+                }
+                else if (weapon.MagneticPulse)
+                {
+                    int delivered = Math.Max(0, damage - ammunitionHits);
+                    calculations.Add($"Magnetic pulse: {damage} raw points − {ammunitionHits} pulse hits → {delivered} damage.");
+                    damage = delivered;
                 }
                 else if (method != AttackMethod.Standard && weapon.InfernoConversion > 0)
                 {
@@ -292,6 +317,15 @@ namespace AlphaStrike.Battlefield
                 damageBeforeDefense = damage + flakDamage;
                 heatBeforeDefense = heat;
                 (damage, heat) = weapon.Defense.Resolve(damage - flakHits, flakDamage + flakHits, heat, calculations.Add);
+                if (method == AttackMethod.Standard && weapon.WeaponSpecialist && !rolls[0].Hit && !rolls[0].FlakNearMiss &&
+                    rolls[0].First + rolls[0].Second == number - 1)
+                {
+                    int half = Math.Max(1, weapon.RawMaximumDamage / 2);
+                    (damage, heat) = weapon.Defense.Resolve(half, 0, 0, calculations.Add);
+                    calculations.Add($"Weapon Specialist missed by one: {weapon.RawMaximumDamage} ÷ 2 (minimum 1) → {half} before defense.");
+                    coverDamage = 0;
+                    Array.Clear(coverByPoint, 0, coverByPoint.Length);
+                }
             }
             else
             {
@@ -318,7 +352,7 @@ namespace AlphaStrike.Battlefield
                         ht = roll.Hit && (!weapon.HeatRating.Minimal || minimalHeatDie >= 4) ? 1 : 0;
                         if (roll.Hit && weapon.InfernoConversion > 0) ordinary--;
                     }
-                    if (weapon.HeatOnly || weapon.MagneticPulse) ordinary = 0;
+                    if (weapon.HeatOnly || weapon.MagneticPulse && roll.Designation == WeaponRollKind.SpecialAmmunition) ordinary = 0;
                 }
                 string contributions = method == AttackMethod.Standard ? $"target damage {damage}, heat {heat}, self damage {self}" :
                     $"raw contribution {ordinary} ordinary damage, {flak} FLK damage, {ht} HT";

@@ -8,9 +8,10 @@ namespace AlphaStrike.Battlefield
         private readonly BattlefieldWeather weather;
         private readonly BattlefieldLight light;
         private readonly int windForce, precipitation, wind, darkness, emi;
+        private readonly int tracer;
 
         internal EnvironmentAttackFactors(BattlefieldWeather weather, int precipitation, int windForce, int wind,
-            BattlefieldLight light, int darkness, int emi)
+            BattlefieldLight light, int darkness, int emi, int tracer = 0)
         {
             this.weather = weather;
             this.precipitation = precipitation;
@@ -19,15 +20,20 @@ namespace AlphaStrike.Battlefield
             this.wind = wind;
             this.darkness = darkness;
             this.emi = emi;
+            this.tracer = tracer;
         }
 
-        internal int Total => precipitation + wind + darkness + emi;
+        internal EnvironmentAttackFactors WithTracer() => new(weather, precipitation, windForce, wind,
+            light, darkness, emi, Math.Min(1, darkness));
+
+        internal int Total => precipitation + wind + darkness + emi - tracer;
 
         internal void Append(List<string> terms, int smoke)
         {
             AttackAudit.Add(terms, weather.ToString(), precipitation);
             AttackAudit.Add(terms, $"wind force {windForce}", wind);
             AttackAudit.Add(terms, $"{light} darkness", darkness);
+            AttackAudit.Add(terms, "Tracer ammunition", -tracer);
             AttackAudit.Add(terms, "EMI", emi);
             AttackAudit.Add(terms, "intervening smoke", smoke);
         }

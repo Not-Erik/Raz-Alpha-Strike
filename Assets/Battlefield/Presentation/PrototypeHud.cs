@@ -84,7 +84,8 @@ namespace AlphaStrike.Battlefield
             (OptionalBattleRules.Minefields, "Minefields"),
             (OptionalBattleRules.PavedBonus, "Paved route bonus"),
             (OptionalBattleRules.DeliberateHeat, "Deliberate overheating"),
-            (OptionalBattleRules.ActiveStealth, "Active stealth")
+            (OptionalBattleRules.ActiveStealth, "Active stealth"),
+            (OptionalBattleRules.PointDefense, "Point defense")
         };
 
         internal void ConfigureOptionalRules(Func<OptionalBattleRules> current, Action<OptionalBattleRules> toggle, Action scenario, Action followup) =>
@@ -225,6 +226,7 @@ namespace AlphaStrike.Battlefield
             if (support != null) LayoutSupport();
             LayoutSplitDraft();
             LayoutBsp();
+            LayoutReaction();
             LayoutEnvironment();
             LayoutShot();
             if (open != Drawer.None) DrawDrawer(keepLogScroll: true);
@@ -357,7 +359,7 @@ namespace AlphaStrike.Battlefield
                 TurnPhase.Combat => HudIcon.Combat,
                 _ => HudIcon.End
             };
-            phaseAction.interactable = turn.Conclusion == BattleConclusion.Ongoing &&
+            phaseAction.interactable = turn.Conclusion == BattleConclusion.Ongoing && turn.PendingCombatReaction == null &&
                 !turn.SupportSetupTeam.HasValue && !turn.SupportDefender.HasValue &&
                 (turn.Phase != TurnPhase.Movement || turn.CanMove(card.State) || turn.DismountCarrier != null);
             phaseIcon.color = phaseAction.interactable ? Amber : new Color(1, 1, 1, 0.38f);
@@ -595,6 +597,8 @@ namespace AlphaStrike.Battlefield
             WeaponMode.ArmorPiercing => "Armor-piercing AC",
             WeaponMode.AcFlak => "Flak AC",
             WeaponMode.AcFlechette => "Flechette AC",
+            WeaponMode.AcTracer => "Tracer AC",
+            WeaponMode.Tracer => "Tracer weapons",
             WeaponMode.LrmDeadFire => "Dead-fire LRM",
             WeaponMode.SrmDeadFire => "Dead-fire SRM",
             WeaponMode.LrmListenKill => "Listen-kill LRM",
@@ -1069,6 +1073,7 @@ namespace AlphaStrike.Battlefield
                     AddScenario("MAR split-fire scenario", showSplitFixture);
                     AddScenario("Mixed HUD review scenario", showUiFixture);
                     AddScenario("Optional rules scenario", showOptionalFixture);
+                    AddScenario("Combat reactions", showReactionFixture);
                     AddScenario("Pavement, heat, stealth and UMU", showRulesFollowup);
                     if (showStreets != null) AddScenario("Street tiles scenario", showStreets);
                     if (showRiver != null)

@@ -192,6 +192,7 @@ namespace AlphaStrike.Battlefield
                 string effect = shot.Homing ? shot.DamageAt(0).ToString() : shot.Ammunition == ArtilleryAmmo.Cluster
                     ? $"{shot.DamageAt(0)}/{shot.Fringe} (core/fringe)"
                     : $"{shot.DamageAt(0)}/{shot.DamageAt(2)}";
+                if (shot.Ammunition == ArtilleryAmmo.Illumination) effect = $"Illumination · {shot.Radius} hexes · 10 turns";
                 if (shot.Ammunition == ArtilleryAmmo.Flechette) effect += " · conventional infantry";
                 supportDetails = shot.Legal
                     ? $"{shot.Profile.Code} · {style}\n{timing} · {HudIcons.Mark(HudIcon.Dice)} {shot.Number} · {HudIcons.Mark(HudIcon.Hit)} {shot.HitChance:P1} · {HudIcons.Mark(HudIcon.Damage)} " +

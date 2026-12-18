@@ -21,16 +21,16 @@ namespace AlphaStrike.Battlefield
             if (splitAvailabilityActor == actor) return linked ? linkedAvailable : splitAvailable;
             splitAvailabilityActor = actor;
             splitAvailable = linkedAvailable = false;
-            bool canMar = turn.Method == AttackMethod.MultipleAttackRolls;
+            bool canSplit = turn.CanSplitWeapons(actor);
             bool hasRear = actor.Definition.Profile.HasRatedAbility("REAR");
-            if (canMar || hasRear)
+            if (canSplit || hasRear)
             {
                 foreach (var primary in units.Visuals)
                 foreach (var secondary in units.Visuals)
                 {
-                    if (!splitAvailable && canMar && FindSplit(primary, secondary, out _, out _)) splitAvailable = true;
+                    if (!splitAvailable && canSplit && FindSplit(primary, secondary, out _, out _)) splitAvailable = true;
                     if (!linkedAvailable && hasRear && FindSplit(primary, secondary, out _, out _, linked: true)) linkedAvailable = true;
-                    if ((!canMar || splitAvailable) && (!hasRear || linkedAvailable)) return linked ? linkedAvailable : splitAvailable;
+                    if ((!canSplit || splitAvailable) && (!hasRear || linkedAvailable)) return linked ? linkedAvailable : splitAvailable;
                 }
             }
             return linked ? linkedAvailable : splitAvailable;
@@ -40,7 +40,7 @@ namespace AlphaStrike.Battlefield
         {
             first = second = default;
             var actor = units.Selected.State;
-            if (primary == secondary || primary.State.Team == actor.Team || secondary.State.Team == actor.Team ||
+            if (primary == secondary && (linked || units.Turn.Method != AttackMethod.Standard) || primary.State.Team == actor.Team || secondary.State.Team == actor.Team ||
                 primary.State.IsDestroyed || secondary.State.IsDestroyed || primary.State.Carrier != null || secondary.State.Carrier != null)
                 return false;
             var turn = units.Turn;
@@ -51,10 +51,9 @@ namespace AlphaStrike.Battlefield
                 second = new BattleTurn.SplitShot(secondary.State, forward.Damage.Points);
                 return true;
             }
-            for (int modes = 0; modes < 3; modes++)
+            foreach (var firstMode in SplitModes(actor, primary.State))
+            foreach (var secondMode in SplitModes(actor, secondary.State))
             {
-                var firstMode = modes == 1 ? WeaponMode.Turret : WeaponMode.Direct;
-                var secondMode = modes == 2 ? WeaponMode.Turret : WeaponMode.Direct;
                 int primaryLimit = turn.SplitPointLimit(actor, primary.State, firstMode);
                 int secondaryLimit = turn.SplitPointLimit(actor, secondary.State, secondMode);
                 for (int a = primaryLimit; a > 0; a--)
@@ -96,7 +95,8 @@ namespace AlphaStrike.Battlefield
 
         private bool SelectSplitTarget(UnitPiece piece)
         {
-            if (piece == splitTargets[0] || piece == splitTargets[1])
+            bool sameTarget = !linkedFire && units.Turn.Method == AttackMethod.Standard && splitTargets[1] == null;
+            if (piece == splitTargets[1] || piece == splitTargets[0] && !sameTarget)
             {
                 FocusSplitTarget(piece == splitTargets[0] ? 0 : 1);
                 return true;
@@ -143,7 +143,7 @@ namespace AlphaStrike.Battlefield
                 return true;
             }
             foreach (var piece in units.Visuals)
-                if (piece != splitTargets[0] && SelectSplitTarget(piece)) return true;
+                if ((piece != splitTargets[0] || !linkedFire && units.Turn.Method == AttackMethod.Standard) && SelectSplitTarget(piece)) return true;
             return false;
         }
 
@@ -184,14 +184,48 @@ namespace AlphaStrike.Battlefield
         {
             if (!splitFire || linkedFire) return;
             var shot = splitShots[slot];
-            if (TryEditSplit(slot, new BattleTurn.SplitShot(shot.Target, shot.Points + delta, shot.Mode, shot.Flak, shot.Heat), true)) FocusSplitTarget(slot);
+            if (TryEditSplit(slot, new BattleTurn.SplitShot(shot.Target, shot.Points + delta, shot.Mode, shot.Flak, shot.Heat, shot.Overheat), true)) FocusSplitTarget(slot);
         }
 
-        private bool OtherSplitMode(int slot, bool apply = false)
+        private System.Collections.Generic.List<WeaponMode> SplitModes(UnitState actor, UnitState target)
         {
+            var modes = new System.Collections.Generic.List<WeaponMode>();
+            var last = units.Turn.AlternateAmmunitionEnabled ? WeaponMode.Tracer : WeaponMode.Torpedo;
+            for (var mode = WeaponMode.Direct; mode <= last; mode++)
+                if (units.Turn.SplitPointLimit(actor, target, mode) > 0) modes.Add(mode);
+            return modes;
+        }
+
+        private bool OtherSplitMode(int slot, bool apply = false, int direction = 1)
+        {
+            if (linkedFire || units.Turn.Method == AttackMethod.Standard) return false;
             var shot = splitShots[slot];
-            return !linkedFire && TryEditSplit(slot, new BattleTurn.SplitShot(shot.Target, shot.Points,
-                shot.Mode == WeaponMode.Direct ? WeaponMode.Turret : WeaponMode.Direct, shot.Flak, shot.Heat), apply);
+            var modes = SplitModes(units.Selected.State, shot.Target);
+            for (int step = 1; step < modes.Count; step++)
+            {
+                int index = modes.IndexOf(shot.Mode);
+                var mode = modes[(index + step * direction + modes.Count) % modes.Count];
+                if (mode != shot.Mode && TryEditSplit(slot, new BattleTurn.SplitShot(shot.Target, shot.Points,
+                    mode, overheat: shot.Overheat), apply)) return true;
+            }
+            return false;
+        }
+
+        private int SplitOverheatLimit(AttackPreview preview) =>
+            linkedFire ? (splitFocus == 1 ? units.Turn.MaxOverheat(units.Selected.State, preview) : 0) :
+            Mathf.Min(units.Turn.MaxOverheat(units.Selected.State, preview),
+                units.Selected.State.Overheat - splitShots[1 - splitFocus].Overheat);
+
+        private void ChangeSplitOverheat(int delta)
+        {
+            if (!splitReady || linkedFire && splitFocus != 1) return;
+            var preview = splitFocus == 0 ? splitPrimaryPreview : splitSecondaryPreview;
+            var shot = splitShots[splitFocus];
+            int next = Mathf.Clamp((linkedFire ? overheat : shot.Overheat) + delta, 0, SplitOverheatLimit(preview));
+            if (linkedFire) overheat = next;
+            else if (!TryEditSplit(splitFocus, new BattleTurn.SplitShot(shot.Target, shot.Points, shot.Mode,
+                shot.Flak, shot.Heat, next), true)) return;
+            RefreshSplitFire();
         }
 
         private void CycleSplitDesignation(bool heat)
@@ -205,7 +239,7 @@ namespace AlphaStrike.Battlefield
             {
                 int next = (current + offset) % (limit + 1);
                 var edit = new BattleTurn.SplitShot(shot.Target, shot.Points, shot.Mode,
-                    heat ? preview.Allocation.Flak : next, heat ? next : preview.Allocation.Heat);
+                    heat ? preview.Allocation.Flak : next, heat ? next : preview.Allocation.Heat, shot.Overheat);
                 if (TryEditSplit(splitFocus, edit, true))
                 {
                     RefreshSplitFire();
@@ -225,8 +259,8 @@ namespace AlphaStrike.Battlefield
                 bool cycle = ready && OtherSplitMode(splitFocus);
                 PreviewShot(shotTarget.State.Position, ModelDesignation(shotTarget.State), preview, false, showWeaponPanel: false);
                 shotLegal = ready;
-                int maxOv = ready && linkedFire && splitFocus == 1 ? units.Turn.MaxOverheat(units.Selected.State, preview) : 0;
-                hud.ShowShot(ModelDesignation(shotTarget.State), preview, ready, maxOv > 0 ? overheat : 0, maxOv,
+                int maxOv = ready ? SplitOverheatLimit(preview) : 0;
+                hud.ShowShot(ModelDesignation(shotTarget.State), preview, ready, linkedFire ? (splitFocus == 1 ? overheat : 0) : splitShots[splitFocus].Overheat, maxOv,
                     legalModes: cycle ? 2 : 1, canCycle: cycle, canAllocate: ready);
             }
             else
@@ -234,15 +268,16 @@ namespace AlphaStrike.Battlefield
                 sightLine.enabled = false;
                 hud.ShowShot(null, null);
             }
-            hud.ShowSplitDraft(ready, linkedFire);
+            hud.ShowSplitDraft(ready, linkedFire, units.Turn.Method == AttackMethod.Standard);
             for (int i = 0; i < splitTargets.Length; i++)
             {
                 var target = splitTargets[i];
                 if (target != null) units.MarkTarget(target, true);
                 var shot = splitShots[i];
-                hud.ShowSplitRow(i, target == null ? null : ModelDesignation(target.State), shot.Points, i == splitFocus,
-                    !linkedFire && target != null && TryEditSplit(i, new BattleTurn.SplitShot(shot.Target, shot.Points - 1, shot.Mode, shot.Flak, shot.Heat)),
-                    !linkedFire && target != null && TryEditSplit(i, new BattleTurn.SplitShot(shot.Target, shot.Points + 1, shot.Mode, shot.Flak, shot.Heat)));
+                int points = ready && units.Turn.Method == AttackMethod.Standard ? (i == 0 ? splitPrimaryPreview : splitSecondaryPreview).MaximumDamage : shot.Points;
+                hud.ShowSplitRow(i, target == null ? null : ModelDesignation(target.State), points, i == splitFocus,
+                    !linkedFire && target != null && TryEditSplit(i, new BattleTurn.SplitShot(shot.Target, shot.Points - 1, shot.Mode, shot.Flak, shot.Heat, shot.Overheat)),
+                    !linkedFire && target != null && TryEditSplit(i, new BattleTurn.SplitShot(shot.Target, shot.Points + 1, shot.Mode, shot.Flak, shot.Heat, shot.Overheat)));
             }
         }
 
@@ -253,7 +288,8 @@ namespace AlphaStrike.Battlefield
             {
                 var target = splitTargets[i];
                 hud.PlaceSplitMarker(i, target == null ? default : viewCamera.WorldToScreenPoint(target.FocusPoint),
-                    target != null && ready ? splitShots[i].Points : 0);
+                    target != null && ready && (i == 0 || target != splitTargets[0]) ?
+                        (i == 0 ? splitPrimaryPreview : splitSecondaryPreview).MaximumDamage : 0);
             }
             int index = hovered == null ? splitFocus : hovered == splitTargets[1] ? 1 : hovered == splitTargets[0] ? 0 : -1;
             if (index < 0)
@@ -280,8 +316,7 @@ namespace AlphaStrike.Battlefield
             var turn = units.Turn;
             bool declared = linkedFire
                 ? turn.DeclareRearAndForward(units.Selected.State, first.Target, second.Target, overheat, second.Flak, second.Heat)
-                : turn.DeclareSplitAttack(units.Selected.State, first.Target, first.Points, second.Target, second.Points,
-                    first.Flak, second.Flak, first.Heat, second.Heat, first.Mode, second.Mode);
+                : turn.DeclareSplitAttack(units.Selected.State, first, second);
             if (!declared) return false;
             ClearShot();
             hud.ShowTurn(turn);

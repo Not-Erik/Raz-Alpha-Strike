@@ -133,7 +133,7 @@ See [Rules Reference](Rules_Reference.md#phase-2e4-ground-transport) for the hex
 | IF / spotting | AS:CE pp. 41, 68, 78; v7.02 pp. 6–7 | Per-target spotter registration, 21-hex limit, source and spotter modifiers, deferred spotter firing modifier at resolution. Automated best legal spotter in the panel and explicit spotter in simulation. |
 | AC / LRM / SRM | AS:CE pp. 83, 86, 90, 143–150; v7.02 pp. 23–24, 27 | Selectable weapon profiles. Fixture loadouts provide Precision, heat-seeker and Inferno in Standard/MAR. Other optional rounds and ammunition inventory remain separate. |
 | REAR / TUR / TOR | AS:CE pp. 41, 79, 175; v7.02 pp. 16, 27 | Separate attack profiles. Linked forward/REAR and forward/TUR split declarations in simulation. No mixed-profile editor, embedded turret weapon selection or combined TOR attack in this HUD. |
-| AMS / SHLD | AS:CE pp. 44, 76–77 and replacement p. 200 | Directional AMS and turret exception. Shield damage/attack TN modifiers. PNT/RAMS require a defender allocation/reaction window and are deferred. |
+| AMS / SHLD | AS:CE pp. 44, 76–77 and replacement p. 200 | Directional AMS and turret exception. Shield damage/attack TN modifiers. See [Phase 2H.2](#phase-2h2-reactions-ammunition-and-split-fire) for PNT and RAMS. |
 | BRA / RCA / RFA / IRA / REL | AS:CE pp. 83, 86, 88; v7.02 pp. 16–17, 32 | Specialized armor, armor loss at End, missile/flak/energy/physical effects and laser bypass. |
 | ARM / BHJ / BHJ2 / BHJ3 / CR | AS:CE pp. 76–77, 83–84, 88 | First critical prevention, hull sealing, armor regeneration and critical roll modifiers. |
 | STL / TSM / I-TSM | AS:CE pp. 78–79 | Passive range and type modifiers, heated TSM movement and melee, industrial physical attack changes. Network state and active STL toggle remain deferred. |
@@ -151,7 +151,7 @@ The detailed shot panel cycles legal weapons and edits available HT/FLK point as
 | CNARC / SNARC / INARC | AS:CE pp. 86–87 and v7.02 pp. 17–18 | Additional beacon attacks, persistent missile bonus and ECM suppression. |
 | ARTX | AS:CE pp. 44, 47, 68, 82–83 and v7.02 pp. 9–10, 27 | On-board profiles, direct and indirect targeting, burst preview, friendly fire and seeded scatter. |
 | Long artillery and Arrow IV homing | AS:CE pp. 151–153 and v7.02 p. 24 | On-map shots beyond 42″ use scheduled impacts. Homing uses arrival-turn friendly TAG and a single target. Guide chooses among multiple valid designations. |
-| Advanced support | AS:CE pp. 87–89, 151–154 | Remote sensor objects, emergency/advanced networks, scenario off-map placement, counter-battery, other payloads and PNT/RAMS reaction controls remain deferred. |
+| Advanced support | AS:CE pp. 87–89, 151–154 | Remote sensor objects, emergency/advanced networks, scenario off-map placement, counter-battery, other payloads remain deferred. The PNT/RAMS controls appear in [Phase 2H.2](#phase-2h2-reactions-ammunition-and-split-fire). |
 
 ## Phase 2E.7 compliance review
 
@@ -176,7 +176,7 @@ Standard and MAR use the local rules listed in [Rules Reference](Rules_Reference
 | LRM or SRM heat-seeker / Listen-Kill | Heat-seeker permits a miss by up to two at Heat 1+. Listen-Kill permits a one-point miss under undated sandbox rules. Dated scenarios need the 3037–3039 era restriction. | AS:CE p. 149, v7.02 pp. 23–24 |
 | LRM or SRM Dead-fire | Adds one damage to the equipped special profile and shortens its useful range by one bracket. | AS:CE p. 149 |
 | LRM Semi-Guided | A friendly successful TAG in the same turn permits a miss by at most two. Both direct LRM and supported indirect fire use the equipped ratings. Narc bonuses do not combine with alternate missiles. | AS:CE pp. 149–150, v7.02 p. 24 |
-| SRM Inferno | Dedicated attack converts the equipped SRM rating to heat against heat-tracking units, capped at two. Use ordinary SRM damage against targets with no Heat Scale. Use the heat selector to choose the amount converted. | AS:CE p. 149, v7.02 p. 24 |
+| SRM Inferno | Converts points from normal attack damage up to the equipped SRM rating. The slider controls the conversion. Existing heat immunity and heat caps apply; a separate ordinary SRM attack remains available. | AS:CE p. 149, v7.02 p. 24 |
 | LRM or SRM Magnetic Pulse | Dedicated zero-damage missile attack against eligible targets. Hit gives +1 weapon TN during the following turn. Multiple hits do not stack. | AS:CE p. 149 |
 | SRM Tandem Charge | A successful applicable hit gets a separate 10+ critical gate. Conventional infantry reduce damage by one, while battle armor receives normal SRM damage without the gate. | AS:CE p. 150 |
 | Artillery Cluster | Eligible Arrow IV, Long Tom, Sniper and Thumper expand the impact template. Reduced core and separate fringe damage, including 0*. Misses use existing artillery scatter. | AS:CE pp. 143–144, 146 |
@@ -208,10 +208,10 @@ Local AS:CE pp. 29 and 92 establish eligible skill grades, counts and SPA budget
 
 Deferred SPA groups
 
-- Lucky, Float Like a Butterfly, Combat Intuition, Street Fighter and Tactical Genius need interruptible rolls, early damage resolution or a commander/initiative window.
+- [Phase 2H.2](#phase-2h2-reactions-ammunition-and-split-fire) adds Lucky and Float Like a Butterfly for supported combat rolls. Combat Intuition, Street Fighter and Tactical Genius still need early activation or commander/initiative windows.
 - Animal Mimicry, Antagonizer, Blood Stalker, Demoralizer, Iron Will and Headhunter need animal movement, compulsory behavior, morale or commander state.
 - Cross-Country, Stand-Aside, Slugger, Environmental Specialist, Sure-Footed and Terrain Master variants other than Mountaineer need dedicated path, occupancy, equipment or terrain rules. Drag Racer costs 1 and Forest Ranger costs 3 under v7.02 p. 20.
-- Dust-Off, Golden Goose, Ground-Hugger, Ride the Wash, Shaky Stick and Wind Walker await their specific flight, air-to-ground pass or control-roll rules. Eagle's Eyes and Human TRO's identification effect await hidden information and related systems. Heavy Lifter awaits external cargo. Light Horseman and Heavy Horse await beast mounts.
+- Dust-Off, Golden Goose, Ride the Wash, Shaky Stick and Wind Walker await their specific flight, air-to-ground pass or control-roll rules. Eagle's Eyes and Human TRO's identification effect await hidden information and related systems. Heavy Lifter awaits external cargo. Light Horseman and Heavy Horse await beast mounts.
 - Hot Dog needs an independent Heat 4 and shutdown representation. Urban Guerrilla needs urban deployment and reinforcements. Weapon Specialist's near-miss damage needs point-roll treatment beyond the current attack profiles. Oblique Artilleryman's counter-battery effect awaits counter-battery support.
 
 ## Phase 2F.3 BSP matrix
@@ -303,7 +303,7 @@ All seven are on for new battles by default. The Menu switches apply when a new 
 
 MAR split fire follows AS:CE p. 175 and v7.02 pp. 26–27. The two roll groups use their own TNs, range budgets and actual results. HT and FLK reservations share the published limits and cannot overlap. For the implemented forward/turret pairing, only one shot may use TUR. Multi-Tasker waives the secondary TN modifier. The separate linked REAR action exposes the existing forward pairing with a fixed rear allocation.
 
-Single-target firing retains alternate ammunition, IF, OV and active SPA choices. Split special munitions, IF and other special weapon pairings, split OV allocation, configurable spotter selection, REAR with TUR and Ground-Hugger remain outside this UI pass. See the tables above for other rules awaiting mechanics or a design ruling.
+Single-target firing retains alternate ammunition, IF, OV and active SPA choices. [Phase 2H.2](#phase-2h2-reactions-ammunition-and-split-fire) extends split weapon modes and allocation. Configurable spotter selection and REAR with TUR remain open. See the tables above for other rules awaiting mechanics or a design ruling.
 
 ## Phase 2H compliance matrix
 
@@ -330,3 +330,18 @@ Open compliance items for the supported roster include some alternate ammo and M
 | UMU | Starts a separate Swim activation in water. Spend two inches per horizontal hex or vertical level. Depth uses the selected reachable elevation between surface and bed. SUBS/SUBW adjust swimming TMM. The owner approved separate dry and swim activations with a shoreline stop at the transition. | AS:CE pp. 35–36, 43, 79–80; replacement pp. 199–200, 207; owner ruling |
 
 Paved-route bonuses, deliberate overheating and the STL control are enabled in default battle setup and can be toggled independently. UMU is equipment-driven. Native naval units, WiGE and legacy miniature-only free positioning are outside the current fixture scope.
+
+## Phase 2H.2 reactions, ammunition and split fire
+
+| Rule | Verified source | Implemented coverage |
+| --- | --- | --- |
+| PNT against weapon fire | AS:CE pp. 76, 87–88 and v7.02 p. 18 | Default-on Point defense switch. Before dice, spend from the target's per-turn rating against a launcher with IF, SRM or LRM. One applies the AMS damage rule, two cancel. The rating resets each turn and the defense has no firing-arc gate. Declared OV still generates heat on interception. |
+| Arrow IV defense | AS:CE pp. 87–88, 151–152 and v7.02 p. 18 | The explicitly targeted unit can react, including a TAG-designated homing target on the arrival turn. Area-aimed shots allow no reaction by incidental targets, per owner ruling. One point adds +1 TN and halves damage down. Two cancel. Zero-damage missile payloads are intercepted by one point. |
+| RAMS | AS:CE pp. 76, 88–89 | First use locks self or nearby friendly defense for the turn. Own defense uses the AMS arc rules including mounted turret coverage. Escort defense within two inches removes one damage. The defender chooses after seeing successful dice. |
+| Lucky and Float Like a Butterfly | AS:CE pp. 96–97, v7.02 p. 27 | Scenario charges on staged ordinary weapon and physical attack rolls. Float also covers a queued critical effect roll. Attacker gets first choice on mixed point rolls, then defender on pass. One whole-attack reroll, including a fresh shared pilot die in Dual-Factor. Rerolls stand and logs retain original and replacement dice. |
+| Weapon Specialist | AS:CE p. 101, v7.02 p. 27 | Standard direct fire can deal half damage on a one-point miss. MAR and approved Dual-Factor offer one failed point reroll per turn. Dual-Factor retains the shared pilot die. |
+| Inferno, magnetic pulse and paired rounds | AS:CE pp. 145, 148–149 and v7.02 pp. 23–24, 27 | Inferno conversion comes from normal damage. Magnetic pulse suppresses damage from designated points. FLK, HT and ammunition reservations remain exclusive. Paired allocation uses a two-point rating reservation and prohibits the lone-point exception on a split declaration. |
+| Tracer and artillery illumination | AS:CE pp. 62, 144–145 and replacement alternate munitions table | Tracer removes the one-point dusk/dawn penalty or reduces deeper darkness by one, on full or AC-only attacks. Illumination uses ordinary artillery impact and scatter, three- or four-hex coverage and expiry at the tenth End Phase. No damage. |
+| MAR split, Standard Multi-Tasker and Ground-Hugger | AS:CE pp. 95, 98, 175 and v7.02 pp. 26–27 | Primary/secondary base budgets use their own ranges with shared HT/FLK and supported ammunition reservations. Direct, TUR, IF and eligible special-weapon profiles are selectable. Only one TUR attack and distinct IF spotters. Eligible OV shares the attacker's printed capacity. Multi-Tasker and VTOL Ground-Hugger waive the MAR secondary +1. Standard Multi-Tasker can commit two direct half-damage attacks together, including both against one unit. Dual-Factor keeps the approved single-target scope. |
+
+Open items include Combat Intuition, Street Fighter, Tactical Genius, Lucky on control rolls and reroll prompts for ancillary artillery/BSP/TAG/Narc rolls. Standard Multi-Tasker still requires both targets up front. Manual spotter selection and REAR plus TUR remain open. Unimplemented ammunition includes artillery Smoke, Inferno IV and Thunder variants, missile Smoke, Anti-TSM, mine-clearance and deployment, and Swarm/Swarm-I. Swarm still needs an agreed point-roll retarget rule. Commander designation is required before Tactical Genius can be offered. Skidding, aerospace missiles, and other advanced optional rules remain outside this follow-up.

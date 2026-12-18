@@ -13,7 +13,10 @@ namespace AlphaStrike.Battlefield
             if (method == AttackMethod.Standard)
             {
                 double near = preview.FlakAvailable ? flak - hit : 0;
-                Add(distribution, (0, 0, 0), 1 - hit - near);
+                double specialist = preview.WeaponSpecialist && !preview.FlakAvailable
+                    ? Math.Max(0, CombatGeometry.SuccessfulRolls(preview.Number - 1) / 36.0 - hit) : 0;
+                Add(distribution, (Math.Max(1, preview.RawMaximumDamage / 2), 0, 0), specialist);
+                Add(distribution, (0, 0, 0), 1 - hit - near - specialist);
                 Add(distribution, (0, preview.ModifyDamage(preview.FlakRating.Points), 0),
                     near * (preview.FlakRating.Minimal ? 0.5 : 1));
                 if (preview.FlakRating.Minimal) Add(distribution, (0, preview.ModifyDamage(1), 0), near / 2);
@@ -21,7 +24,7 @@ namespace AlphaStrike.Battlefield
                 int heatOutcomes = preview.HeatRating.Minimal ? 2 : 1;
                 for (int damage = 0; damage < damageOutcomes; damage++)
                 for (int heat = 0; heat < heatOutcomes; heat++)
-                    Add(distribution, (preview.ModifyDamage(preview.Damage.Points + damage + preview.BonusDamage), 0,
+                    Add(distribution, (preview.MagneticPulse ? 0 : preview.ModifyDamage(preview.Damage.Points + damage + preview.BonusDamage), 0,
                         preview.HeatRating.Points + heat), hit / damageOutcomes / heatOutcomes);
             }
             else if (method == AttackMethod.MultipleAttackRolls)
@@ -68,7 +71,8 @@ namespace AlphaStrike.Battlefield
                         Add(next, (damage, flakDamage + 1, heat), entry.Value * flak);
                         continue;
                     }
-                    int damageMin = preview.HeatOnly || minimal || heatRoll && preview.InfernoConversion > 0 ? 0 : 1;
+                    int damageMin = preview.HeatOnly || minimal || heatRoll && preview.InfernoConversion > 0 ||
+                        preview.MagneticPulse && designation == WeaponRollKind.SpecialAmmunition ? 0 : 1;
                     int damageOutcomes = minimal ? 2 : 1;
                     int heatMin = heatRoll && !preview.HeatRating.Minimal ? 1 : 0;
                     int heatOutcomes = heatRoll && preview.HeatRating.Minimal ? 2 : 1;

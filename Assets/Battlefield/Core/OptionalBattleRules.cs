@@ -17,8 +17,9 @@ namespace AlphaStrike.Battlefield
         PavedBonus = 128,
         DeliberateHeat = 256,
         ActiveStealth = 512,
+        PointDefense = 1024,
         All = HitTheDeck | DiggingIn | ExpandedRanges | Minefields | HullDown | PlantedFields | ExtremeDepth |
-            PavedBonus | DeliberateHeat | ActiveStealth
+            PavedBonus | DeliberateHeat | ActiveStealth | PointDefense
     }
 
     public sealed partial class BattleTurn

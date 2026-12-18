@@ -28,7 +28,8 @@ namespace AlphaStrike.Battlefield
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             var pieces = Object.FindObjectsByType<UnitPiece>();
             Assert.That(pieces.Count(piece => piece.State.Definition.Id.StartsWith("ammo-") &&
-                piece.State.Definition.Munitions != SpecialMunitions.None), Is.EqualTo(11));
+                piece.State.Definition.Munitions != SpecialMunitions.None), Is.EqualTo(12));
+            Assert.That(pieces.Count(piece => piece.State.Definition.ArtilleryAmmunition == ArtilleryAmmo.Illumination), Is.EqualTo(1));
             var phase = GameObject.Find("Turn and phase").GetComponent<TMP_Text>();
             for (int i = 0; i < pieces.Length && phase.text.Contains("Movement"); i++)
                 Assert.That(view.CombatShortcut(true), Is.True);

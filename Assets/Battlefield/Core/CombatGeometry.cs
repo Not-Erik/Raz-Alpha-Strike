@@ -49,12 +49,28 @@ namespace AlphaStrike.Battlefield
         public bool Marksman { get; private set; }
         public bool Sharpshooter { get; private set; }
         public bool HumanTro { get; private set; }
+        internal bool WeaponSpecialist => method == AttackMethod.Standard && Mode == WeaponMode.Direct && specialist;
+        private bool specialist, multiTaskerHalf;
+        internal AttackPreview WithMultiTaskerHalf()
+        {
+            var copy = this;
+            copy.multiTaskerHalf = true;
+            return copy;
+        }
+        internal AttackPreview WithPointDefense(bool alliedRams = false)
+        {
+            var copy = this;
+            copy.Defense = Defense.WithPointDefense(alliedRams);
+            return copy;
+        }
         public bool Spotterless { get; private set; }
         private bool obliqueAttacker;
         public int InfernoConversionLimit { get; private set; }
         public int InfernoConversion { get; private set; }
         internal bool AmmunitionCritical { get; private set; }
         internal int AmmunitionRating { get; private set; }
+        internal int AmmunitionReserved { get; private set; }
+        private int? allocatedBasePoints;
         internal bool PairedAmmunition { get; private set; }
         private bool retainPairedRolls;
         internal bool SinglePointAmmunition { get; private set; }
@@ -115,6 +131,7 @@ namespace AlphaStrike.Battlefield
         {
             var copy = this;
             copy.Damage = new DamagePotential(points);
+            copy.allocatedBasePoints = points;
             copy.Secondary = secondary;
             return copy;
         }
@@ -230,6 +247,7 @@ namespace AlphaStrike.Battlefield
         internal AttackPreview WithPilotAttack(UnitState attacker)
         {
             var copy = this;
+            copy.specialist = attacker.HasSpa(PilotAbility.WeaponSpecialist);
             copy.PilotBonuses = HeatOnly || MagneticPulse || !Damage.Present ? default : PilotRules.WeaponDamageBonuses(attacker, Mode, Range);
             copy.PilotDamageBonus = copy.PilotBonuses.Sandblaster + copy.PilotBonuses.ClusterHitter;
             copy.Marksman = attacker.StationaryThisTurn && attacker.HasSpa(PilotAbility.Marksman);
@@ -255,21 +273,22 @@ namespace AlphaStrike.Battlefield
 
         internal int FlakRollLimit(int availableRating) => Math.Min(availableRating, RollCount(AttackMethod.MultipleAttackRolls));
 
-        internal AttackPreview WithAllocation(AttackMethod attackMethod, int? flakRolls = null, int? availableRating = null, int? heatRolls = null, int? availableHeat = null)
+        internal AttackPreview WithAllocation(AttackMethod attackMethod, int? flakRolls = null, int? availableRating = null, int? heatRolls = null, int? availableHeat = null, int? availableAmmo = null, bool allowSinglePaired = true)
         {
             var copy = this;
             var allocation = default(WeaponRollAllocation);
-            if (Mode == WeaponMode.Inferno && HeatOnly)
+            if (Mode == WeaponMode.Inferno && HeatRating.Present)
             {
-                int conversion = heatRolls ?? heatRollLimit;
-                if (conversion < 0 || conversion > heatRollLimit)
-                    return Unavailable("Inferno conversion exceeds the equipped SRM rating.");
-                copy.InfernoConversionLimit = heatRollLimit;
+                int limit = Math.Min(heatRollLimit, Damage.Minimal ? 1 : Damage.Points);
+                int conversion = heatRolls ?? limit;
+                if (conversion < 0 || conversion > limit)
+                    return Unavailable("Inferno conversion exceeds the equipped SRM rating or normal damage pool.");
+                copy.InfernoConversionLimit = limit;
                 copy.InfernoConversion = conversion;
                 copy.HeatRating = HeatRating.Minimal && conversion > 0 ? HeatRating : new DamagePotential(conversion);
-                copy.HeatOnly = conversion == heatRollLimit;
-                int remaining = attackMethod == AttackMethod.Standard ? HeatRating.Points - conversion : HeatRating.Points;
-                copy.Damage = copy.HeatOnly ? default : new DamagePotential(remaining, HeatRating.Minimal);
+                copy.HeatOnly = conversion > 0 && conversion >= (Damage.Minimal ? 1 : Damage.Points) && BonusDamage == 0;
+                if (attackMethod == AttackMethod.Standard && conversion > 0)
+                    copy.Damage = new DamagePotential(Math.Max(0, Damage.Points - conversion));
                 heatRolls = attackMethod == AttackMethod.Standard ? null : conversion;
             }
             if (attackMethod == AttackMethod.Standard)
@@ -281,16 +300,20 @@ namespace AlphaStrike.Battlefield
             {
                 int limit = Math.Min(FlakRating.Points, availableRating ?? FlakRating.Points);
                 int rolls = copy.RollCount(attackMethod);
-                int ammunition = UsesMunitions && Mode is not (WeaponMode.AcFlak or WeaponMode.Inferno)
-                    ? Math.Min(rolls, AmmunitionRating) : 0;
+                int ammunition = UsesMunitions && Mode is not (WeaponMode.AcFlak or WeaponMode.Inferno or WeaponMode.Tracer or WeaponMode.AcTracer)
+                    ? Math.Min(rolls, Math.Min(AmmunitionRating, availableAmmo ?? AmmunitionRating)) : 0;
+                if (UsesMunitions && Mode is not (WeaponMode.AcFlak or WeaponMode.Inferno or WeaponMode.Tracer or WeaponMode.AcTracer) && ammunition < 1)
+                    return Unavailable("No ammunition designation remains at this range.");
+                copy.AmmunitionReserved = ammunition;
                 if (PairedAmmunition)
                 {
-                    if (rolls == 1) copy.SinglePointAmmunition = true;
+                    if (rolls == 1 && allowSinglePaired) copy.SinglePointAmmunition = true;
                     else
                     {
                         int pairs = ammunition / 2;
                         if (pairs == 0)
                             return Unavailable("This munition requires two points from its weapon rating.");
+                        copy.AmmunitionReserved = 2 * pairs;
                         copy.discardedAmmunitionPoints = retainPairedRolls ? 0 : pairs;
                         rolls -= copy.discardedAmmunitionPoints;
                         ammunition = retainPairedRolls ? 2 * pairs : pairs;
@@ -314,12 +337,14 @@ namespace AlphaStrike.Battlefield
         internal int BonusDamage => RearBonus + minimalBonus + PilotDamageBonus;
         internal int RawMaximumDamage => ModifyDamage((Damage.Minimal ? 1 : Damage.Points) + BonusDamage);
         private int RawMinimumDamage => Damage.Minimal ? ModifyDamage(BonusDamage) : RawMaximumDamage;
-        public int MaximumDamage => MagneticPulse ? 0 : Defense.Resolve(RawMaximumDamage, 0, HeatRating.Minimal ? 1 : HeatRating.Points).Damage;
+        public int MaximumDamage => MagneticPulse
+            ? method == AttackMethod.Standard ? 0 : Defense.Resolve(Math.Max(0, RollCount(method) - Allocation.SpecialAmmunition), 0, 0).Damage
+            : Defense.Resolve(RawMaximumDamage, 0, HeatRating.Minimal ? 1 : HeatRating.Points).Damage;
         public int MinimumDamageOnHit => MagneticPulse ? 0 : Defense.Resolve(RawMinimumDamage, 0, HeatRating.Points).Damage;
         internal int RollCount(AttackMethod method) => method == AttackMethod.Standard ? 1 :
             ExpandedRangeBase.HasValue && RawMaximumDamage == 0 && !HeatOnly ? 0 :
             HeatOnly ? Math.Max(1, heatRollLimit) : Math.Max(1, (PairedAmmunition || Mode == WeaponMode.AcFlechette
-                ? ModifyDamage(AmmunitionRating + BonusDamage) : RawMaximumDamage)
+                ? ModifyDamage((allocatedBasePoints ?? AmmunitionRating) + BonusDamage) : RawMaximumDamage)
                 - discardedAmmunitionPoints);
         internal int ModifyDamage(int points, Action<string> trace = null)
         {
@@ -334,6 +359,12 @@ namespace AlphaStrike.Battlefield
                 int next = Math.Max(1, points / 2);
                 trace?.Invoke($"Marksman SPA damage: {points} ÷ 2 → {next} (minimum 1).");
                 points = next;
+            }
+            if (multiTaskerHalf && points > 0)
+            {
+                int half = Math.Max(1, points / 2);
+                trace?.Invoke($"Multi-Tasker split damage: {points} ÷ 2 → {half}.");
+                points = half;
             }
             return points;
         }
@@ -369,8 +400,8 @@ namespace AlphaStrike.Battlefield
 
         public AttackOdds Outcome(AttackMethod method)
         {
-            if (!Legal || MagneticPulse) return default;
-            if (Defense.ChangesDamage || HeatRating.Present || AmmunitionTolerance > 0 || SinglePointAmmunition || OrdinaryPointNumber != Number)
+            if (!Legal || MagneticPulse && method == AttackMethod.Standard) return default;
+            if (MagneticPulse || WeaponSpecialist || Defense.ChangesDamage || HeatRating.Present || AmmunitionTolerance > 0 || SinglePointAmmunition || OrdinaryPointNumber != Number)
                 return WeaponOdds.Calculate(this, method);
             double hit = PointHitChance;
             double flak = CombatGeometry.SuccessfulRolls(Number - 2) / 36.0;
@@ -504,7 +535,7 @@ namespace AlphaStrike.Battlefield
             if (attacker.Movement == MovementMode.Sprint)
                 return AttackPreview.Unavailable("A sprinting unit cannot attack.");
 
-            if ((uint)mode > (uint)WeaponMode.SrmMagneticPulse) return AttackPreview.Unavailable("Unknown weapon mode.");
+            if ((uint)mode > (uint)WeaponMode.Tracer) return AttackPreview.Unavailable("Unknown weapon mode.");
             var targetProfile = unit?.Definition.Profile;
             var originBuilding = map.BuildingAt(attacker.Position);
             var targetStructure = map.BuildingAt(target);
@@ -546,6 +577,8 @@ namespace AlphaStrike.Battlefield
                         attackerAltitude: SightAltitude(map, spotter), targetAltitude: SightAltitude(map, unit),
                         attackerHullDown: spotter.HullDown, targetHullDown: unit?.HullDown == true);
             }
+            var environment = map.Environment?.AttackModifiers(map, attacker, attacker.Position, target, weapon: true) ?? default;
+            if (ammunition == SpecialMunitions.Tracer) environment = environment.WithTracer();
             int depth = building ? 0 : unit.WaterDepthOn(map[target]);
             bool submerged = depth > 0 && depth >= targetProfile.Height;
             bool torpedo = mode == WeaponMode.Torpedo;
@@ -564,20 +597,25 @@ namespace AlphaStrike.Battlefield
             var printed = code == null ? attacker.Definition.PrintedWeaponDamage(damageRange) : profile.RangeAbility(code, damageRange);
             var potential = attacker.EffectiveWeaponDamage(printed, out var engineSteps);
             var originalPotential = potential;
-            var flak = mode == WeaponMode.Direct && unit?.QualifiesForFlak == true ? attacker.AbilityDamage("FLK", range) : default;
-            var heat = mode == WeaponMode.Direct && !building ? attacker.AbilityDamage("HT", range) : default;
+            bool fullProfile = mode is WeaponMode.Direct or WeaponMode.Tracer;
+            var flak = fullProfile && unit?.QualifiesForFlak == true ? attacker.AbilityDamage("FLK", range) : default;
+            var heat = fullProfile && !building ? attacker.AbilityDamage("HT", range) : default;
             if (mode == WeaponMode.SemiGuidedIndirect)
             {
                 var lrm = attacker.AbilityDamage("LRM", WeaponRange.Long);
                 if (lrm.Points < potential.Points || lrm.Points == 0 && potential.Minimal && !lrm.Minimal) potential = lrm;
             }
-            int ammoRating = potential.Minimal ? 1 : potential.Points;
+            var equippedRating = mode == WeaponMode.Tracer ? attacker.AbilityDamage("AC", damageRange) : potential;
+            int ammoRating = equippedRating.Minimal ? 1 : equippedRating.Points;
             bool conventionalInfantry = targetProfile?.Kind == UnitKind.ConventionalInfantry;
             bool paired = false, extraCritical = false, pulse = false;
             int ammoModifier = 0;
             string ammoRestriction = null;
             switch (ammunition)
             {
+                case SpecialMunitions.Tracer when ammoRating == 0:
+                    ammoRestriction = "Tracer requires an AC rating at this range.";
+                    break;
                 case SpecialMunitions.ArmorPiercing when targetProfile?.IsInfantry == false && potential.Present:
                     ammoModifier = 1;
                     paired = extraCritical = true;
@@ -606,8 +644,7 @@ namespace AlphaStrike.Battlefield
                     break;
                 case SpecialMunitions.Inferno when unit?.TracksHeat == true:
                     heat = potential;
-                    potential = default;
-                    rear = 0;
+                    potential = attacker.WeaponDamage(range);
                     break;
                 case SpecialMunitions.TandemCharge when potential.Present:
                     extraCritical = targetProfile?.IsInfantry == false;
@@ -660,7 +697,7 @@ namespace AlphaStrike.Battlefield
                     attacker.Readout.Received(CriticalKind.Weapon), attacker.Readout.Received(CriticalKind.Engine),
                     targetFactors, rangeModifier, attacker.HasSpa(PilotAbility.JumpingJack) && attacker.Movement == MovementMode.Jump,
                     engineSteps),
-                    map.Environment?.AttackModifiers(map, attacker, attacker.Position, target, weapon: true) ?? default, sight.Smoke,
+                    environment, sight.Smoke,
                     sight.CoverHex, rangeFactors, sight.ShieldingWall)
                 .WithAmmunition(ammoRating, paired, extraCritical, pulse, ammunition == SpecialMunitions.Flechette && conventionalInfantry);
             if (!targetingOnly && !(expanded && !potential.Present)) preview = preview.WithPilotAttack(attacker);
@@ -678,7 +715,7 @@ namespace AlphaStrike.Battlefield
         private static string WeaponCode(WeaponMode mode) => mode switch
         {
             WeaponMode.Indirect or WeaponMode.SemiGuidedIndirect => "IF",
-            WeaponMode.Autocannon or WeaponMode.Precision or WeaponMode.ArmorPiercing or WeaponMode.AcFlak or WeaponMode.AcFlechette => "AC",
+            WeaponMode.Autocannon or WeaponMode.Precision or WeaponMode.ArmorPiercing or WeaponMode.AcFlak or WeaponMode.AcFlechette or WeaponMode.AcTracer => "AC",
             WeaponMode.LongRangeMissiles or WeaponMode.LrmHeatSeeker or WeaponMode.SemiGuidedLrm or WeaponMode.LrmDeadFire or
                 WeaponMode.LrmListenKill or WeaponMode.LrmMagneticPulse => "LRM",
             WeaponMode.ShortRangeMissiles or WeaponMode.SrmHeatSeeker or WeaponMode.Inferno or WeaponMode.SrmDeadFire or

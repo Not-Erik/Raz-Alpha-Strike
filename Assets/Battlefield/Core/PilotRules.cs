@@ -13,7 +13,8 @@ namespace AlphaStrike.Battlefield
         ForwardObserver = 1 << 13, ObliqueArtilleryman = 1 << 14, SpeedDemon = 1 << 15,
         ManeuveringAce = 1 << 16, FootCavalry = 1 << 17, Mountaineer = 1 << 18,
         HumanTro = 1 << 19, Swordsman = 1 << 20, Marksman = 1 << 21, Sharpshooter = 1 << 22,
-        MultiTasker = 1 << 23, ObliqueAttacker = 1 << 24
+        MultiTasker = 1 << 23, ObliqueAttacker = 1 << 24, Lucky = 1 << 25,
+        FloatLikeButterfly = 1 << 26, WeaponSpecialist = 1 << 27, GroundHugger = 1 << 28
     }
 
     public readonly struct PilotTraining
@@ -62,10 +63,38 @@ namespace AlphaStrike.Battlefield
             ["Swordsman"] = new(PilotAbility.Swordsman, 2, "Select +1 damage or an additional critical check on a successful MEL attack."),
             ["Marksman"] = new(PilotAbility.Marksman, 2, "Stationary weapon attacks halve damage. Margin 3+ grants an extra critical check."),
             ["Sharpshooter"] = new(PilotAbility.Sharpshooter, 4, "Stationary weapon attacks grant an extra critical check on margin 3+."),
-            ["Multi-Tasker"] = new(PilotAbility.MultiTasker, 2, "MAR split fire ignores the secondary target TN penalty.")
+            ["Lucky"] = new(PilotAbility.Lucky, 1, "Reroll a missed attack. One use per point each scenario."),
+            ["Float Like a Butterfly"] = new(PilotAbility.FloatLikeButterfly, 1, "Force an incoming successful attack or critical effect roll to be rerolled. One use per point each scenario."),
+            ["Weapon Specialist"] = new(PilotAbility.WeaponSpecialist, 3, "Standard weapon attacks that miss by one deal half damage. With point rolls, reroll one point each turn."),
+            ["Ground-Hugger"] = new(PilotAbility.GroundHugger, 2, "VTOL pilot ignores the MAR secondary target modifier."),
+            ["Multi-Tasker"] = new(PilotAbility.MultiTasker, 2, "Standard can make two half-damage attacks. MAR ignores the secondary target TN penalty.")
         };
 
-        public static AbilityTag Tag(string name) => Rules.TryGetValue(name, out var rule)
+        private static bool FindRule(string name, out Rule rule)
+        {
+            if (name != null && Rules.TryGetValue(name, out rule)) return true;
+            if (name != null)
+            foreach (string prefix in new[] { "Lucky", "Float Like a Butterfly" })
+            {
+                if (!name.StartsWith(prefix + " (", StringComparison.OrdinalIgnoreCase) || !name.EndsWith(")") ||
+                    !int.TryParse(name.AsSpan(prefix.Length + 2, name.Length - prefix.Length - 3), out int cost) ||
+                    cost is < 1 or > 4) continue;
+                var baseRule = Rules[prefix];
+                rule = new Rule(baseRule.Ability, cost, baseRule.Description);
+                return true;
+            }
+            rule = default;
+            return false;
+        }
+
+        internal static int Charges(UnitProfile profile, PilotAbility ability)
+        {
+            foreach (var tag in profile.Spa)
+                if (FindRule(tag.Code, out var rule) && rule.Ability == ability) return rule.Cost;
+            return 0;
+        }
+
+        public static AbilityTag Tag(string name) => FindRule(name, out var rule)
             ? new AbilityTag(name, $"{rule.Cost} {(rule.Cost == 1 ? "point" : "points")}. {rule.Description}")
             : throw new ArgumentException("Unknown supported SPA.", nameof(name));
 
@@ -80,7 +109,7 @@ namespace AlphaStrike.Battlefield
             var active = PilotAbility.None;
             foreach (var tag in profile.Spa)
             {
-                if (tag.Code == null || !Rules.TryGetValue(tag.Code, out var rule))
+                if (!FindRule(tag.Code, out var rule))
                     return new(PilotAbility.None, cost, $"Unsupported SPA: {tag.Code}.");
                 if (!Eligible(profile, rule.Ability))
                     return new(PilotAbility.None, cost, $"{tag.Code} requires a compatible unit.");
@@ -103,6 +132,7 @@ namespace AlphaStrike.Battlefield
             PilotAbility.JumpingJack or PilotAbility.MeleeSpecialist or PilotAbility.MeleeMaster or PilotAbility.FistFire
                 or PilotAbility.Zweihander or PilotAbility.Dodge or PilotAbility.Hopper or PilotAbility.NaturalGrace => profile.IsMech,
             PilotAbility.Swordsman => profile.IsMech && profile.HasAbility("MEL"),
+            PilotAbility.GroundHugger => profile.IsVtol,
             PilotAbility.FootCavalry => profile.Kind == UnitKind.ConventionalInfantry && profile.Motive == GroundMotive.Foot,
             _ => profile.SupportsGroundBattle
         };

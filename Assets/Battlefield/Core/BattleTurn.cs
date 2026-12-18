@@ -330,7 +330,7 @@ namespace AlphaStrike.Battlefield
             ? CombatGeometry.PreviewBuilding(roster.Map, attacker, target)
             : AttackPreview.Unavailable("Attacker is outside its combat activation.");
 
-        public bool IsCombatAttacker(UnitState unit) => Conclusion == BattleConclusion.Ongoing && Phase == TurnPhase.Combat && unit != null &&
+        public bool IsCombatAttacker(UnitState unit) => combatWork == null && Conclusion == BattleConclusion.Ongoing && Phase == TurnPhase.Combat && unit != null &&
             unit.Team == ActiveTeam && !unit.IsDestroyed && roster.Owns(unit) && !declared.Contains(unit) &&
             unit.CanAttack && !unit.DiggingIn && unit.Movement != MovementMode.Sprint && Environment?.CanAttack(unit) != false;
 
@@ -379,7 +379,7 @@ namespace AlphaStrike.Battlefield
             results.Exists(result => result.Declaration.Attacker == unit && !result.Declaration.Physical.HasValue);
 
         public int MaxOverheat(UnitState attacker, AttackPreview preview) =>
-            preview.Legal && !preview.HeatOnly && preview.Mode == WeaponMode.Direct && attacker != null && (preview.Range is WeaponRange.Short or WeaponRange.Medium ||
+            preview.Legal && !preview.HeatOnly && (preview.Mode is WeaponMode.Direct or WeaponMode.Tracer) && attacker != null && (preview.Range is WeaponRange.Short or WeaponRange.Medium ||
                 (preview.Range is (WeaponRange.Long or WeaponRange.Extreme or WeaponRange.Horizon) && CombatGeometry.HasAbility(attacker.Definition.Profile, "OVL"))) ? attacker.Overheat : 0;
 
         public bool CanUseHumanTro(UnitState attacker, UnitState target) => IsCombatAttacker(attacker) &&
@@ -423,12 +423,20 @@ namespace AlphaStrike.Battlefield
             UnitState secondary, int secondaryPoints, int? primaryFlak = null, int? secondaryFlak = null, int? primaryHeat = null, int? secondaryHeat = null,
             WeaponMode primaryMode = WeaponMode.Direct, WeaponMode secondaryMode = WeaponMode.Direct)
         {
-            if (!TryPreviewSplitAttack(attacker, new SplitShot(primary, primaryPoints, primaryMode, primaryFlak, primaryHeat),
-                new SplitShot(secondary, secondaryPoints, secondaryMode, secondaryFlak, secondaryHeat), out var first, out var second)) return false;
+            return DeclareSplitAttack(attacker, new SplitShot(primary, primaryPoints, primaryMode, primaryFlak, primaryHeat),
+                new SplitShot(secondary, secondaryPoints, secondaryMode, secondaryFlak, secondaryHeat));
+        }
+
+        public bool DeclareSplitAttack(UnitState attacker, SplitShot primary, SplitShot secondary)
+        {
+            if (!TryPreviewSplitAttack(attacker, primary, secondary, out var first, out var second)) return false;
             declared.Add(attacker);
-            attacks.Add(new AttackDeclaration(attacker, primary, weapon: first));
-            attacks.Add(new AttackDeclaration(attacker, secondary, weapon: second));
-            Log($"{BattleDamage.Name(attacker)} splits fire: {BattleDamage.Name(primary)} ({primaryPoints}), {BattleDamage.Name(secondary)} ({secondaryPoints}).");
+            attacks.Add(new AttackDeclaration(attacker, primary.Target, weapon: first, overheat: primary.Overheat));
+            attacks.Add(new AttackDeclaration(attacker, secondary.Target, weapon: second, overheat: secondary.Overheat));
+            if (first.Spotter != null) spotted[first.Spotter] = primary.Target;
+            if (second.Spotter != null) spotted[second.Spotter] = secondary.Target;
+            Log($"{BattleDamage.Name(attacker)} splits fire: {BattleDamage.Name(primary.Target)} ({primary.Points}), " +
+                $"{BattleDamage.Name(secondary.Target)} ({secondary.Points}).");
             return true;
         }
 
@@ -439,23 +447,39 @@ namespace AlphaStrike.Battlefield
             public WeaponMode Mode { get; }
             public int? Flak { get; }
             public int? Heat { get; }
+            public int Overheat { get; }
 
-            public SplitShot(UnitState target, int points, WeaponMode mode = WeaponMode.Direct, int? flak = null, int? heat = null)
+            public SplitShot(UnitState target, int points, WeaponMode mode = WeaponMode.Direct, int? flak = null, int? heat = null, int overheat = 0)
             {
                 Target = target;
                 Points = points;
                 Mode = mode;
                 Flak = flak;
                 Heat = heat;
+                Overheat = overheat;
             }
         }
 
+        private static bool IsSplitMode(WeaponMode mode) => mode is WeaponMode.Direct or WeaponMode.Indirect or
+            WeaponMode.Turret or WeaponMode.Autocannon or WeaponMode.LongRangeMissiles or WeaponMode.ShortRangeMissiles
+            || AlternateAmmunition.Type(mode) is not (SpecialMunitions.None or SpecialMunitions.Inferno or SpecialMunitions.AcFlak);
+
+        private static int RangeBudget(UnitState attacker, WeaponRange range) => range switch
+        {
+            WeaponRange.Extreme => Math.Max(0, attacker.WeaponDamage(WeaponRange.Long).Points - 1),
+            WeaponRange.Horizon => attacker.WeaponDamage(WeaponRange.Long).Points / 2,
+            _ => attacker.WeaponDamage(range).Points
+        };
+
+        public bool CanSplitWeapons(UnitState attacker) => IsCombatAttacker(attacker) &&
+            (Method == AttackMethod.MultipleAttackRolls || Method == AttackMethod.Standard && attacker.HasSpa(PilotAbility.MultiTasker));
+
         public int SplitPointLimit(UnitState attacker, UnitState target, WeaponMode mode)
         {
-            if (Method != AttackMethod.MultipleAttackRolls || mode is not (WeaponMode.Direct or WeaponMode.Turret)) return 0;
+            if (!CanSplitWeapons(attacker) || !IsSplitMode(mode)) return 0;
             var preview = WeaponPreview(attacker, target, mode);
-            return preview.Range == WeaponRange.Outside ? 0 :
-                Math.Min(preview.Damage.Points, attacker.WeaponDamage(preview.Range).Points);
+            return Method == AttackMethod.Standard ? mode == WeaponMode.Direct && preview.Legal ? 1 : 0 :
+                preview.Range == WeaponRange.Outside ? 0 : Math.Min(preview.Damage.Points, RangeBudget(attacker, preview.Range));
         }
 
         public bool TryPreviewSplitAttack(UnitState attacker, SplitShot primaryShot, SplitShot secondaryShot,
@@ -466,20 +490,42 @@ namespace AlphaStrike.Battlefield
                 (primaryShot.Target, primaryShot.Points, primaryShot.Mode, primaryShot.Flak, primaryShot.Heat);
             var (secondary, secondaryPoints, secondaryMode, secondaryFlak, secondaryHeat) =
                 (secondaryShot.Target, secondaryShot.Points, secondaryShot.Mode, secondaryShot.Flak, secondaryShot.Heat);
-            if (Method != AttackMethod.MultipleAttackRolls || primary == null || secondary == null || primary == secondary ||
-                primaryPoints < 1 || secondaryPoints < 1)
+            if (!CanSplitWeapons(attacker) || primary == null || secondary == null || primaryPoints < 1 || secondaryPoints < 1 ||
+                primaryShot.Overheat < 0 || secondaryShot.Overheat < 0 || (long)primaryShot.Overheat + secondaryShot.Overheat > attacker.Overheat)
                 return false;
-            if (primaryMode is not (WeaponMode.Direct or WeaponMode.Turret) ||
-                secondaryMode is not (WeaponMode.Direct or WeaponMode.Turret) ||
-                primaryMode == WeaponMode.Turret && secondaryMode == WeaponMode.Turret) return false;
             first = WeaponPreview(attacker, primary, primaryMode);
             second = WeaponPreview(attacker, secondary, secondaryMode);
-            if (first.Range == WeaponRange.Outside || second.Range == WeaponRange.Outside) return false;
-            if (primaryPoints > first.Damage.Points || primaryPoints > attacker.WeaponDamage(first.Range).Points ||
-                secondaryPoints > Math.Min(second.Damage.Points, attacker.WeaponDamage(second.Range).Points - primaryPoints)) return false;
+            if (Method == AttackMethod.Standard)
+            {
+                if (primaryPoints != 1 || secondaryPoints != 1 || primaryMode != WeaponMode.Direct || secondaryMode != WeaponMode.Direct ||
+                    primaryFlak.HasValue || secondaryFlak.HasValue || primaryHeat.HasValue || secondaryHeat.HasValue) return false;
+                first = PreviewWithOverheat(attacker, ApplyNarc(attacker, primary, first), primaryShot.Overheat)
+                    .WithMultiTaskerHalf().WithAllocation(Method);
+                second = PreviewWithOverheat(attacker, ApplyNarc(attacker, secondary, second), secondaryShot.Overheat)
+                    .WithMultiTaskerHalf().WithAllocation(Method);
+                return first.Legal && second.Legal;
+            }
+            if (primary == secondary || !IsSplitMode(primaryMode) || !IsSplitMode(secondaryMode) ||
+                primaryMode == WeaponMode.Turret && secondaryMode == WeaponMode.Turret ||
+                first.Range == WeaponRange.Outside || second.Range == WeaponRange.Outside) return false;
+            if (first.Spotter != null && first.Spotter == second.Spotter)
+            {
+                second = AttackPreview.Unavailable("Split indirect attacks require different spotters.");
+                foreach (var spotter in roster.Units)
+                {
+                    if (spotter == first.Spotter) continue;
+                    var candidate = WeaponPreview(attacker, secondary, secondaryMode, spotter);
+                    if (candidate.Legal && (second.Spotter == null || candidate.Number < second.Number)) second = candidate;
+                }
+                if (!second.Legal) return false;
+            }
+            if (primaryPoints > Math.Min(first.Damage.Points, RangeBudget(attacker, first.Range)) ||
+                secondaryPoints > Math.Min(second.Damage.Points, RangeBudget(attacker, second.Range) - primaryPoints)) return false;
 
-            first = ApplyNarc(attacker, primary, first.Allocate(primaryPoints, 0));
-            second = ApplyNarc(attacker, secondary, second.Allocate(secondaryPoints, attacker.HasSpa(PilotAbility.MultiTasker) ? 0 : 1));
+            bool waive = attacker.HasSpa(PilotAbility.MultiTasker) || attacker.HasSpa(PilotAbility.GroundHugger);
+            first = PreviewWithOverheat(attacker, ApplyNarc(attacker, primary, first.Allocate(primaryPoints, 0)), primaryShot.Overheat);
+            second = PreviewWithOverheat(attacker, ApplyNarc(attacker, secondary, second.Allocate(secondaryPoints, waive ? 0 : 1)), secondaryShot.Overheat);
+            if (first.Range == WeaponRange.Outside || second.Range == WeaponRange.Outside) return false;
             int firstRating = first.FlakRating.Points, secondRating = second.FlakRating.Points;
             int firstOffer = first.HasCompetingDesignation || first.Number > 14 ? 0 : first.FlakRollLimit(firstRating);
             int secondOffer = second.HasCompetingDesignation || second.Number > 14 ? 0 : second.FlakRollLimit(secondRating);
@@ -501,9 +547,13 @@ namespace AlphaStrike.Battlefield
                 firstHeatOffer = secondHeatOffer = 0;
             int firstHeat = primaryHeat ?? Math.Min(firstHeatOffer, Math.Max(0, secondHeatLimit - (secondaryHeat ?? 0)));
             int remainingHeat = Math.Max(0, secondHeatLimit - Math.Max(0, firstHeat));
-            first = first.WithAllocation(Method, firstCount, firstRating, firstHeat, firstHeatLimit);
+            first = first.WithAllocation(Method, firstCount, firstRating, firstHeat, firstHeatLimit, allowSinglePaired: false);
+            int? remainingAmmo = first.UsesMunitions && second.UsesMunitions &&
+                (first.Audit.Code == second.Audit.Code || (first.Mode is WeaponMode.SemiGuidedIndirect or WeaponMode.SemiGuidedLrm &&
+                    second.Mode is WeaponMode.SemiGuidedIndirect or WeaponMode.SemiGuidedLrm))
+                ? Math.Max(0, second.AmmunitionRating - first.AmmunitionReserved) : null;
             second = second.WithAllocation(Method, secondCount, remainingFlak,
-                secondaryHeat ?? Math.Min(secondHeatOffer, remainingHeat), remainingHeat);
+                secondaryHeat ?? Math.Min(secondHeatOffer, remainingHeat), remainingHeat, remainingAmmo, allowSinglePaired: false);
             return first.Legal && second.Legal;
         }
 
@@ -554,6 +604,7 @@ namespace AlphaStrike.Battlefield
 
         public bool AdvanceExhaustedCombat()
         {
+            if (combatWork != null) return false;
             bool changed = false;
             // Combat has at most two side handoffs. Finish them normally, including queued physical attacks.
             for (int step = 0; step < 2 && Phase == TurnPhase.Combat; step++)
@@ -569,7 +620,7 @@ namespace AlphaStrike.Battlefield
                     if (HasSupportAction(unit) || HasLegalCombatAction(unit)) available = true;
                     else SkipAttack(unit);
                 }
-                if (available || SupportDefender.HasValue || HasBspAttack(ActiveTeam.Value)) break;
+                if (available || combatWork != null || SupportDefender.HasValue || HasBspAttack(ActiveTeam.Value)) break;
                 if (!FinishCombatSide(ActiveTeam.Value)) break;
                 changed = true;
             }
@@ -618,7 +669,7 @@ namespace AlphaStrike.Battlefield
 
         public bool TryWeaponMode(UnitState attacker, UnitState target, out WeaponMode mode)
         {
-            var last = AlternateAmmunitionEnabled ? WeaponMode.SrmMagneticPulse : WeaponMode.Torpedo;
+            var last = AlternateAmmunitionEnabled ? WeaponMode.Tracer : WeaponMode.Torpedo;
             for (mode = WeaponMode.Direct; mode <= last; mode++)
                 if (PreviewAttack(attacker, target, 0, mode: mode).Legal) return true;
             mode = WeaponMode.Direct;
@@ -627,7 +678,8 @@ namespace AlphaStrike.Battlefield
 
         public bool FinishCombatSide(Team side)
         {
-            if (Conclusion != BattleConclusion.Ongoing || Phase != TurnPhase.Combat || ActiveTeam != side || SupportDefender.HasValue) return false;
+            if (combatWork != null || Conclusion != BattleConclusion.Ongoing || Phase != TurnPhase.Combat || ActiveTeam != side ||
+                SupportDefender.HasValue) return false;
             if (HasUnguidedChoice(side))
             {
                 Log("Choose a TAG-designated target for each arriving homing round.");
@@ -635,6 +687,50 @@ namespace AlphaStrike.Battlefield
             }
             var batch = attacks.FindAll(entry => entry.Attacker.Team == side).ToArray();
             attacks.RemoveAll(entry => entry.Attacker.Team == side);
+            combatWork = new CombatWork(side, batch);
+            damage.ReviewCombatCriticals = true;
+            ContinueCombatReactions();
+            return true;
+        }
+
+        private AttackDeclaration RefreshDeclaration(AttackDeclaration declaration, AttackDeclaration[] batch)
+        {
+            if (declaration.Weapon.Spotter is { } spotter)
+            {
+                bool firing = Array.Exists(batch, attack => attack.Attacker == spotter && !attack.Physical.HasValue);
+                declaration = new AttackDeclaration(declaration.Attacker, declaration.Target,
+                    weapon: declaration.Weapon.WithSpotter(spotter, firing, TagResult(spotter, declaration.Target)), overheat: declaration.Overheat);
+            }
+            if (!declaration.Physical.HasValue && declaration.Target != null)
+                declaration = new AttackDeclaration(declaration.Attacker, declaration.Target, weapon:
+                    ApplyDesignation(declaration.Attacker, declaration.Target,
+                        ApplyNarc(declaration.Attacker, declaration.Target, declaration.Weapon))
+                        .WithSpottingPenalty(SpottingPenalty(declaration.Attacker)), overheat: declaration.Overheat);
+            return declaration;
+        }
+
+        private void ApplyWeaponResult(AttackDeclaration declaration, AttackDice[] dice, bool intercepted)
+        {
+            var result = intercepted
+                ? new AttackResult(declaration, Method, declaration.Weapon.Number, Array.Empty<AttackDice>(), 0, null,
+                    0, 0, 0, CriticalTrigger.None, null, CriticalTrigger.None, null,
+                    calculations: new[] { "Point defense intercept: attack cancelled before any dice." })
+                : AttackResolution.Resolve(declaration, Method, CombatD6, dice);
+            results.Add(result);
+            LogResult(result);
+            if (result.Rolls.Any(roll => roll.Hit && (Method == AttackMethod.Standard || roll.Designation == WeaponRollKind.SpecialAmmunition)) &&
+                declaration.Weapon.MagneticPulse)
+            {
+                declaration.Target.ScheduleMagneticPulse();
+                Log($"{BattleDamage.Name(declaration.Target)} suffers +1 weapon TN on turn {Number + 1}.");
+            }
+            RecordBuildingAttack(result);
+            ResolveEnvironmentalAttack(result);
+            AttackResolved?.Invoke(result);
+        }
+
+        private void HandOffCombat(Team side, AttackDeclaration[] batch)
+        {
             if (side == Winner)
             {
                 Phase = TurnPhase.End;
@@ -642,38 +738,9 @@ namespace AlphaStrike.Battlefield
                 ActiveTeam = null;
             }
             else ActiveTeam = Winner;
-            for (int i = 0; i < batch.Length; i++)
-            {
-                var declaration = batch[i];
-                if (declaration.Weapon.Spotter is { } spotter)
-                {
-                    bool firing = Array.Exists(batch, attack => attack.Attacker == spotter && !attack.Physical.HasValue);
-                    declaration = new AttackDeclaration(declaration.Attacker, declaration.Target,
-                        weapon: declaration.Weapon.WithSpotter(spotter, firing, TagResult(spotter, declaration.Target)), overheat: declaration.Overheat);
-                    batch[i] = declaration;
-                }
-                if (!declaration.Physical.HasValue && declaration.Target != null)
-                    declaration = new AttackDeclaration(declaration.Attacker, declaration.Target, weapon:
-                        ApplyDesignation(declaration.Attacker, declaration.Target,
-                            ApplyNarc(declaration.Attacker, declaration.Target, declaration.Weapon))
-                            .WithSpottingPenalty(SpottingPenalty(declaration.Attacker)), overheat: declaration.Overheat);
-                var result = AttackResolution.Resolve(declaration, Method, CombatD6);
-                results.Add(result);
-                LogResult(result);
-                if (result.Hits > 0 && declaration.Weapon.MagneticPulse)
-                {
-                    declaration.Target.ScheduleMagneticPulse();
-                    Log($"{BattleDamage.Name(declaration.Target)} suffers +1 weapon TN on turn {Number + 1}.");
-                }
-                RecordBuildingAttack(result);
-                ResolveEnvironmentalAttack(result);
-                AttackResolved?.Invoke(result);
-            }
-            ResolveArtillery(side);
-            ResolveBsp(side);
+            damage.ReviewCombatCriticals = false;
             ResolveCombatSide?.Invoke(side, Array.AsReadOnly(batch));
             Log($"{side} completed combat ({batch.Length} declarations). Effects deferred to End.");
-            return true;
         }
 
         private bool resolvedUnitLoss;
@@ -708,6 +775,7 @@ namespace AlphaStrike.Battlefield
                     if (burningStructures.Count > 0) FlushStructuralEffects();
                     if (Conclusion != BattleConclusion.Ongoing) return true;
                     FinishFieldworks();
+                    roster.Map.ExpireIllumination(Number);
                     EndTurn?.Invoke();
                     Number++;
                     Phase = TurnPhase.Initiative;
@@ -716,6 +784,9 @@ namespace AlphaStrike.Battlefield
                     declared.Clear();
                     spotted.Clear();
                     ResetSpecialActions();
+                    pntSpent.Clear();
+                    ramsAlliedMode.Clear();
+                    specialistSpent.Clear();
                     deliberateHeat.Clear();
                     switchedStealth.Clear();
                     results.Clear();

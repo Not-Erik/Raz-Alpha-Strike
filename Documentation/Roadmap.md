@@ -60,3 +60,5 @@ Phase 2G adds MAR split-fire and linked REAR/forward selection to the tactical H
 Phase 2H rechecks the supported tactical rules and the action matrix, implements tracked/wheeled AMP and corrects unit-artillery timing, scatter, blast and heat integration. The [compliance matrix](Action_Audit.md#phase-2h-compliance-matrix) and [manual acceptance checklist](Testing.md#phase-2h-manual-acceptance) record coverage and open rules. Phase 3 remains gated on owner review.
 
 Phase 2H.1 implements the paved-route bonus, deliberate overheating, active STL and UMU swimming and records their rules and test fixtures in [Action Audit](Action_Audit.md#phase-2h1-tactical-follow-up). Phase 3 remains behind the tactical acceptance gate.
+
+Phase 2H.2 adds the [reaction, ammunition and split-fire follow-up](Action_Audit.md#phase-2h2-reactions-ammunition-and-split-fire). The matrix tracks remaining reaction windows and payloads. Phase 3 remains gated on owner review.

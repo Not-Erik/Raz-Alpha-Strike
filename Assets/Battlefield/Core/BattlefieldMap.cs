@@ -91,8 +91,32 @@ namespace AlphaStrike.Battlefield
         internal void CompleteFieldwork(Hex hex) => fieldworks.Add(hex);
         internal IReadOnlyList<UnitState> EnvironmentUnits { get; set; } = Array.Empty<UnitState>();
 
+        private readonly Dictionary<Hex, int> flares = new();
+        private readonly List<Hex> expiringFlares = new();
+
+        internal void Illuminate(Hex point, int radius, int throughTurn)
+        {
+            for (int row = 0; row < Height; row++)
+            for (int column = 0; column < Width; column++)
+            {
+                var hex = Hex.FromOffset(column, row);
+                if (point.Distance(hex) <= radius) flares[hex] = Math.Max(flares.GetValueOrDefault(hex), throughTurn);
+            }
+            Environment?.RefreshLighting();
+        }
+
+        internal void ExpireIllumination(int turn)
+        {
+            expiringFlares.Clear();
+            foreach (var flare in flares)
+                if (flare.Value <= turn) expiringFlares.Add(flare.Key);
+            foreach (var hex in expiringFlares) flares.Remove(hex);
+            if (expiringFlares.Count > 0) Environment?.RefreshLighting();
+        }
+
         public bool IsIlluminated(Hex target)
         {
+            if (flares.ContainsKey(target)) return true;
             foreach (var unit in EnvironmentUnits)
                 if (unit.Searchlight && !unit.IsDestroyed && unit.Carrier == null && unit.Position.Distance(target) <= 1)
                     return true;

@@ -101,6 +101,7 @@ namespace AlphaStrike.Battlefield
                 level => ShowMap(currentSize, 0, level), AdvanceTurnControl, skip => CombatShortcut(skip), CancelTarget,
                 ChangeOverheat, CycleWeaponMode, () => CycleDesignation(true), () => CycleDesignation(false), TogglePilotChoice);
             ConfigureSupport();
+            hud.ConfigureReactions(RespondToReaction, () => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.Reactions));
             hud.ConfigureSplitFire(FocusSplitTarget, EditSplitPoints, RemoveSplitTarget,
                 () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.SplitFire),
                 () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.UiReview));
@@ -194,6 +195,7 @@ namespace AlphaStrike.Battlefield
             map = scenario switch
             {
                 BattlefieldFixture.Regular => BattlefieldMap.CreateFixture(size, normal),
+                BattlefieldFixture.Reactions => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.RulesFollowup => BattlefieldMap.Create(size, hex =>
                 {
                     var (col, row) = hex.ToOffset();
@@ -205,7 +207,9 @@ namespace AlphaStrike.Battlefield
                 BattlefieldFixture.OptionalRules => BattlefieldMap.Create(size, hex =>
                     new Tile(hex.ToOffset() is (4, 6) or (5, 6) ? "woods" :
                         hex.ToOffset() is (5, 8) or (6, 8) or (7, 8) ? "planted-fields" : "clear", 0), normal),
-                BattlefieldFixture.Ammunition or BattlefieldFixture.SplitFire => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
+                BattlefieldFixture.Ammunition => BattlefieldMap.Create(size, _ => new Tile("clear", 0),
+                    new BattlefieldEnvironment(nextEnvironmentEnabled, light: BattlefieldLight.Dusk)),
+                BattlefieldFixture.SplitFire => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.Storm or BattlefieldFixture.LowGravity => EnvironmentalFixture(scenario),
                 BattlefieldFixture.Urban or BattlefieldFixture.UrbanFire => UrbanFixture(scenario == BattlefieldFixture.UrbanFire),
                 BattlefieldFixture.RiverBridges => BridgeFixture(),
@@ -280,6 +284,7 @@ namespace AlphaStrike.Battlefield
             Physics.SyncTransforms();
             EnsureActingSelection();
             RefreshBsp();
+            RefreshReaction();
             RefreshEnvironment();
             RefreshUrban();
         }
@@ -412,7 +417,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool PressBoard(Vector2 position, int pointerId, float time, bool inspect = false)
         {
-            if (animation.Busy || hud.Contains(position)) return false;
+            if (animation.Busy || hud.Contains(position) || units.Turn.PendingCombatReaction != null) return false;
             var piece = PickUnit(position);
             var hex = Pick(position, out var renderer);
             if (ReadBspBoard(piece?.State.Position ?? hex, piece?.State)) return false;
@@ -553,6 +558,16 @@ namespace AlphaStrike.Battlefield
             if (turn.Conclusion != BattleConclusion.Ongoing) hud.ShowBattleEnd(turn.Conclusion);
         }
 
+        private void RefreshReaction() => hud.ShowReaction(units.Turn?.PendingCombatReaction);
+
+        private void RespondToReaction(int choice, int roll)
+        {
+            if (animation.Busy || !units.Turn.RespondToCombatReaction(choice, roll)) return;
+            hud.ShowTurn(units.Turn);
+            RefreshReaction();
+            EnsureActingSelection();
+        }
+
         private void AbortFacingGesture()
         {
             movement?.AbortHold();
@@ -650,6 +665,13 @@ namespace AlphaStrike.Battlefield
                 hud.ShowTurn(units.Turn);
             }
             var turn = units.Turn;
+            RefreshReaction();
+            if (turn.PendingCombatReaction != null)
+            {
+                hud.RefreshActions();
+                hud.ShowFloatingAttack(default, null);
+                return;
+            }
             if (turn.Conclusion != BattleConclusion.Ongoing)
             {
                 ClearSelection();
@@ -737,7 +759,7 @@ namespace AlphaStrike.Battlefield
             }
             var attacker = units.Selected.State;
             if (preferLegalWeapon) units.Turn.TryWeaponMode(attacker, piece.State, out weaponMode);
-            var last = units.Turn.AlternateAmmunitionEnabled ? WeaponMode.SrmMagneticPulse : WeaponMode.Torpedo;
+            var last = units.Turn.AlternateAmmunitionEnabled ? WeaponMode.Tracer : WeaponMode.Torpedo;
             for (var mode = WeaponMode.Direct; mode <= last; mode++)
                 if (units.Turn.PreviewAttack(attacker, piece.State, 0, mode: mode).Legal)
                     legalWeaponModes.Add(mode);
@@ -774,7 +796,7 @@ namespace AlphaStrike.Battlefield
         internal bool CombatShortcut(bool skip)
         {
             if (aimBsp) return !skip && ConfirmBsp();
-            if (units.Turn.SupportDefender.HasValue) return false;
+            if (units.Turn.SupportDefender.HasValue || units.Turn.PendingCombatReaction != null) return false;
             if (animation.Busy || movement.ContactPending || (skip && movement.IsAiming)) return false;
             var selected = units.Selected;
             var turn = units.Turn;
@@ -900,6 +922,7 @@ namespace AlphaStrike.Battlefield
             if (animation.Busy) return "Wait for movement playback to finish.";
             if (movement.IsAiming) return "Release or undo the facing gesture first.";
             var turn = units.Turn;
+            if (turn.PendingCombatReaction != null) return "Resolve the combat reaction first.";
             if (aimBsp || turn.SupportDefender.HasValue) return "Finish or cancel the battlefield support choice first.";
             if (action == BattleAction.HullDown) return movement.Plan?.HullDownAvailable > 0 && loadingBay == null
                 ? null : "Hull down requires standard ground movement and enough remaining allowance.";
@@ -1285,7 +1308,7 @@ namespace AlphaStrike.Battlefield
         {
             if (splitFire)
             {
-                if (OtherSplitMode(splitFocus, true)) RefreshSplitFire();
+                if (OtherSplitMode(splitFocus, true, direction)) RefreshSplitFire();
                 return;
             }
             int count = legalWeaponModes.Count;
@@ -1333,9 +1356,7 @@ namespace AlphaStrike.Battlefield
         {
             if (splitFire)
             {
-                if (!linkedFire || splitFocus != 1 || !splitReady) return;
-                overheat = Mathf.Clamp(overheat + delta, 0, units.Turn.MaxOverheat(units.Selected.State, splitSecondaryPreview));
-                RefreshSplitFire();
+                ChangeSplitOverheat(delta);
                 return;
             }
             var turn = units.Turn;

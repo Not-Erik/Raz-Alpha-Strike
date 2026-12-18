@@ -263,3 +263,7 @@ Applied the approved building adaptation. One infantry or BA unit can occupy the
 ## 2026-12-18 - Phase 2H.1 movement and End choices
 
 Added whole-route paved movement bonuses, deliberate End Phase overheating, active STL and depth-aware UMU swimming with separate shore transitions. Added a combined test scenario, HUD controls and rule readouts, deterministic regressions and a persistent reports directory convention.
+
+## 2026-12-18 - Phase 2H.2 tactical reactions
+
+Added staged point defense, RAMS, attack rerolls, critical effect rerolls and combat reaction HUD. Extended MAR split allocation and Standard Multi-Tasker, corrected Inferno conversion and magnetic-pulse grouping, and added Tracer and artillery illumination. Added reaction and ammunition fixture coverage. See the [implementation matrix](Action_Audit.md#phase-2h2-reactions-ammunition-and-split-fire) for remaining limitations.

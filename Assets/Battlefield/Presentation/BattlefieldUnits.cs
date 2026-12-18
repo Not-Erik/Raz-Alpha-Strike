@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions }
 
     internal sealed class BattlefieldUnits
     {
@@ -72,6 +72,23 @@ namespace AlphaStrike.Battlefield
                 battlefieldSupport: battlefieldSupport, alliedBsp: bsp, enemyBsp: bsp, optionalRules: optionalRules);
             visuals.Clear();
             selected = null;
+
+            if (fixture == BattlefieldFixture.Reactions)
+            {
+                var shooter = new UnitProfile("LRM-RX", UnitKind.BattleMech, true, 0, 2, 2, 2, "4", "3", "2", 1, 8, 5,
+                    new[] { new AbilityTag("LRM3/3/2", ""), new AbilityTag("ART-AIS1", "") },
+                    new[] { PilotRules.Tag("Lucky"), PilotRules.Tag("Weapon Specialist") });
+                var defender = new UnitProfile("PNT-RX", UnitKind.BattleMech, true, 0, 2, 2, 1, "3", "2", "1", 0, 8, 5,
+                    new[] { new AbilityTag("PNT2", "") }, new[] { PilotRules.Tag("Float Like a Butterfly (2)") });
+                var escort = new UnitProfile("RAMS-RX", UnitKind.CombatVehicle, true, 0, 4, 2, 1, "2", "2", "1", 0, 6, 4,
+                    new[] { new AbilityTag("RAMS", "") }, motive: GroundMotive.Tracked);
+                Place(6, 7, 70, map, elevationStep, HexDirection.North, new UnitDefinition("missile-reaction", "Reaction Missile Mech", 10, shooter,
+                    munitions: SpecialMunitions.SemiGuided));
+                Place(6, 12, 71, map, elevationStep, HexDirection.South, new UnitDefinition("pnt-reaction", "Point Defense Test Mech", 8, defender));
+                Place(7, 12, 73, map, elevationStep, HexDirection.SouthWest, new UnitDefinition("rams-reaction", "RAMS Test Escort", 10, escort));
+                Place(5, 9, 72, map, elevationStep, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeArtilleryObserver"));
+                return;
+            }
 
             if (fixture == BattlefieldFixture.RulesFollowup)
             {
@@ -282,7 +299,8 @@ namespace AlphaStrike.Battlefield
                 (SpecialMunitions.DeadFire, "Dead-fire", "LRM3/3/2"),
                 (SpecialMunitions.ListenKill, "Listen-kill", "LRM3/3/2"),
                 (SpecialMunitions.TandemCharge, "Tandem-charge", "SRM3/3"),
-                (SpecialMunitions.MagneticPulse, "Magnetic-pulse", "LRM3/3/2")
+                (SpecialMunitions.MagneticPulse, "Magnetic-pulse", "LRM3/3/2"),
+                (SpecialMunitions.Tracer, "Tracer", "AC3/3/2")
             };
             for (int i = 0; i < launchers.Length; i++)
             {
@@ -295,7 +313,8 @@ namespace AlphaStrike.Battlefield
                 Place(7 - i % 2 * 2, 2 + i, 40 + 2 * i, map, step, HexDirection.SouthEast, definition);
             }
 
-            var artillery = new[] { (ArtilleryAmmo.Cluster, "ART-AIS"), (ArtilleryAmmo.Copperhead, "ART-LT"), (ArtilleryAmmo.Flechette, "ART-LT") };
+            var artillery = new[] { (ArtilleryAmmo.Cluster, "ART-AIS"), (ArtilleryAmmo.Copperhead, "ART-LT"), (ArtilleryAmmo.Flechette, "ART-LT"),
+                (ArtilleryAmmo.Illumination, "ART-S") };
             for (int i = 0; i < artillery.Length; i++)
             {
                 var (round, code) = artillery[i];

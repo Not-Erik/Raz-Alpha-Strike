@@ -13,6 +13,29 @@ namespace AlphaStrike.Battlefield
         private readonly Func<int> die;
         private readonly Action<string, string> writeLog;
 
+        private readonly Queue<(int Index, string Trigger, bool Rel, string Summary)> criticalReviews = new();
+        internal bool ReviewCombatCriticals { get; set; }
+
+        internal bool TryCriticalReview(out UnitState unit, out string summary)
+        {
+            unit = null;
+            summary = null;
+            if (!criticalReviews.TryPeek(out var roll)) return false;
+            unit = pending[roll.Index].Unit;
+            summary = roll.Summary;
+            return true;
+        }
+
+        internal void RerollCriticalReview()
+        {
+            var entry = criticalReviews.Peek();
+            var unit = pending[entry.Index].Unit;
+            var effect = Roll(unit, entry.Trigger + " reroll", entry.Rel);
+            pending[entry.Index] = (unit, effect);
+        }
+
+        internal void AdvanceCriticalReview() => criticalReviews.Dequeue();
+
         internal BattleDamage(Func<int> die, Action<string, string> log) { this.die = die; writeLog = log; }
 
         private void Log(string summary, string detail = null) => writeLog(summary, detail);
@@ -206,6 +229,9 @@ namespace AlphaStrike.Battlefield
                 6 or 8 => Effect.Weapon, 7 => Effect.Movement, 12 => Effect.Destroy, _ => Effect.None
             };
             if (total > 12) effect = Effect.Engine;
+            if (ReviewCombatCriticals && unit.HasSpa(PilotAbility.FloatLikeButterfly) && effect != Effect.None &&
+                !trigger.EndsWith(" reroll", StringComparison.Ordinal))
+                criticalReviews.Enqueue((pending.Count, trigger, reengineered, $"{first}+{second} → {effect}"));
             Log($"{Name(unit)} critical ({trigger}, {modifier:+0;-0;0}): {first}+{second} → {effect}.",
                 $"Critical table: {first}+{second}, IRA {ira:+0;-0;0}, CR{(reengineered ? " vs REL" : "")} {cr:+0;-0;0} = {total}. Effect: {effect}.");
             return effect;
@@ -238,6 +264,7 @@ namespace AlphaStrike.Battlefield
                 else ApplyEffect(unit, entry.Effect);
             }
             pending.Clear();
+            criticalReviews.Clear();
             var destroyed = new List<UnitState>();
             foreach (var unit in roster.AllUnits)
                 if (unit.IsDestroyed) destroyed.Add(unit);

@@ -408,3 +408,7 @@ Run the full AlphaStrike.Battlefield Edit and Play suites from the live Editor t
 ## Reports
 
 Write all generated reports under `D:/UnityDev/Reports`. Keep the existing Desktop shortcut and update its target when publishing a validated local build.
+
+## Phase 2H.2 validation
+
+From the open project, run `unity command script recompile` and both `unity command test run` suites with the AlphaStrike.Battlefield filter. Build StandaloneWindows64 with Pipeline to `D:/UnityDev/AlphaStrike-Artifacts/Phase2H2/AlphaStrike.exe`. Use the Combat reactions scenario and the [manual checklist](Testing.md#phase-2h2-manual-checks).

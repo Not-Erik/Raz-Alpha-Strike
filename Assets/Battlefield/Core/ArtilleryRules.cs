@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace AlphaStrike.Battlefield
 {
-    public enum ArtilleryAmmo { Standard, Cluster, Copperhead, Flechette }
+    public enum ArtilleryAmmo { Standard, Cluster, Copperhead, Flechette, Illumination }
 
     public readonly struct ArtilleryProfile
     {
@@ -19,7 +19,7 @@ namespace AlphaStrike.Battlefield
         public bool SupportsAmmunition(ArtilleryAmmo ammunition) => ammunition switch
         {
             ArtilleryAmmo.Standard => true,
-            ArtilleryAmmo.Cluster => Code is "ART-AIS" or "ART-AC" or "ART-LT" or "ART-S" or "ART-T",
+            ArtilleryAmmo.Cluster or ArtilleryAmmo.Illumination => Code is "ART-AIS" or "ART-AC" or "ART-LT" or "ART-S" or "ART-T",
             ArtilleryAmmo.Copperhead or ArtilleryAmmo.Flechette => Code is "ART-LT" or "ART-S" or "ART-T",
             _ => false
         };
@@ -81,7 +81,12 @@ namespace AlphaStrike.Battlefield
         public bool Homing { get; }
         public ArtilleryAmmo Ammunition { get; }
         internal int? DirectTargetLevel { get; }
-        public int Radius => Homing ? 0 : Ammunition == ArtilleryAmmo.Cluster ? Profile.Radius + 1 : Profile.Radius;
+        public int Radius => Homing ? 0 : Ammunition switch
+        {
+            ArtilleryAmmo.Cluster => Profile.Radius + 1,
+            ArtilleryAmmo.Illumination => Profile.Code is "ART-S" or "ART-T" ? 3 : 4,
+            _ => Profile.Radius
+        };
         public DamagePotential Fringe => Ammunition != ArtilleryAmmo.Cluster ? default :
             Profile.Radius == 2 ? Scale(Outer, -1) : Half(Scale(Inner, -1));
         internal bool OffBoard => UsesOffBoardRules(Distance);
@@ -100,9 +105,13 @@ namespace AlphaStrike.Battlefield
         internal ArtilleryPreview WithNumber(int number) => new(Reason, Point, Profile, number, Distance,
             Spotter, Inner, Outer, FlightTurns, Homing, Ammunition, DirectTargetLevel);
 
+        internal ArtilleryPreview WithMissileDefense() => new(Reason, Point, Profile, Number + 1, Distance,
+            Spotter, new DamagePotential(Inner.Points / 2), new DamagePotential(Outer.Points / 2),
+            FlightTurns, Homing, Ammunition, DirectTargetLevel);
+
         public DamagePotential DamageAt(int distance)
         {
-            if (distance > Radius) return default;
+            if (distance > Radius || Ammunition == ArtilleryAmmo.Illumination) return default;
             if (Ammunition == ArtilleryAmmo.Cluster)
                 return distance <= Profile.Radius ? Scale(Inner, -1) : Fringe;
             var baseDamage = distance < 2 ? Inner : Outer;

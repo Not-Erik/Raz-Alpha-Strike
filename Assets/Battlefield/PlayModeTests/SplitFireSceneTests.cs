@@ -99,6 +99,32 @@ namespace AlphaStrike.Battlefield
             Assert.That(amphibious.State.Position, Is.EqualTo(Hex.FromOffset(6, 5)));
         }
 
+        [UnityTest]
+        public IEnumerator ReactionFixturePausesCombatAndInterceptsFromTheHud()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            Click("Menu");
+            Click("Scenarios");
+            Click("Combat reactions");
+            yield return null;
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
+            for (int i = 0; i < 8 && (CountLabel("Turn and phase").Contains("Movement") ||
+                CountLabel("Turn and phase").Contains("Enemy")); i++)
+                Assert.That(view.CombatShortcut(true), Is.True);
+            view.SelectUnit(Find("LRM-RX"), 1);
+            Assert.That(view.Hud.PressAction(1), Is.True);
+            Pick(view, "PNT-RX");
+            Assert.That(view.CombatShortcut(false), Is.True);
+            Click("Phase action");
+            yield return null;
+            Assert.That(CountLabel("Reaction title"), Is.EqualTo("Point defense"));
+            Assert.That(view.CombatShortcut(false), Is.False);
+            Click("Spend two PNT");
+            yield return null;
+            Assert.That(GameObject.Find("Combat reaction"), Is.Null);
+        }
+
         private static UnitPiece Find(string variant) => Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None)
             .Single(piece => piece.State.Definition.Profile.Variant == variant);
         private static string CountLabel(string name) => GameObject.Find(name).GetComponent<TMP_Text>().text;

@@ -159,7 +159,7 @@ namespace AlphaStrike.Battlefield
             StartCombat(turn, source, target);
             Assert.That(turn.DeclareAttack(source, target, mode: WeaponMode.Inferno), Is.True);
             turn.FinishCombatSide(Team.Allied);
-            Assert.That(turn.CombatResults[0].TargetDamage, Is.Zero);
+            Assert.That(turn.CombatResults[0].TargetDamage, Is.EqualTo(2));
             Assert.That(turn.CombatResults[0].TargetHeat, Is.EqualTo(2));
         }
 
@@ -256,11 +256,11 @@ namespace AlphaStrike.Battlefield
             var shot = turn.PreviewAttack(source, target, 0, mode: WeaponMode.Inferno, heatRolls: 1);
             Assert.That(shot.InfernoConversionLimit, Is.EqualTo(3));
             Assert.That(shot.MaximumHeat, Is.EqualTo(1));
-            Assert.That(shot.Outcome(method).MaximumDamage, Is.EqualTo(2));
+            Assert.That(shot.Outcome(method).MaximumDamage, Is.EqualTo(3));
             Assert.That(turn.DeclareAttack(source, target, mode: WeaponMode.Inferno, heatRolls: 1), Is.True);
             turn.FinishCombatSide(Team.Allied);
             var result = turn.CombatResults[0];
-            Assert.That(result.TargetDamage, Is.EqualTo(2));
+            Assert.That(result.TargetDamage, Is.EqualTo(3));
             Assert.That(result.TargetHeat, Is.EqualTo(1));
             if (method == AttackMethod.DualFactor)
             {

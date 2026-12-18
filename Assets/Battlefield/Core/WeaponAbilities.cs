@@ -7,19 +7,20 @@ namespace AlphaStrike.Battlefield
         Direct, Indirect, Autocannon, LongRangeMissiles, ShortRangeMissiles, Rear, Turret, Torpedo,
         Precision, LrmHeatSeeker, SrmHeatSeeker, Inferno, SemiGuidedLrm, SemiGuidedIndirect,
         ArmorPiercing, AcFlak, AcFlechette, LrmDeadFire, SrmDeadFire, LrmListenKill, SrmListenKill,
-        TandemCharge, LrmMagneticPulse, SrmMagneticPulse
+        TandemCharge, LrmMagneticPulse, SrmMagneticPulse, AcTracer, Tracer
     }
 
     public enum SpecialMunitions
     {
         None, Precision, HeatSeeker, Inferno, SemiGuided, ArmorPiercing, AcFlak, Flechette,
-        DeadFire, ListenKill, TandemCharge, MagneticPulse
+        DeadFire, ListenKill, TandemCharge, MagneticPulse, Tracer
     }
 
     internal static class AlternateAmmunition
     {
         internal static SpecialMunitions Type(WeaponMode mode) => mode switch
         {
+            WeaponMode.AcTracer or WeaponMode.Tracer => SpecialMunitions.Tracer,
             WeaponMode.Precision => SpecialMunitions.Precision,
             WeaponMode.LrmHeatSeeker or WeaponMode.SrmHeatSeeker => SpecialMunitions.HeatSeeker,
             WeaponMode.Inferno => SpecialMunitions.Inferno,
@@ -38,22 +39,19 @@ namespace AlphaStrike.Battlefield
             !attacker.Definition.Profile.IsInfantry && attacker.Definition.Munitions == Type(mode);
     }
 
-    internal readonly struct WeaponDefense
+    internal struct WeaponDefense
     {
-        internal readonly bool Ballistic, Reactive, Reflective, Energy, Shield, Missile, FireResistant, HeatScale, PiercingEnergy;
+        internal readonly bool Ballistic, Reactive, Reflective, Energy, Shield, FireResistant, HeatScale, PiercingEnergy;
+        private bool Missile, PointDefense, AlliedRams;
 
         internal WeaponDefense(UnitState attacker, UnitState target, WeaponMode mode, bool front, bool flakAvailable)
         {
             var profile = attacker.Definition.Profile;
             var enemy = target?.Definition.Profile;
-            bool missiles = mode is WeaponMode.Indirect or WeaponMode.LongRangeMissiles or WeaponMode.ShortRangeMissiles or
-                WeaponMode.LrmHeatSeeker or WeaponMode.SrmHeatSeeker or WeaponMode.Inferno or
-                WeaponMode.SemiGuidedLrm or WeaponMode.SemiGuidedIndirect or WeaponMode.LrmDeadFire or
-                WeaponMode.SrmDeadFire or WeaponMode.LrmListenKill or WeaponMode.SrmListenKill or WeaponMode.TandemCharge or
-                WeaponMode.LrmMagneticPulse or WeaponMode.SrmMagneticPulse ||
-                mode == WeaponMode.Direct && (profile.HasRatedAbility("IF") || profile.HasRatedAbility("LRM") || profile.HasRatedAbility("SRM"));
+            this = default;
+            bool missiles = EligibleMissiles(attacker, mode);
             bool ballistic = missiles || (mode is WeaponMode.Autocannon or WeaponMode.Precision or WeaponMode.ArmorPiercing or
-                WeaponMode.AcFlak or WeaponMode.AcFlechette) || mode == WeaponMode.Direct &&
+                WeaponMode.AcFlak or WeaponMode.AcFlechette or WeaponMode.AcTracer) || (mode is WeaponMode.Direct or WeaponMode.Tracer) &&
                 (profile.HasRatedAbility("AC") || profile.HasRatedAbility("FLK") || profile.HasRatedAbility("IATM"));
             Ballistic = ballistic && target.HasArmorAbility("BRA");
             Reactive = flakAvailable && target.HasArmorAbility("RCA");
@@ -66,10 +64,29 @@ namespace AlphaStrike.Battlefield
             HeatScale = target?.TracksHeat == true;
         }
 
-        internal string Labels => $"{(Ballistic ? " BRA" : "")}{(Reactive ? " RCA" : "")}" +
-            $"{(Reflective ? " RFA" : "")}{(Shield ? " SHLD" : "")}{(Missile ? " AMS" : "")}{(FireResistant ? " FR" : "")}";
+        internal static bool EligibleMissiles(UnitState attacker, WeaponMode mode)
+        {
+            var profile = attacker?.Definition.Profile;
+            return profile != null && (mode is WeaponMode.Indirect or WeaponMode.LongRangeMissiles or WeaponMode.ShortRangeMissiles or
+                WeaponMode.LrmHeatSeeker or WeaponMode.SrmHeatSeeker or WeaponMode.Inferno or
+                WeaponMode.SemiGuidedLrm or WeaponMode.SemiGuidedIndirect or WeaponMode.LrmDeadFire or
+                WeaponMode.SrmDeadFire or WeaponMode.LrmListenKill or WeaponMode.SrmListenKill or WeaponMode.TandemCharge or
+                WeaponMode.LrmMagneticPulse or WeaponMode.SrmMagneticPulse ||
+                (mode is WeaponMode.Direct or WeaponMode.Tracer) && (profile.HasRatedAbility("IF") || profile.HasRatedAbility("LRM") || profile.HasRatedAbility("SRM")));
+        }
 
-        internal bool ChangesDamage => Ballistic || Reactive || Reflective || Shield || Missile;
+        internal WeaponDefense WithPointDefense(bool alliedRams)
+        {
+            var defense = this;
+            if (alliedRams) defense.AlliedRams = true;
+            else defense.PointDefense = true;
+            return defense;
+        }
+
+        internal string Labels => $"{(Ballistic ? " BRA" : "")}{(Reactive ? " RCA" : "")}" +
+            $"{(Reflective ? " RFA" : "")}{(Shield ? " SHLD" : "")}{(Missile ? " AMS" : "")}{(PointDefense ? " point defense" : "")}{(AlliedRams ? " allied RAMS" : "")}{(FireResistant ? " FR" : "")}";
+
+        internal bool ChangesDamage => Ballistic || Reactive || Reflective || Shield || Missile || PointDefense || AlliedRams;
 
         internal (int Damage, int Heat) Resolve(int damage, int nearFlak, int heat, Action<string> trace = null)
         {
@@ -90,7 +107,9 @@ namespace AlphaStrike.Battlefield
             }
             if (Reflective && !Energy && total > 0 && damage + nearFlak > 0)
                 total = Step(total, Math.Max(1, total - 1), "RFA non-energy damage −1 (minimum 1)", trace);
-            if (Missile && total > 0) total = Step(total, Math.Max(1, total - 1), "AMS damage −1 (minimum 1)", trace);
+            if ((Missile || PointDefense) && total > 0)
+                total = Step(total, Math.Max(1, total - 1), PointDefense ? "Point defense (AMS rule, minimum 1)" : "AMS damage −1 (minimum 1)", trace);
+            if (AlliedRams && total > 0) total = Step(total, total - 1, "Allied RAMS damage −1", trace);
             if (Shield && !heatAttack) total = Step(total, Math.Max(0, total - 1), "SHLD damage −1", trace);
             return (total, heat);
         }

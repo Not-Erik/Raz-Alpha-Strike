@@ -17,7 +17,8 @@ namespace AlphaStrike.Battlefield
             internal bool AirborneLaunch;
             internal int SpotterModifier;
             internal int PriorShots;
-            internal UnitState GuidedTarget;
+            internal UnitState GuidedTarget, DirectTarget;
+            internal int Defense;
             internal int Arrival => Fired + Shot.FlightTurns;
         }
 
@@ -44,7 +45,7 @@ namespace AlphaStrike.Battlefield
         public bool CanScan(UnitState unit, UnitState target) => target != null && roster.Owns(target) &&
             unit != null && roster.Owns(unit) && ElectronicRules.CanScan(roster, unit, target);
 
-        public bool CanUseSupplemental(UnitState unit) => Conclusion == BattleConclusion.Ongoing &&
+        public bool CanUseSupplemental(UnitState unit) => combatWork == null && Conclusion == BattleConclusion.Ongoing &&
             Phase == TurnPhase.Combat && unit != null && ActiveTeam == unit.Team && roster.Owns(unit) &&
             unit.CanAttack && !unit.DiggingIn && unit.Movement != MovementMode.Sprint && Environment?.CanAttack(unit) != false &&
             !declinedSupport.Contains(unit);
@@ -194,6 +195,8 @@ namespace AlphaStrike.Battlefield
                 return new ArtilleryPreview("No available artillery at this point.");
             if (!CanUseArtilleryAmmunition(unit, index, ammunition) || homing && ammunition != ArtilleryAmmo.Standard)
                 return new ArtilleryPreview("This artillery ammunition is unavailable.");
+            if (ammunition == ArtilleryAmmo.Illumination && (Environment is not { Enabled: true } || target != null))
+                return new ArtilleryPreview("Aim illumination at a hex with environmental rules enabled.");
             var profile = unit.Definition.Artillery[index];
             int distance = unit.Position.Distance(point);
             var shooter = unit.Definition.Profile;
@@ -375,7 +378,7 @@ namespace AlphaStrike.Battlefield
                 rangedIn[key] = (point, priorShots + 1, same && prior.Locked);
             }
             artillery.Add(new ArtilleryOrder { Attacker = unit, Weapon = index, Shot = preview, Fired = Number,
-                AirborneLaunch = unit.Airborne,
+                AirborneLaunch = unit.Airborne, DirectTarget = target,
                 PriorShots = priorShots, SpotterModifier = preview.OffBoard ? OffBoardSpotterModifier(preview.Spotter) :
                     preview.Spotter == null ? 0 : IndirectArtilleryModifier(preview.Spotter, point) });
             if (preview.Spotter != null) artillerySpots[preview.Spotter] = point;
@@ -386,7 +389,7 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
-        public bool CanGuideHoming(UnitState unit) => unit != null && roster.Owns(unit) && !unit.IsDestroyed && unit.Carrier == null &&
+        public bool CanGuideHoming(UnitState unit) => combatWork == null && unit != null && roster.Owns(unit) && !unit.IsDestroyed && unit.Carrier == null &&
             Phase == TurnPhase.Combat && ActiveTeam == unit.Team &&
             artillery.Exists(order => order.Attacker.Team == unit.Team && order.Shot.Homing && order.Arrival == Number &&
                 order.GuidedTarget == null);
@@ -435,6 +438,13 @@ namespace AlphaStrike.Battlefield
                     Log(null, detail: OffBoardAudit(entry.Attacker, shot.Spotter, entry.AirborneLaunch));
                 }
                 if (entry.Arrival != Number) continue;
+                if (entry.Defense >= 2 || entry.Defense == 1 && !shot.Inner.Present)
+                {
+                    Log($"{ArtilleryName(shot)} intercepted by point defense on turn {Number}.",
+                        detail: "Point defense removed the round before any attack or scatter dice.");
+                    continue;
+                }
+                if (entry.Defense == 1) shot = shot.WithMissileDefense();
                 if (shot.Homing)
                 {
                     var target = entry.GuidedTarget ?? roster.Units.FirstOrDefault(candidate => EligiblePaint(entry, candidate));
@@ -444,9 +454,10 @@ namespace AlphaStrike.Battlefield
                         continue;
                     }
                     int homingFirst = CombatD6(), homingSecond = CombatD6();
-                    bool homingHit = homingFirst + homingSecond >= 4;
-                    Log($"{ArtilleryName(shot)} arrives on turn {Number}: {homingFirst}+{homingSecond} vs TN 4, " +
-                        (homingHit ? $"hit {BattleDamage.Name(target)}." : "missed without scatter."));
+                    bool homingHit = homingFirst + homingSecond >= shot.Number;
+                    Log($"{ArtilleryName(shot)} arrives on turn {Number}: {homingFirst}+{homingSecond} vs TN {shot.Number}, " +
+                        (homingHit ? $"hit {BattleDamage.Name(target)}." : "missed without scatter."),
+                        detail: entry.Defense == 1 ? $"PNT: +1 TN and half damage, rounded down to {shot.Inner}." : null);
                     if (homingHit)
                     {
                         ArtilleryImpact?.Invoke(target.Position, 0);
@@ -456,7 +467,7 @@ namespace AlphaStrike.Battlefield
                 }
                 bool locked = shot.OffBoard && rangedIn.TryGetValue(key, out var prior) && prior.Point.Equals(shot.Point) && prior.Locked;
                 int initialNumber = shot.Number;
-                string correction = "";
+                string correction = entry.Defense == 1 ? $"PNT: +1 TN and half damage, rounded down to {shot.Inner}. " : "";
                 if (shot.OffBoard && entry.PriorShots > 0 && FindOffBoardSpotter(entry.Attacker, shot.Point, firing: false) != null)
                 {
                     shot = shot.WithNumber(shot.Number - entry.PriorShots);
@@ -482,6 +493,13 @@ namespace AlphaStrike.Battlefield
                 if (!roster.Map.Contains(impact)) continue;
                 int impactLevel = (hit ? shot.DirectTargetLevel : null) ?? VtolRoutes.Surface(roster.Map[impact]);
                 ArtilleryImpact?.Invoke(impact, shot.Radius);
+                if (shot.Ammunition == ArtilleryAmmo.Illumination)
+                {
+                    roster.Map.Illuminate(impact, shot.Radius, Number + 9);
+                    Log($"Illumination at {impact.ToOffset()} through End of turn {Number + 9}.",
+                        detail: $"{shot.Radius}-hex illumination radius. No unit or structural damage.");
+                    continue;
+                }
                 if (shot.Ammunition != ArtilleryAmmo.Standard)
                 {
                     EnvironmentalBlast(impact, shot.Radius, shot.Inner.Points, shot.Outer.Points);

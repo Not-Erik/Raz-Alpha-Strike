@@ -1,0 +1,280 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace AlphaStrike.Battlefield
+{
+    public enum CombatReactionKind { PointDefense, Rams, Lucky, Butterfly, WeaponSpecialist, CriticalButterfly, ArrowDefense }
+
+    public sealed class CombatReaction
+    {
+        public CombatReactionKind Kind { get; }
+        public UnitState Unit { get; }
+        public UnitState Attacker { get; }
+        public UnitState Target { get; }
+        public int Available { get; }
+        public int Number { get; }
+        public IReadOnlyList<AttackDice> Rolls { get; }
+        public AttackPreview? Weapon { get; }
+        public string CriticalRoll { get; }
+
+        internal CombatReaction(CombatReactionKind kind, UnitState unit, AttackDeclaration attack,
+            int available = 1, AttackDice[] rolls = null, int? number = null, string criticalRoll = null)
+        {
+            Kind = kind;
+            Unit = unit;
+            Attacker = attack.Attacker;
+            Target = attack.Target;
+            Available = available;
+            Number = number ?? attack.Physical?.Number ?? attack.Weapon.Number;
+            Rolls = rolls == null ? Array.Empty<AttackDice>() : Array.AsReadOnly(rolls);
+            Weapon = attack.Physical.HasValue || rolls == null && number.HasValue ? null : attack.Weapon;
+            CriticalRoll = criticalRoll;
+        }
+    }
+
+    public sealed partial class BattleTurn
+    {
+        private enum ReactionStep { Prepare, Roll, Lucky, Butterfly, Specialist, Rams, Apply }
+
+        private sealed class CombatWork
+        {
+            internal readonly Team Side;
+            internal readonly AttackDeclaration[] Batch;
+            internal int Index, RamsIndex, ArtilleryIndex;
+            internal bool Rerolled, Intercepted, ArtilleryResolved;
+            internal ReactionStep Step;
+            internal AttackDeclaration Attack;
+            internal AttackDice[] Dice;
+            internal ArtilleryOrder Arrow;
+            internal CombatWork(Team side, AttackDeclaration[] batch) { Side = side; Batch = batch; }
+        }
+
+        private CombatWork combatWork;
+        public CombatReaction PendingCombatReaction { get; private set; }
+        private readonly Dictionary<UnitState, int> pntSpent = new();
+        private readonly Dictionary<UnitState, bool> ramsAlliedMode = new();
+        private readonly Dictionary<UnitState, int> luckySpent = new(), butterflySpent = new();
+        private readonly HashSet<UnitState> specialistSpent = new();
+        private bool PointDefenseEnabled => roster.Map.HasRule(OptionalBattleRules.PointDefense);
+
+        public int PointDefenseRemaining(UnitState unit) => PointDefenseEnabled && ElectronicRules.Online(unit)
+            ? Math.Max(0, unit.Definition.Profile.RangeAbility("PNT", WeaponRange.Short).Points - pntSpent.GetValueOrDefault(unit))
+            : 0;
+
+        private static int ChargesRemaining(UnitState unit, PilotAbility ability, Dictionary<UnitState, int> used) =>
+            unit?.HasSpa(ability) == true && !unit.IsDestroyed && unit.Carrier == null
+                ? Math.Max(0, PilotRules.Charges(unit.Definition.Profile, ability) - used.GetValueOrDefault(unit)) : 0;
+
+        private bool RequestReaction(CombatReactionKind kind, UnitState unit, CombatWork work, int available = 1)
+        {
+            PendingCombatReaction = new CombatReaction(kind, unit, work.Attack, available, work.Dice);
+            return true;
+        }
+
+        private void ContinueCombatReactions()
+        {
+            var work = combatWork;
+            while (work.Index < work.Batch.Length)
+            {
+                if (RequestCriticalReview()) return;
+                var attack = work.Attack;
+                switch (work.Step)
+                {
+                    case ReactionStep.Prepare:
+                        attack = work.Attack = RefreshDeclaration(work.Batch[work.Index], work.Batch);
+                        work.Batch[work.Index] = attack;
+                        work.Dice = null;
+                        work.Rerolled = work.Intercepted = false;
+                        work.RamsIndex = -1;
+                        work.Step = ReactionStep.Roll;
+                        if (attack.Target != null && !attack.Physical.HasValue && attack.Attacker.Definition.Profile is { } launcher &&
+                            (launcher.HasRatedAbility("IF") || launcher.HasRatedAbility("LRM") || launcher.HasRatedAbility("SRM")) && PointDefenseRemaining(attack.Target) is var points && points > 0 &&
+                            RequestReaction(CombatReactionKind.PointDefense, attack.Target, work, Math.Min(2, points))) return;
+                        break;
+                    case ReactionStep.Roll:
+                        work.Step = work.Intercepted ? ReactionStep.Apply : ReactionStep.Lucky;
+                        if (!work.Intercepted) work.Dice = AttackResolution.RollAttack(attack, Method, CombatD6);
+                        break;
+                    case ReactionStep.Lucky:
+                        work.Step = ReactionStep.Butterfly;
+                        if (work.Dice.Any(roll => !Successful(roll)) &&
+                            ChargesRemaining(attack.Attacker, PilotAbility.Lucky, luckySpent) is var lucky && lucky > 0 &&
+                            RequestReaction(CombatReactionKind.Lucky, attack.Attacker, work, lucky)) return;
+                        break;
+                    case ReactionStep.Butterfly:
+                        work.Step = ReactionStep.Specialist;
+                        if (!work.Rerolled && work.Dice.Any(Successful) &&
+                            ChargesRemaining(attack.Target, PilotAbility.FloatLikeButterfly, butterflySpent) is var butterfly && butterfly > 0 &&
+                            RequestReaction(CombatReactionKind.Butterfly, attack.Target, work, butterfly)) return;
+                        break;
+                    case ReactionStep.Specialist:
+                        work.Step = ReactionStep.Rams;
+                        if (!attack.Physical.HasValue && Method != AttackMethod.Standard &&
+                            attack.Attacker.HasSpa(PilotAbility.WeaponSpecialist) && !specialistSpent.Contains(attack.Attacker) &&
+                            work.Dice.Any(roll => !Successful(roll)) &&
+                            RequestReaction(CombatReactionKind.WeaponSpecialist, attack.Attacker, work)) return;
+                        break;
+                    case ReactionStep.Rams:
+                        if (PointDefenseEnabled && attack.Target != null && !attack.Physical.HasValue && work.Dice.Any(Successful) &&
+                            WeaponDefense.EligibleMissiles(attack.Attacker, attack.Weapon.Mode) && RequestRams(work)) return;
+                        work.Step = ReactionStep.Apply;
+                        break;
+                    case ReactionStep.Apply:
+                        if (work.Intercepted) Log($"{BattleDamage.Name(attack.Target)} intercepted {BattleDamage.Name(attack.Attacker)}'s attack.",
+                            detail: "PNT removed the attack before rolling; no dice, damage, heat, or on-hit effects. Declared overheat is still generated.");
+                        ApplyWeaponResult(attack, work.Intercepted ? null : work.Dice, work.Intercepted);
+                        work.Index++;
+                        work.Step = ReactionStep.Prepare;
+                        break;
+                }
+            }
+            if (RequestCriticalReview() || RequestArrowDefense(work)) return;
+            if (!work.ArtilleryResolved)
+            {
+                work.ArtilleryResolved = true;
+                ResolveArtillery(work.Side);
+                ResolveBsp(work.Side);
+                if (RequestCriticalReview()) return;
+            }
+            combatWork = null;
+            HandOffCombat(work.Side, work.Batch);
+        }
+
+        private static bool Successful(AttackDice dice) => dice.Hit || dice.FlakNearMiss;
+
+        private bool RequestRams(CombatWork work)
+        {
+            var target = work.Attack.Target;
+            while (work.RamsIndex < roster.AllUnits.Count)
+            {
+                var provider = work.RamsIndex < 0 ? target : roster.AllUnits[work.RamsIndex];
+                if (work.RamsIndex++ >= 0 && provider == target) continue;
+                bool allied = provider != target;
+                if (provider.Team != target.Team || !provider.CanAttack ||
+                    !provider.Definition.Profile.HasAbility("RAMS") ||
+                    ramsAlliedMode.TryGetValue(provider, out bool reserved) && reserved != allied) continue;
+                if (allied ? provider.Position.Distance(target.Position) > 1 ||
+                    Math.Abs(provider.LevelOn(roster.Map[provider.Position]) - target.LevelOn(roster.Map[target.Position])) > 1 :
+                    provider.Definition.Profile.HasFacing &&
+                    !CombatGeometry.InArc(provider.Position, provider.Facing, work.Attack.Attacker.Position) &&
+                    !provider.Definition.Profile.HasTurretAbility("RAMS")) continue;
+                return RequestReaction(CombatReactionKind.Rams, provider, work);
+            }
+            return false;
+        }
+
+        public bool RespondToCombatReaction(int choice, int rollIndex = 0)
+        {
+            var prompt = PendingCombatReaction;
+            var work = combatWork;
+            if (prompt == null || work == null || choice < 0 || choice > prompt.Available ||
+                (prompt.Kind != CombatReactionKind.PointDefense && prompt.Kind != CombatReactionKind.ArrowDefense && choice > 1)) return false;
+            if (choice == 0)
+                Log(null, detail: $"{BattleDamage.Name(prompt.Unit)} declined {prompt.Kind}.");
+            else
+            {
+                var attack = work.Attack;
+                switch (prompt.Kind)
+                {
+                    case CombatReactionKind.PointDefense:
+                        SpendPointDefense(prompt.Unit, choice);
+                        if (choice == 2 || attack.Weapon.RawMaximumDamage == 0 ||
+                            attack.Weapon.MagneticPulse && (Method == AttackMethod.Standard || attack.Weapon.Allocation.SpecialAmmunition == attack.Weapon.RollCount(Method)))
+                            work.Intercepted = true;
+                        else work.Attack = WithWeapon(attack, attack.Weapon.WithPointDefense());
+                        break;
+                    case CombatReactionKind.ArrowDefense:
+                        SpendPointDefense(prompt.Unit, choice);
+                        work.Arrow.Defense = choice;
+                        break;
+                    case CombatReactionKind.Rams:
+                        bool allied = prompt.Unit != attack.Target;
+                        ramsAlliedMode[prompt.Unit] = allied;
+                        work.Attack = WithWeapon(attack, attack.Weapon.WithPointDefense(allied));
+                        work.Step = ReactionStep.Apply;
+                        Log($"{BattleDamage.Name(prompt.Unit)} uses RAMS to protect {BattleDamage.Name(attack.Target)}.");
+                        break;
+                    case CombatReactionKind.Lucky:
+                    case CombatReactionKind.Butterfly:
+                        var spent = prompt.Kind == CombatReactionKind.Lucky ? luckySpent : butterflySpent;
+                        spent[prompt.Unit] = spent.GetValueOrDefault(prompt.Unit) + 1;
+                        var original = work.Dice;
+                        work.Dice = AttackResolution.RollAttack(attack, Method, CombatD6);
+                        work.Rerolled = true;
+                        LogReroll(prompt, original, work.Dice);
+                        break;
+                    case CombatReactionKind.WeaponSpecialist:
+                        if ((uint)rollIndex >= work.Dice.Length || Successful(work.Dice[rollIndex])) return false;
+                        var old = work.Dice[rollIndex];
+                        work.Dice[rollIndex] = AttackResolution.RollPoint(attack, Method, rollIndex, work.Dice.Length, CombatD6,
+                            Method == AttackMethod.DualFactor ? old.First : null);
+                        specialistSpent.Add(prompt.Unit);
+                        LogReroll(prompt, new[] { old }, new[] { work.Dice[rollIndex] });
+                        break;
+                    case CombatReactionKind.CriticalButterfly:
+                        butterflySpent[prompt.Unit] = butterflySpent.GetValueOrDefault(prompt.Unit) + 1;
+                        damage.RerollCriticalReview();
+                        break;
+                }
+            }
+            if (prompt.Kind == CombatReactionKind.CriticalButterfly) damage.AdvanceCriticalReview();
+            PendingCombatReaction = null;
+            ContinueCombatReactions();
+            return true;
+        }
+
+        private bool RequestCriticalReview()
+        {
+            while (damage.TryCriticalReview(out var unit, out var summary))
+            {
+                int charge = ChargesRemaining(unit, PilotAbility.FloatLikeButterfly, butterflySpent);
+                if (charge > 0)
+                {
+                    PendingCombatReaction = new CombatReaction(CombatReactionKind.CriticalButterfly, unit,
+                        new AttackDeclaration(null, unit), charge, criticalRoll: summary);
+                    return true;
+                }
+                damage.AdvanceCriticalReview();
+            }
+            return false;
+        }
+
+        private bool RequestArrowDefense(CombatWork work)
+        {
+            if (work.ArtilleryResolved) return false;
+            while (work.ArtilleryIndex < artillery.Count)
+            {
+                var order = artillery[work.ArtilleryIndex++];
+                if (order.Attacker.Team != work.Side || order.Arrival != Number || !order.Shot.Profile.SupportsHoming) continue;
+                var target = order.Shot.Homing ? order.GuidedTarget ??
+                    roster.Units.FirstOrDefault(candidate => EligiblePaint(order, candidate)) : order.DirectTarget;
+                int points = PointDefenseRemaining(target);
+                if (points <= 0) continue;
+                work.Arrow = order;
+                PendingCombatReaction = new CombatReaction(CombatReactionKind.ArrowDefense, target, new AttackDeclaration(order.Attacker, target),
+                    Math.Min(2, points), number: order.Shot.Number);
+                return true;
+            }
+            return false;
+        }
+
+        private void SpendPointDefense(UnitState unit, int points)
+        {
+            pntSpent[unit] = pntSpent.GetValueOrDefault(unit) + points;
+            Log($"{BattleDamage.Name(unit)} commits {points} PNT.",
+                detail: $"Spent {pntSpent[unit]} points this turn. {PointDefenseRemaining(unit)} points remain.");
+        }
+
+        private static AttackDeclaration WithWeapon(AttackDeclaration attack, AttackPreview weapon) =>
+            new(attack.Attacker, attack.Target, attack.Building, attack.Physical, weapon, attack.Overheat);
+
+        private void LogReroll(CombatReaction prompt, AttackDice[] original, AttackDice[] result)
+        {
+            static string Describe(AttackDice[] dice) => string.Join(", ", dice.Select(roll =>
+                $"{roll.First}+{roll.Second} vs {roll.TargetNumber} ({(Successful(roll) ? "success" : "failure")})"));
+            Log($"{BattleDamage.Name(prompt.Unit)} uses {prompt.Kind}.",
+                detail: $"Original {Describe(original)}. Replacement {Describe(result)}. Replacement stands.");
+        }
+    }
+}

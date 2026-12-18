@@ -45,10 +45,11 @@ namespace AlphaStrike.Battlefield
             HideSplitDraft();
         }
 
-        internal void ShowSplitDraft(bool ready, bool linked)
+        internal void ShowSplitDraft(bool ready, bool linked, bool standard)
         {
+            string method = standard ? "Multi-Tasker" : "MAR";
             splitTitle.text = linked ? "REAR · Choose rear, then forward target" :
-                ready ? "MAR · Allocate damage" : "MAR · Select two enemy targets";
+                ready ? $"{method} · Review allocation" : $"{method} · Select two targets";
             splitDraft.gameObject.SetActive(true);
             LayoutSplitDraft();
             LayoutEnvironment();

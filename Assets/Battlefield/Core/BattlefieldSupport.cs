@@ -211,7 +211,7 @@ namespace AlphaStrike.Battlefield
         {
             var profile = SupportRules.Profile(kind);
             string reason = null;
-            if (!BattlefieldSupportEnabled || Conclusion != BattleConclusion.Ongoing || Phase != TurnPhase.Combat ||
+            if (combatWork != null || !BattlefieldSupportEnabled || Conclusion != BattleConclusion.Ongoing || Phase != TurnPhase.Combat ||
                 ActiveTeam != side || SupportDefender.HasValue || SupportCount(side, kind) == 0)
                 reason = "Support is unavailable in this combat slot.";
             else if (profile.Target == SupportTarget.Unit)
