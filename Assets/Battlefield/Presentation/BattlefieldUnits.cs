@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire }
 
     internal sealed class BattlefieldUnits
     {

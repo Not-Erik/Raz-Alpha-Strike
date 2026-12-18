@@ -11,19 +11,28 @@ namespace AlphaStrike.Battlefield
         public readonly int Elevation;
         public readonly int BuildingHeight;
         public readonly int WaterSurface;
+        public readonly bool Wall;
+        public readonly int BuildingSurcharge;
 
-        public Tile(string terrainId, int elevation, int buildingHeight = 0, int waterSurface = 0)
+        public Tile(string terrainId, int elevation, int buildingHeight = 0, int waterSurface = 0,
+            bool wall = false, int buildingSurcharge = 0)
         {
             TerrainId = terrainId;
             Elevation = elevation;
             BuildingHeight = Math.Max(0, buildingHeight);
             WaterSurface = waterSurface;
+            Wall = wall;
+            BuildingSurcharge = buildingSurcharge;
         }
     }
 
     public sealed class BattlefieldMap
     {
         private readonly Tile[] tiles;
+        private readonly Dictionary<Hex, BattlefieldBuilding> buildingsByHex = new();
+        private readonly List<BattlefieldBuilding> buildings = new();
+        public IReadOnlyList<BattlefieldBuilding> Buildings { get; }
+        public BattlefieldBuilding BuildingAt(Hex point) => buildingsByHex.GetValueOrDefault(point);
         public int Width { get; }
         public int Height => 17;
         public int Count => tiles.Length;
@@ -44,6 +53,21 @@ namespace AlphaStrike.Battlefield
                 throw new ArgumentOutOfRangeException(nameof(size));
             Width = (int)size;
             tiles = new Tile[Width * Height];
+            Buildings = buildings.AsReadOnly();
+        }
+
+        public void AddBuilding(BattlefieldBuilding building)
+        {
+            if (building == null) throw new ArgumentNullException(nameof(building));
+            if (building.IsWall && building.Footprint.Count != 1)
+                throw new ArgumentException("Author walls in individual two-inch breach segments.", nameof(building));
+            var unique = new HashSet<Hex>();
+            foreach (var point in building.Footprint)
+                if (!Contains(point) || buildingsByHex.ContainsKey(point) || !unique.Add(point) ||
+                    this[point].TerrainId == "water" || this[point].BuildingHeight > 0)
+                    throw new ArgumentException("Building footprint must contain distinct, unoccupied dry hexes.", nameof(building));
+            buildings.Add(building);
+            foreach (var point in building.Footprint) buildingsByHex.Add(point, building);
         }
 
         public bool Contains(Hex hex)
@@ -58,7 +82,11 @@ namespace AlphaStrike.Battlefield
             {
                 if (!Contains(hex)) throw new ArgumentOutOfRangeException(nameof(hex));
                 var (column, row) = hex.ToOffset();
-                return tiles[row * Width + column];
+                var tile = tiles[row * Width + column];
+                if (BuildingAt(hex) is not { } building) return tile;
+                if (building.Collapsed) return new Tile(building.Rubble, tile.Elevation);
+                return new Tile(tile.TerrainId, tile.Elevation, building.Height, tile.WaterSurface,
+                    building.IsWall, building.Profile.MoveSurcharge);
             }
         }
 

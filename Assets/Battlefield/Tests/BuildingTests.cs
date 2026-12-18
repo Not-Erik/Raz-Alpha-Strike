@@ -1,0 +1,257 @@
+﻿using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+
+namespace AlphaStrike.Battlefield
+{
+    public sealed class BuildingTests
+    {
+        private static readonly Hex Home = Hex.FromOffset(6, 8);
+        private static readonly Hex Door = Home.Neighbor(HexDirection.North);
+        private static readonly Hex Annex = Door.Neighbor(HexDirection.NorthEast);
+        private static readonly Hex Outside = Door.Neighbor(HexDirection.North);
+
+        [TestCase(BuildingKind.Light, 3, 2)]
+        [TestCase(BuildingKind.Medium, 4, 4)]
+        [TestCase(BuildingKind.Heavy, 12, 6)]
+        [TestCase(BuildingKind.Hardened, 20, 8)]
+        [TestCase(BuildingKind.HeavyCastle, 80, null)]
+        [TestCase(BuildingKind.HardenedCastle, 160, null)]
+        public void ReplacementTableUsesWholeBuildingCapacity(BuildingKind kind, int cf, int? capacity)
+        {
+            var profile = BuildingProfile.For(kind);
+            Assert.That(profile.DefaultCf, Is.EqualTo(cf));
+            Assert.That(profile.Capacity, Is.EqualTo(capacity));
+        }
+
+        [Test]
+        public void InteriorCostAndEntryDamageUseTheSameFootprintAndInfantryIsExempt()
+        {
+            var (map, roster, turn) = Battle();
+            var building = Add(map, BuildingKind.Heavy, 3, Door, Annex);
+            var mech = Place(roster, Home, Team.Allied);
+            Place(roster, Outside, Team.Enemy);
+            turn.RollInitiative();
+            var plan = roster.BeginMovement(mech);
+            Assert.That(plan.LockWaypoint(Door), Is.True);
+            Assert.That(plan.LockedCost, Is.EqualTo(5));
+            Assert.That(plan.LockDestination() && plan.Confirm(HexDirection.North), Is.True);
+            Assert.That(building.Cf, Is.EqualTo(11));
+            Assert.That(mech.BuildingPosition, Is.EqualTo(BuildingPosition.Interior));
+            Assert.That(map.BuildingAt(Annex), Is.SameAs(building));
+
+            var (infMap, infRoster, infTurn) = Battle();
+            var infBuilding = Add(infMap, BuildingKind.Heavy, 3, Door, Annex);
+            var infantry = Place(infRoster, Home, Team.Allied, UnitKind.ConventionalInfantry);
+            Place(infRoster, Outside, Team.Enemy);
+            infTurn.RollInitiative();
+            var infantryMove = infRoster.BeginMovement(infantry);
+            Assert.That(infantryMove.LockWaypoint(Door), Is.True);
+            Assert.That(infantryMove.LockedCost, Is.EqualTo(2));
+            Assert.That(infantryMove.LockDestination() && infantryMove.Confirm(HexDirection.North), Is.True);
+            Assert.That(infBuilding.Cf, Is.EqualTo(12));
+        }
+
+        [Test]
+        public void DirectAttackOnMechSplitsDamageIntoStructureAndArmor()
+        {
+            var (map, roster, turn) = Battle();
+            var building = Add(map, BuildingKind.Heavy, 4, Door);
+            var attacker = Place(roster, Home, Team.Allied);
+            var defender = Place(roster, Door, Team.Enemy, facing: HexDirection.South);
+            StartCombat(turn, attacker, defender);
+            Assert.That(turn.DeclareAttack(attacker, defender), Is.True);
+            turn.FinishCombatSide(Team.Allied);
+            Assert.That(building.Cf, Is.EqualTo(10));
+            Assert.That(defender.Readout.Armor, Is.EqualTo(5));
+        }
+
+        [Test]
+        public void LiveBuildingBlocksLowLosButHighObserversCanSeeOverIt()
+        {
+            var (map, _, _) = Battle();
+            Add(map, BuildingKind.Heavy, 4, Door);
+            Assert.That(CombatGeometry.Trace(map, Home, Outside).BlockedBy, Does.Contain("building"));
+            Assert.That(CombatGeometry.Trace(map, Home, Outside, attackerAltitude: 4, targetAltitude: 4).BlockedBy, Is.Null);
+        }
+
+        [Test]
+        public void InfantryRequiresBuildingAttackAndDiesInsideOnCollapse()
+        {
+            var (map, roster, turn) = Battle();
+            var building = Add(map, BuildingKind.Medium, 2, Door, Annex);
+            var attacker = Place(roster, Home, Team.Allied);
+            var infantry = Place(roster, Annex, Team.Enemy, UnitKind.ConventionalInfantry);
+            var log = new List<string>();
+            turn.DetailedHistoryLogged += (message, _, detail) => log.Add(message + " " + detail);
+            StartCombat(turn, attacker, infantry);
+            Assert.That(turn.PreviewAttack(attacker, infantry).Legal, Is.False);
+            Assert.That(turn.DeclareBuildingAttack(attacker, Door), Is.True);
+            turn.FinishCombatSide(Team.Allied);
+            Assert.That(building.Collapsed, Is.True);
+            Assert.That(map[Door].TerrainId, Is.EqualTo("rubble"));
+            Assert.That(map[Annex].BuildingHeight, Is.Zero);
+            Assert.That(infantry.Readout.Armor, Is.EqualTo(5));
+            Assert.That(infantry.IsDestroyed, Is.False);
+            Assert.That(log, Has.Some.Contains("5 building hit − 2 infantry absorption → 3"));
+            turn.FinishCombatSide(Team.Enemy);
+            turn.AdvanceEnd();
+            Assert.That(infantry.IsDestroyed, Is.True);
+        }
+
+        [Test]
+        public void RooftopBattleArmorTakesNormalCollapseDamageAndFallsToGround()
+        {
+            var (map, roster, turn) = Battle();
+            var building = Add(map, BuildingKind.Light, 2, Door);
+            var armor = Place(roster, Home, Team.Allied, UnitKind.BattleArmor);
+            var attacker = Place(roster, Outside, Team.Enemy, facing: HexDirection.South);
+            turn.RollInitiative();
+            var plan = roster.BeginMovement(armor);
+            Assert.That(plan.SetBuildingLevel(int.MaxValue), Is.True);
+            Assert.That(plan.PreviewBuildingLevel(Door), Is.EqualTo(2));
+            Assert.That(plan.LockWaypoint(Door) && plan.LockDestination() && plan.Confirm(HexDirection.North), Is.True);
+            Assert.That(armor.BuildingPosition, Is.EqualTo(BuildingPosition.Roof));
+            Assert.That(armor.LevelOn(map[Door]), Is.EqualTo(2));
+            Assert.That(turn.Hold(attacker), Is.True);
+            turn.FinishCombatSide(Team.Allied);
+            Assert.That(turn.DeclareBuildingAttack(attacker, Door), Is.True);
+            turn.FinishCombatSide(Team.Enemy);
+            turn.AdvanceEnd();
+            Assert.That(building.Collapsed, Is.True);
+            Assert.That(armor.Readout.Armor, Is.EqualTo(7));
+            Assert.That(armor.IsDestroyed, Is.False);
+            Assert.That(armor.LevelOn(map[Door]), Is.Zero);
+        }
+
+        [Test]
+        public void RoofAndInteriorAtDifferentHexesShareWeightAndCollapseImmediately()
+        {
+            var (map, roster, turn) = Battle();
+            var building = Add(map, BuildingKind.Light, 2, Door, Annex);
+            var climber = Place(roster, Home, Team.Allied);
+            var defender = Place(roster, Annex, Team.Enemy);
+            turn.RollInitiative();
+            var plan = roster.BeginMovement(climber);
+            Assert.That(plan.SetBuildingLevel(int.MaxValue), Is.True);
+            Assert.That(plan.LockWaypoint(Door) && plan.LockDestination() && plan.Confirm(HexDirection.North), Is.True);
+            Assert.That(building.Collapsed, Is.True);
+            Assert.That(climber.Readout.Armor, Is.EqualTo(7));
+            Assert.That(defender.Readout.Armor, Is.EqualTo(8));
+            Assert.That(climber.BuildingPosition, Is.EqualTo(BuildingPosition.Ground));
+        }
+
+        [Test]
+        public void WallIsBlockedAndStandardPhysicalAttackCanBreachIt()
+        {
+            var (map, roster, turn) = Battle();
+            var wall = new BattlefieldBuilding("Wall", BuildingKind.Light, 1, new[] { Door }, 2, wall: true);
+            map.AddBuilding(wall);
+            var attacker = Place(roster, Home, Team.Allied);
+            var other = Place(roster, Outside, Team.Enemy);
+            turn.RollInitiative();
+            Assert.That(roster.BeginMovement(attacker).IsReachable(Door), Is.False);
+            turn.Hold(attacker);
+            turn.Hold(other);
+            Assert.That(turn.PreviewBuildingMelee(attacker, Door, out var melee), Is.True);
+            Assert.That(melee.TargetDamage, Is.EqualTo(2));
+            Assert.That(turn.DeclareBuildingMelee(attacker, Door), Is.True);
+            turn.FinishCombatSide(Team.Allied);
+            Assert.That(wall.Collapsed, Is.True);
+            Assert.That(GroundMovement.TryCost(map[Home], map[Door], out int cost), Is.True);
+            Assert.That(cost, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void ArtilleryDamagesAConnectedFootprintOncePerBlast()
+        {
+            var (map, roster, turn) = Battle();
+            var building = Add(map, BuildingKind.Heavy, 3, Door, Annex);
+            var cannon = Place(roster, Home, Team.Allied, specials: new[] { new AbilityTag("ART-S", "") });
+            var defender = Place(roster, Door, Team.Enemy, UnitKind.BattleArmor);
+            StartCombat(turn, cannon, defender);
+            Assert.That(turn.PreviewArtillery(cannon, 0, Door, defender).Legal, Is.False);
+            Assert.That(turn.DeclareArtillery(cannon, 0, Door), Is.True);
+            turn.FinishCombatSide(Team.Allied);
+            Assert.That(building.Cf, Is.EqualTo(10));
+        }
+
+        [Test]
+        public void ReturningToCollapsedBuildingCannotUseItsOldMovementCost()
+        {
+            var (map, roster, turn) = Battle();
+            var building = new BattlefieldBuilding("Unstable", BuildingKind.Light, 1, new[] { Home }, 1);
+            map.AddBuilding(building);
+            var attacker = Place(roster, Home, Team.Allied, move: 6);
+            Place(roster, Outside, Team.Enemy);
+            turn.RollInitiative();
+            var plan = roster.BeginMovement(attacker);
+            Assert.That(plan.LockWaypoint(Door) && plan.LockWaypoint(Home), Is.True);
+            Assert.That(plan.LockedCost, Is.EqualTo(6));
+            Assert.That(plan.LockDestination() && plan.Confirm(HexDirection.North), Is.False);
+            Assert.That(building.Cf, Is.EqualTo(1));
+            Assert.That(attacker.HasActed, Is.False);
+        }
+
+        [Test]
+        public void FireConsumesTwoCfAcrossAConnectedFootprintAndStopsAfterCollapse()
+        {
+            var environment = new BattlefieldEnvironment(fireRules: true);
+            var (map, roster, turn) = Battle(environment);
+            var building = Add(map, BuildingKind.Medium, 2, Door, Annex);
+            environment.AddZone(Door, EnvironmentalHex.Fire);
+            environment.AddZone(Annex, EnvironmentalHex.Fire);
+            var attacker = Place(roster, Home, Team.Allied);
+            var defender = Place(roster, Outside, Team.Enemy);
+            StartCombat(turn, attacker, defender);
+            EndTurn(turn);
+            Assert.That(building.Cf, Is.EqualTo(2));
+            StartCombat(turn, attacker, defender);
+            EndTurn(turn);
+            Assert.That(building.Collapsed, Is.True);
+            Assert.That(environment.At(Door).HasFlag(EnvironmentalHex.Fire), Is.False);
+            Assert.That(environment.At(Annex).HasFlag(EnvironmentalHex.Fire), Is.False);
+        }
+
+        private static BattlefieldBuilding Add(BattlefieldMap map, BuildingKind type, int height, params Hex[] footprint)
+        {
+            var building = new BattlefieldBuilding("Test structure", type, height, footprint);
+            map.AddBuilding(building);
+            return building;
+        }
+
+        private static (BattlefieldMap, UnitRoster, BattleTurn) Battle(BattlefieldEnvironment environment = null)
+        {
+            var map = BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0), environment);
+            var roster = new UnitRoster(map);
+            int index = 0;
+            int[] initiative = { 1, 1, 6, 6 };
+            return (map, roster, new BattleTurn(roster, () => initiative[index++ % initiative.Length],
+                combatDie: () => 5, criticalDie: () => 3));
+        }
+
+        private static UnitState Place(UnitRoster roster, Hex at, Team team, UnitKind kind = UnitKind.BattleMech,
+            HexDirection facing = HexDirection.North, AbilityTag[] specials = null, int move = 12)
+        {
+            var motive = kind is UnitKind.ConventionalInfantry or UnitKind.BattleArmor ? GroundMotive.Foot : GroundMotive.Mech;
+            var profile = new UnitProfile("URB-1", kind, true, 0, 4, 2, 2, "5", "5", "5", 0, 8, 5, specials, motive: motive);
+            Assert.That(roster.TryPlace(new UnitDefinition("urban", "Urban test", move, profile, jumpMove: 12),
+                team, at, facing, out var unit), Is.True);
+            return unit;
+        }
+
+        private static void StartCombat(BattleTurn turn, UnitState allied, UnitState enemy)
+        {
+            Assert.That(turn.RollInitiative(), Is.True);
+            Assert.That(turn.Hold(allied), Is.True);
+            Assert.That(turn.Hold(enemy), Is.True);
+        }
+
+        private static void EndTurn(BattleTurn turn)
+        {
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Enemy), Is.True);
+            while (turn.Phase == TurnPhase.End) Assert.That(turn.AdvanceEnd(), Is.True);
+        }
+    }
+}

@@ -115,7 +115,10 @@ namespace AlphaStrike.Battlefield
         public AirMovement AirMovementThisTurn { get; private set; }
         public bool UsedVtolMovement => AirMovementThisTurn == AirMovement.Vtol;
         public bool QualifiesForFlak => Airborne || AirMovementThisTurn is AirMovement.Vtol or AirMovement.WiGe or AirMovement.Thrust;
-        internal int LevelOn(Tile tile) => Altitude ?? GroundMovement.Level(tile, Definition.Profile);
+        public BuildingPosition BuildingPosition { get; internal set; }
+        public int BuildingFloor { get; internal set; }
+        internal bool IsInteriorInfantry => BuildingPosition == BuildingPosition.Interior && Definition.Profile?.IsInfantry == true;
+        public int LevelOn(Tile tile) => Altitude ?? (GroundMovement.Level(tile, Definition.Profile) + BuildingFloor);
         internal void Crash() { Altitude = null; PermanentGroundMove = 0; JumpTmm = 0; }
         public bool HasActed { get; private set; }
         public UnitReadout Readout { get; private set; }
@@ -323,6 +326,7 @@ namespace AlphaStrike.Battlefield
         private readonly List<UnitState> allUnits = new();
         public UnitState Selected { get; private set; }
         internal int Revision { get; private set; }
+        internal void BuildingCollapsed() => Revision++;
         private BattleTurn turn;
         private MovementPlan stagedApproach;
         internal IEnumerable<UnitState> Units => occupancy.Values;
@@ -371,6 +375,8 @@ namespace AlphaStrike.Battlefield
             unit = new UnitState(definition, team, position, facing, snapshot, pilotName, overheatOverride, durabilityOverride,
                 altitude, turn?.PilotAbilitiesEnabled ?? true);
             unit.EnvironmentMap = map;
+            unit.BuildingPosition = !altitude.HasValue && map.BuildingAt(position) is { Collapsed: false }
+                ? BuildingPosition.Interior : BuildingPosition.Ground;
             occupancy.Add(position, unit);
             allUnits.Add(unit);
             Revision++;
@@ -397,6 +403,8 @@ namespace AlphaStrike.Battlefield
         {
             if (unit.Searchlight) map.Environment?.RefreshLighting();
             occupancy.Remove(unit.Position);
+            unit.BuildingPosition = BuildingPosition.Ground;
+            unit.BuildingFloor = 0;
             unit.Board(carrier, bay);
             if (Selected == unit) Selected = null;
             Revision++;
@@ -405,6 +413,8 @@ namespace AlphaStrike.Battlefield
         internal void Disembark(UnitState unit, Hex hex, bool dropped)
         {
             unit.Leave(hex, dropped);
+            unit.BuildingPosition = map.BuildingAt(hex) is { Collapsed: false } ? BuildingPosition.Interior : BuildingPosition.Ground;
+            unit.BuildingFloor = 0;
             occupancy.Add(hex, unit);
             Revision++;
         }
@@ -469,11 +479,17 @@ namespace AlphaStrike.Battlefield
             turn?.ResolveSupportMines(plan);
             turn?.ResolveEnvironmentMovement(plan);
             occupancy.Remove(unit.Position);
+            int floor = plan.DestinationBuildingLevel;
             unit.ApplyMove(destination, facing, plan.CommittedMode, plan.CommittedIntent, plan.FlightDestination);
+            var building = map.BuildingAt(destination);
+            unit.BuildingFloor = building is { Collapsed: false } && !unit.Airborne ? floor : 0;
+            unit.BuildingPosition = building is not { Collapsed: false } || unit.Airborne ? BuildingPosition.Ground :
+                unit.BuildingFloor == building.Height ? BuildingPosition.Roof : BuildingPosition.Interior;
             occupancy.Add(destination, unit);
             if (unit.Searchlight) map.Environment?.RefreshLighting();
             Revision++;
             turn?.ApplyGravityMovement(plan, normal);
+            turn?.ResolveBuildingMovement(plan);
             if (plan.CrashLanding) turn?.CrashDuringMovement(unit);
             turn?.Moved(unit);
             if (plan.AttackTarget != null) turn.RecordMovementAttack(unit, plan.AttackTarget);

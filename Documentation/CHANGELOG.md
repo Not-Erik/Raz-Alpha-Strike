@@ -215,3 +215,9 @@ Enabled SPAs and alternate ammunition by default, with independent next-battle t
 
 - Detailed history records modifier sources, actual attack and effect dice, per-point MAR/Dual-Factor outcomes, intermediate damage, defense and heat calculations, and applied armor, structure and critical changes. Fixed-TN support, artillery, ammunition and environmental rolls include their own calculation sources.
 - The dock and full history use 12.75-point Roboto Regular TMP/SDF text. Compact entries, scrolling and the persistent menu switch remain available.
+
+### Phase 2F.5 buildings and structural damage
+
+- Added replacement-table construction profiles, shared footprints and CF, interiors, rooftop and floor movement, building LOS and wall protection.
+- Added urban attacks, collateral damage, capacity collapse, rubble, artillery/BSP and fire interactions. Detailed history records structural calculations.
+- Added Urban Combat and Urban Fire test scenarios with building and CF inspection.

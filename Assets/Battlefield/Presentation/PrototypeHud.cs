@@ -207,6 +207,7 @@ namespace AlphaStrike.Battlefield
             if (support != null) LayoutSupport();
             LayoutBsp();
             LayoutEnvironment();
+            LayoutUrban();
             LayoutShot();
             if (open != Drawer.None) DrawDrawer(keepLogScroll: true);
         }
@@ -1010,6 +1011,13 @@ namespace AlphaStrike.Battlefield
                         drawerCursor += touch + 4;
                     }
                     Paragraph("Test maps");
+                    if (showUrban != null)
+                    {
+                        AddButton("Urban combat scenario", "Urban combat scenario", () => { showUrban(); SetDrawer(Drawer.None); });
+                        drawerCursor += touch + 4;
+                        AddButton("Urban fire scenario", "Urban fire scenario", () => { showUrbanFire(); SetDrawer(Drawer.None); });
+                        drawerCursor += touch + 4;
+                    }
                     if (showStormFixture != null)
                     {
                         AddButton("Storm and corrosion scenario", "Storm and corrosion scenario", () => { showStormFixture(); SetDrawer(Drawer.None); });

@@ -75,7 +75,7 @@ namespace AlphaStrike.Battlefield
         internal void RefreshLighting() => Revision++;
         internal int SmokeAt(Hex hex) => (At(hex) & EnvironmentalHex.HeavySmoke) != 0 ? 2 :
             (At(hex) & EnvironmentalHex.LightSmoke) != 0 ? 1 : 0;
-        internal bool Sheltered(UnitState unit, Tile tile) => tile.BuildingHeight > 0 ||
+        internal bool Sheltered(UnitState unit, Tile tile) => tile.BuildingHeight > 0 && unit.BuildingPosition != BuildingPosition.Roof ||
             GroundMovement.WaterDepth(tile, unit.Definition.Profile) >= (unit.Definition.Profile?.Height ?? 2) && !unit.Airborne;
 
         internal bool WindUnderMinimum(UnitState unit) => Enabled && !unit.EnvironmentSheltered &&
@@ -148,8 +148,8 @@ namespace AlphaStrike.Battlefield
         {
             if (!Enabled || !map.Contains(hex) || fires.ContainsKey(hex)) return;
             var tile = map[hex];
-            if (tile.BuildingHeight > 0) return;
-            int number = tile.TerrainId switch
+            if (tile.BuildingHeight > 0 && map.BuildingAt(hex) == null) return;
+            int number = tile.BuildingHeight > 0 ? intentional ? 9 : 10 : tile.TerrainId switch
             {
                 "clear" => 11, "rough" => 12, "woods" => intentional ? 6 : 9, _ => 0
             };
@@ -164,15 +164,17 @@ namespace AlphaStrike.Battlefield
                 number += modifier + temp + air + wind + weather;
                 int a = inferno ? 0 : die(), b = inferno ? 0 : die();
                 bool lit = (inferno || a + b >= number) && Ignite(hex, turn, inferno);
+                string fuel = tile.BuildingHeight > 0 ? "building" : tile.TerrainId;
                 log($"Fire {hex.ToOffset()}: " + (inferno ? "Inferno auto-ignition" : $"{a}+{b} vs TN {number}") + (lit ? " · ignited." : " · no ignition."),
                     inferno ? "Inferno ignition is automatic; no fire-starting dice consumed." :
-                        $"Fire TN: {tile.TerrainId} {basis}, {Temperature} {temp:+0;-0;0}, {Atmosphere} air {air:+0;-0;0}, " +
+                        $"Fire TN: {fuel} {basis}, {Temperature} {temp:+0;-0;0}, {Atmosphere} air {air:+0;-0;0}, " +
                         $"wind {wind:+0;-0;0}, {Weather} {weather:+0;-0;0}, {modifierSource} {modifier:+0;-0;0} = {number}. Roll total {a + b}.");
                 if (lit) Revision++;
             }
         }
 
-        internal void AdvanceFire(BattlefieldMap map, int turn, Func<int> die, Action<string, string> log)
+        internal void AdvanceFire(BattlefieldMap map, int turn, Func<int> die, Action<string, string> log,
+            Func<Hex, bool> tickStructure = null)
         {
             if (!Enabled || fires.Count == 0 && smoke.Count == 0) return;
             buffer.Clear();
@@ -211,20 +213,29 @@ namespace AlphaStrike.Battlefield
                     for (int reach = 1; reach <= Math.Min(3, Wind); reach++)
                     {
                         var drift = SupportRules.Offset(hex, direction, reach);
-                        if (map.Contains(drift)) AddSmoke(drift, fire.Inferno);
+                        if (map.Contains(drift)) AddSmoke(drift, HeavyFireSmoke(map, hex, fire.Inferno));
                     }
                 }
             }
-            foreach (var fire in fires) AddSmoke(fire.Key, fire.Value.Inferno);
+            foreach (var fire in fires) AddSmoke(fire.Key, HeavyFireSmoke(map, fire.Key, fire.Value.Inferno));
+            buffer.Clear();
+            buffer.AddRange(fires.Keys);
             foreach (var hex in buffer)
-                if (fires[hex].Started < turn)
+            {
+                var building = map.BuildingAt(hex);
+                bool survives = building != null && tickStructure != null ? tickStructure(hex) : fires[hex].Started >= turn;
+                if (!survives)
                 {
                     fires.Remove(hex);
                     log($"Fire {hex.ToOffset()} burned out.", "Fuel duration exhausted; smoke tracked separately.");
                 }
+            }
             Revision++;
         }
 
         private void AddSmoke(Hex hex, bool heavy) => smoke[hex] = (2, heavy || smoke.GetValueOrDefault(hex).Heavy);
+
+        private static bool HeavyFireSmoke(BattlefieldMap map, Hex hex, bool inferno) =>
+            inferno || map.BuildingAt(hex) is { Collapsed: false, Kind: >= BuildingKind.Heavy };
     }
 }

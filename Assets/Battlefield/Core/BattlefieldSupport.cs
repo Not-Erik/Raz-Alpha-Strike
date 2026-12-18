@@ -209,7 +209,9 @@ namespace AlphaStrike.Battlefield
                 reason = "Support is unavailable in this combat slot.";
             else if (profile.Target == SupportTarget.Unit)
             {
-                if (target == null || target.Team == side || !SupportTargetEligible(target))
+                if (target?.IsInteriorInfantry == true)
+                    reason = "Use area support against infantry inside a building.";
+                else if (target == null || target.Team == side || !SupportTargetEligible(target))
                     reason = "Choose an opposing unit above the water surface.";
                 else point = target.Position;
             }
@@ -238,7 +240,7 @@ namespace AlphaStrike.Battlefield
                 if (target is SupportTarget.Point or SupportTarget.Lane) return true;
                 if (target == SupportTarget.Unit)
                     foreach (var unit in roster.Units)
-                        if (unit.Team != side && SupportTargetEligible(unit)) return true;
+                        if (unit.Team != side && !unit.IsInteriorInfantry && SupportTargetEligible(unit)) return true;
             }
             return false;
         }
@@ -297,7 +299,7 @@ namespace AlphaStrike.Battlefield
                 var profile = shot.Profile;
                 if (profile.Target == SupportTarget.Unit)
                 {
-                    if (SupportTargetEligible(shot.Target)) ResolveSupportTarget(shot, shot.Target);
+                    if (!shot.Target.IsInteriorInfantry && SupportTargetEligible(shot.Target)) ResolveSupportTarget(shot, shot.Target);
                     else Log($"{profile.Name}: target no longer eligible. Support spent.");
                     continue;
                 }
@@ -341,6 +343,8 @@ namespace AlphaStrike.Battlefield
                     Log(null, detail: $"BSP blast against {BattleDamage.Name(target)}: {distance} hexes from impact → {points} base damage.");
                     DealSupportDamage(shot.Kind, target, points, hit && first == 6 && second == 6, area: true);
                 }
+                DamageBuildingsInBlast(impact, profile.Radius, distance => distance <= 1 ? profile.Damage : profile.Fringe,
+                    $"BSP {profile.Name}");
             }
             supportOrders.RemoveAll(order => order.Side == side);
         }

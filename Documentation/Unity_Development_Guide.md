@@ -370,3 +370,9 @@ In Combat, cycle the current side's purchased support. Aim at a unit, an impact 
 Open **Menu > Storm and corrosion scenario** for night, rain, cold, force 4 wind, local EMI, solid ice and corrosive pools. Inspect outlined hexes and compare the tracked vehicle, hovercraft, infantry and BattleMech. In Combat the attack panel displays the environment TN contribution. In the final End step inspect a BattleMech and toggle Searchlight to illuminate its current hex and neighboring hexes.
 
 Open **Menu > Low gravity and fire scenario** to compare ground and jump allowance, thin-air VTOL movement, extreme heat, smoke LOS and wind-driven fire. Enter a burning hex with a heat-tracking unit and check the End-phase log. Toggle **Environmental rules** for the next scenario. The **Fire and smoke** switch controls the fire fixture independently. Ordinary fixtures remain at normal conditions.
+
+### Phase 2F.5 urban fixtures
+
+Open **Menu > Urban combat scenario** or **Urban fire scenario**. Hover a structure to see type, height and CF. Inspect a Mech, infantry or BA during its move. Choose **Inside** for ground/interior travel, **Floor** to cycle interior levels for infantry or BA, or **Roof** for a final climb or jump waypoint. A Mech can lock an exterior waypoint before choosing Roof. Confirm movement with the existing Space or facing controls.
+
+In Combat, click a building or click its protected interior infantry to target the structure. The existing Melee mode can attack a structure in contact. Compare CF loss and occupant damage in the Detailed combat log. Inspect artillery impacts and End-phase fire in the fire variant.

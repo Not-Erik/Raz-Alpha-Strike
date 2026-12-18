@@ -101,6 +101,7 @@ namespace AlphaStrike.Battlefield
             ConfigureSupport();
             ConfigureBsp();
             ConfigureEnvironment();
+            ConfigureUrban();
             hud.ConfigureBattleEnd(() => ShowMap(currentSize, 0, scenario: fixture));
             hud.ConfigureMixedFixtures(ShowGroundFixture, () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.AirSupport));
             hud.ConfigureAlternateAmmunition(() => nextAlternateAmmunition,
@@ -181,12 +182,14 @@ namespace AlphaStrike.Battlefield
                 BattlefieldFixture.Regular => BattlefieldMap.CreateFixture(size, normal),
                 BattlefieldFixture.Ammunition => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.Storm or BattlefieldFixture.LowGravity => EnvironmentalFixture(scenario),
+                BattlefieldFixture.Urban or BattlefieldFixture.UrbanFire => UrbanFixture(scenario == BattlefieldFixture.UrbanFire),
                 _ => BattlefieldMap.CreateGroundFixture(normal)
             };
             selected = null;
             selectedRenderer = null;
             hud.Inspect(null, null);
             terrainRoot = new GameObject("Terrain");
+            urbanTerrain.Clear();
             terrainRoot.transform.SetParent(transform, false);
             int lowestElevation = 0;
             for (int row = 0; row < map.Height; row++)
@@ -209,12 +212,15 @@ namespace AlphaStrike.Battlefield
                 cell.GetComponent<MeshFilter>().sharedMesh = mesh;
                 var renderer = cell.GetComponent<MeshRenderer>();
                 renderer.sharedMaterial = materials[tile.TerrainId];
+                if (map.BuildingAt(hex) != null) urbanTerrain.Add(hex, renderer);
                 cell.GetComponent<MeshCollider>().sharedMesh = mesh;
                 if (row == 0 && column == 0) bounds = renderer.bounds;
                 else bounds.Encapsulate(renderer.bounds);
             }
             units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart,
                 nextAttackMethod, scenario, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, bspBudgets[bspTier]);
+            CreateUrbanVolumes();
+            units.Turn.BuildingChanged += OnBuildingChanged;
             CancelBsp();
             units.Turn.SupportMinefieldsChanged += DrawBspMines;
             DrawBspMines();
@@ -240,6 +246,7 @@ namespace AlphaStrike.Battlefield
             EnsureActingSelection();
             RefreshBsp();
             RefreshEnvironment();
+            RefreshUrban();
         }
 
         private void FocusMap()
@@ -261,6 +268,7 @@ namespace AlphaStrike.Battlefield
             RefreshSupport();
             RefreshBsp();
             RefreshEnvironment();
+            RefreshUrban();
             RefreshContactHighlights();
             if (animation.Busy)
             {
@@ -406,7 +414,8 @@ namespace AlphaStrike.Battlefield
                     SelectUnit(piece, time);
                     return false;
                 }
-                if (piece != null && piece == units.Selected && movement.CanFocusSelection)
+                if (piece != null && piece == units.Selected && movement.CanFocusSelection &&
+                    !movement.Plan.RequestedBuildingLevel.HasValue)
                 {
                     if (originNeedsClick)
                     {
@@ -441,6 +450,14 @@ namespace AlphaStrike.Battlefield
             {
                 if (piece != null && piece.State.Team != units.Selected.State.Team)
                 {
+                    if (piece.State.BuildingPosition == BuildingPosition.Interior && piece.State.Definition.Profile.IsInfantry &&
+                        (units.Selected.State.BuildingPosition != BuildingPosition.Interior ||
+                        !units.Selected.State.Definition.Profile.IsInfantry ||
+                        map.BuildingAt(units.Selected.State.Position) != map.BuildingAt(piece.State.Position)))
+                    {
+                        SelectBuilding(piece.State.Position);
+                        return false;
+                    }
                     if (physicalSelected && shotTarget == piece && clickedMeleeTarget == piece) CombatShortcut(false);
                     else
                     {
@@ -449,14 +466,9 @@ namespace AlphaStrike.Battlefield
                     }
                     return false;
                 }
-                if (!physicalSelected && hex.HasValue && map[hex.Value].BuildingHeight > 0 && piece == null)
+                if (hex.HasValue && map[hex.Value].BuildingHeight > 0 && piece == null)
                 {
-                    bool changed = !Nullable.Equals(shotBuilding, hex);
-                    ClearShot(keepTargetCamera: true);
-                    if (changed) FocusTarget(transform.TransformPoint(MovementOverlay.Position(map, hex.Value, ElevationStep)));
-                    shotBuilding = hex.Value;
-                    buildingPreview = units.Turn.PreviewBuilding(units.Selected.State, hex.Value);
-                    PreviewShot(hex.Value, "Building", buildingPreview.Value, true);
+                    SelectBuilding(hex.Value);
                     return false;
                 }
             }
@@ -739,7 +751,8 @@ namespace AlphaStrike.Battlefield
                 return true;
             }
             bool accepted = skip ? turn.SkipAttack(selected.State) : physicalSelected
-                ? turn.DeclareMelee(selected.State, shotTarget?.State, swordsmanCritical) : shotTarget != null
+                ? shotBuilding is { } structure ? turn.DeclareBuildingMelee(selected.State, structure) :
+                    turn.DeclareMelee(selected.State, shotTarget?.State, swordsmanCritical) : shotTarget != null
                 ? turn.DeclareAttack(selected.State, shotTarget.State, overheat, flakRolls, weaponMode, heatRolls, humanTro: humanTroSelected)
                 : shotBuilding.HasValue && turn.DeclareBuildingAttack(selected.State, shotBuilding.Value, overheat);
             if (!accepted) return false;
@@ -850,7 +863,7 @@ namespace AlphaStrike.Battlefield
             if (selected.State.Movement == MovementMode.Sprint) return "Sprint prohibits attacks and other actions.";
             if (action == BattleAction.Skip && turn.CanUseSupplemental(selected.State)) return null;
             if (!turn.IsCombatAttacker(selected.State)) return "Select a ready unit on the acting side.";
-            if (action == BattleAction.Physical && MeleeTarget() == null) return "No legal physical target.";
+            if (action == BattleAction.Physical && MeleeTarget() == null && !LegalBuildingMelee().HasValue) return "No legal physical target.";
             if (action == BattleAction.Attack && !physicalSelected && !shotLegal &&
                 !WeaponAvailable(selected.State)) return "No legal weapon target.";
             return null;
@@ -911,17 +924,14 @@ namespace AlphaStrike.Battlefield
                         if (map[hex].BuildingHeight == 0) continue;
                         var preview = units.Turn.PreviewBuilding(units.Selected.State, hex);
                         if (!preview.Legal) continue;
-                        ClearShot();
-                        shotBuilding = hex;
-                        buildingPreview = preview;
-                        FocusTarget(transform.TransformPoint(MovementOverlay.Position(map, hex, ElevationStep)));
-                        PreviewShot(hex, "Building", preview, true);
+                        SelectBuilding(hex);
                         return true;
                     }
                     return false;
                 }
                 physicalSelected = false;
                 if (shotTarget != null) SelectTarget(shotTarget);
+                else if (shotBuilding is { } structure) SelectBuilding(structure);
                 hud.RefreshActions();
                 return true;
             }
@@ -929,7 +939,8 @@ namespace AlphaStrike.Battlefield
             {
                 var target = MeleeTarget();
                 physicalSelected = true;
-                SelectTarget(target);
+                if (target != null) SelectTarget(target);
+                else if (LegalBuildingMelee() is { } hex) SelectBuilding(hex);
                 hud.RefreshActions();
                 return true;
             }
@@ -1062,7 +1073,16 @@ namespace AlphaStrike.Battlefield
                         }
                         else tipText = null;
                     }
-                    ShowTipAt(target.State.Position, tipText, target.State.Definition.Profile, target.State.Altitude);
+                    ShowTipAt(target.State.Position, tipText, target.State.Definition.Profile,
+                        target.State.Altitude ?? (target.State.BuildingFloor > 0 ? target.State.LevelOn(map[target.State.Position]) : (int?)null));
+                    return;
+                }
+                if (shotBuilding is { } building && physicalSelected)
+                {
+                    hud.ShowFloatingAttack(default, null);
+                    if (units.Turn.PreviewBuildingMelee(attacker, building, out var melee))
+                        ShowTipAt(building, PrototypeHud.CompactAttack(melee.DamageChance, melee.MinimumDamageOnHit, melee.TargetDamage),
+                            altitude: map[building].Elevation + map[building].BuildingHeight);
                     return;
                 }
                 if (shotBuilding.HasValue && buildingPreview.HasValue)
@@ -1091,9 +1111,9 @@ namespace AlphaStrike.Battlefield
             Vector3 start = MovementOverlay.FlightPosition(map, new FlightStep(sightOrigin.Position, sightOrigin.Altitude),
                 ElevationStep, sightOrigin.Definition.Profile);
             Vector3 end = MovementOverlay.FlightPosition(map, new FlightStep(target, building ? null : shotTarget?.State.Altitude), ElevationStep, targetProfile);
-            Vector3 origin = start + Vector3.up * (sightOrigin.Definition.Profile.Height * ElevationStep + UnitPiece.BaseHeight);
+            Vector3 origin = start + Vector3.up * ((sightOrigin.BuildingFloor + sightOrigin.Definition.Profile.Height) * ElevationStep + UnitPiece.BaseHeight);
             Vector3 destination = end + Vector3.up * (building ? map[target].BuildingHeight * ElevationStep :
-                (targetProfile?.Height ?? 2) * ElevationStep + UnitPiece.BaseHeight);
+                ((targetProfile?.Height ?? 2) + (shotTarget?.State.BuildingFloor ?? 0)) * ElevationStep + UnitPiece.BaseHeight);
             sightLine.SetPosition(0, transform.TransformPoint(origin));
             sightLine.SetPosition(1, transform.TransformPoint(destination));
             sightLine.startColor = sightLine.endColor = !preview.Legal ? new Color32(0xAA, 0xAB, 0xB0, 255) :
@@ -1363,12 +1383,13 @@ namespace AlphaStrike.Battlefield
             var tile = map[hex.Value];
             var (column, row) = hex.Value.ToOffset();
             string effects = DescribeEnvironment(hex.Value);
-            return $"{terrains[tile.TerrainId].label}  ({column}, {row})  Elev. {tile.Elevation}{effects}";
+            return $"{terrains[tile.TerrainId].label}  ({column}, {row})  Elev. {tile.Elevation}{effects}{DescribeStructure(hex.Value)}";
         }
 
         private void OnDestroy()
         {
             foreach (var material in materials.Values) Destroy(material);
+            foreach (var material in urbanMaterials) Destroy(material);
             Destroy(sightInk);
             Destroy(explosionInk);
             movement?.Dispose();

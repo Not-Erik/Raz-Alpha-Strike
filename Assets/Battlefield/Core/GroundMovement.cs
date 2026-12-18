@@ -15,8 +15,10 @@ namespace AlphaStrike.Battlefield
 
         internal static bool CanOccupy(Tile tile, UnitProfile profile)
         {
+            if (tile.Wall) return false;
             if (profile?.IsVtol == true) return VtolRoutes.SafeLanding(tile, profile);
-            if (profile?.IsInfantry == true) return tile.BuildingHeight == 0 && WaterDepth(tile, profile) == 0;
+            if (profile?.IsInfantry == true)
+                return (tile.BuildingHeight == 0 || tile.BuildingSurcharge > 0) && WaterDepth(tile, profile) == 0;
             var motive = profile?.Motive ?? GroundMotive.Mech;
             if (tile.TerrainId == "woods" && motive is GroundMotive.Wheeled or GroundMotive.Hover ||
                 tile.TerrainId == "rough" && motive == GroundMotive.Wheeled) return false;
@@ -41,11 +43,14 @@ namespace AlphaStrike.Battlefield
                 "woods" when profile?.IsInfantry == true => 1,
                 "woods" or "rough" => 2,
                 "ice" => profile?.Motive == GroundMotive.Hover ? 1 : 2,
+                "rubble" => 2,
+                "ultra-rubble" => 3,
                 "water" => depth == 0 ? 1 : depth == 1 ? 2 : 4,
                 _ => 0
             };
             if (rate == 0) return false;
-            inches = 2 * rate + (limitedSlope ? 4 : 2) * (int)rise;
+            int structure = profile?.IsInfantry == true ? 0 : from.BuildingSurcharge + to.BuildingSurcharge;
+            inches = 2 * rate + (limitedSlope ? 4 : 2) * (int)rise + structure;
             return true;
         }
 
@@ -61,6 +66,8 @@ namespace AlphaStrike.Battlefield
             if (mountaineer && Level(from, profile) != Level(to, profile)) inches -= 2;
             return true;
         }
+
+        internal static Tile RoofSurface(Tile tile) => new("clear", tile.Elevation + tile.BuildingHeight);
 
         public static HexDirection SnapFacing(double x, double z, HexDirection previous, double deadZone)
         {

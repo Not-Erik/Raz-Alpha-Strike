@@ -225,8 +225,11 @@ namespace AlphaStrike.Battlefield
                 return new ArtilleryPreview("Point lies outside the weapon range or firing arc.");
             if (target != null && (!roster.Owns(target) || target.Team == unit.Team || !target.Position.Equals(point)))
                 return new ArtilleryPreview("Select a legal target.");
+            if (target?.IsInteriorInfantry == true)
+                return new ArtilleryPreview("Aim artillery at the building rather than its infantry occupants.");
             var sight = CombatGeometry.Trace(map, unit.Position, point, attackerProfile: shooter, targetProfile: target?.Definition.Profile,
-                attackerAltitude: unit.Altitude, targetAltitude: target?.Altitude, targetPoint: target == null);
+                attackerAltitude: CombatGeometry.SightAltitude(map, unit), targetAltitude: CombatGeometry.SightAltitude(map, target),
+                targetPoint: target == null);
             if (sight.Underwater) return new ArtilleryPreview("Artillery cannot fire underwater.");
             UnitState spotter = null;
             int indirect = 0;
@@ -239,7 +242,7 @@ namespace AlphaStrike.Battlefield
                     if (other == unit || other.Team != unit.Team || !other.CanAttack || other.Movement == MovementMode.Sprint ||
                         other.Position.Distance(point) > 21 || !CanSpot(other, point)) continue;
                     var view = CombatGeometry.Trace(map, other.Position, point, attackerProfile: other.Definition.Profile,
-                        attackerAltitude: other.Altitude, targetPoint: true);
+                        attackerAltitude: CombatGeometry.SightAltitude(map, other), targetPoint: true);
                     if (view.BlockedBy != null) continue;
                     int value = IndirectArtilleryModifier(other, point) + (view.Woods ? 1 : 0);
                     if (value >= best) continue;
@@ -318,7 +321,7 @@ namespace AlphaStrike.Battlefield
                     (firing && (!CanSpot(unit, point) || !unit.HasSpa(PilotAbility.ForwardObserver) && artillery.Exists(order =>
                         order.Fired == Number && order.Shot.OffBoard && order.Shot.Spotter == unit)))) continue;
                 var sight = CombatGeometry.Trace(roster.Map, unit.Position, point, attackerProfile: unit.Definition.Profile,
-                    attackerAltitude: unit.Altitude, targetPoint: true);
+                    attackerAltitude: CombatGeometry.SightAltitude(roster.Map, unit), targetPoint: true);
                 if (sight.BlockedBy != null) continue;
                 int modifier = OffBoardSpotterModifier(unit);
                 if (best != null && modifier >= bestModifier) continue;
@@ -441,8 +444,7 @@ namespace AlphaStrike.Battlefield
                     if (homingHit)
                     {
                         ArtilleryImpact?.Invoke(target.Position, 0);
-                        damage.RecordArtillery(target, shot.Inner.Points, homingFirst == 6 && homingSecond == 6,
-                            area: false, combatDie: CombatD6);
+                        RecordHomingDamage(target, shot.Inner.Points, homingFirst == 6 && homingSecond == 6);
                     }
                     continue;
                 }
@@ -482,8 +484,11 @@ namespace AlphaStrike.Battlefield
                             continue;
                         var rating = shot.DamageAt(target.Position.Distance(impact));
                         int points = ResolveArtilleryDamage(rating, $"{ArtilleryName(shot)} at {BattleDamage.Name(target)}", rating.Points);
-                        damage.RecordArtillery(target, points, hit && first == 6 && second == 6);
+                        damage.RecordArtillery(target, ApplyAreaShelter(target, points), hit && first == 6 && second == 6);
                     }
+                    if (shot.Ammunition != ArtilleryAmmo.Flechette)
+                        DamageBuildingsInBlast(impact, shot.Radius, distance =>
+                            ResolveArtilleryDamage(shot.DamageAt(distance), "Structural artillery damage"), ArtilleryName(shot));
                     continue;
                 }
                 int inner = ResolveArtilleryDamage(shot.Inner, "Artillery inner ring");
@@ -493,8 +498,9 @@ namespace AlphaStrike.Battlefield
                 {
                     int distance = target.Position.Distance(impact);
                     if (distance > shot.Profile.Radius) continue;
-                    damage.RecordArtillery(target, distance < 2 ? inner : outer, hit && first == 6 && second == 6);
+                    damage.RecordArtillery(target, ApplyAreaShelter(target, distance < 2 ? inner : outer), hit && first == 6 && second == 6);
                 }
+                DamageBuildingsInBlast(impact, shot.Radius, distance => distance < 2 ? inner : outer, ArtilleryName(shot));
             }
             artillery.RemoveAll(entry => entry.Attacker.Team == side && entry.Arrival == Number);
         }

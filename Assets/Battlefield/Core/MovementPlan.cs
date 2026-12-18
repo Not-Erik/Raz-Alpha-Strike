@@ -16,6 +16,12 @@ namespace AlphaStrike.Battlefield
         private readonly Stack<(int Count, int Spent, bool Minimum)> history = new();
         private int spent;
         private bool usedMinimum, cancelled;
+        private int? requestedBuildingLevel;
+        private int lockedBuildingLevel;
+        public int? RequestedBuildingLevel => requestedBuildingLevel;
+        public bool BuildingLevelLocked { get; private set; }
+        public int StartingBuildingLevel { get; }
+        public int DestinationBuildingLevel => locked.Count == 1 ? Unit.BuildingFloor : lockedBuildingLevel;
         private readonly IReadOnlyList<Hex> lockedView;
         private readonly VtolRoutes flight;
         private readonly List<FlightStep> lockedFlight = new(), flightSegment = new();
@@ -68,6 +74,7 @@ namespace AlphaStrike.Battlefield
         }
 
         public bool MatchesDestination(Hex hex) => hex.Equals(Destination) &&
+            (!requestedBuildingLevel.HasValue || BuildingLevelLocked) &&
             (!IsFlight || SelectedFlight(hex).Equals(FlightDestination.Value));
         public bool IsLandingDestination(Hex hex) => IsFlight && map.Contains(hex) &&
             (!FlightAltitude.HasValue || FlightAltitude == VtolRoutes.Surface(map[hex]));
@@ -81,7 +88,48 @@ namespace AlphaStrike.Battlefield
         public int LockedCost => spent;
         public bool IsUnsafeFlightLanding(Hex hex) => IsLandingDestination(hex) &&
             !VtolRoutes.SafeLanding(map[hex], Unit.Definition.Profile);
-        internal bool CanCommit(Hex destination) => IsFlight ? Destination.Equals(destination) && CanStop(destination) : IsReachable(destination);
+        internal bool CanCommit(Hex destination) =>
+            (IsFlight || BuildingLevelLocked ? Destination.Equals(destination) && CanStop(destination) : IsReachable(destination)) &&
+            CanAffordStructuralRoute();
+
+        private bool CanAffordStructuralRoute()
+        {
+            if (map.Buildings.Count == 0 || locked.Count < 3 || IsJump || IsFlight || Unit.Definition.Profile?.IsInfantry != false)
+                return true;
+            var remainingCf = new Dictionary<BattlefieldBuilding, int>();
+            int cost = spent;
+            for (int i = 1; i < locked.Count; i++)
+            {
+                var from = locked[i - 1];
+                var to = locked[i];
+                var previous = map.BuildingAt(from);
+                var next = map.BuildingAt(to);
+                bool fromRoof = i == 1 && StartingBuildingLevel > 0 && previous?.Height == StartingBuildingLevel;
+                bool toRoof = i == locked.Count - 1 && BuildingLevelLocked && next?.Height == lockedBuildingLevel;
+                if (toRoof && IsProjectedRubble(next)) return false;
+                if (!fromRoof && !toRoof && (IsProjectedRubble(previous) || IsProjectedRubble(next)))
+                {
+                    if (!GroundMovement.TryUnitCost(Project(from, previous), Project(to, next), Unit, out int newCost) ||
+                        !GroundMovement.TryUnitCost(map[from], map[to], Unit, out int oldCost)) return false;
+                    cost += newCost - oldCost;
+                }
+                if (!from.Equals(to))
+                {
+                    if (!fromRoof) Spend(previous);
+                    if (!toRoof) Spend(next);
+                }
+            }
+            return cost <= allowance;
+
+            bool IsProjectedRubble(BattlefieldBuilding building) =>
+                building != null && remainingCf.TryGetValue(building, out int cf) && cf <= 0;
+            Tile Project(Hex hex, BattlefieldBuilding building) => IsProjectedRubble(building)
+                ? new Tile(building.Rubble, map[hex].Elevation) : map[hex];
+            void Spend(BattlefieldBuilding building)
+            {
+                if (building is { Collapsed: false }) remainingCf[building] = remainingCf.GetValueOrDefault(building, building.Cf) - 1;
+            }
+        }
 
         public UnitState Unit { get; }
         public MovementMode Mode { get; }
@@ -126,6 +174,7 @@ namespace AlphaStrike.Battlefield
             Dismounting = dismounting;
             revision = roster.Revision;
             Unit = unit;
+            StartingBuildingLevel = unit.BuildingFloor;
             distance = new int[map.Count];
             parent = new int[map.Count];
             visited = new bool[map.Count];
@@ -142,17 +191,77 @@ namespace AlphaStrike.Battlefield
             if (!IsJump) Search();
         }
 
+        public bool SetBuildingLevel(int? level)
+        {
+            if (!Active || ChoosingFacing || ApproachStaged || BuildingLevelLocked || IsFlight || Mode == MovementMode.Sprint ||
+                level is < 1 || (level.HasValue && (Unit.Definition.Profile is not { } profile ||
+                    !profile.IsInfantry && (!profile.IsMech || level != int.MaxValue)))) return false;
+            requestedBuildingLevel = level;
+            return true;
+        }
+
+        private bool UpperStep(Hex target, out int level, out int cost, out bool minimumMove)
+        {
+            level = cost = 0;
+            minimumMove = false;
+            if (!requestedBuildingLevel.HasValue || map.BuildingAt(target) is not { Collapsed: false } structure) return false;
+            level = Math.Min(structure.Height, requestedBuildingLevel.Value);
+            var origin = IsJump ? Unit.Position : Destination;
+            if (IsJump)
+            {
+                cost = 2 * origin.Distance(target);
+                return level == structure.Height && cost > 0 && cost <= allowance &&
+                    CombatGeometry.CanJump(map, origin, target, allowance, Unit.Definition.Profile, roof: true, originLevel: Unit.BuildingFloor);
+            }
+            if (origin.Distance(target) > 1) return false;
+            bool infantry = Unit.Definition.Profile.IsInfantry;
+            var start = map[origin];
+            var end = map[target];
+            int originFloor = locked.Count == 1 ? Unit.BuildingFloor : 0;
+            if (infantry && (!structure.IsWall || level == structure.Height))
+            {
+                if (origin.Equals(target))
+                {
+                    cost = Math.Abs(level - originFloor);
+                    if (cost == 0) return false;
+                    minimumMove = cost > Remaining && originFloor == 0 && history.Count == 0 &&
+                        level == structure.Height && !Dismounting;
+                }
+                else
+                {
+                    if (originFloor > 0 || !GroundMovement.TryUnitCost(start, new Tile(end.TerrainId, end.Elevation), Unit, out cost)) return false;
+                    cost += level;
+                }
+                return cost <= Remaining || minimumMove;
+            }
+            if (level != structure.Height || origin.Equals(target) || originFloor == 0 && map.BuildingAt(origin) == structure)
+                return false;
+            var from = originFloor > 0 ? new Tile("clear", start.Elevation + originFloor) : start;
+            int climb = end.Elevation + level * (structure.IsWall && originFloor == 0 ? 2 : 1);
+            return GroundMovement.TryUnitCost(from, new Tile("clear", climb), Unit, out cost) && cost <= Remaining;
+
+        }
+
         public bool IsReachable(Hex hex) =>
-            Active && map.Contains(hex) && CanStop(hex) && (IsFlight ?
+            Active && map.Contains(hex) && CanStop(hex) && (BuildingLevelLocked ? hex.Equals(Destination) :
+                requestedBuildingLevel.HasValue ? UpperStep(hex, out _, out _, out _) : IsFlight ?
                 CanPreviewFlight(hex) && !IsUnsafeFlightLanding(hex) : IsJump ?
                 !hex.Equals(Unit.Position) && 2 * Unit.Position.Distance(hex) <= allowance &&
-                CombatGeometry.CanJump(map, Unit.Position, hex, allowance, Unit.Definition.Profile) : distance[Index(hex)] != int.MaxValue);
+                CombatGeometry.CanJump(map, Unit.Position, hex, allowance, Unit.Definition.Profile,
+                    originLevel: Unit.BuildingFloor) : distance[Index(hex)] != int.MaxValue);
 
         public bool Preview(Hex destination, List<Hex> output, List<FlightStep> flightOutput = null)
         {
             output.Clear();
             flightOutput?.Clear();
             if (ChoosingFacing || ApproachStaged) return false;
+            if (requestedBuildingLevel.HasValue)
+            {
+                if (BuildingLevelLocked || !IsReachable(destination)) return false;
+                output.Add(IsJump ? Unit.Position : Destination);
+                output.Add(destination);
+                return true;
+            }
             if (IsFlight)
             {
                 if (!CanPreviewFlight(destination) || (IsUnsafeFlightLanding(destination) && roster.Turn == null)) return false;
@@ -176,7 +285,18 @@ namespace AlphaStrike.Battlefield
 
         public bool LockWaypoint(Hex target)
         {
-            if (MatchesDestination(target) || !Preview(target, segment)) return false;
+            if (MatchesDestination(target) && !requestedBuildingLevel.HasValue || !Preview(target, segment)) return false;
+            if (requestedBuildingLevel.HasValue)
+            {
+                if (!UpperStep(target, out int level, out int cost, out bool minimumMove)) return false;
+                history.Push((locked.Count, spent, usedMinimum));
+                spent += cost;
+                usedMinimum = minimumMove;
+                lockedBuildingLevel = level;
+                BuildingLevelLocked = true;
+                locked.Add(target);
+                return true;
+            }
             if (IsFlight)
             {
                 if (!flight.TryCost(SelectedFlight(target), FlightBudget, out _, out int cost)) return false;
@@ -212,6 +332,7 @@ namespace AlphaStrike.Battlefield
         public bool LockDestination()
         {
             if (!Active || ChoosingFacing || AttackIntent != PhysicalAttackIntent.None ||
+                requestedBuildingLevel.HasValue && !BuildingLevelLocked ||
                 (VerticalOnly && !MatchesDestination(Unit.Position)) ||
                 ((Dismounting || Mode != MovementMode.Ground) && locked.Count == 1)) return false;
             ChoosingFacing = true;
@@ -228,6 +349,8 @@ namespace AlphaStrike.Battlefield
             }
             if (history.Count == 0) return false;
             var previous = history.Pop();
+            BuildingLevelLocked = false;
+            lockedBuildingLevel = 0;
             locked.RemoveRange(previous.Count, locked.Count - previous.Count);
             if (IsFlight)
             {
@@ -324,7 +447,7 @@ namespace AlphaStrike.Battlefield
 
         public bool SetAttackIntent(PhysicalAttackIntent intent)
         {
-            if (!Active || ChoosingFacing || ApproachStaged) return false;
+            if (!Active || ChoosingFacing || ApproachStaged || BuildingLevelLocked) return false;
             if (intent != PhysicalAttackIntent.None &&
                 (Dismounting || Unit.Definition.Profile?.AllowsPhysical(intent) != true || !(intent switch
                 {
@@ -333,6 +456,7 @@ namespace AlphaStrike.Battlefield
                     _ => false
                 }))) return false;
             AttackIntent = intent;
+            if (intent != PhysicalAttackIntent.None) requestedBuildingLevel = null;
             return true;
         }
 
@@ -373,7 +497,7 @@ namespace AlphaStrike.Battlefield
                 {
                     var next = from.Neighbor((HexDirection)direction);
                     if (!map.Contains(next) || !CanTraverse(next) ||
-                        !GroundMovement.TryUnitCost(map[from], map[next], Unit, out int step) || step > remaining - best)
+                        !TryGroundStep(from, next, out int step) || step > remaining - best)
                         continue;
                     int index = Index(next);
                     if (best + step >= distance[index]) continue;
@@ -388,7 +512,7 @@ namespace AlphaStrike.Battlefield
             {
                 var next = Destination.Neighbor((HexDirection)direction);
                 if (!map.Contains(next) || !CanStop(next) ||
-                    !GroundMovement.TryUnitCost(map[Destination], map[next], Unit, out _)) continue;
+                    !TryGroundStep(Destination, next, out _)) continue;
                 int index = Index(next);
                 if (distance[index] != int.MaxValue) continue;
                 distance[index] = allowance;
@@ -400,6 +524,23 @@ namespace AlphaStrike.Battlefield
         private bool CanTraverse(Hex hex) => !roster.TryGet(hex, out var occupant) || occupant.Team == Unit.Team ||
             occupant.Airborne && occupant.LevelOn(map[hex]) != GroundMovement.Level(map[hex], Unit.Definition.Profile);
         private bool CanStop(Hex hex) => !roster.TryGet(hex, out var occupant) || occupant == Unit;
+        private bool TryGroundStep(Hex from, Hex to, out int cost)
+        {
+            var start = map[from];
+            int stairs = 0;
+            if (locked.Count == 1 && Unit.Position.Equals(from) && Unit.BuildingFloor > 0)
+            {
+                if (Unit.Definition.Profile?.IsInfantry == true && !start.Wall) stairs = Unit.BuildingFloor;
+                else start = new Tile("clear", start.Elevation + Unit.BuildingFloor);
+            }
+            if (!GroundMovement.TryUnitCost(start, map[to], Unit, out cost)) return false;
+            cost += stairs;
+            return true;
+        }
+
+        public int PreviewBuildingLevel(Hex target) =>
+            BuildingLevelLocked ? target.Equals(Destination) ? lockedBuildingLevel : 0 :
+                UpperStep(target, out int level, out _, out _) ? level : 0;
         private int Index(Hex hex)
         {
             var (column, row) = hex.ToOffset();

@@ -95,7 +95,9 @@ namespace AlphaStrike.Battlefield
             AlternateAmmunitionEnabled = alternateAmmunition;
             PilotAbilitiesEnabled = pilotAbilities;
             this.combatDie = combatDie ?? SeededDie(0xCA55A017u);
-            damage = new BattleDamage(criticalDie ?? SeededDie(0x635194E3u), (message, detail) => Log(message, detail: detail));
+            criticalDie ??= SeededDie(0x635194E3u);
+            damage = new BattleDamage(criticalDie, (message, detail) => Log(message, detail: detail));
+            immediateStructuralDamage = new BattleDamage(criticalDie, (message, detail) => Log(message, detail: detail));
             ConfigureBattlefieldSupport(battlefieldSupport, alliedBsp, enemyBsp);
             CombatResults = results.AsReadOnly();
             SprintingEnabled = sprintingEnabled;
@@ -115,6 +117,12 @@ namespace AlphaStrike.Battlefield
                     $"\nAllied {alliedFirst}+{alliedSecond}; Enemy {enemyFirst}+{enemySecond}.");
             } while (AlliedRoll == EnemyRoll);
             Winner = AlliedRoll > EnemyRoll ? Team.Allied : Team.Enemy;
+            if (Number == 1 && roster.Map.Buildings.Count > 0)
+            {
+                foreach (var building in roster.Map.Buildings) CheckBuildingWeight(building);
+                FlushStructuralEffects();
+                if (Conclusion != BattleConclusion.Ongoing) return true;
+            }
             StartEnvironmentTurn();
             movers.Clear();
             foreach (var unit in roster.Units)
@@ -152,7 +160,7 @@ namespace AlphaStrike.Battlefield
                 plan.Remaining < TransportRules.BoardingCost || carrier == null || !roster.Owns(carrier) ||
                 carrier.HasActed || !CanMove(plan.Unit)) return false;
             return TransportRules.Fits(carrier, plan.Unit, bay) &&
-                TransportRules.Contact(roster.Map, carrier, plan.Unit, plan.Destination);
+                TransportRules.Contact(roster.Map, carrier, plan.Unit, plan.Destination, plan.DestinationBuildingLevel);
         }
 
         public bool Embark(MovementPlan plan, UnitState carrier, TransportBay bay)
@@ -549,7 +557,8 @@ namespace AlphaStrike.Battlefield
             for (int col = 0; col < roster.Map.Width; col++)
             {
                 var hex = Hex.FromOffset(col, row);
-                if (roster.Map[hex].BuildingHeight > 0 && PreviewBuilding(unit, hex).Legal) return true;
+                if (roster.Map[hex].BuildingHeight > 0 &&
+                    (PreviewBuilding(unit, hex).Legal || PreviewBuildingMelee(unit, hex, out _))) return true;
             }
             return false;
         }
@@ -603,7 +612,7 @@ namespace AlphaStrike.Battlefield
                     declaration.Target.ScheduleMagneticPulse();
                     Log($"{BattleDamage.Name(declaration.Target)} suffers +1 weapon TN on turn {Number + 1}.");
                 }
-                damage.Record(result, CombatD6);
+                RecordBuildingAttack(result);
                 ResolveEnvironmentalAttack(result);
                 AttackResolved?.Invoke(result);
             }
@@ -641,7 +650,10 @@ namespace AlphaStrike.Battlefield
                     Log("End • heat step complete.");
                     break;
                 default:
-                    Environment?.AdvanceFire(roster.Map, Number, CombatD6, (message, detail) => Log(message, detail: detail));
+                    burningStructures.Clear();
+                    Environment?.AdvanceFire(roster.Map, Number, CombatD6, (message, detail) => Log(message, detail: detail), TickBuildingFire);
+                    if (burningStructures.Count > 0) FlushStructuralEffects();
+                    if (Conclusion != BattleConclusion.Ongoing) return true;
                     EndTurn?.Invoke();
                     Number++;
                     Phase = TurnPhase.Initiative;

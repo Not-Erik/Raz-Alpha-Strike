@@ -74,14 +74,16 @@ namespace AlphaStrike.Battlefield
             };
         }
 
-        internal static bool Contact(BattlefieldMap map, UnitState carrier, UnitState passenger, Hex passengerHex)
+        internal static bool Contact(BattlefieldMap map, UnitState carrier, UnitState passenger, Hex passengerHex, int passengerFloor = 0)
         {
             if (!map.Contains(passengerHex) || carrier.Position.Distance(passengerHex) != 1) return false;
             var passengerTile = map[passengerHex];
             var carrierTile = map[carrier.Position];
             var profile = passenger.Definition.Profile;
-            return GroundMovement.CanOccupy(passengerTile, profile) &&
-                Math.Abs((long)GroundMovement.Level(passengerTile, profile) - GroundMovement.Level(carrierTile, carrier.Definition.Profile)) <= 1;
+            bool occupiable = GroundMovement.CanOccupy(passengerTile, profile) ||
+                passengerTile.Wall && passengerFloor > 0 && passengerFloor == passengerTile.BuildingHeight;
+            return occupiable && Math.Abs((long)GroundMovement.Level(passengerTile, profile) + passengerFloor -
+                GroundMovement.Level(carrierTile, carrier.Definition.Profile) - carrier.BuildingFloor) <= 1;
         }
 
         internal static Hex? EmergencyExit(UnitRoster roster, UnitState carrier, UnitState passenger)

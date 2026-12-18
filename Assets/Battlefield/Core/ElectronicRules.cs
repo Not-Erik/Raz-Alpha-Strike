@@ -123,7 +123,8 @@ namespace AlphaStrike.Battlefield
                 if (range >= actual) continue;
                 var sight = CombatGeometry.Trace(roster.Map, unit.Position, target.Position,
                     attackerProfile: unit.Definition.Profile, targetProfile: target.Definition.Profile,
-                    attackerAltitude: unit.Altitude, targetAltitude: target.Altitude);
+                    attackerAltitude: CombatGeometry.SightAltitude(roster.Map, unit),
+                    targetAltitude: CombatGeometry.SightAltitude(roster.Map, target));
                 if (sight.BlockedBy == null && !sight.Underwater) actual = range;
             }
             return actual;

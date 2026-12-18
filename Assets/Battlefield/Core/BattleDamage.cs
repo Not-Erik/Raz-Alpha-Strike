@@ -9,6 +9,7 @@ namespace AlphaStrike.Battlefield
     {
         private enum Effect { None, Ammo, Engine, FireControl, Movement, Weapon, CrewStunned, CrewKilled, MotiveLoss, MotiveHalf, MotiveStop, Destroy }
         private readonly List<(UnitState Unit, Effect Effect)> pending = new();
+        internal bool HasPending => pending.Count != 0;
         private readonly Func<int> die;
         private readonly Action<string, string> writeLog;
 
@@ -16,13 +17,14 @@ namespace AlphaStrike.Battlefield
 
         private void Log(string summary, string detail = null) => writeLog(summary, detail);
 
-        internal void Record(AttackResult result, Func<int> combatDie)
+        internal void Record(AttackResult result, Func<int> combatDie, int? deliveredDamage = null)
         {
             int targetDepth = result.Declaration.Physical?.TargetWaterDepth ??
                 (result.Declaration.Weapon.PartiallySubmerged ? 1 : result.Declaration.Weapon.SubmergedTarget ? 2 : 0);
             var target = result.Declaration.Target;
-            int remaining = result.TargetDamage;
+            int remaining = deliveredDamage ?? result.TargetDamage;
             var checks = result.Checks;
+            if (deliveredDamage == 0 && result.TargetDamage > 0 && result.TargetHeat == 0) checks = CriticalTrigger.None;
             var rider = target?.ExternalPassenger;
             if (rider != null && !rider.Lethal && result.Hits > 0)
             {
@@ -34,7 +36,7 @@ namespace AlphaStrike.Battlefield
                     int absorbed = Math.Min(remaining, rider.Readout.Armor + rider.Readout.Structure);
                     Allocate(rider, absorbed, CriticalTrigger.None);
                     remaining -= absorbed;
-                    Log(null, $"Mechanized damage split: incoming {result.TargetDamage} − passenger {absorbed} = carrier {remaining}.");
+                    Log(null, $"Mechanized damage split: incoming {deliveredDamage ?? result.TargetDamage} − passenger {absorbed} = carrier {remaining}.");
                     if (remaining == 0) checks &= result.TargetHeat > 0 ? CriticalTrigger.AntiMech : CriticalTrigger.None;
                 }
             }
@@ -62,6 +64,8 @@ namespace AlphaStrike.Battlefield
 
         internal void RecordMine(UnitState target, int points) =>
             Allocate(target, points, target.Definition.Profile?.HasAbility("BAR") == true ? CriticalTrigger.BarrierArmor : CriticalTrigger.None);
+
+        internal void QueueStructuralDestruction(UnitState unit) => pending.Add((unit, Effect.Destroy));
 
         internal void RecordHazard(UnitState target, int points, int depth = 0)
         {
@@ -201,9 +205,10 @@ namespace AlphaStrike.Battlefield
             return effect;
         }
 
-        internal void Apply(UnitRoster roster, Action<UnitState> removed, Action<UnitState> crashed, Action<UnitState> passengerChanged)
+        internal void Apply(UnitRoster roster, Action<UnitState> removed, Action<UnitState> crashed, Action<UnitState> passengerChanged,
+            bool maintenance = true)
         {
-            RestoreHarJel(roster);
+            if (maintenance) RestoreHarJel(roster);
             foreach (var entry in pending)
             {
                 var unit = entry.Unit;
@@ -231,7 +236,8 @@ namespace AlphaStrike.Battlefield
             foreach (var unit in roster.AllUnits)
                 if (unit.IsDestroyed) destroyed.Add(unit);
             foreach (var unit in destroyed) Remove(roster, unit, removed, passengerChanged);
-            foreach (var unit in roster.AllUnits) unit.ArmorAbilitiesActive = unit.Readout.Armor > 0;
+            if (maintenance)
+                foreach (var unit in roster.AllUnits) unit.ArmorAbilitiesActive = unit.Readout.Armor > 0;
         }
 
         private void RestoreHarJel(UnitRoster roster)

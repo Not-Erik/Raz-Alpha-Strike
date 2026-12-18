@@ -70,11 +70,16 @@ namespace AlphaStrike.Battlefield
                 return false;
 
             var targetProfile = target.Definition.Profile;
-            int height = Math.Abs(GroundMovement.Level(map[from], profile) -
+            var structure = map.BuildingAt(target.Position);
+            if (target.BuildingPosition == BuildingPosition.Interior && targetProfile.IsInfantry && structure is { Collapsed: false } &&
+                !(profile.IsInfantry && attacker.BuildingPosition == BuildingPosition.Interior && map.BuildingAt(from) == structure)) return false;
+            int height = Math.Abs((from.Equals(attacker.Position) ? attacker.LevelOn(map[from]) : GroundMovement.Level(map[from], profile)) -
                 target.LevelOn(map[target.Position]));
             // Use the hex contact limit for all supported physical attacks.
             if (height > 1) return false;
-            var sight = CombatGeometry.Trace(map, from, target.Position, attackerProfile: profile, targetProfile: targetProfile, targetAltitude: target.Altitude);
+            var sight = CombatGeometry.Trace(map, from, target.Position, attackerProfile: profile, targetProfile: targetProfile,
+                attackerAltitude: from.Equals(attacker.Position) ? CombatGeometry.SightAltitude(map, attacker) : null,
+                targetAltitude: CombatGeometry.SightAltitude(map, target));
             if (sight.BlockedBy != null) return false;
 
             bool dfa = kind == PhysicalAttackIntent.Dfa;

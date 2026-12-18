@@ -182,7 +182,14 @@ namespace AlphaStrike.Battlefield
         private void DrawPreview()
         {
             if (plan.IsFlight) overlay.DrawFlightPreview(map, flightPath, elevationStep, plan.Unit.Definition.Profile);
-            else overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0, plan.Unit.Definition.Profile);
+            else overlay.DrawPreview(map, path, elevationStep, plan.Mode == MovementMode.Jump ? plan.Unit.JumpMove : 0,
+                plan.Unit.Definition.Profile, plan.WaypointCount == 0 || plan.Mode == MovementMode.Jump ? plan.StartingBuildingLevel : 0,
+                path.Count > 0 ? plan.PreviewBuildingLevel(path[^1]) : 0);
+        }
+
+        internal void SetBuildingLevel(int? level)
+        {
+            if (Active && plan.SetBuildingLevel(level)) Refresh();
         }
 
         // Returns true only when this press captures the facing gesture.
@@ -238,7 +245,7 @@ namespace AlphaStrike.Battlefield
             if (!plan.Confirm(finalFacing)) return false;
             if (!plan.Unit.IsDestroyed)
                 animation.Start(piece, plan.LockedPath, map, elevationStep, plan.Unit.Movement,
-                    flight: plan.IsFlight ? plan.LockedFlight : null);
+                    flight: plan.IsFlight ? plan.LockedFlight : null, initialFloor: plan.StartingBuildingLevel);
             hud.ShowUnit(plan.Unit.IsDestroyed ? null : plan.Unit);
             hud.RecordMovement(plan.Unit, from, edges, plan.IsFlight ? plan.LockedCost : null);
             hud.ShowTurn(units.Turn);
@@ -313,7 +320,8 @@ namespace AlphaStrike.Battlefield
         private void ShowGhost(Hex hex, bool preview = false)
         {
             SetStationaryGhost(hex.Equals(plan.Unit.Position));
-            ghost.transform.localPosition = Position(hex);
+            ghost.transform.localPosition = Position(hex) + Vector3.up * elevationStep *
+                (preview ? plan.PreviewBuildingLevel(hex) : plan.DestinationBuildingLevel);
             if (plan.IsFlight)
             {
                 var step = preview ? flightPath[^1] : plan.FlightDestination.Value;

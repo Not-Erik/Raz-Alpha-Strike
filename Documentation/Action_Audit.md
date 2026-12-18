@@ -246,3 +246,13 @@ The scenario budget is separate from pilot training or PV. Choose a published su
 | Fire and smoke | Dedicated scenario switch. Fire/Inferno and accidental ignition, one-turn fires on hexes without terrain factors, immediate damage or End heat, FR protection, adjacent spread, drift, dissipation and qualifying blast extinguishing. Smoke uses the established elevation and border LOS rules. | pp. 58, 68–70, 166–167 |
 
 Terrain-Factor conversion, fire jumping across barriers, deliberate terrain targeting and infantry firefighting remain open. Random/variable weather, earthquakes and tornadoes require event and changing-terrain support. Breakable ice, magma, bogging, vacuum/trace exposure and the optional Concealing Unit Data spotting limits are outside the supported fixture set. Building and CF interactions remain in 2F.5.
+
+## Phase 2F.5 buildings and urban terrain
+
+| Mechanic | Implemented | Source |
+| --- | --- | --- |
+| Structure profiles and Construction Factor | Light, medium, heavy, hardened, heavy Castle Brian and hardened Castle Brian. Footprint shares CF and a single size capacity across interiors and roof. Walls are authored as independent two-inch breach segments. | AS:CE pp. 72–74 and v7.02 pp. 13–14; replacement Buildings Table |
+| Movement and occupancy | Interior costs and structural damage charged by inches of travel through the footprint. Infantry and BA skip both charges. Infantry and BA may climb through floors. Mechs use exterior roof access or jump onto a legal roof. One model per hex remains the stacking rule. | pp. 32, 68, 72; errata pp. 12–14; replacement movement tables |
+| LOS, cover and attacks | Building elevations affect LOS. Direct building attacks use immobile TN. Infantry and BA inside are hit via attacks on the structure, with the same-building infantry exception. Non-infantry absorption redirects damage to CF. Same-building protection is halved where applicable. Walls absorb qualifying adjacent shots. Covers building melee, artillery and BSP blasts. | pp. 40, 45–49, 68–74; v7.02 pp. 6–7, 13–14 |
+| Collapse and hazards | CF depletion or load overload creates rubble, or ultra-rubble for Castle Brian. Collapse destroys infantry and BA inside; rooftop occupants take normal collapse damage with the rooftop point. Fire consumes two CF per burning structure in End. | pp. 60, 74, 166–167; rooftop owner ruling |
+| Deferred | Armed building profiles, aerospace hangar movement, direct charges and DFA against structures without a defined target size, building-specific objectives, skids and other unimplemented terrain conversion. Full map editing remains in Phase 5. | pp. 72–75 and optional scenario/terrain rules |

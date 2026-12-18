@@ -23,13 +23,16 @@ namespace AlphaStrike.Battlefield
         internal float Duration => total;
 
         internal void Start(UnitPiece unit, IReadOnlyList<Hex> path, BattlefieldMap map,
-            float step, MovementMode mode, HexDirection? arrivalFacing = null, IReadOnlyList<FlightStep> flight = null)
+            float step, MovementMode mode, HexDirection? arrivalFacing = null, IReadOnlyList<FlightStep> flight = null,
+            int initialFloor = 0)
         {
             piece = unit;
             this.mode = mode;
             nextTrail = 0;
             points = new Vector3[path.Count];
             for (int i = 0; i < path.Count; i++) points[i] = MovementOverlay.Position(map, path[i], step, piece.State.Definition.Profile);
+            points[0].y += initialFloor * step;
+            if (points.Length > 1) points[^1].y += piece.State.BuildingFloor * step;
             startFacing = unit.transform.localRotation;
             flightBases = null;
             if (flight != null)
