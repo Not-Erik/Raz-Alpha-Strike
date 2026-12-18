@@ -300,7 +300,9 @@ namespace AlphaStrike.Battlefield
                 (SpecialMunitions.ListenKill, "Listen-kill", "LRM3/3/2"),
                 (SpecialMunitions.TandemCharge, "Tandem-charge", "SRM3/3"),
                 (SpecialMunitions.MagneticPulse, "Magnetic-pulse", "LRM3/3/2"),
-                (SpecialMunitions.Tracer, "Tracer", "AC3/3/2")
+                (SpecialMunitions.Tracer, "Tracer", "AC3/3/2"),
+                (SpecialMunitions.Swarm, "Swarm", "LRM2/2/2"),
+                (SpecialMunitions.SwarmI, "Swarm-I", "LRM2/2/2")
             };
             for (int i = 0; i < launchers.Length; i++)
             {
@@ -310,7 +312,9 @@ namespace AlphaStrike.Battlefield
                 var profile = new UnitProfile($"AMMO-{i + 1:00}", UnitKind.CombatVehicle, true, 0, 3, 2, 2,
                     "4", "4", "3", 0, 8, 5, new[] { new AbilityTag(rating, ""), complementary }, motive: GroundMotive.Tracked);
                 var definition = new UnitDefinition($"ammo-{loadout}", $"{name} Test", 10, profile, munitions: loadout);
-                Place(7 - i % 2 * 2, 2 + i, 40 + 2 * i, map, step, HexDirection.SouthEast, definition);
+                bool swarm = loadout is SpecialMunitions.Swarm or SpecialMunitions.SwarmI;
+                int column = swarm ? 5 : 7 - i % 2 * 2;
+                Place(column, 2 + i, 40 + 2 * i, map, step, swarm ? HexDirection.NorthEast : HexDirection.SouthEast, definition);
             }
 
             var artillery = new[] { (ArtilleryAmmo.Cluster, "ART-AIS"), (ArtilleryAmmo.Copperhead, "ART-LT"), (ArtilleryAmmo.Flechette, "ART-LT"),

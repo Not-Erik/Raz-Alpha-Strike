@@ -45,6 +45,29 @@ namespace AlphaStrike.Battlefield
         public string DefensiveEffects => Defense.Labels.TrimStart();
         public bool UsesMunitions => AlternateAmmunition.Type(Mode) != SpecialMunitions.None;
         public bool MagneticPulse { get; private set; }
+        public bool UsesSwarm => AlternateAmmunition.IsSwarm(Mode);
+        public int SwarmTargets { get; private set; }
+        public int SwarmFriendlyTargets { get; private set; }
+        public double SwarmHitChanceOnMiss { get; private set; }
+
+        internal AttackPreview WithSwarmReadout(int targets, int friendly, double chance)
+        {
+            var copy = this;
+            copy.SwarmTargets = targets;
+            copy.SwarmFriendlyTargets = friendly;
+            copy.SwarmHitChanceOnMiss = chance;
+            return copy;
+        }
+
+        internal AttackPreview WithSwarmPayload()
+        {
+            var copy = this;
+            copy.RearBonus = 0;
+            copy.PilotDamageBonus = 0;
+            copy.PilotBonuses = default;
+            copy.Marksman = copy.Sharpshooter = false;
+            return copy;
+        }
         public int PilotDamageBonus { get; private set; }
         public bool Marksman { get; private set; }
         public bool Sharpshooter { get; private set; }
@@ -89,7 +112,7 @@ namespace AlphaStrike.Battlefield
         public Hex? CoverBuilding { get; }
         internal Hex? ShieldingWall { get; private set; }
         internal Hex? CoverHex { get; private set; }
-        public int RearBonus { get; }
+        public int RearBonus { get; private set; }
         public bool HalveDamage { get; }
         public int Number => SpottingPenalty + IndirectModifier + Secondary + Skill + Attacker + Target + DistanceModifier + Woods + Cover + Water + EnvironmentModifier;
         internal int OrdinaryPointNumber => AmmunitionCritical && Mode == WeaponMode.ArmorPiercing ? Number - 1 : Number;
@@ -512,6 +535,9 @@ namespace AlphaStrike.Battlefield
             return Evaluate(map, attacker, target.Position, target, false, mode, spotter, spotterFiring, targetingOnly);
         }
 
+        internal static AttackPreview PreviewSwarmRetarget(BattlefieldMap map, UnitState attacker, UnitState target) =>
+            Evaluate(map, attacker, target.Position, target, false, WeaponMode.LongRangeMissiles).WithSwarmPayload();
+
         public static AttackPreview PreviewBuilding(BattlefieldMap map, UnitState attacker, Hex target)
         {
             if (!map.Contains(target) || !map.HasStructureAt(target))
@@ -535,7 +561,7 @@ namespace AlphaStrike.Battlefield
             if (attacker.Movement == MovementMode.Sprint)
                 return AttackPreview.Unavailable("A sprinting unit cannot attack.");
 
-            if ((uint)mode > (uint)WeaponMode.Tracer) return AttackPreview.Unavailable("Unknown weapon mode.");
+            if ((uint)mode > (uint)WeaponMode.SwarmILrm) return AttackPreview.Unavailable("Unknown weapon mode.");
             var targetProfile = unit?.Definition.Profile;
             var originBuilding = map.BuildingAt(attacker.Position);
             var targetStructure = map.BuildingAt(target);
@@ -597,7 +623,7 @@ namespace AlphaStrike.Battlefield
             var printed = code == null ? attacker.Definition.PrintedWeaponDamage(damageRange) : profile.RangeAbility(code, damageRange);
             var potential = attacker.EffectiveWeaponDamage(printed, out var engineSteps);
             var originalPotential = potential;
-            bool fullProfile = mode is WeaponMode.Direct or WeaponMode.Tracer;
+            bool fullProfile = AlternateAmmunition.UsesFullProfile(mode);
             var flak = fullProfile && unit?.QualifiesForFlak == true ? attacker.AbilityDamage("FLK", range) : default;
             var heat = fullProfile && !building ? attacker.AbilityDamage("HT", range) : default;
             if (mode == WeaponMode.SemiGuidedIndirect)
@@ -605,7 +631,8 @@ namespace AlphaStrike.Battlefield
                 var lrm = attacker.AbilityDamage("LRM", WeaponRange.Long);
                 if (lrm.Points < potential.Points || lrm.Points == 0 && potential.Minimal && !lrm.Minimal) potential = lrm;
             }
-            var equippedRating = mode == WeaponMode.Tracer ? attacker.AbilityDamage("AC", damageRange) : potential;
+            var equippedRating = mode == WeaponMode.Tracer ? attacker.AbilityDamage("AC", damageRange) :
+                AlternateAmmunition.IsSwarm(mode) ? attacker.AbilityDamage("LRM", damageRange) : potential;
             int ammoRating = equippedRating.Minimal ? 1 : equippedRating.Points;
             bool conventionalInfantry = targetProfile?.Kind == UnitKind.ConventionalInfantry;
             bool paired = false, extraCritical = false, pulse = false;
@@ -613,6 +640,9 @@ namespace AlphaStrike.Battlefield
             string ammoRestriction = null;
             switch (ammunition)
             {
+                case SpecialMunitions.Swarm or SpecialMunitions.SwarmI when ammoRating == 0:
+                    ammoRestriction = "Swarm requires an LRM rating at this range.";
+                    break;
                 case SpecialMunitions.Tracer when ammoRating == 0:
                     ammoRestriction = "Tracer requires an AC rating at this range.";
                     break;
@@ -717,7 +747,7 @@ namespace AlphaStrike.Battlefield
             WeaponMode.Indirect or WeaponMode.SemiGuidedIndirect => "IF",
             WeaponMode.Autocannon or WeaponMode.Precision or WeaponMode.ArmorPiercing or WeaponMode.AcFlak or WeaponMode.AcFlechette or WeaponMode.AcTracer => "AC",
             WeaponMode.LongRangeMissiles or WeaponMode.LrmHeatSeeker or WeaponMode.SemiGuidedLrm or WeaponMode.LrmDeadFire or
-                WeaponMode.LrmListenKill or WeaponMode.LrmMagneticPulse => "LRM",
+                WeaponMode.LrmListenKill or WeaponMode.LrmMagneticPulse or WeaponMode.SwarmLrm or WeaponMode.SwarmILrm => "LRM",
             WeaponMode.ShortRangeMissiles or WeaponMode.SrmHeatSeeker or WeaponMode.Inferno or WeaponMode.SrmDeadFire or
                 WeaponMode.SrmListenKill or WeaponMode.TandemCharge or WeaponMode.SrmMagneticPulse => "SRM",
             WeaponMode.Rear => "REAR",

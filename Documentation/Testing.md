@@ -131,3 +131,7 @@ Open Menu → Scenarios → **Pavement, heat, stealth and UMU**.
 3. In Combat reactions, aim Arrow IV at PNT-RX directly, then at the same hex without selecting the unit. Check that only the direct declaration prompts the target. Repeat with successful TAG and an arriving homing round.
 4. In the alternate ammunition scenario, compare tracked Tracer modes against normal fire at dusk. Confirm that artillery illumination shows its footprint without any unit or structural damage and that the target's darkness term disappears while illuminated. Inspect partial Inferno conversion and magnetic-pulse point details in the log.
 5. In MAR split fire, allocate different ranges and inspect legal IF, TUR and applicable alternate ammunition modes. Edit shared reservations and OV, then confirm once. Use the pilot ability fixture for Standard Multi-Tasker and try two attacks against the same target.
+
+### Swarm manual checks
+
+Open Menu → Scenarios → Ammunition test scenario. Select Swarm Test or Swarm-I Test and cycle to the matching full-weapon or LRM mode against a target with nearby units. The detailed panel should show a primary attack and a separate conditional redirect chance. Compare Standard, MAR and Dual-Factor by restarting with each resolution setting. Inspect the log for the original hits, the random candidate order, fresh point dice and reused Dual-Factor pilot die. Bring a friendly inside the two-inch neighborhood to compare Swarm with Swarm-I. Check that one point produces only one terminal hit, cover impact or interception.

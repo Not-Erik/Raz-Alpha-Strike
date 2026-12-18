@@ -267,3 +267,7 @@ Added whole-route paved movement bonuses, deliberate End Phase overheating, acti
 ## 2026-12-18 - Phase 2H.2 tactical reactions
 
 Added staged point defense, RAMS, attack rerolls, critical effect rerolls and combat reaction HUD. Extended MAR split allocation and Standard Multi-Tasker, corrected Inferno conversion and magnetic-pulse grouping, and added Tracer and artillery illumination. Added reaction and ammunition fixture coverage. See the [implementation matrix](Action_Audit.md#phase-2h2-reactions-ammunition-and-split-fire) for remaining limitations.
+
+### Phase 2H.2 Swarm and Swarm-I
+
+Added Standard retargeting and the owner-approved independent point searches in MAR and Dual-Factor. Successful original points remain on target. Dual-Factor follow-ups retain the accepted pilot die. Added alternate-target previews, detailed dice tracing, two ammunition fixtures and regression coverage.

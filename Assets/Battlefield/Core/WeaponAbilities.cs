@@ -7,13 +7,13 @@ namespace AlphaStrike.Battlefield
         Direct, Indirect, Autocannon, LongRangeMissiles, ShortRangeMissiles, Rear, Turret, Torpedo,
         Precision, LrmHeatSeeker, SrmHeatSeeker, Inferno, SemiGuidedLrm, SemiGuidedIndirect,
         ArmorPiercing, AcFlak, AcFlechette, LrmDeadFire, SrmDeadFire, LrmListenKill, SrmListenKill,
-        TandemCharge, LrmMagneticPulse, SrmMagneticPulse, AcTracer, Tracer
+        TandemCharge, LrmMagneticPulse, SrmMagneticPulse, AcTracer, Tracer, SwarmWeapons, SwarmLrm, SwarmIWeapons, SwarmILrm
     }
 
     public enum SpecialMunitions
     {
         None, Precision, HeatSeeker, Inferno, SemiGuided, ArmorPiercing, AcFlak, Flechette,
-        DeadFire, ListenKill, TandemCharge, MagneticPulse, Tracer
+        DeadFire, ListenKill, TandemCharge, MagneticPulse, Tracer, Swarm, SwarmI
     }
 
     internal static class AlternateAmmunition
@@ -21,6 +21,8 @@ namespace AlphaStrike.Battlefield
         internal static SpecialMunitions Type(WeaponMode mode) => mode switch
         {
             WeaponMode.AcTracer or WeaponMode.Tracer => SpecialMunitions.Tracer,
+            WeaponMode.SwarmWeapons or WeaponMode.SwarmLrm => SpecialMunitions.Swarm,
+            WeaponMode.SwarmIWeapons or WeaponMode.SwarmILrm => SpecialMunitions.SwarmI,
             WeaponMode.Precision => SpecialMunitions.Precision,
             WeaponMode.LrmHeatSeeker or WeaponMode.SrmHeatSeeker => SpecialMunitions.HeatSeeker,
             WeaponMode.Inferno => SpecialMunitions.Inferno,
@@ -34,6 +36,11 @@ namespace AlphaStrike.Battlefield
             WeaponMode.LrmMagneticPulse or WeaponMode.SrmMagneticPulse => SpecialMunitions.MagneticPulse,
             _ => SpecialMunitions.None
         };
+
+        internal static bool IsSwarm(WeaponMode mode) => Type(mode) is SpecialMunitions.Swarm or SpecialMunitions.SwarmI;
+
+        internal static bool UsesFullProfile(WeaponMode mode) => mode is WeaponMode.Direct or WeaponMode.Tracer or
+            WeaponMode.SwarmWeapons or WeaponMode.SwarmIWeapons;
 
         internal static bool Fitted(UnitState attacker, WeaponMode mode) =>
             !attacker.Definition.Profile.IsInfantry && attacker.Definition.Munitions == Type(mode);
@@ -51,7 +58,7 @@ namespace AlphaStrike.Battlefield
             this = default;
             bool missiles = EligibleMissiles(attacker, mode);
             bool ballistic = missiles || (mode is WeaponMode.Autocannon or WeaponMode.Precision or WeaponMode.ArmorPiercing or
-                WeaponMode.AcFlak or WeaponMode.AcFlechette or WeaponMode.AcTracer) || (mode is WeaponMode.Direct or WeaponMode.Tracer) &&
+                WeaponMode.AcFlak or WeaponMode.AcFlechette or WeaponMode.AcTracer) || AlternateAmmunition.UsesFullProfile(mode) &&
                 (profile.HasRatedAbility("AC") || profile.HasRatedAbility("FLK") || profile.HasRatedAbility("IATM"));
             Ballistic = ballistic && target.HasArmorAbility("BRA");
             Reactive = flakAvailable && target.HasArmorAbility("RCA");
@@ -71,7 +78,7 @@ namespace AlphaStrike.Battlefield
                 WeaponMode.LrmHeatSeeker or WeaponMode.SrmHeatSeeker or WeaponMode.Inferno or
                 WeaponMode.SemiGuidedLrm or WeaponMode.SemiGuidedIndirect or WeaponMode.LrmDeadFire or
                 WeaponMode.SrmDeadFire or WeaponMode.LrmListenKill or WeaponMode.SrmListenKill or WeaponMode.TandemCharge or
-                WeaponMode.LrmMagneticPulse or WeaponMode.SrmMagneticPulse ||
+                WeaponMode.LrmMagneticPulse or WeaponMode.SrmMagneticPulse or WeaponMode.SwarmLrm or WeaponMode.SwarmILrm ||
                 (mode is WeaponMode.Direct or WeaponMode.Tracer) && (profile.HasRatedAbility("IF") || profile.HasRatedAbility("LRM") || profile.HasRatedAbility("SRM")));
         }
 

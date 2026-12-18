@@ -379,7 +379,7 @@ namespace AlphaStrike.Battlefield
             results.Exists(result => result.Declaration.Attacker == unit && !result.Declaration.Physical.HasValue);
 
         public int MaxOverheat(UnitState attacker, AttackPreview preview) =>
-            preview.Legal && !preview.HeatOnly && (preview.Mode is WeaponMode.Direct or WeaponMode.Tracer) && attacker != null && (preview.Range is WeaponRange.Short or WeaponRange.Medium ||
+            preview.Legal && !preview.HeatOnly && AlternateAmmunition.UsesFullProfile(preview.Mode) && attacker != null && (preview.Range is WeaponRange.Short or WeaponRange.Medium ||
                 (preview.Range is (WeaponRange.Long or WeaponRange.Extreme or WeaponRange.Horizon) && CombatGeometry.HasAbility(attacker.Definition.Profile, "OVL"))) ? attacker.Overheat : 0;
 
         public bool CanUseHumanTro(UnitState attacker, UnitState target) => IsCombatAttacker(attacker) &&
@@ -392,7 +392,8 @@ namespace AlphaStrike.Battlefield
             if (humanTro && !CanUseHumanTro(attacker, target)) return AttackPreview.Unavailable("Human TRO is unavailable.");
             var preview = PreviewWithOverheat(attacker, ApplyNarc(attacker, target, WeaponPreview(attacker, target, mode, spotter)), overheat)
                 .WithAllocation(Method, flakRolls, heatRolls: heatRolls);
-            return humanTro && preview.Legal ? preview.WithHumanTro() : preview;
+            if (humanTro && preview.Legal) preview = preview.WithHumanTro();
+            return ReadSwarm(attacker, target, preview);
         }
 
         public AttackPreview PreviewBuilding(UnitState attacker, Hex target, int overheat) =>
@@ -549,11 +550,13 @@ namespace AlphaStrike.Battlefield
             int remainingHeat = Math.Max(0, secondHeatLimit - Math.Max(0, firstHeat));
             first = first.WithAllocation(Method, firstCount, firstRating, firstHeat, firstHeatLimit, allowSinglePaired: false);
             int? remainingAmmo = first.UsesMunitions && second.UsesMunitions &&
-                (first.Audit.Code == second.Audit.Code || (first.Mode is WeaponMode.SemiGuidedIndirect or WeaponMode.SemiGuidedLrm &&
+                (first.Audit.Code == second.Audit.Code || first.UsesSwarm && second.UsesSwarm || (first.Mode is WeaponMode.SemiGuidedIndirect or WeaponMode.SemiGuidedLrm &&
                     second.Mode is WeaponMode.SemiGuidedIndirect or WeaponMode.SemiGuidedLrm))
                 ? Math.Max(0, second.AmmunitionRating - first.AmmunitionReserved) : null;
             second = second.WithAllocation(Method, secondCount, remainingFlak,
                 secondaryHeat ?? Math.Min(secondHeatOffer, remainingHeat), remainingHeat, remainingAmmo, allowSinglePaired: false);
+            first = ReadSwarm(attacker, primary, first);
+            second = ReadSwarm(attacker, secondary, second);
             return first.Legal && second.Legal;
         }
 
@@ -669,7 +672,7 @@ namespace AlphaStrike.Battlefield
 
         public bool TryWeaponMode(UnitState attacker, UnitState target, out WeaponMode mode)
         {
-            var last = AlternateAmmunitionEnabled ? WeaponMode.Tracer : WeaponMode.Torpedo;
+            var last = AlternateAmmunitionEnabled ? WeaponMode.SwarmILrm : WeaponMode.Torpedo;
             for (mode = WeaponMode.Direct; mode <= last; mode++)
                 if (PreviewAttack(attacker, target, 0, mode: mode).Legal) return true;
             mode = WeaponMode.Direct;
@@ -716,6 +719,12 @@ namespace AlphaStrike.Battlefield
                     0, 0, 0, CriticalTrigger.None, null, CriticalTrigger.None, null,
                     calculations: new[] { "Point defense intercept: attack cancelled before any dice." })
                 : AttackResolution.Resolve(declaration, Method, CombatD6, dice);
+            RecordResolvedAttack(result);
+        }
+
+        private void RecordResolvedAttack(AttackResult result)
+        {
+            var declaration = result.Declaration;
             results.Add(result);
             LogResult(result);
             if (result.Rolls.Any(roll => roll.Hit && (Method == AttackMethod.Standard || roll.Designation == WeaponRollKind.SpecialAmmunition)) &&

@@ -416,6 +416,17 @@ namespace AlphaStrike.Battlefield
                     : $"FLK {p.Allocation.Flak} rolls · {p.FlakPointChance:P1} per FLK point");
                 notes.Add($"Avg {outcome.ExpectedDamage:0.00} damage");
             }
+            if (p.UsesSwarm)
+            {
+                string payload = standard ? "LRM damage per redirect" : "1 point per redirect";
+                if (p.SwarmTargets == 0) notes.Add("Swarm: no legal alternate targets");
+                else
+                {
+                    string friendly = p.SwarmFriendlyTargets == 0 ? "" : $", {p.SwarmFriendlyTargets} friendly";
+                    notes.Add($"Swarm: {p.SwarmHitChanceOnMiss:P1} redirect hit chance per eligible miss · " +
+                        $"{p.SwarmTargets} alternate targets{friendly} · {payload}");
+                }
+            }
             if (p.NetworkRange is { } network) notes.Add($"C3 range modifier: {network}");
             if (p.RangeObserver is { } observer) notes.Add($"Sensor LOS: {observer.Definition.DisplayName}");
             if (p.BeforeHullDown is { } upright) notes.Add($"Hull down: {upright} → {p.Damage}");
@@ -599,6 +610,10 @@ namespace AlphaStrike.Battlefield
             WeaponMode.AcFlechette => "Flechette AC",
             WeaponMode.AcTracer => "Tracer AC",
             WeaponMode.Tracer => "Tracer weapons",
+            WeaponMode.SwarmWeapons => "Swarm weapons",
+            WeaponMode.SwarmLrm => "Swarm LRM",
+            WeaponMode.SwarmIWeapons => "Swarm-I weapons",
+            WeaponMode.SwarmILrm => "Swarm-I LRM",
             WeaponMode.LrmDeadFire => "Dead-fire LRM",
             WeaponMode.SrmDeadFire => "Dead-fire SRM",
             WeaponMode.LrmListenKill => "Listen-kill LRM",

@@ -47,6 +47,7 @@ namespace AlphaStrike.Battlefield
             internal AttackDeclaration Attack;
             internal AttackDice[] Dice;
             internal ArtilleryOrder Arrow;
+            internal SwarmWork Swarm;
             internal CombatWork(Team side, AttackDeclaration[] batch) { Side = side; Batch = batch; }
         }
 
@@ -75,9 +76,15 @@ namespace AlphaStrike.Battlefield
         private void ContinueCombatReactions()
         {
             var work = combatWork;
-            while (work.Index < work.Batch.Length)
+            while (work.Index < work.Batch.Length || work.Swarm != null)
             {
                 if (RequestCriticalReview()) return;
+                if (work.Swarm != null)
+                {
+                    if (ContinueSwarm(work)) return;
+                    work.Swarm = null;
+                    continue;
+                }
                 var attack = work.Attack;
                 switch (work.Step)
                 {
@@ -124,6 +131,7 @@ namespace AlphaStrike.Battlefield
                         if (work.Intercepted) Log($"{BattleDamage.Name(attack.Target)} intercepted {BattleDamage.Name(attack.Attacker)}'s attack.",
                             detail: "PNT removed the attack before rolling; no dice, damage, heat, or on-hit effects. Declared overheat is still generated.");
                         ApplyWeaponResult(attack, work.Intercepted ? null : work.Dice, work.Intercepted);
+                        if (!work.Intercepted) work.Swarm = StartSwarm(attack, work.Dice);
                         work.Index++;
                         work.Step = ReactionStep.Prepare;
                         break;
@@ -170,6 +178,8 @@ namespace AlphaStrike.Battlefield
             var work = combatWork;
             if (prompt == null || work == null || choice < 0 || choice > prompt.Available ||
                 (prompt.Kind != CombatReactionKind.PointDefense && prompt.Kind != CombatReactionKind.ArrowDefense && choice > 1)) return false;
+            if (prompt.Kind == CombatReactionKind.PointDefense && work.Swarm != null)
+                work.Swarm.Defense.Add(prompt.Unit, choice);
             if (choice == 0)
                 Log(null, detail: $"{BattleDamage.Name(prompt.Unit)} declined {prompt.Kind}.");
             else
@@ -192,7 +202,8 @@ namespace AlphaStrike.Battlefield
                         bool allied = prompt.Unit != attack.Target;
                         ramsAlliedMode[prompt.Unit] = allied;
                         work.Attack = WithWeapon(attack, attack.Weapon.WithPointDefense(allied));
-                        work.Step = ReactionStep.Apply;
+                        if (work.Swarm == null) work.Step = ReactionStep.Apply;
+                        else work.Swarm.RamsApplied = true;
                         Log($"{BattleDamage.Name(prompt.Unit)} uses RAMS to protect {BattleDamage.Name(attack.Target)}.");
                         break;
                     case CombatReactionKind.Lucky:

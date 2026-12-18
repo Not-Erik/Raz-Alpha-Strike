@@ -759,7 +759,7 @@ namespace AlphaStrike.Battlefield
             }
             var attacker = units.Selected.State;
             if (preferLegalWeapon) units.Turn.TryWeaponMode(attacker, piece.State, out weaponMode);
-            var last = units.Turn.AlternateAmmunitionEnabled ? WeaponMode.Tracer : WeaponMode.Torpedo;
+            var last = units.Turn.AlternateAmmunitionEnabled ? WeaponMode.SwarmILrm : WeaponMode.Torpedo;
             for (var mode = WeaponMode.Direct; mode <= last; mode++)
                 if (units.Turn.PreviewAttack(attacker, piece.State, 0, mode: mode).Legal)
                     legalWeaponModes.Add(mode);

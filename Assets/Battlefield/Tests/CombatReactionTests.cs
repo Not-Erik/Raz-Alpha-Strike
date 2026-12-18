@@ -250,6 +250,173 @@ namespace AlphaStrike.Battlefield.Tests
             Assert.That(map.IsIlluminated(Contact), Is.False);
         }
 
+        [TestCase(AttackMethod.MultipleAttackRolls)]
+        [TestCase(AttackMethod.DualFactor)]
+        public void MixedSwarmAttackRedirectsOnlyMissedDesignatedPoints(AttackMethod method)
+        {
+            var dice = new Queue<int>(method == AttackMethod.DualFactor
+                ? new[] { 2, 6, 1, 6, 1, 6 } : new[] { 5, 5, 1, 1, 5, 5, 1, 1, 5, 5 });
+            var (turn, roster) = Setup(method, dice.Dequeue);
+            var attacker = Place(roster, Team.Allied, Origin, "4", tags: new[] { "LRM2/2/2" }, munitions: SpecialMunitions.Swarm);
+            var primary = Place(roster, Team.Enemy, Contact, "1");
+            var alt = Place(roster, Team.Enemy, Contact.Neighbor(HexDirection.North), "1");
+            var trace = new List<string>();
+            turn.DetailedHistoryLogged += (_, _, detail) => trace.Add(detail);
+            Start(turn, attacker, primary, alt);
+            int diceBeforePreview = dice.Count;
+
+            var preview = turn.PreviewAttack(attacker, primary, 0, mode: WeaponMode.SwarmWeapons);
+            Assert.That(preview.Allocation.SpecialAmmunition, Is.EqualTo(2));
+            Assert.That(preview.SwarmTargets, Is.EqualTo(1));
+            Assert.That(dice.Count, Is.EqualTo(diceBeforePreview));
+            Assert.That(preview.SwarmHitChanceOnMiss, Is.EqualTo(method == AttackMethod.DualFactor ? 13.0 / 18 : 33.0 / 36).Within(0.000001));
+            Assert.That(turn.DeclareAttack(attacker, primary, mode: WeaponMode.SwarmWeapons), Is.True);
+            turn.FinishCombatSide(Team.Allied);
+
+            Assert.That(turn.CombatResults.Select(result => (result.Declaration.Target, result.TargetDamage)),
+                Is.EqualTo(new[] { (primary, 2), (alt, 1) }));
+            Assert.That(turn.CombatResults[1].Rolls.Count, Is.EqualTo(1));
+            if (method == AttackMethod.DualFactor)
+                Assert.That(turn.CombatResults[1].SharedPilotDie, Is.EqualTo(2));
+            Assert.That(trace.Count(line => line?.Contains("only remaining candidate") == true), Is.EqualTo(1));
+            Assert.That(dice, Is.Empty);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void StandardSwarmRetainsLrmPayloadAndSwarmIExcludesFriends(bool improved)
+        {
+            var dice = new Queue<int>(improved ? new[] { 1, 1, 5, 5 } : new[] { 1, 1, 1, 5, 5 });
+            var (turn, roster) = Setup(AttackMethod.Standard, dice.Dequeue);
+            var attacker = Place(roster, Team.Allied, Origin, "4", tags: new[] { "LRM2/2/2" },
+                munitions: improved ? SpecialMunitions.SwarmI : SpecialMunitions.Swarm);
+            var primary = Place(roster, Team.Enemy, Contact, "1");
+            var friend = Place(roster, Team.Allied, Contact.Neighbor(HexDirection.North), "1");
+            var enemy = Place(roster, Team.Enemy, Contact.Neighbor(HexDirection.NorthEast), "1");
+            Start(turn, attacker, primary, friend, enemy);
+            var mode = improved ? WeaponMode.SwarmIWeapons : WeaponMode.SwarmWeapons;
+            var preview = turn.PreviewAttack(attacker, primary, 0, mode: mode);
+            Assert.That(preview.MaximumDamage, Is.EqualTo(4));
+            Assert.That(preview.SwarmTargets, Is.EqualTo(improved ? 1 : 2));
+            Assert.That(preview.SwarmFriendlyTargets, Is.EqualTo(improved ? 0 : 1));
+            Assert.That(turn.DeclareAttack(attacker, primary, mode: mode), Is.True);
+            turn.FinishCombatSide(Team.Allied);
+            Assert.That(turn.CombatResults.Select(result => (result.Declaration.Target, result.TargetDamage)),
+                Is.EqualTo(new[] { (primary, 0), (improved ? enemy : friend, 2) }));
+            Assert.That(dice, Is.Empty);
+        }
+
+        [TestCase(1, 1)]
+        [TestCase(2, 0)]
+        public void RedirectedPointsShareOneDefenseAndOneDamageGroup(int spend, int damage)
+        {
+            var dice = new Queue<int>(spend == 1 ? new[] { 1, 1, 1, 1, 5, 5, 5, 5 } : new[] { 1, 1, 1, 1 });
+            var (turn, roster) = Setup(AttackMethod.MultipleAttackRolls, dice.Dequeue);
+            var attacker = Place(roster, Team.Allied, Origin, "2", tags: new[] { "LRM2/2/2" }, munitions: SpecialMunitions.Swarm);
+            var primary = Place(roster, Team.Enemy, Contact, "1");
+            var alt = Place(roster, Team.Enemy, Contact.Neighbor(HexDirection.North), "1", tags: new[] { "PNT2" });
+            Start(turn, attacker, primary, alt);
+            Assert.That(turn.DeclareAttack(attacker, primary, mode: WeaponMode.SwarmLrm), Is.True);
+            turn.FinishCombatSide(Team.Allied);
+            Assert.That(turn.PendingCombatReaction?.Kind, Is.EqualTo(CombatReactionKind.PointDefense));
+            Assert.That(turn.PendingCombatReaction.Unit, Is.SameAs(alt));
+            Assert.That(turn.RespondToCombatReaction(spend), Is.True);
+            Assert.That(turn.PendingCombatReaction, Is.Null);
+            Assert.That(turn.PointDefenseRemaining(alt), Is.EqualTo(2 - spend));
+            if (spend == 1)
+                Assert.That(turn.CombatResults[1].Rolls.Count, Is.EqualTo(2));
+            else
+                Assert.That(turn.CombatResults.Count, Is.EqualTo(1));
+            Assert.That(turn.CombatResults.Sum(result => result.TargetDamage), Is.EqualTo(damage));
+            Assert.That(dice, Is.Empty);
+        }
+
+        [Test]
+        public void MissedSwarmPointTriesEachRemainingAlternateAtMostOnce()
+        {
+            var dice = new Queue<int>(new[] { 1, 1, 1, 1, 1, 1, 1 });
+            var (turn, roster) = Setup(AttackMethod.MultipleAttackRolls, dice.Dequeue);
+            var attacker = Place(roster, Team.Allied, Origin, "1", tags: new[] { "LRM1/1/1" }, munitions: SpecialMunitions.Swarm);
+            var primary = Place(roster, Team.Enemy, Contact, "1");
+            var alt = Place(roster, Team.Enemy, Contact.Neighbor(HexDirection.North), "1");
+            var other = Place(roster, Team.Enemy, Contact.Neighbor(HexDirection.NorthEast), "1");
+            var far = Place(roster, Team.Enemy, Contact.Neighbor(HexDirection.North).Neighbor(HexDirection.North), "1");
+            Start(turn, attacker, primary, alt, other, far);
+
+            Assert.That(turn.PreviewAttack(attacker, primary, 0, mode: WeaponMode.SwarmLrm).SwarmTargets, Is.EqualTo(2));
+            turn.DeclareAttack(attacker, primary, mode: WeaponMode.SwarmLrm);
+            turn.FinishCombatSide(Team.Allied);
+            Assert.That(turn.CombatResults.Single().TargetDamage, Is.Zero);
+            Assert.That(dice, Is.Empty);
+        }
+
+        [Test]
+        public void DualFactorRetryRetainsThePilotDieAcrossAlternateTargets()
+        {
+            var dice = new Queue<int>(new[] { 2, 1, 1, 1, 6 });
+            var (turn, roster) = Setup(AttackMethod.DualFactor, dice.Dequeue);
+            var attacker = Place(roster, Team.Allied, Origin, "1", tags: new[] { "LRM1/1/1" }, munitions: SpecialMunitions.SwarmI);
+            var primary = Place(roster, Team.Enemy, Contact, "1");
+            var first = Place(roster, Team.Enemy, Contact.Neighbor(HexDirection.North), "1");
+            var second = Place(roster, Team.Enemy, Contact.Neighbor(HexDirection.NorthEast), "1");
+            var trace = new List<string>();
+            turn.DetailedHistoryLogged += (_, _, detail) => trace.Add(detail);
+            Start(turn, attacker, primary, first, second);
+            turn.DeclareAttack(attacker, primary, mode: WeaponMode.SwarmILrm);
+            turn.FinishCombatSide(Team.Allied);
+
+            Assert.That(turn.CombatResults.Count, Is.EqualTo(2));
+            var result = turn.CombatResults[1];
+            Assert.That(result.Declaration.Target, Is.SameAs(second));
+            Assert.That(result.TargetDamage, Is.EqualTo(1));
+            Assert.That(result.SharedPilotDie, Is.EqualTo(2));
+            Assert.That(trace.Any(line => line?.Contains("pilot 2 + point die 1") == true && line.Contains("miss")), Is.True);
+            Assert.That(trace.Any(line => line?.Contains("pilot 2 + point die 6") == true && line.Contains("hit")), Is.True);
+            Assert.That(dice, Is.Empty);
+        }
+
+        [Test]
+        public void CoverImpactConsumesThePointBeforeItCanRedirect()
+        {
+            var cover = Origin.Neighbor(HexDirection.North);
+            var position = cover.Neighbor(HexDirection.North);
+            var map = BattlefieldMap.Create(MapSize.Small, hex => new Tile("clear", 0, hex.Equals(cover) ? 1 : 0));
+            var roster = new UnitRoster(map);
+            var dice = new Queue<int>(new[] { 1, 1 });
+            var initiative = new Queue<int>(new[] { 1, 1, 6, 6 });
+            var turn = new BattleTurn(roster, initiative.Dequeue, method: AttackMethod.MultipleAttackRolls,
+                combatDie: dice.Dequeue, criticalDie: () => 3);
+            var attacker = Place(roster, Team.Allied, Origin, "1", tags: new[] { "LRM1/1/1" }, munitions: SpecialMunitions.Swarm);
+            var target = Place(roster, Team.Enemy, position, "1");
+            var alternate = Place(roster, Team.Enemy, position.Neighbor(HexDirection.NorthEast), "1");
+            Start(turn, attacker, target, alternate);
+
+            var preview = turn.PreviewAttack(attacker, target, mode: WeaponMode.SwarmLrm, overheat: 0);
+            Assert.That(preview.CoverBuilding, Is.EqualTo(cover));
+            Assert.That(preview.SwarmTargets, Is.GreaterThan(0));
+            Assert.That(preview.Number - 2, Is.InRange(1, 2));
+            Assert.That(turn.DeclareAttack(attacker, target, mode: WeaponMode.SwarmLrm), Is.True);
+            turn.FinishCombatSide(Team.Allied);
+            Assert.That(turn.CombatResults.Single().CoverBuildingDamage, Is.EqualTo(1));
+            Assert.That(alternate.Readout.Armor, Is.EqualTo(20));
+            Assert.That(dice, Is.Empty);
+        }
+
+        [Test]
+        public void SwarmFullAndLrmSplitModesShareOneAmmunitionRating()
+        {
+            var (turn, roster) = Setup(AttackMethod.MultipleAttackRolls, () => throw new AssertionException("A preview consumed dice."));
+            var attacker = Place(roster, Team.Allied, Origin, "4", tags: new[] { "LRM3/3/3" }, munitions: SpecialMunitions.Swarm);
+            var primary = Place(roster, Team.Enemy, Contact, "1");
+            var secondary = Place(roster, Team.Enemy, Contact.Neighbor(HexDirection.North), "1");
+            Start(turn, attacker, primary, secondary);
+            Assert.That(turn.TryPreviewSplitAttack(attacker,
+                new BattleTurn.SplitShot(primary, 2, WeaponMode.SwarmWeapons),
+                new BattleTurn.SplitShot(secondary, 2, WeaponMode.SwarmLrm), out var first, out var second), Is.True);
+            Assert.That(first.Allocation.SpecialAmmunition, Is.EqualTo(2));
+            Assert.That(second.Allocation.SpecialAmmunition, Is.EqualTo(1));
+        }
+
         private static (BattleTurn, UnitRoster) Setup(AttackMethod method, Func<int> die, BattlefieldEnvironment environment = null)
         {
             var roster = new UnitRoster(BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0), environment));

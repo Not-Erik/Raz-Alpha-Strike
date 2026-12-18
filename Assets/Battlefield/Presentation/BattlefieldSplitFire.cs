@@ -190,7 +190,7 @@ namespace AlphaStrike.Battlefield
         private System.Collections.Generic.List<WeaponMode> SplitModes(UnitState actor, UnitState target)
         {
             var modes = new System.Collections.Generic.List<WeaponMode>();
-            var last = units.Turn.AlternateAmmunitionEnabled ? WeaponMode.Tracer : WeaponMode.Torpedo;
+            var last = units.Turn.AlternateAmmunitionEnabled ? WeaponMode.SwarmILrm : WeaponMode.Torpedo;
             for (var mode = WeaponMode.Direct; mode <= last; mode++)
                 if (units.Turn.SplitPointLimit(actor, target, mode) > 0) modes.Add(mode);
             return modes;
