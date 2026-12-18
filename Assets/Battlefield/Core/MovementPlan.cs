@@ -222,10 +222,43 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
+        public bool TerrainInterrupted { get; private set; }
+        internal void InterruptForTerrain(int last, List<FlightStep> forcedSteps = null, int spentBeforeHazard = 0)
+        {
+            TerrainInterrupted = true;
+            AttackIntent = PhysicalAttackIntent.None;
+            AttackTarget = null;
+            HullDownAttempts = 0;
+            locked.RemoveRange(last + 1, locked.Count - last - 1);
+            lockedBridge.RemoveRange(last + 1, lockedBridge.Count - last - 1);
+            if (IsFlight && lockedFlight.Count > last + 1)
+                lockedFlight.RemoveRange(last + 1, lockedFlight.Count - last - 1);
+            if (forcedSteps != null)
+            {
+                foreach (var step in forcedSteps)
+                {
+                    locked.Add(step.Hex);
+                    lockedBridge.Add(step);
+                }
+            }
+            spent = Math.Min(spent, spentBeforeHazard);
+        }
+
         public int LockedCost => spent + (LeavesHullDown ? hullDownExitCost : 0);
         public bool IsUnsafeFlightLanding(Hex hex) => IsLandingDestination(hex) &&
             !VtolRoutes.SafeLanding(map[hex], Unit.Definition.Profile);
+        private Hex? retreatGoal;
+        internal void RequireRetreatDestination(Hex goal) => retreatGoal = goal;
+        internal bool TryRetreatPath(Hex destination, List<Hex> path, out int cost)
+        {
+            cost = 0;
+            if (!Preview(destination, path)) return false;
+            return TryPlannedGroundRoute(destination, null, out cost, out _) ||
+                RoofStep(destination, out _, out cost, out _);
+        }
+
         internal bool CanCommit(Hex destination) =>
+            (roster.Turn?.RequiresWithdrawal(Unit) != true || Nullable.Equals(retreatGoal, destination)) &&
             (IsFlight || BuildingLevelLocked || HasElevatedRouting && locked.Count > 1 ?
                 Destination.Equals(destination) && CanStop(destination) : IsReachable(destination)) &&
             (BuildingEntry != true || EnteringInterior && roster.CanEnterBuilding(destination, Unit.Definition.Profile)) &&
@@ -589,7 +622,7 @@ namespace AlphaStrike.Battlefield
         }
 
         public bool IsReachable(Hex hex) =>
-            Active && map.Contains(hex) && CanStop(hex) &&
+            Active && (!retreatGoal.HasValue || Nullable.Equals(retreatGoal, hex)) && map.Contains(hex) && CanStop(hex) &&
             (BuildingEntry == true ? MatchesDestination(hex) && EnteringInterior || TryInteriorEntry(hex, null, out _) :
                 IsFlight ? CanPreviewFlight(hex) && !IsUnsafeFlightLanding(hex) :
                 RoofStep(hex, out _, out _, out _) ||
@@ -876,7 +909,7 @@ namespace AlphaStrike.Battlefield
         {
             if (!Active || ChoosingFacing || ApproachStaged || BuildingLevelLocked) return false;
             if (intent != PhysicalAttackIntent.None &&
-                (Dismounting || Unit.Definition.Profile?.AllowsPhysical(intent) != true || !(intent switch
+                (Dismounting || Unit.Withdrawing || Unit.Definition.Profile?.AllowsPhysical(intent) != true || !(intent switch
                 {
                     PhysicalAttackIntent.Charge => Mode == MovementMode.Ground,
                     PhysicalAttackIntent.Dfa => Mode == MovementMode.Jump,

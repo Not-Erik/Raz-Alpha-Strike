@@ -412,3 +412,7 @@ Write all generated reports under `D:/UnityDev/Reports`. Keep the existing Deskt
 ## Phase 2H.2 validation
 
 From the open project, run `unity command script recompile` and both `unity command test run` suites with the AlphaStrike.Battlefield filter. Build StandaloneWindows64 with Pipeline to `D:/UnityDev/AlphaStrike-Artifacts/Phase2H2/AlphaStrike.exe`. Use the Combat reactions scenario and the [manual checklist](Testing.md#phase-2h2-manual-checks).
+
+## Phase 2H.3 validation
+
+Run the complete Edit and Play Mode AlphaStrike.Battlefield suites using the open Editor Pipeline. Build StandaloneWindows64 to `D:/UnityDev/AlphaStrike-Artifacts/Phase2H3/AlphaStrike.exe`. Open Menu → Scenarios → Terrain, retreat and command for the [manual checklist](Testing.md#phase-2h3-manual-acceptance).

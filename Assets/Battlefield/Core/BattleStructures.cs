@@ -174,6 +174,7 @@ namespace AlphaStrike.Battlefield
         private int BuildingAbsorption(BattlefieldBuilding building, UnitState unit, UnitState attacker, bool directlyTargeted = true)
         {
             int rating = unit.Definition.Profile?.IsInfantry == true ? building.Profile.InfantryAbsorption : building.Profile.UnitAbsorption;
+            if (attacker?.HasCommand(CommandAbility.Siege) == true) rating /= 2;
             if (attacker == null || !SameInterior(attacker, building)) return rating;
             return directlyTargeted && attacker.Definition.Profile?.IsInfantry == true ? 0 : rating / 2;
         }
@@ -209,6 +210,7 @@ namespace AlphaStrike.Battlefield
             }
             var target = shot.Target;
             int damageToUnit = result.TargetDamage;
+            int before = target == null ? 0 : Health(target);
             BattlefieldBuilding shielding = null;
             if (target?.BuildingPosition == BuildingPosition.Interior) shielding = map.BuildingAt(target.Position);
             if (shielding == null && shot.Weapon.ShieldingWall is { } wall &&
@@ -224,6 +226,8 @@ namespace AlphaStrike.Battlefield
                 DamageBuilding(shielding, absorbed, "damage absorbed for occupant or wall cover");
             }
             else damage.Record(result, CombatD6);
+            if (target != null) NoteMorale(target, before - Health(target), result.TargetHeat > 0, shot.Attacker,
+                inferno: shot.Weapon.Mode == WeaponMode.Inferno && shot.Weapon.InfernoConversion > 0);
             if (shot.Weapon.CoverBuilding is { } coverPoint)
                 DamageBuilding(map.BuildingAt(coverPoint), result.CoverBuildingDamage, "miss by 1–2 into building cover");
         }

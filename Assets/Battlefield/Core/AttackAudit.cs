@@ -41,9 +41,9 @@ namespace AlphaStrike.Battlefield
 
     internal readonly struct TargetAttackFactors
     {
-        private readonly int movement, jump, jumpJets, air, armor, drop, deck, fieldworks, hullDown;
+        private readonly int movement, jump, jumpJets, air, armor, drop, deck, fieldworks, hullDown, command;
 
-        internal TargetAttackFactors(int movement, int jump, int jumpJets, int air, int armor, int drop, int deck = 0, int fieldworks = 0, int hullDown = 0)
+        internal TargetAttackFactors(int movement, int jump, int jumpJets, int air, int armor, int drop, int deck = 0, int fieldworks = 0, int hullDown = 0, int command = 0)
         {
             this.movement = movement;
             this.jump = jump;
@@ -54,9 +54,10 @@ namespace AlphaStrike.Battlefield
             this.deck = deck;
             this.fieldworks = fieldworks;
             this.hullDown = hullDown;
+            this.command = command;
         }
 
-        internal int Total => movement + jump + jumpJets + air + armor + drop + deck + fieldworks + hullDown;
+        internal int Total => movement + jump + jumpJets + air + armor + drop + deck + fieldworks + hullDown + command;
 
         internal void Append(List<string> terms)
         {
@@ -69,6 +70,7 @@ namespace AlphaStrike.Battlefield
             AttackAudit.Add(terms, "hitting the deck", deck);
             AttackAudit.Add(terms, "fieldworks", fieldworks);
             AttackAudit.Add(terms, "hull down (front/side)", hullDown);
+            AttackAudit.Add(terms, "Berserkers target movement", command);
         }
     }
 
@@ -160,6 +162,7 @@ namespace AlphaStrike.Battlefield
             var source = weapon.Audit;
             Add(terms, "attacker movement", source.Movement + (source.JumpingJack ? 1 : 0));
             if (source.JumpingJack) Add(terms, "Jumping Jack SPA", -1);
+            Add(terms, "Berserkers", weapon.CommandModifier);
             Add(terms, "attacker heat", source.Heat);
             Add(terms, "fire control criticals", source.FireControl);
             Add(terms, "magnetic pulse", source.Magnetic);
@@ -201,6 +204,9 @@ namespace AlphaStrike.Battlefield
             Add(terms, "conventional infantry Anti-Mech", factors.InfantryAntiMech);
             Add(terms, "Anti-Mech while hitting the deck", factors.DeckTn);
             Add(terms, "I-TSM", factors.IndustrialTsm);
+            Add(terms, "Berserkers", attack.BerserkModifier);
+            Add(terms, "Highlander Burial", attack.HighlanderModifier);
+            Add(terms, "Anti-Mech Training", attack.AntiMechTrainingModifier);
             Add(terms, "Melee Specialist SPA", factors.MeleeSpecialist);
             factors.Target.Append(terms);
             Add(terms, "mechanized passenger", factors.Mechanized);

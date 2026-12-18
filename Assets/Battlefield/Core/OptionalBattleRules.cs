@@ -18,8 +18,13 @@ namespace AlphaStrike.Battlefield
         DeliberateHeat = 256,
         ActiveStealth = 512,
         PointDefense = 1024,
+        AdvancedTerrain = 2048,
+        Skidding = 4096,
+        ForcedWithdrawal = 8192,
+        Morale = 16384,
+        SpecialCommand = 32768,
         All = HitTheDeck | DiggingIn | ExpandedRanges | Minefields | HullDown | PlantedFields | ExtremeDepth |
-            PavedBonus | DeliberateHeat | ActiveStealth | PointDefense
+            PavedBonus | DeliberateHeat | ActiveStealth | PointDefense | AdvancedTerrain | Skidding | ForcedWithdrawal | Morale | SpecialCommand
     }
 
     public sealed partial class BattleTurn
@@ -62,16 +67,16 @@ namespace AlphaStrike.Battlefield
         public bool CanPrepareInfantry(UnitState unit, OptionalBattleRules action)
         {
             if (action is not (OptionalBattleRules.HitTheDeck or OptionalBattleRules.DiggingIn) ||
-                !roster.Map.HasRule(action) || !CanMove(unit) || unit == FollowingDismount ||
-                !unit.CanAttack || unit.Airborne || unit.Definition.Profile is not { IsInfantry: true } profile)
+                !roster.Map.HasRule(action) || !CanMove(unit) || unit.Withdrawing || unit == FollowingDismount ||
+                !unit.CanAttack || unit.Airborne || unit.Definition.Profile is not { } profile)
                 return false;
-            if (action == OptionalBattleRules.HitTheDeck) return !unit.HitTheDeck;
+            if (action == OptionalBattleRules.HitTheDeck) return profile.IsInfantry && !unit.HitTheDeck;
             var tile = roster.Map[unit.Position];
-            return profile.Kind == UnitKind.ConventionalInfantry &&
-                profile.Motive is (GroundMotive.Foot or GroundMotive.Motorized) &&
-                !profile.HasAnyAbility("MEC", "XMEC") && tile.BuildingHeight == 0 &&
-                tile.TerrainId is not ("water" or "paved" or "road") && !unit.OnBridgeDeck &&
-                !roster.Map.FieldworkAt(unit.Position);
+            bool canDig = profile.Kind == UnitKind.ConventionalInfantry &&
+                profile.Motive is (GroundMotive.Foot or GroundMotive.Motorized) && !profile.HasAnyAbility("MEC", "XMEC") &&
+                tile.TerrainId is not ("paved" or "road");
+            return (canDig || profile.HasAbility("TRN")) && tile.BuildingHeight == 0 &&
+                tile.TerrainId != "water" && !unit.OnBridgeDeck && !roster.Map.FieldworkAt(unit.Position);
         }
 
         public bool PrepareInfantry(UnitState unit, OptionalBattleRules action)
@@ -99,7 +104,7 @@ namespace AlphaStrike.Battlefield
             int number = 7;
             var map = roster.Map;
             var tile = map[unit.Position];
-            bool shelter = GroundMovement.TryCost(new Tile("clear", tile.Elevation), tile, unit.Definition.Profile, out int travel) && travel > 2;
+            bool shelter = map.FieldworkAt(unit.Position) || GroundMovement.TryCost(new Tile("clear", tile.Elevation), tile, unit.Definition.Profile, out int travel) && travel > 2;
             for (int side = 0; side < 6 && !shelter; side++)
             {
                 var adjacent = unit.Position.Neighbor((HexDirection)side);

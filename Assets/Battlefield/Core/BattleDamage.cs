@@ -96,12 +96,12 @@ namespace AlphaStrike.Battlefield
             else QueueCritical(target, "extreme water depth", reengineered: false);
         }
 
-        internal void RecordHazard(UnitState target, int points, int depth = 0)
+        internal void RecordHazard(UnitState target, int points, int depth = 0, bool checkMotive = true)
         {
             if (target.Definition.Profile == null || target.Lethal) return;
             var checks = AttackResolution.DamageChecks(target, points, depth, false, die, out var hull);
             if (hull is { } save) Log($"{Name(target)} hazard hull save: {save.First}+{save.Second}.");
-            Allocate(target, points, checks, depth);
+            Allocate(target, points, checks, depth, checkMotive: checkMotive);
         }
 
         private void RecordAreaAttack(UnitState target, int points, bool natural, bool area, Func<int> combatDie, bool artillery)
@@ -149,7 +149,7 @@ namespace AlphaStrike.Battlefield
             return damage;
         }
 
-        private void Allocate(UnitState unit, int damage, CriticalTrigger checks, int depth = 0, bool reengineered = false)
+        private void Allocate(UnitState unit, int damage, CriticalTrigger checks, int depth = 0, bool reengineered = false, bool checkMotive = true)
         {
             if (unit?.Definition.Profile == null) return;
             if (unit.IsDestroyed || unit.Lethal)
@@ -173,7 +173,7 @@ namespace AlphaStrike.Battlefield
                 CriticalTrigger.BarrierArmor, CriticalTrigger.HullBreach, CriticalTrigger.DeathFromAbove, CriticalTrigger.AntiMech,
                 CriticalTrigger.Ammunition, CriticalTrigger.AimedFire, CriticalTrigger.HumanTro, CriticalTrigger.Swordsman })
                 if ((checks & trigger) != 0) QueueCritical(unit, trigger.ToString(), reengineered);
-            if (damage > 0 && !unit.Lethal && unit.Definition.Profile.IsVehicle) QueueMotive(unit);
+            if (checkMotive && damage > 0 && !unit.Lethal && unit.Definition.Profile.IsVehicle) QueueMotive(unit);
             if (unit.Lethal || (depth >= 2 && damage > 0 && unit.Readout.Armor == 0))
             {
                 pending.Add((unit, Effect.Destroy));

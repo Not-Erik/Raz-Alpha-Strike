@@ -246,12 +246,12 @@ namespace AlphaStrike.Battlefield
                 int best = int.MaxValue;
                 foreach (var other in roster.Units)
                 {
-                    if (other == unit || other.Team != unit.Team || !other.CanAttack || other.DiggingIn || other.HullDown || other.Movement == MovementMode.Sprint ||
+                    if (other == unit || other.Team != unit.Team || !other.CanAttack || other.Routed || other.DiggingIn || other.HullDown || other.Movement == MovementMode.Sprint ||
                         other.Position.Distance(point) > 21 || !CanSpot(other, point)) continue;
                     var view = CombatGeometry.Trace(map, other.Position, point, attackerProfile: other.Definition.Profile,
                         attackerAltitude: CombatGeometry.SightAltitude(map, other), targetPoint: true, attackerHullDown: other.HullDown);
                     if (view.BlockedBy != null) continue;
-                    int value = IndirectArtilleryModifier(other, point) + (view.Woods ? 1 : 0);
+                    int value = IndirectArtilleryModifier(other, point) + view.VegetationModifier;
                     if (value >= best) continue;
                     best = value;
                     sight = view;
@@ -261,16 +261,17 @@ namespace AlphaStrike.Battlefield
                 indirect = IndirectArtilleryModifier(spotter, point);
             }
             int bracket = (int)CombatGeometry.RangeOf(distance) * 2;
-            int number = shooter.Skill + unit.WeaponAttackPenalty + shooter.FireControlPenalty +
+            int number = shooter.Skill + (unit.Berserk ? -1 : 0) + unit.WeaponAttackPenalty + shooter.FireControlPenalty +
                 CombatGeometry.AttackerMovementModifier(unit) + (profile.IsCannon ? bracket : Math.Max(4, bracket)) + 1 +
                 (unit.Airborne ? 1 : 0) + (shooter.HasAbility("SHLD") ? 1 : 0) + indirect +
-                (sight.Woods ? 1 : 0) + (sight.Cover ? 1 : 0) + (target == null ? 0 : CombatGeometry.TargetModifier(target)) -
+                sight.VegetationModifier + (sight.Cover ? 1 : 0) + (target == null ? 0 : CombatGeometry.TargetModifier(target)) -
                 (spotter != null && unit.HasSpa(PilotAbility.ObliqueArtilleryman) ? 1 : 0);
             var environment = Environment?.AttackModifiers(map, unit, unit.Position, point, weapon: true) ?? default;
             number += sight.Smoke + environment.Total;
             if (trace != null)
             {
                 var terms = new List<string> { $"base skill {shooter.Skill}" };
+                AttackAudit.Add(terms, "Berserkers", unit.Berserk ? -1 : 0);
                 AttackAudit.Add(terms, "attacker heat", (int)unit.Readout.Heat);
                 AttackAudit.Add(terms, "fire control criticals", unit.Readout.Received(CriticalKind.FireControl) * 2);
                 AttackAudit.Add(terms, "fire control equipment", shooter.FireControlPenalty);
@@ -280,7 +281,7 @@ namespace AlphaStrike.Battlefield
                 AttackAudit.Add(terms, "artillery fire", 1);
                 AttackAudit.Add(terms, "airborne shooter", unit.Airborne ? 1 : 0);
                 AttackAudit.Add(terms, "SHLD", shooter.HasAbility("SHLD") ? 1 : 0);
-                AttackAudit.Add(terms, "woods", sight.Woods ? 1 : 0);
+                AttackAudit.Add(terms, "woods", sight.VegetationModifier);
                 AttackAudit.Add(terms, "cover", sight.Cover ? 1 : 0);
                 if (target != null) CombatGeometry.ReadTargetFactors(target).Append(terms);
                 if (spotter != null) terms.Add(IndirectArtilleryAudit(spotter, point));
@@ -296,6 +297,7 @@ namespace AlphaStrike.Battlefield
 
         private bool CanSpot(UnitState unit, Hex point)
         {
+            if (unit.Routed || unit.DiggingIn) return false;
             if (spotted.TryGetValue(unit, out var target)) return target.Position.Equals(point);
             if (artillerySpots.TryGetValue(unit, out var prior)) return prior.Equals(point);
             return !HasWeaponDeclaration(unit);
@@ -325,7 +327,7 @@ namespace AlphaStrike.Battlefield
             int bestModifier = 0;
             foreach (var unit in roster.Units)
             {
-                if (unit == shooter || unit.Team != shooter.Team || !unit.CanAttack || unit.Movement == MovementMode.Sprint ||
+                if (unit == shooter || unit.Team != shooter.Team || !unit.CanAttack || unit.Routed || unit.Movement == MovementMode.Sprint ||
                     (firing && (!CanSpot(unit, point) || !unit.HasSpa(PilotAbility.ForwardObserver) && artillery.Exists(order =>
                         order.Fired == Number && order.Shot.OffBoard && order.Shot.Spotter == unit)))) continue;
                 var sight = CombatGeometry.Trace(roster.Map, unit.Position, point, attackerProfile: unit.Definition.Profile,
@@ -510,7 +512,7 @@ namespace AlphaStrike.Battlefield
                             continue;
                         var rating = shot.DamageAt(ArtilleryBlastRing(impact, impactLevel, target, shot.Radius));
                         int points = ResolveArtilleryDamage(rating, $"{ArtilleryName(shot)} at {BattleDamage.Name(target)}", rating.Points);
-                        damage.RecordArtillery(target, ApplyAreaShelter(target, points), hit && first == 6 && second == 6);
+                        RecordMoraleArtillery(entry, target, ApplyAreaShelter(target, points), hit && first == 6 && second == 6);
                     }
                     if (shot.Ammunition != ArtilleryAmmo.Flechette)
                         DamageBuildingsInBlast(impact, shot.Radius, distance =>
@@ -525,11 +527,19 @@ namespace AlphaStrike.Battlefield
                     if (target.Carrier != null || target.IsDestroyed || target.Definition.Profile == null) continue;
                     int distance = ArtilleryBlastRing(impact, impactLevel, target, shot.Radius);
                     if (distance > shot.Profile.Radius) continue;
-                    damage.RecordArtillery(target, ApplyAreaShelter(target, distance < 2 ? inner : outer), hit && first == 6 && second == 6);
+                    RecordMoraleArtillery(entry, target, ApplyAreaShelter(target, distance < 2 ? inner : outer), hit && first == 6 && second == 6);
                 }
                 DamageBuildingsInBlast(impact, shot.Radius, distance => distance < 2 ? inner : outer, ArtilleryName(shot));
             }
             artillery.RemoveAll(entry => entry.Attacker.Team == side && entry.Arrival == Number);
+        }
+
+        private void RecordMoraleArtillery(ArtilleryOrder order, UnitState target, int points, bool natural)
+        {
+            int before = Health(target);
+            damage.RecordArtillery(target, points, natural);
+            NoteMorale(target, before - Health(target), false, order.Attacker,
+                cruise: order.Shot.Profile.Code.StartsWith("ART-CM", StringComparison.Ordinal));
         }
 
         private int ResolveArtilleryDamage(DamagePotential rating, string source, int onFailedMinimal = 0)

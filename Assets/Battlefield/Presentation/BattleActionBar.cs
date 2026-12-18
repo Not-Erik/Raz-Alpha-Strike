@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot, Charge, Dfa, Physical, Load, Unload, FinishTransport, Menu, EndPhase, Elevation, HitTheDeck, DigIn, HullDown, Swim }
+    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot, Charge, Dfa, Physical, Load, Unload, FinishTransport, Menu, EndPhase, Elevation, HitTheDeck, DigIn, HullDown, Swim, Withdraw }
 
     internal sealed class BattleActionBar
     {
@@ -33,6 +33,7 @@ namespace AlphaStrike.Battlefield
             new(BattleAction.HullDown, TurnPhase.Movement, 0, "Reserve a hull down attempt. Repeat to add retries or clear the order. Confirm movement normally."),
             new(BattleAction.HitTheDeck, TurnPhase.Movement, 0, "Hit the deck. Stay in this hex for +1 incoming attack TN."),
             new(BattleAction.DigIn, TurnPhase.Movement, 0, "Dig in. Spend this turn creating fieldworks."),
+            new(BattleAction.Withdraw, TurnPhase.Movement, 0, "Fast Withdrawal: exit the battlefield from this edge."),
             new(BattleAction.Elevation, TurnPhase.Movement, 0, "Cycle destination elevation. Keyboard: the key immediately left of 1."),
             new(BattleAction.Attack, TurnPhase.Combat, 1, "Attack — declare the selected legal attack (also Space)."),
             new(BattleAction.Next, TurnPhase.Combat, 2, "Next Target — cycle enemies (also Ctrl+Tab)."),
@@ -146,6 +147,8 @@ namespace AlphaStrike.Battlefield
             root.gameObject.SetActive(count > 0);
         }
 
+        private bool withdrawVisible;
+
         internal void Refresh(TurnPhase value, bool canJump, bool canMelee, bool show,
             bool ground, bool charge, bool dfa, bool antiMech)
         {
@@ -156,12 +159,14 @@ namespace AlphaStrike.Battlefield
             bool deck = value == TurnPhase.Movement && reason(BattleAction.HitTheDeck) == null;
             bool dig = value == TurnPhase.Movement && reason(BattleAction.DigIn) == null;
             bool hull = value == TurnPhase.Movement && reason(BattleAction.HullDown) == null;
+            bool withdraw = value == TurnPhase.Movement && reason(BattleAction.Withdraw) == null;
             bool swim = value == TurnPhase.Movement && reason(BattleAction.Swim) == null;
-            if (swimVisible != swim || hullVisible != hull || deckVisible != deck || digVisible != dig || elevationVisible != elevation || loadVisible != load || unloadVisible != unload || finishVisible != finish || phase != value || jumpVisible != canJump || physicalVisible != canMelee || actingUnitSelected != show ||
+            if (withdrawVisible != withdraw || swimVisible != swim || hullVisible != hull || deckVisible != deck || digVisible != dig || elevationVisible != elevation || loadVisible != load || unloadVisible != unload || finishVisible != finish || phase != value || jumpVisible != canJump || physicalVisible != canMelee || actingUnitSelected != show ||
                 groundVisible != ground || chargeVisible != charge || dfaVisible != dfa)
             {
                 phase = value;
                 swimVisible = swim;
+                withdrawVisible = withdraw;
                 loadVisible = load;
                 unloadVisible = unload;
                 finishVisible = finish;
@@ -201,6 +206,7 @@ namespace AlphaStrike.Battlefield
         private bool Visible(Definition item) => actingUnitSelected && item.Phase == phase &&
             (item.Id switch
             {
+                BattleAction.Withdraw => withdrawVisible,
                 BattleAction.Jump => jumpVisible,
                 BattleAction.Swim => swimVisible,
                 BattleAction.Ground or BattleAction.Sprint => groundVisible,

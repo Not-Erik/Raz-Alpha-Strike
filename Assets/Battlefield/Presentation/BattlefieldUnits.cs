@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance }
 
     internal sealed class BattlefieldUnits
     {
@@ -72,6 +72,13 @@ namespace AlphaStrike.Battlefield
                 battlefieldSupport: battlefieldSupport, alliedBsp: bsp, enemyBsp: bsp, optionalRules: optionalRules);
             visuals.Clear();
             selected = null;
+            Turn.SetHomeEdges(HomeEdge.LowRow, HomeEdge.HighRow);
+
+            if (fixture == BattlefieldFixture.Compliance)
+            {
+                PlaceComplianceUnits(map, elevationStep);
+                return;
+            }
 
             if (fixture == BattlefieldFixture.Reactions)
             {
@@ -210,6 +217,30 @@ namespace AlphaStrike.Battlefield
                 // Keep the camera and distribution fixed across all benchmark runs.
                 Place(4 + 2 * (i % 20), 2 + 3 * (i / 20), i, map, elevationStep);
             }
+        }
+
+        private void PlaceComplianceUnits(BattlefieldMap map, float step)
+        {
+            UnitDefinition Mech(string model, string label, int move, int jump = 0, AbilityTag[] sua = null, AbilityTag[] spa = null) =>
+                new(model, label, move, new UnitProfile(model, UnitKind.BattleMech, true, 0, 3, 2, 2,
+                    "3", "2", "1", 1, 5, 4, sua, spa), jumpMove: jump);
+            var tank = new UnitDefinition("SKID-TST", "Traction Test", 10,
+                new UnitProfile("SKID-TST", UnitKind.CombatVehicle, true, 0, 4, 2, 2, "2", "2", "1", 0, 6, 4,
+                    motive: GroundMotive.Tracked));
+            var infantry = new UnitDefinition("MOR-TST", "Morale Test Infantry", 6,
+                new UnitProfile("MOR-TST", UnitKind.ConventionalInfantry, true, 0, 4, 1, 1, "1", "1", "0", 0, 2, 4));
+            Place(4, 5, 90, map, step, HexDirection.South, Mech("RET-TST", "Crippled Retreat Test", 8),
+                initialReadout: (0, 2));
+            Place(8, 8, 92, map, step, HexDirection.NorthEast, Mech("CMD-TST", "Command and DFA Test", 10, 10,
+                new[] { new AbilityTag("ENG", "Engineering woods clearance.") }));
+            Place(11, 4, 94, map, step, HexDirection.North, tank);
+            Place(9, 12, 91, map, step, HexDirection.South, Mech("CMD-OPF", "Opposing Commander", 10, spa: new[] { PilotRules.Tag("Tactical Genius") }));
+            Place(10, 11, 93, map, step, HexDirection.South, infantry, initialReadout: (0, 4));
+            Place(12, 10, 95, map, step, HexDirection.South, Mech("RAP-TST", "Rapids Test", 10));
+            roster.TryGet(Hex.FromOffset(8, 8), out var commander);
+            roster.TryGet(Hex.FromOffset(9, 12), out var opponent);
+            Turn.ConfigureCommand(Team.Allied, commander, null, new[] { CommandAbility.Berserkers, CommandAbility.HighlanderBurial });
+            Turn.ConfigureCommand(Team.Enemy, opponent, null, new[] { CommandAbility.SmallUnitActions, CommandAbility.FastWithdrawal });
         }
 
         private void PlaceShowcaseUnits(BattlefieldMap map, float step, BattlefieldFixture fixture)
@@ -397,7 +428,7 @@ namespace AlphaStrike.Battlefield
         }
 
         private void Place(int column, int row, int index, BattlefieldMap map, float elevationStep, HexDirection? facing = null,
-            UnitDefinition definition = null, int? altitude = null, HeatStage heat = HeatStage.Cool, string pilotName = null)
+            UnitDefinition definition = null, int? altitude = null, HeatStage heat = HeatStage.Cool, string pilotName = null, (int Armor, int Structure)? initialReadout = null)
         {
             definition ??= atlas;
             var hex = Hex.FromOffset(column, row);
@@ -405,6 +436,9 @@ namespace AlphaStrike.Battlefield
             string pilot = index switch { 0 => "Vale", 2 => "Reed", 3 => "Kestrel", 5 => "Quinn", _ => "Pilot" };
             UnitReadout? snapshot = heat == HeatStage.Cool ? null : new UnitReadout(definition.Profile, 4, 4, heat,
                 maxArmor: 4, maxStructure: 4);
+            if (initialReadout is { } initial)
+                snapshot = new UnitReadout(definition.Profile, initial.Armor, initial.Structure, heat,
+                    maxArmor: definition.Profile.Armor, maxStructure: definition.Profile.Structure);
             if (!roster.TryPlace(definition, team, hex, facing ?? (HexDirection)(index % 6),
                 out var state, pilotName: definition.Profile.IsInfantry ? null : pilotName ?? pilot, overheatOverride: definition == atlas ? fixtureOverheat : null,
                 durabilityOverride: definition == atlas ? (4, 4) : null, altitude: altitude, snapshot: snapshot))

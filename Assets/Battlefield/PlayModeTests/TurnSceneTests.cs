@@ -94,6 +94,35 @@ namespace AlphaStrike.Battlefield
             Assert.That(squad.State.Airborne, Is.False);
         }
 
+        [UnityTest]
+        public IEnumerator ComplianceFixtureOffersCommandBeforeInitiativeAndPreviewsMandatoryRetreat()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            Click("Menu");
+            Click("Scenarios");
+            Click("Terrain, retreat and command");
+            yield return null;
+
+            var phase = GameObject.Find("Turn and phase").GetComponent<TMP_Text>();
+            Assert.That(phase.text, Does.Contain("Initiative"));
+            Assert.That(GameObject.Find("Reaction title").GetComponent<TMP_Text>().text, Is.EqualTo("Berserkers"));
+            Click("Use reaction");
+            if (GameObject.Find("Reaction title")?.GetComponent<TMP_Text>().text == "Tactical Genius") Click("Decline reaction");
+            Assert.That(phase.text, Does.Contain("Movement"));
+
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Animation.Speed = PlaybackSpeed.Instant;
+            for (int i = 0; i < 3 && phase.text.Contains("Enemy"); i++)
+                Assert.That(view.CombatShortcut(true), Is.True);
+            var unit = GameObject.Find("Allied Crippled Retreat Test 90").GetComponent<UnitPiece>();
+            view.SelectUnit(unit, 1);
+            Assert.That(unit.State.Withdrawing, Is.True);
+            Assert.That(view.Movement.Plan.WaypointCount, Is.GreaterThan(0));
+            Assert.That(view.Movement.Plan.Destination.ToOffset().Row, Is.LessThan(unit.State.Position.ToOffset().Row));
+            Assert.That(view.CombatShortcut(false), Is.True);
+            Assert.That(unit.State.HasActed, Is.True);
+        }
+
         private static void Lock(BattlefieldView view, Hex hex)
         {
             Assert.That(view.Movement.Plan, Is.Not.Null);

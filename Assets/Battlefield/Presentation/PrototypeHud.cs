@@ -70,7 +70,7 @@ namespace AlphaStrike.Battlefield
         private IReadOnlyList<UnitPiece> pieces = Array.Empty<UnitPiece>();
         private Drawer open;
         private string explanation, lastHover, lastSelection;
-        private Action showGroundFixture, showAirSupportFixture, showOptionalFixture, showRulesFollowup;
+        private Action showGroundFixture, showAirSupportFixture, showOptionalFixture, showRulesFollowup, showComplianceFixture;
         private Func<OptionalBattleRules> nextOptionalRules;
         private Action<OptionalBattleRules> toggleOptionalRule;
         private static readonly (OptionalBattleRules Flag, string Name)[] optionalRules =
@@ -85,9 +85,15 @@ namespace AlphaStrike.Battlefield
             (OptionalBattleRules.PavedBonus, "Paved route bonus"),
             (OptionalBattleRules.DeliberateHeat, "Deliberate overheating"),
             (OptionalBattleRules.ActiveStealth, "Active stealth"),
-            (OptionalBattleRules.PointDefense, "Point defense")
+            (OptionalBattleRules.PointDefense, "Point defense"),
+            (OptionalBattleRules.AdvancedTerrain, "Advanced terrain"),
+            (OptionalBattleRules.Skidding, "Skidding"),
+            (OptionalBattleRules.ForcedWithdrawal, "Forced withdrawal"),
+            (OptionalBattleRules.Morale, "Morale"),
+            (OptionalBattleRules.SpecialCommand, "Special command abilities")
         };
 
+        internal void ConfigureComplianceFixture(Action scenario) => showComplianceFixture = scenario;
         internal void ConfigureOptionalRules(Func<OptionalBattleRules> current, Action<OptionalBattleRules> toggle, Action scenario, Action followup) =>
             (nextOptionalRules, toggleOptionalRule, showOptionalFixture, showRulesFollowup) = (current, toggle, scenario, followup);
         private float userScale, touch, width, height, drawerWidth, drawerCursor;
@@ -359,7 +365,7 @@ namespace AlphaStrike.Battlefield
                 TurnPhase.Combat => HudIcon.Combat,
                 _ => HudIcon.End
             };
-            phaseAction.interactable = turn.Conclusion == BattleConclusion.Ongoing && turn.PendingCombatReaction == null &&
+            phaseAction.interactable = turn.Conclusion == BattleConclusion.Ongoing && turn.PendingCombatReaction == null && turn.PendingCommandChoice == null &&
                 !turn.SupportSetupTeam.HasValue && !turn.SupportDefender.HasValue &&
                 (turn.Phase != TurnPhase.Movement || turn.CanMove(card.State) || turn.DismountCarrier != null);
             phaseIcon.color = phaseAction.interactable ? Amber : new Color(1, 1, 1, 0.38f);
@@ -438,6 +444,7 @@ namespace AlphaStrike.Battlefield
             if (p.Secondary != 0) notes.Add($"Secondary target {p.Secondary:+0;-0;0} TN");
             if (p.AmmunitionTolerance > 0) notes.Add($"Miss by {p.AmmunitionTolerance} still hits");
             if (p.MagneticPulse) notes.Add("On hit: +1 weapon TN next turn");
+            if (p.CommandModifier != 0) notes.Add($"Command {p.CommandModifier:+0;-0} TN");
             if (p.PilotDamageBonus > 0) notes.Add($"SPA damage +{p.PilotDamageBonus}");
             if (p.Marksman) notes.Add("Marksman: half damage, critical check at margin 3+");
             if (p.Sharpshooter) notes.Add("Sharpshooter: critical check at margin 3+");
@@ -624,8 +631,10 @@ namespace AlphaStrike.Battlefield
             _ => mode.ToString()
         };
 
+        private Button clearWoods;
+
         internal void ConfigureSupport(Action tag, Action artillery, Action probe, Action narc, Action homing, Action guide,
-            Action<ElectronicMode> mode, Action cycleArtilleryAmmo, Action toggleSplitFire, Action toggleLinkedFire, Action deliberateHeat, Action toggleStealth)
+            Action<ElectronicMode> mode, Action cycleArtilleryAmmo, Action toggleSplitFire, Action toggleLinkedFire, Action deliberateHeat, Action toggleStealth, Action woodsClearance)
         {
             support = Panel("Electronic and artillery controls");
             supportText = IconText(support, "Electronic readout", "", 14, "Electronic and support action preview");
@@ -641,7 +650,9 @@ namespace AlphaStrike.Battlefield
                 "Multi-target · split MAR damage between two enemies");
             linkedFireAction = IconButton(specialRow, "Rear and forward fire", HudIcon.Target, toggleLinkedFire,
                 "REAR · pair a rear armament attack with forward fire");
-            specialButtons = new[] { supportTag, supportNarc, supportArtillery, supportHoming, supportGuide, supportProbe, splitFireAction, linkedFireAction };
+            clearWoods = IconButton(specialRow, "Clear woods", HudIcon.Structure, woodsClearance,
+                "SAW/ENG: Spend this attack to deal three automatic terrain damage, without ignition.");
+            specialButtons = new[] { clearWoods, supportTag, supportNarc, supportArtillery, supportHoming, supportGuide, supportProbe, splitFireAction, linkedFireAction };
             specialRow.gameObject.SetActive(false);
             modeEcm = IconButton(support, "Select ECM", HudIcon.Ecm, () => mode(ElectronicMode.Ecm));
             modeEccm = IconButton(support, "Select ECCM", HudIcon.Eccm, () => mode(ElectronicMode.Eccm));
@@ -659,13 +670,14 @@ namespace AlphaStrike.Battlefield
 
         internal void ShowSupport(string status, string details, bool tag, bool narc, bool artillery, bool probe,
             ElectronicMode? mode, bool angel, bool homing, bool guide, HudIcon? active, string artilleryAmmunition, bool canSplitFire, bool splitFireSelected, bool canLinkFire, bool linkedFireSelected,
-            bool canDeliberateHeat, bool canToggleStealth, bool stealthActive)
+            bool canDeliberateHeat, bool canToggleStealth, bool stealthActive, bool canClearWoods)
         {
             if (support == null) return;
             var message = status == null ? details ?? "" : details == null ? status : status + "\n" + details;
             bool changed = supportText.text != message || specialOwner != card.State;
             specialOwner = card.State;
             if (changed) supportText.text = message;
+            SetSupportButton(clearWoods, canClearWoods, ref changed);
             SetSupportButton(supportTag, tag, ref changed);
             SetSupportButton(supportNarc, narc, ref changed);
             SetSupportButton(supportArtillery, artillery, ref changed);
@@ -1090,6 +1102,7 @@ namespace AlphaStrike.Battlefield
                     AddScenario("Optional rules scenario", showOptionalFixture);
                     AddScenario("Combat reactions", showReactionFixture);
                     AddScenario("Pavement, heat, stealth and UMU", showRulesFollowup);
+                    AddScenario("Terrain, retreat and command", showComplianceFixture);
                     if (showStreets != null) AddScenario("Street tiles scenario", showStreets);
                     if (showRiver != null)
                     {

@@ -204,13 +204,22 @@ namespace AlphaStrike.Battlefield
         public int WeaponAttackPenalty => (int)Readout.Heat + 2 * Readout.Received(CriticalKind.FireControl) + (MagneticPulseActive ? 1 : 0);
         public string PilotName { get; }
         public bool IsDestroyed { get; private set; }
+        public bool Routed { get; internal set; }
+        public bool Withdrawn { get; internal set; }
+        public bool Bogged { get; internal set; }
+        internal int QuicksandDepth { get; set; }
+        internal bool MaySink { get; set; }
+        internal bool MagmaExposure { get; set; }
+        public bool Withdrawing => EnvironmentMap?.CommandBattle?.RequiresWithdrawal(this) == true;
+        internal bool HasCommand(CommandAbility ability) => EnvironmentMap?.CommandBattle?.HasCommand(Team, ability) == true;
+        internal bool Berserk => EnvironmentMap?.CommandBattle?.IsBerserk(Team) == true;
         public bool ArmorAbilitiesActive { get; internal set; }
         public bool ArmoredComponentsSpent { get; internal set; }
         internal bool Lethal => MaxStructure > 0 && Readout.Structure == 0;
         internal void Destroy() { IsDestroyed = true; UpdateReadout(0, 0); }
         internal bool CanMove => CanAttack && (SubmergedLevel.HasValue ? SwimMove > 0 :
             GroundMove > 0 || JumpMove > 0 || SwimMove > 0 && EnvironmentMap?[Position].TerrainId == "water");
-        internal bool CanAttack => Carrier == null && !IsDestroyed && !CrewStunned && Readout.Heat != HeatStage.Shutdown;
+        internal bool CanAttack => Carrier == null && !IsDestroyed && !Withdrawn && !CrewStunned && Readout.Heat != HeatStage.Shutdown;
         internal void StunCrew() => stunNextTurn = true;
         internal void ScheduleMagneticPulse() => pulseNextTurn = true;
         internal void ApplyMotiveHit(int roll)
@@ -444,6 +453,18 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
+        internal bool RemoveWithdrawn(UnitState unit)
+        {
+            if (!allUnits.Remove(unit)) return false;
+            unit.Withdrawn = true;
+            if (unit.Carrier != null) unit.Leave(unit.Position, false);
+            else occupancy.Remove(unit.Position);
+            if (unit.Searchlight) map.Environment?.RefreshLighting();
+            if (Selected == unit) Selected = null;
+            Revision++;
+            return true;
+        }
+
         internal BattlefieldMap Map => map;
         internal BattleTurn Turn => turn;
 
@@ -525,7 +546,8 @@ namespace AlphaStrike.Battlefield
             int allowance = turn?.FollowingDismount == unit ? turn.DismountAllowance(mode) :
                 mode == MovementMode.Swim ? unit.SwimMove : mode == MovementMode.Jump ? unit.JumpMove : unit.GroundMove;
             if (mode == MovementMode.Sprint) allowance = unit.SprintAllowance;
-            return new MovementPlan(this, map, unit, allowance, mode, verticalOnly, dismounting: turn?.FollowingDismount == unit);
+            var plan = new MovementPlan(this, map, unit, allowance, mode, verticalOnly, dismounting: turn?.FollowingDismount == unit);
+            return turn?.PrepareRetreat(plan) == false ? null : plan;
         }
 
         internal bool CanPlan(UnitState unit) => unit != null && Owns(unit) && (!unit.HasActed || turn?.FollowingDismount == unit) && (unit.CanMove || unit.LoadedThisTurn && unit.CanAttack) &&
@@ -543,9 +565,11 @@ namespace AlphaStrike.Battlefield
             var unit = plan.Unit;
             if ((stagedApproach != null && stagedApproach != plan) ||
                 !CanPlan(unit) || !plan.CanCommit(destination)) return false;
-            if (plan.AttackIntent != PhysicalAttackIntent.None &&
-                (turn == null || !plan.TryLockedAttack(facing, out var attack) ||
-                    !turn.QueueMovementAttack(unit, plan.AttackTarget, attack))) return false;
+            PhysicalAttackPreview attack = default;
+            if (plan.AttackIntent != PhysicalAttackIntent.None && (turn == null || !plan.TryLockedAttack(facing, out attack))) return false;
+            turn?.ResolveTerrainMovement(plan, ref facing);
+            destination = plan.Destination;
+            if (plan.AttackIntent != PhysicalAttackIntent.None && !turn.QueueMovementAttack(unit, plan.AttackTarget, attack)) return false;
             stagedApproach = null;
             int normal = (plan.IsSwimming ? unit.SwimMove : unit.MovementWithoutGravity(plan.Mode)) + plan.PavedBonus;
             if (plan.Dismounting) normal /= 2;
@@ -575,10 +599,22 @@ namespace AlphaStrike.Battlefield
             turn?.ResolveBridgeMovement(plan);
             turn?.ResolveHullDown(plan);
             if (plan.CrashLanding) turn?.CrashDuringMovement(unit);
+            turn?.FinishTerrainMovement();
             turn?.Moved(unit);
             turn?.LogRouteDetails(plan);
             if (plan.AttackTarget != null) turn.RecordMovementAttack(unit, plan.AttackTarget);
             return true;
+        }
+
+        internal void Drift(UnitState unit, Hex destination)
+        {
+            if (!Owns(unit) || occupancy.ContainsKey(destination)) return;
+            occupancy.Remove(unit.Position);
+            int? depth = unit.SubmergedLevel;
+            unit.ApplyMove(destination, unit.Facing, unit.Movement);
+            unit.SubmergedLevel = depth.HasValue ? Math.Max(depth.Value, map[destination].Elevation) : null;
+            occupancy.Add(destination, unit);
+            Revision++;
         }
 
         public bool Select(UnitState unit)

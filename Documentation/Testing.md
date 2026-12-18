@@ -135,3 +135,11 @@ Open Menu → Scenarios → **Pavement, heat, stealth and UMU**.
 ### Swarm manual checks
 
 Open Menu → Scenarios → Ammunition test scenario. Select Swarm Test or Swarm-I Test and cycle to the matching full-weapon or LRM mode against a target with nearby units. The detailed panel should show a primary attack and a separate conditional redirect chance. Compare Standard, MAR and Dual-Factor by restarting with each resolution setting. Inspect the log for the original hits, the random candidate order, fresh point dice and reused Dual-Factor pilot die. Bring a friendly inside the two-inch neighborhood to compare Swarm with Swarm-I. Check that one point produces only one terminal hit, cover impact or interception.
+
+## Phase 2H.3 manual acceptance
+
+1. Open Menu → Scenarios → Terrain, retreat and command. Verify the Allied Berserkers choice comes before initiative, and compare the command modifier and effective target movement after enabling it. If the enemy loses initiative, exercise its Tactical Genius prompt. Verify the replacement stands and no second prompt is offered during the same initiative.
+2. Select RET-TST. Confirm the planned detour to low-row home while preserving legal facing. Attempt an unrelated endpoint or Hold before departure. Continue until the unit exits alive. Check commander/crew state and the withdrawal log. Use the optional toggles in a fresh battle to compare.
+3. Move SKID-TST through pavement, solid ice, thin ice and mud. Compare ground versus Sprint. Review skill/TMM, collision, damage and the actual endpoint. Try a jump landing on thin ice or magma crust. Observe conversion and the exposed water bed. Test swamp bogging, a follow-up escape, quicksand sinking and rapids displacement.
+4. Compare Light, Heavy and Ultra-Heavy vegetation lanes and a mixed lane at different elevations. Check the inspector and actual LOS. Use CMD-TST's ENG option from a woods hex to spend its attack on TF. Compare the fire tick and TRN Fieldworks where equipped.
+5. Apply damage to MOR-TST to cross half its armor and structure. Check the individual morale source terms, route and later recovery. Try an indirect declaration with a routed spotter. Verify eligible direct fire remains available. Compare commander and infantry recovery LOS as units leave the battlefield.

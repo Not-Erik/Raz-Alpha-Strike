@@ -15,9 +15,11 @@ namespace AlphaStrike.Battlefield
         public int SurfaceElevation => TerrainId == "water" ? WaterSurface : Elevation;
         public readonly bool Wall;
         public readonly int BuildingSurcharge;
+        public readonly HexDirection? RapidsFlow;
+        public readonly int IceDepth;
 
         public Tile(string terrainId, int elevation, int buildingHeight = 0, int waterSurface = 0,
-            bool wall = false, int buildingSurcharge = 0)
+            bool wall = false, int buildingSurcharge = 0, HexDirection? rapidsFlow = null, int iceDepth = 2)
         {
             TerrainId = terrainId;
             Elevation = elevation;
@@ -25,12 +27,18 @@ namespace AlphaStrike.Battlefield
             WaterSurface = waterSurface;
             Wall = wall;
             BuildingSurcharge = buildingSurcharge;
+            RapidsFlow = rapidsFlow;
+            IceDepth = iceDepth;
+            if (rapidsFlow.HasValue && (WaterDepth < 1 || (uint)rapidsFlow.Value >= 6))
+                throw new ArgumentException("Rapids require positive water depth and a valid flow direction.", nameof(rapidsFlow));
+            if (terrainId == "thin-ice" && iceDepth < 1) throw new ArgumentOutOfRangeException(nameof(iceDepth));
         }
     }
 
     public sealed class BattlefieldMap
     {
         private readonly Tile[] tiles;
+        internal BattleTurn CommandBattle { get; set; }
         private readonly Dictionary<Hex, BattlefieldBuilding> buildingsByHex = new();
         private readonly List<BattlefieldBuilding> buildings = new();
         public IReadOnlyList<BattlefieldBuilding> Buildings { get; }
@@ -203,11 +211,26 @@ namespace AlphaStrike.Battlefield
                 var tile = tiles[row * Width + column];
                 if (tile.TerrainId == "planted-fields" && !HasRule(OptionalBattleRules.PlantedFields))
                     tile = new Tile("clear", tile.Elevation);
+                if (!HasRule(OptionalBattleRules.AdvancedTerrain))
+                {
+                    string basic = AdvancedTerrain.BasicTerrain(tile.TerrainId);
+                    if (basic != tile.TerrainId || tile.RapidsFlow.HasValue)
+                        tile = new Tile(basic, tile.Elevation, tile.BuildingHeight, tile.WaterSurface, tile.Wall, tile.BuildingSurcharge);
+                }
                 if (BuildingAt(hex) is not { } building) return tile;
                 if (building.Collapsed) return new Tile(building.Rubble, tile.Elevation);
                 return new Tile(tile.TerrainId, tile.Elevation, building.Height, tile.WaterSurface,
-                    building.IsWall, building.Profile.MoveSurcharge);
+                    building.IsWall, building.Profile.MoveSurcharge, tile.RapidsFlow, tile.IceDepth);
             }
+        }
+
+        public event Action<Hex> TerrainChanged;
+
+        internal void ChangeTerrain(Hex hex, Tile tile)
+        {
+            var (column, row) = hex.ToOffset();
+            tiles[row * Width + column] = tile;
+            TerrainChanged?.Invoke(hex);
         }
 
         public static BattlefieldMap Create(MapSize size, Func<Hex, Tile> tileAt, BattlefieldEnvironment environment = null)

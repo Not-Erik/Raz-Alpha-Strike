@@ -271,3 +271,7 @@ Added staged point defense, RAMS, attack rerolls, critical effect rerolls and co
 ### Phase 2H.2 Swarm and Swarm-I
 
 Added Standard retargeting and the owner-approved independent point searches in MAR and Dual-Factor. Successful original points remain on target. Dual-Factor follow-ups retain the accepted pilot die. Added alternate-target previews, detailed dice tracing, two ammunition fixtures and regression coverage.
+
+## 2026-12-18 - Phase 2H.3 tactical compliance
+
+Added advanced vegetation and terrain hazards, route interruption and terrain evolution, tactical withdrawal, morale and recovery, authored command abilities and Tactical Genius. The Terrain, retreat and command fixture exercises the new contextual actions. See the [compliance matrix](Action_Audit.md#phase-2h3-tactical-compliance) and [acceptance checklist](Testing.md#phase-2h3-manual-acceptance).

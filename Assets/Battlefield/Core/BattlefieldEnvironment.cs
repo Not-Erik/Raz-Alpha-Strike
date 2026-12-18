@@ -151,7 +151,8 @@ namespace AlphaStrike.Battlefield
             if (tile.BuildingHeight > 0 && map.BuildingAt(hex) == null) return;
             int number = tile.BuildingHeight > 0 ? intentional ? 9 : 10 : tile.TerrainId switch
             {
-                "clear" => 11, "rough" => 12, "woods" => intentional ? 6 : 9, _ => 0
+                "clear" => 11, "rough" => 12, "woods" or "light-woods" or "heavy-woods" or "ultra-woods" or
+                    "light-jungle" or "heavy-jungle" or "ultra-jungle" => intentional ? 6 : 9, _ => 0
             };
             if (inferno || number > 0)
             {
@@ -222,8 +223,10 @@ namespace AlphaStrike.Battlefield
             buffer.AddRange(fires.Keys);
             foreach (var hex in buffer)
             {
-                var building = map.BuildingAt(hex);
-                bool survives = building != null && tickStructure != null ? tickStructure(hex) : fires[hex].Started >= turn;
+                string terrain = map[hex].TerrainId;
+                bool hasFuel = map.BuildingAt(hex) != null || map.HasRule(OptionalBattleRules.AdvancedTerrain) &&
+                    (terrain is "woods" or "planted-fields" || AdvancedTerrain.Density(terrain) > 0);
+                bool survives = hasFuel && tickStructure != null ? tickStructure(hex) : fires[hex].Started >= turn;
                 if (!survives)
                 {
                     fires.Remove(hex);

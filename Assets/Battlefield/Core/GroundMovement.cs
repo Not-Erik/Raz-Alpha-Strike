@@ -23,11 +23,18 @@ namespace AlphaStrike.Battlefield
 
         internal static bool CanOccupy(Tile tile, UnitProfile profile)
         {
-            if (tile.Wall) return false;
+            if (tile.Wall || tile.TerrainId == "snow" && profile?.Motive == GroundMotive.Wheeled ||
+                tile.TerrainId == "ultra-rough" && profile?.Motive == GroundMotive.Wheeled ||
+                tile.TerrainId == "magma-crust" && (profile?.IsInfantry == true || profile?.Motive == GroundMotive.Wheeled) ||
+                tile.TerrainId == "magma-liquid" && !(profile?.Kind == UnitKind.BattleMech ||
+                    profile?.Kind == UnitKind.IndustrialMech && profile.HasAbility("SEAL"))) return false;
             if (profile?.IsVtol == true) return VtolRoutes.SafeLanding(tile, profile);
             if (profile?.IsInfantry == true)
                 return (tile.BuildingHeight == 0 || tile.BuildingSurcharge > 0) && WaterDepth(tile, profile) == 0;
             var motive = profile?.Motive ?? GroundMotive.Mech;
+            int density = AdvancedTerrain.Density(tile.TerrainId);
+            if (density >= 3 || density > 0 && profile?.IsVehicle == true &&
+                (density >= 2 || AdvancedTerrain.Jungle(tile.TerrainId) || motive != GroundMotive.Tracked)) return false;
             if (tile.TerrainId == "woods" && motive is GroundMotive.Wheeled or GroundMotive.Hover ||
                 tile.TerrainId == "rough" && motive == GroundMotive.Wheeled) return false;
             int depth = WaterDepth(tile, profile);
@@ -51,14 +58,28 @@ namespace AlphaStrike.Battlefield
                 "paved" or "planted-fields" => 1,
                 "woods" when profile?.IsInfantry == true => 1,
                 "woods" or "rough" => 2,
-                "ice" => profile?.Motive == GroundMotive.Hover ? 1 : 2,
-                "rubble" => 2,
+                "ice" or "thin-ice" => profile?.Motive == GroundMotive.Hover ? 1 : 2,
+                "rubble" or "gravel" or "rails" or "crater" => 2,
+                "ultra-rough" => profile?.Kind == UnitKind.BattleMech && profile.HasAbility("LG") ? 2 : 3,
+                "mud" or "snow" or "magma-liquid" => 2,
+                "tundra" or "magma-crust" => 1,
+                "swamp" or "quicksand" => profile?.IsMech != false ? 2 : 3,
+                "sand" => profile?.IsInfantry == true || profile?.Motive == GroundMotive.Wheeled && !profile.HasAbility("DUN") ? 2 : 1,
                 "ultra-rubble" => 3,
                 "water" when AmphibiousGround(profile) => 2,
                 "water" => depth == 0 ? 1 : depth == 1 ? 2 : 4,
                 _ => 0
             };
+            int density = AdvancedTerrain.Density(to.TerrainId);
+            if (density > 0)
+            {
+                int surcharge = density + (AdvancedTerrain.Jungle(to.TerrainId) ? 1 : 0);
+                if (profile?.IsInfantry == true && !AdvancedTerrain.Jungle(to.TerrainId) && density < 3 || profile?.Kind == UnitKind.BattleMech &&
+                    profile.HasAbility("LG") && density < 3) surcharge--;
+                rate = 1 + surcharge;
+            }
             if (rate == 0) return false;
+            if (to.RapidsFlow.HasValue) rate++;
             int structure = profile?.IsInfantry == true ? 0 : from.BuildingSurcharge + to.BuildingSurcharge;
             inches = 2 * rate + (limitedSlope ? 4 : 2) * (int)rise + structure;
             return true;
@@ -69,7 +90,7 @@ namespace AlphaStrike.Battlefield
             var profile = unit.Definition.Profile;
             if (!TryCost(from, to, profile, out inches)) return false;
             bool mountaineer = unit.HasSpa(PilotAbility.Mountaineer);
-            if (to.TerrainId == "woods" && profile?.IsInfantry != true && unit.HasSpa(PilotAbility.ManeuveringAce))
+            if ((to.TerrainId == "woods" || AdvancedTerrain.Density(to.TerrainId) > 0) && profile?.IsInfantry != true && unit.HasSpa(PilotAbility.ManeuveringAce))
                 inches -= 2;
             if (to.TerrainId == "rough" && (mountaineer || unit.HasSpa(PilotAbility.FootCavalry)))
                 inches -= 2;

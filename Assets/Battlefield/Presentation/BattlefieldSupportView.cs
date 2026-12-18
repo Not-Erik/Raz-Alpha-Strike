@@ -26,7 +26,14 @@ namespace AlphaStrike.Battlefield
                     EnsureActingSelection();
                     RefreshSupport();
                 }, CycleArtilleryAmmo, () => ToggleSplitFire(false), () => ToggleSplitFire(true),
-                () => ApplyEndOption(stealth: false), () => ApplyEndOption(stealth: true));
+                () => ApplyEndOption(stealth: false), () => ApplyEndOption(stealth: true), ClearWoods);
+        }
+
+        private void ClearWoods()
+        {
+            if (animation.Busy || !units.Turn.DeclareWoodsClearance(units.Selected?.State)) return;
+            ClearShot();
+            EnsureActingSelection();
         }
 
         private void ApplyEndOption(bool stealth)
@@ -82,7 +89,7 @@ namespace AlphaStrike.Battlefield
                     SupportAim.Guide => HudIcon.Guide,
                     _ => null
                 }, CanCycleArtilleryAmmo(unit) ? artilleryAmmo.ToString() : null, CanSplitFire(), splitFire && !linkedFire, CanSplitFire(linked: true), linkedFire, turn.CanDeliberatelyOverheat(unit),
-                turn.CanToggleStealth(unit), unit?.StealthActive == true);
+                turn.CanToggleStealth(unit), unit?.StealthActive == true, turn.CanClearWoods(unit));
         }
 
         private static string JoinStatus(string current, string message) => current == null ? message : current + "\n" + message;

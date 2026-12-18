@@ -111,7 +111,9 @@ namespace AlphaStrike.Battlefield
             var definition = state.Definition;
             var profile = definition.Profile;
             var data = state.Readout;
-            pilot.text = state.PilotName;
+            string condition = state.Routed ? "Routed" : state.Withdrawing ? "Withdrawing" : state.Bogged ? "Bogged" : "";
+            pilot.text = string.IsNullOrEmpty(condition) ? state.PilotName :
+                string.IsNullOrEmpty(state.PilotName) ? condition : $"{state.PilotName} · {condition}";
             portrait.gameObject.SetActive(!string.IsNullOrEmpty(state.PilotName));
             FitTitle();
             string move = MovementStats(state, compact: true);

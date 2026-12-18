@@ -12,6 +12,8 @@ namespace AlphaStrike.Battlefield
         private HudText reactionTitle, reactionReadout;
         private Button passReaction, useReaction, interceptReaction, cycleReactionRoll;
         private CombatReaction shownReaction;
+        private Team? shownCommand;
+        private bool shownGenius;
         private Action showReactionFixture;
         private int reactionRoll;
 
@@ -33,11 +35,24 @@ namespace AlphaStrike.Battlefield
             reactionPanel.gameObject.SetActive(false);
         }
 
-        internal void ShowReaction(CombatReaction reaction)
+        internal void ShowReaction(CombatReaction reaction, Team? command = null, bool genius = false)
         {
-            if (ReferenceEquals(shownReaction, reaction)) return;
+            if (ReferenceEquals(shownReaction, reaction) && shownCommand == command && shownGenius == genius) return;
             shownReaction = reaction;
-            reactionPanel.gameObject.SetActive(reaction != null);
+            shownCommand = command;
+            shownGenius = genius;
+            reactionPanel.gameObject.SetActive(reaction != null || command.HasValue);
+            if (command.HasValue)
+            {
+                reactionTitle.text = genius ? "Tactical Genius" : "Berserkers";
+                reactionReadout.text = genius ? $"{command} · Reroll lost initiative? {turn.AlliedRoll} Allied · {turn.EnemyRoll} Enemy." :
+                    $"{command} · Go berserk for the rest of battle? −1 attack TN and −1 TMM (minimum 0).";
+                useReaction.GetComponentInChildren<HudText>().text = genius ? "Reroll" : "Go berserk";
+                interceptReaction.gameObject.SetActive(false);
+                cycleReactionRoll.gameObject.SetActive(false);
+                LayoutReaction();
+                return;
+            }
             if (reaction == null) return;
             reactionRoll = 0;
             if (reaction.Kind == CombatReactionKind.WeaponSpecialist)

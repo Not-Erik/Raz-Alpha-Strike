@@ -110,6 +110,7 @@ namespace AlphaStrike.Battlefield
             hud.ConfigureOptionalRules(() => nextOptionalRules, flag => nextOptionalRules ^= flag,
                 () => ShowMap(MapSize.Large, 0, scenario: BattlefieldFixture.OptionalRules),
                 () => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.RulesFollowup));
+            hud.ConfigureComplianceFixture(() => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.Compliance));
             ConfigureUrban();
             ConfigureBridges();
             hud.ConfigureStreets(ShowStreetFixture);
@@ -195,6 +196,7 @@ namespace AlphaStrike.Battlefield
             map = scenario switch
             {
                 BattlefieldFixture.Regular => BattlefieldMap.CreateFixture(size, normal),
+                BattlefieldFixture.Compliance => CreateComplianceMap(size, normal),
                 BattlefieldFixture.Reactions => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.RulesFollowup => BattlefieldMap.Create(size, hex =>
                 {
@@ -226,6 +228,7 @@ namespace AlphaStrike.Battlefield
             hud.Inspect(null, null);
             terrainRoot = new GameObject("Terrain");
             urbanTerrain.Clear();
+            evolvingTerrain.Clear();
             waterColliders.Clear();
             terrainRoot.transform.SetParent(transform, false);
             int lowestElevation = 0;
@@ -249,12 +252,14 @@ namespace AlphaStrike.Battlefield
                 cell.GetComponent<MeshFilter>().sharedMesh = mesh;
                 var renderer = cell.GetComponent<MeshRenderer>();
                 renderer.sharedMaterial = materials[tile.TerrainId];
+                evolvingTerrain.Add(hex, renderer);
                 if (map.BuildingAt(hex) != null) urbanTerrain.Add(hex, renderer);
                 cell.GetComponent<MeshCollider>().sharedMesh = mesh;
                 if (row == 0 && column == 0) bounds = renderer.bounds;
                 else bounds.Encapsulate(renderer.bounds);
                 if (tile.TerrainId == "water") CreateWater(hex, tile);
             }
+            map.TerrainChanged += OnTerrainChanged;
             CreateUrbanVolumes();
             CreateBridgeVolumes();
             CreateStreets();
@@ -272,6 +277,8 @@ namespace AlphaStrike.Battlefield
             units.Turn.ArtilleryImpact += (hex, radius) => combatFeedback.ArtilleryBurst(
                 transform.TransformPoint(MovementOverlay.Position(map, hex, ElevationStep) + Vector3.up * 0.15f), radius, animation.Speed);
             units.Turn.VtolCrashed += state => units.ShowVtolCrash(state, map, animation.Speed, units.Turn.Phase == TurnPhase.Movement);
+            units.Turn.UnitDrifted += state => units.ShowPassengerChange(state, map);
+            units.Turn.UnitWithdrawn += state => units.RemoveDestroyed(state, PlaybackSpeed.Instant, explosionInk);
             units.Turn.UnitDestroyed += state => units.RemoveDestroyed(state, animation.Speed, explosionInk);
             units.Turn.PassengerChanged += state => units.ShowPassengerChange(state, map);
             hud.HideBattleEnd();
@@ -558,11 +565,13 @@ namespace AlphaStrike.Battlefield
             if (turn.Conclusion != BattleConclusion.Ongoing) hud.ShowBattleEnd(turn.Conclusion);
         }
 
-        private void RefreshReaction() => hud.ShowReaction(units.Turn?.PendingCombatReaction);
+        private void RefreshReaction() => hud.ShowReaction(units.Turn?.PendingCombatReaction, units.Turn?.PendingCommandChoice,
+            units.Turn?.TacticalGeniusPending == true);
 
         private void RespondToReaction(int choice, int roll)
         {
-            if (animation.Busy || !units.Turn.RespondToCombatReaction(choice, roll)) return;
+            if (animation.Busy || !(units.Turn.PendingCommandChoice.HasValue ?
+                units.Turn.RespondToCommandChoice(choice > 0) : units.Turn.RespondToCombatReaction(choice, roll))) return;
             hud.ShowTurn(units.Turn);
             RefreshReaction();
             EnsureActingSelection();
@@ -666,7 +675,7 @@ namespace AlphaStrike.Battlefield
             }
             var turn = units.Turn;
             RefreshReaction();
-            if (turn.PendingCombatReaction != null)
+            if (turn.PendingCombatReaction != null || turn.PendingCommandChoice.HasValue)
             {
                 hud.RefreshActions();
                 hud.ShowFloatingAttack(default, null);
@@ -738,10 +747,15 @@ namespace AlphaStrike.Battlefield
             hud.RefreshActions();
         }
 
-        private void BeginDefaultMovement(UnitState unit) =>
+        private void BeginDefaultMovement(UnitState unit)
+        {
             movement.Begin(map, unit.SubmergedLevel.HasValue ? MovementMode.Swim :
                 units.MovementReason(MovementMode.Ground) != null && unit.JumpMove > 0
                     ? MovementMode.Jump : MovementMode.Ground);
+            if (!unit.Withdrawing || movement.Active || unit.SubmergedLevel.HasValue) return;
+            if (unit.JumpMove > 0) movement.Begin(map, MovementMode.Jump);
+            if (!movement.Active) movement.Begin(map, MovementMode.Sprint);
+        }
 
         private void SelectTarget(UnitPiece piece, bool preferLegalWeapon = false)
         {
@@ -805,8 +819,9 @@ namespace AlphaStrike.Battlefield
                 return skip && ExecuteAction(BattleAction.FinishTransport);
             if (skip && turn.Phase == TurnPhase.Movement && turn.CanMove(selected.State))
             {
+                var actor = selected.State;
                 AdvanceTurnControl();
-                return true;
+                return actor.HasActed || actor.Withdrawn || !turn.CanMove(actor);
             }
             if (turn.Phase == TurnPhase.Movement)
             {
@@ -924,12 +939,15 @@ namespace AlphaStrike.Battlefield
             var turn = units.Turn;
             if (turn.PendingCombatReaction != null) return "Resolve the combat reaction first.";
             if (aimBsp || turn.SupportDefender.HasValue) return "Finish or cancel the battlefield support choice first.";
+            if (action == BattleAction.Withdraw) return turn.CanWithdrawVoluntarily(units.Selected?.State) ? null : "No Fast Withdrawal exit here.";
             if (action == BattleAction.HullDown) return movement.Plan?.HullDownAvailable > 0 && loadingBay == null
                 ? null : "Hull down requires standard ground movement and enough remaining allowance.";
             if (action is BattleAction.HitTheDeck or BattleAction.DigIn)
                 return movement.Active && movement.Plan.WaypointCount == 0 && movement.AttackIntent == PhysicalAttackIntent.None &&
                     loadingBay == null && turn.CanPrepareInfantry(movement.Plan.Unit, InfantryAction(action))
                     ? null : "Select eligible stationary infantry before planning movement.";
+            if (units.Selected?.State.Withdrawing == true && action is (BattleAction.Charge or BattleAction.Dfa or BattleAction.Load or BattleAction.HullDown))
+                return "This unit must withdraw.";
             if (action == BattleAction.Elevation) return movement.CanCycleElevation && !hud.HasOpenDrawer &&
                 loadingBay == null && unloadingPassenger == null && supportAim == SupportAim.None
                 ? null : "Choose a destination with more than one legal elevation.";
@@ -982,6 +1000,14 @@ namespace AlphaStrike.Battlefield
         internal bool ExecuteAction(BattleAction action)
         {
             if (ActionReason(action) != null) return false;
+            if (action == BattleAction.Withdraw)
+            {
+                if (!units.Turn.WithdrawVoluntarily(units.Selected?.State)) return false;
+                movement.Cancel();
+                hud.ShowTurn(units.Turn);
+                EnsureActingSelection();
+                return true;
+            }
             if (action == BattleAction.Elevation) return movement.CycleElevation();
             if (action == BattleAction.HullDown)
             {
@@ -1563,7 +1589,10 @@ namespace AlphaStrike.Battlefield
             string effects = DescribeEnvironment(hex.Value);
             if (map.FieldworkAt(hex.Value)) effects += " · Fieldworks";
             string surface = tile.TerrainId == "water" ? $"Surface {tile.WaterSurface} · Depth {tile.WaterDepth}″" : $"Elev. {tile.Elevation}";
-            return $"{terrains[tile.TerrainId].label}  ({column}, {row})  {surface}{effects}{DescribeStructure(hex.Value)}{DescribeBridge(hex.Value)}";
+            int factor = units.Turn.TerrainFactorAt(hex.Value);
+            string terrainFactor = factor > 0 && tile.TerrainId is not ("clear" or "rough" or "paved") ? $" · TF {factor}" : "";
+            string rapids = tile.RapidsFlow is { } flow ? $" · Rapids {flow}" : "";
+            return $"{terrains[tile.TerrainId].label}  ({column}, {row})  {surface}{effects}{terrainFactor}{rapids}{DescribeStructure(hex.Value)}{DescribeBridge(hex.Value)}";
         }
 
         private void OnDestroy()

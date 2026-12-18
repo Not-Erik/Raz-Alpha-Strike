@@ -15,6 +15,7 @@ namespace AlphaStrike.Battlefield
         public readonly int Skill, Attacker, Target, Woods, Cover, Water, EnvironmentModifier, Fields;
         public readonly bool SwordsmanCritical, SwordsmanAvailable;
         public readonly int PilotDamage;
+        public readonly int BerserkModifier, HighlanderModifier, AntiMechTrainingModifier;
         internal readonly PhysicalAttackFactors Audit;
         public double DamageChance => Hits / 36.0 * (MinimumDamageOnHit > 0 ? 1 : TargetDamage > 0 ? 0.5 : 0);
         public int Hits => CombatGeometry.SuccessfulRolls(Number);
@@ -23,7 +24,8 @@ namespace AlphaStrike.Battlefield
             int cost, int skill, int attacker, int target, int woods, int cover, int water,
             int damage, int selfOnHit, int selfOnMiss, int targetWaterDepth, int attackerWaterDepth, bool minimalDamage = false,
             int heatOnHit = 0, int? minimum = null, bool swordsmanCritical = false, bool swordsmanAvailable = false, int pilotDamage = 0,
-            int environment = 0, PhysicalAttackFactors audit = default, int fields = 0)
+            int environment = 0, PhysicalAttackFactors audit = default, int fields = 0,
+            int berserk = 0, int highlander = 0, int antiMechTraining = 0)
         {
             Kind = kind;
             Destination = destination;
@@ -50,6 +52,9 @@ namespace AlphaStrike.Battlefield
             SwordsmanCritical = swordsmanCritical;
             SwordsmanAvailable = swordsmanAvailable;
             PilotDamage = pilotDamage;
+            BerserkModifier = berserk;
+            HighlanderModifier = highlander;
+            AntiMechTrainingModifier = antiMechTraining;
         }
     }
 
@@ -93,14 +98,17 @@ namespace AlphaStrike.Battlefield
             int specialTn = special || antiMech ? 1 : 0, infantryTn = antiMech && profile.Kind == UnitKind.ConventionalInfantry ? 3 : 0;
             int deckTn = antiMech && attacker.HitTheDeck ? 1 : 0;
             int industrialTn = industrialTsm ? 2 : 0, specialist = attacker.HasSpa(PilotAbility.MeleeSpecialist) ? -1 : 0;
-            int attackerModifier = profile.FireControlPenalty + movement + specialTn + infantryTn + deckTn + industrialTn + specialist;
+            int berserk = attacker.Berserk ? -1 : 0;
+            int highlander = dfa && attacker.HasCommand(CommandAbility.HighlanderBurial) ? -1 : 0;
+            int training = antiMech && attacker.HasCommand(CommandAbility.AntiMechTraining) ? -1 : 0;
+            int attackerModifier = profile.FireControlPenalty + movement + specialTn + infantryTn + deckTn + industrialTn + specialist + berserk + highlander + training;
             var targetFactors = CombatGeometry.ReadTargetFactors(target, CombatGeometry.RearBonus(target, from) > 0);
             int mechanized = target.ExternalPassenger != null ? 3 : 0, dodge = target.HasSpa(PilotAbility.Dodge) ? 2 : 0;
             int targetModifier = targetFactors.Total + mechanized + dodge;
             int size = profile.Size, halfTmm = (dfa ? attacker.JumpTmm : attacker.GroundTmm) / 2;
             int jumpJets = profile.JumpTmmAdjustment;
             int jetsDamage = dfa && Math.Abs(jumpJets) >= 2 ? Math.Sign(jumpJets) : 0;
-            int kindDamage = dfa || kind == PhysicalAttackIntent.Mel ? 1 : 0;
+            int kindDamage = (dfa || kind == PhysicalAttackIntent.Mel ? 1 : 0) - highlander;
             var shortDamage = antiMech ? attacker.ModifyHullDownDamage(attacker.WeaponDamage(WeaponRange.Short)) : default;
             int heat = antiMech && !targetProfile.HasAbility("FR") ? attacker.AbilityDamage("HT", WeaponRange.Short).Points : 0;
             if (antiMech && !shortDamage.Present && heat == 0) return false;
@@ -132,7 +140,7 @@ namespace AlphaStrike.Battlefield
             int defendedSelfMiss = dfa ? WeaponDefense.Physical(attacker, selfMiss, out missSteps, selfDfa: true) : 0;
             var environmental = map.Environment?.AttackModifiers(map, attacker, from, target.Position, weapon: false) ?? default;
             preview = new PhysicalAttackPreview(kind, from, facing, cost, profile.Skill, attackerModifier, targetModifier,
-                (sight.Woods ? 1 : 0) + sight.Fields, sight.Cover ? 1 : 0, sight.Underwater ? 1 : 0, damage,
+                sight.VegetationModifier + sight.Fields, sight.Cover ? 1 : 0, sight.Underwater ? 1 : 0, damage,
                 defendedSelfHit, defendedSelfMiss,
                 target.Airborne || target.OnBridgeDeck ? 0 : WaterState(map[target.Position], targetProfile),
                 attacker.OnBridgeDeck && from.Equals(attacker.Position) ? 0 : WaterState(map[from], profile),
@@ -141,7 +149,7 @@ namespace AlphaStrike.Battlefield
                 new PhysicalAttackFactors((movement, profile.FireControlPenalty, specialTn, infantryTn, industrialTn, specialist, mechanized, dodge, deckTn),
                     (baseDamage, special ? halfTmm : 0, kindDamage, jetsDamage, heatDamage, tsmDamage, rear, master, fist, zwei, sword),
                     (selfHit, selfMiss, rawHeat), targetFactors, environmental, sight.Smoke,
-                    (maximumSteps, minimumSteps, hitSteps, missSteps)), fields: sight.Fields);
+                    (maximumSteps, minimumSteps, hitSteps, missSteps)), fields: sight.Fields, berserk: berserk, highlander: highlander, antiMechTraining: training);
             return true;
         }
 

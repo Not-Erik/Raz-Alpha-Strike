@@ -32,10 +32,10 @@ namespace AlphaStrike.Battlefield
 
         internal static int Surface(Tile tile) => tile.TerrainId == "water" ? tile.WaterSurface : tile.Elevation;
         internal static long Clearance(Tile tile) => (long)Surface(tile) +
-            Math.Max(tile.BuildingHeight, tile.TerrainId is "woods" or "planted-fields" ? 2 : 0);
+            Math.Max(tile.BuildingHeight, tile.TerrainId is "woods" or "planted-fields" ? 2 : AdvancedTerrain.Density(tile.TerrainId) is var density && density > 0 ? (density == 3 ? 3 : 2) : 0);
 
         internal static bool SafeLanding(Tile tile, UnitProfile profile) => tile.BuildingHeight == 0 &&
-            (tile.TerrainId is "clear" or "rough" or "planted-fields" || (tile.TerrainId == "water" && profile.HasAbility("AMP")));
+            (tile.TerrainId is "clear" or "rough" or "planted-fields" or "ice" or "thin-ice" or "swamp" or "quicksand" or "paved" or "mud" or "sand" or "tundra" || (tile.TerrainId == "water" && profile.HasAbility("AMP")));
 
         internal void Search(FlightStep start, int budget, bool verticalOnly)
         {

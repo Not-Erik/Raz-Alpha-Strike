@@ -38,6 +38,7 @@ namespace AlphaStrike.Battlefield
                     Line(mesh, -5, -4, 0, -9); Line(mesh, 0, -9, 5, -4); break;
                 case BattleAction.Load:
                     Line(mesh, 10, -8, 10, 8); Line(mesh, -10, 0, 5, 0); Arrow(mesh, 5, 0); break;
+                case BattleAction.Withdraw:
                 case BattleAction.Unload:
                     Line(mesh, -10, -8, -10, 8); Line(mesh, -5, 0, 10, 0); Arrow(mesh, 10, 0); break;
                 case BattleAction.Attack:

@@ -14,7 +14,7 @@ namespace AlphaStrike.Battlefield
         ManeuveringAce = 1 << 16, FootCavalry = 1 << 17, Mountaineer = 1 << 18,
         HumanTro = 1 << 19, Swordsman = 1 << 20, Marksman = 1 << 21, Sharpshooter = 1 << 22,
         MultiTasker = 1 << 23, ObliqueAttacker = 1 << 24, Lucky = 1 << 25,
-        FloatLikeButterfly = 1 << 26, WeaponSpecialist = 1 << 27, GroundHugger = 1 << 28
+        FloatLikeButterfly = 1 << 26, WeaponSpecialist = 1 << 27, GroundHugger = 1 << 28, IronWill = 1 << 29, TacticalGenius = 1 << 30
     }
 
     public readonly struct PilotTraining
@@ -66,6 +66,8 @@ namespace AlphaStrike.Battlefield
             ["Lucky"] = new(PilotAbility.Lucky, 1, "Reroll a missed attack. One use per point each scenario."),
             ["Float Like a Butterfly"] = new(PilotAbility.FloatLikeButterfly, 1, "Force an incoming successful attack or critical effect roll to be rerolled. One use per point each scenario."),
             ["Weapon Specialist"] = new(PilotAbility.WeaponSpecialist, 3, "Standard weapon attacks that miss by one deal half damage. With point rolls, reroll one point each turn."),
+            ["Tactical Genius"] = new(PilotAbility.TacticalGenius, 3, "The force commander may reroll lost Initiative once every two turns."),
+            ["Iron Will"] = new(PilotAbility.IronWill, 1, "Morale checks receive −2 TN."),
             ["Ground-Hugger"] = new(PilotAbility.GroundHugger, 2, "VTOL pilot ignores the MAR secondary target modifier."),
             ["Multi-Tasker"] = new(PilotAbility.MultiTasker, 2, "Standard can make two half-damage attacks. MAR ignores the secondary target TN penalty.")
         };

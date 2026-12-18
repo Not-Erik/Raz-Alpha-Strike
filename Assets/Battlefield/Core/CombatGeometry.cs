@@ -15,7 +15,8 @@ namespace AlphaStrike.Battlefield
         public int Distance { get; }
         public WeaponRange Range { get; }
         public int Skill { get; }
-        public int Attacker { get; }
+        public int Attacker { get; private set; }
+        public int CommandModifier { get; private set; }
         public int Target { get; }
         public int DistanceModifier { get; private set; }
         public WeaponRange? NetworkRange { get; private set; }
@@ -267,6 +268,14 @@ namespace AlphaStrike.Battlefield
             return copy;
         }
 
+        internal AttackPreview WithCommandAttack(int modifier)
+        {
+            var copy = this;
+            copy.CommandModifier = modifier;
+            copy.Attacker += modifier;
+            return copy;
+        }
+
         internal AttackPreview WithPilotAttack(UnitState attacker)
         {
             var copy = this;
@@ -472,6 +481,7 @@ namespace AlphaStrike.Battlefield
     {
         public string BlockedBy { get; }
         public bool Woods { get; }
+        public int VegetationModifier { get; }
         public int Fields { get; }
         public bool Cover { get; }
         public bool Underwater { get; }
@@ -481,10 +491,11 @@ namespace AlphaStrike.Battlefield
         public Hex? CoverBuilding { get; }
 
         internal Sight(string blocked, bool woods = false, bool cover = false, bool underwater = false, Hex? coverBuilding = null, int smoke = 0,
-            Hex? coverHex = null, Hex? shieldingWall = null, int fields = 0)
+            Hex? coverHex = null, Hex? shieldingWall = null, int fields = 0, int advancedVegetation = 0)
         {
             BlockedBy = blocked;
-            Woods = woods;
+            Woods = woods || advancedVegetation > 0;
+            VegetationModifier = Math.Max(woods ? 1 : 0, advancedVegetation);
             Cover = cover;
             Underwater = underwater;
             CoverBuilding = coverBuilding;
@@ -592,7 +603,7 @@ namespace AlphaStrike.Battlefield
             bool spotterless = indirect && spotter == null && attacker.HasSpa(PilotAbility.ObliqueAttacker);
             if (indirect)
             {
-                if (!spotterless && (spotter == null || spotter == attacker || spotter.Team != attacker.Team || !spotter.CanAttack || spotter.DiggingIn ||
+                if (!spotterless && (spotter == null || spotter == attacker || spotter.Team != attacker.Team || !spotter.CanAttack || spotter.Routed || spotter.DiggingIn ||
                     spotter.Movement == MovementMode.Sprint || spotter.Position.Distance(target) > 21))
                     return AttackPreview.Unavailable("Indirect fire needs an eligible friendly spotter within 21 hexes.");
                 if (sight.Underwater || unit.WaterDepthOn(map[target]) >= targetProfile.Height ||
@@ -702,7 +713,7 @@ namespace AlphaStrike.Battlefield
             int targetModifier = targetFactors.Total + stealth;
             var rangeFactors = PilotRules.RangeFactors(attacker, range, indirect);
             int rangeModifier = rangeFactors.Base + rangeFactors.Mastery + rangeFactors.Sniper;
-            int woods = (sight.Woods ? 1 : 0) + sight.Fields, cover = sight.Cover ? 1 : 0, water = underwater ? 1 : 0;
+            int woods = sight.VegetationModifier + sight.Fields, cover = sight.Cover ? 1 : 0, water = underwater ? 1 : 0;
             string reason = sight.BlockedBy ?? ammoRestriction;
             if (reason == null)
             {
@@ -718,6 +729,7 @@ namespace AlphaStrike.Battlefield
             var preview = new AttackPreview(reason, distance, range, profile.Skill, attackModifier, targetModifier,
                 rangeModifier, woods, cover, water, potential, submerged, rear, halve,
                 partiallySubmerged: depth > 0 && !submerged, coverBuilding: sight.CoverBuilding, airborneTarget: unit?.Airborne == true, flak: flak, stealth: stealth)
+                .WithCommandAttack(attacker.Berserk ? -1 : 0)
                 .WithAbilities(mode, heat, heatOnly, defense)
                 .WithPostureDamage(attacker.HullDown && mode != WeaponMode.Turret ? beforeHullDown : null)
                 .WithExpandedRange(expanded ? originalPotential.Points : null, observer, sight.Fields)
@@ -780,9 +792,11 @@ namespace AlphaStrike.Battlefield
         {
             bool jump = unit.CanMove && unit.Movement == MovementMode.Jump;
             int jumpJets = jump ? unit.Definition.Profile.JumpTmmAdjustment : 0;
-            return new TargetAttackFactors(MovementTargetModifier(unit) - (jump ? 1 + jumpJets : 0),
+            int movement = RawMovementTargetModifier(unit);
+            int command = unit.Berserk && movement > 0 ? -1 : 0;
+            return new TargetAttackFactors(movement - (jump ? 1 + jumpJets : 0),
                 jump ? 1 : 0, jumpJets, unit.Airborne ? 1 : 0, unit.Definition.Profile?.Kind == UnitKind.BattleArmor ? 1 : 0,
-                unit.DroppedThisTurn ? 3 : 0, unit.HitTheDeck ? 1 : 0, unit.InFieldworks ? 2 : 0, unit.HullDown && !rear ? 1 : 0);
+                unit.DroppedThisTurn ? 3 : 0, unit.HitTheDeck ? 1 : 0, unit.InFieldworks ? 2 : 0, unit.HullDown && !rear ? 1 : 0, command);
         }
 
         private static int StealthModifier(UnitProfile profile, WeaponRange range) =>
@@ -794,7 +808,13 @@ namespace AlphaStrike.Battlefield
                 _ => 0
             };
 
-        private static int MovementTargetModifier(UnitState unit) => !unit.CanMove ? -4 :
+        private static int MovementTargetModifier(UnitState unit)
+        {
+            int value = RawMovementTargetModifier(unit);
+            return value > 0 && unit.Berserk ? value - 1 : value;
+        }
+
+        private static int RawMovementTargetModifier(UnitState unit) => unit.Bogged ? 0 : !unit.CanMove ? -4 :
             unit.HasStationaryDefense || unit.Movement == MovementMode.Standstill || unit.Movement == MovementMode.Minimum ? 0 :
             unit.Movement == MovementMode.Jump ?
                 unit.JumpTmm + 1 + unit.Definition.Profile.JumpTmmAdjustment :
@@ -906,6 +926,7 @@ namespace AlphaStrike.Battlefield
             int fieldTarget = plantedFields && !targetAltitude.HasValue && !targetBuilding &&
                 targetProfile?.IsInfantry == true && b.TerrainId == "planted-fields" ? 1 : 0;
             var initial = new Interference { WoodsModifier = !targetAltitude.HasValue && b.TerrainId == "woods",
+                AdvancedVegetation = !targetAltitude.HasValue ? AdvancedTerrain.Density(b.TerrainId) : 0,
                 Cover = canTakeCover && targetWet && !targetUnder };
             foreach (var cell in crossed)
             {
@@ -915,7 +936,7 @@ namespace AlphaStrike.Battlefield
 
             // The defender chooses at each shared border. Retain only distinct
             // nonblocking modifier states, so alternating favorable sides is legal.
-            if (edges.Count == 0) return new Sight(null, initial.WoodsModifier, initial.Cover, submerged, initial.CoverBuilding, initial.Smoke, initial.CoverHex, initial.Wall, initial.FieldModifier + fieldTarget);
+            if (edges.Count == 0) return new Sight(null, initial.WoodsModifier, initial.Cover, submerged, initial.CoverBuilding, initial.Smoke, initial.CoverHex, initial.Wall, initial.FieldModifier + fieldTarget, initial.AdvancedVegetation);
             var candidates = new List<Interference> { initial };
             var next = new List<Interference>();
             foreach (var options in edges.Values)
@@ -934,19 +955,19 @@ namespace AlphaStrike.Battlefield
             var best = candidates[0];
             foreach (var state in candidates)
                 if (state.Score > best.Score) best = state;
-            return new Sight(null, best.WoodsModifier, best.Cover, submerged, best.CoverBuilding, best.Smoke, best.CoverHex, best.Wall, best.FieldModifier + fieldTarget);
+            return new Sight(null, best.WoodsModifier, best.Cover, submerged, best.CoverBuilding, best.Smoke, best.CoverHex, best.Wall, best.FieldModifier + fieldTarget, best.AdvancedVegetation);
         }
 
         private struct Interference
         {
-            public int WoodsCount, Smoke;
+            public int WoodsCount, Smoke, AdvancedObstruction, AdvancedVegetation;
             public double FieldInches;
             public int FieldModifier => (int)Math.Floor((FieldInches + EdgeTolerance) / 4);
             public bool WoodsModifier, Cover;
             public Hex? CoverBuilding, CoverHex, Wall;
-            public int Score => ((WoodsModifier ? 1 : 0) + (Cover ? 1 : 0) + Smoke + FieldModifier) * 2 + (Wall.HasValue ? 1 : 0);
-            public (int Conditions, long Fields) Key => (WoodsCount * 32 + Smoke * 8 + (WoodsModifier ? 4 : 0) +
-                (Cover ? 2 : 0) + (Wall.HasValue ? 1 : 0), (long)Math.Round(FieldInches * 100000000));
+            public int Score => (Math.Max(WoodsModifier ? 1 : 0, AdvancedVegetation) + (Cover ? 1 : 0) + Smoke + FieldModifier) * 2 + (Wall.HasValue ? 1 : 0);
+            public (int Conditions, long Fields, int Obstruction, int Vegetation) Key => (WoodsCount * 32 + Smoke * 8 + (WoodsModifier ? 4 : 0) +
+                (Cover ? 2 : 0) + (Wall.HasValue ? 1 : 0), (long)Math.Round(FieldInches * 100000000), AdvancedObstruction, AdvancedVegetation);
         }
 
         private static string ReadCell(BattlefieldMap map, Hex cell, Hex from, Hex to,
@@ -974,8 +995,18 @@ namespace AlphaStrike.Battlefield
             if (tile.Wall && cell.Distance(to) == 1) state.Wall ??= cell;
             if (tile.TerrainId == "woods" && Intervenes((long)tile.Elevation + 2, cell, from, to, aEye, bEye))
             {
-                if (++state.WoodsCount >= 3) return "Three intervening woods hexes.";
+                if (2 * ++state.WoodsCount + state.AdvancedObstruction >= 6) return state.AdvancedObstruction == 0 ?
+                    "Three intervening woods hexes." : "Intervening advanced vegetation blocks line of sight.";
                 if (cell.Distance(from) > 1) state.WoodsModifier = true;
+            }
+            int density = AdvancedTerrain.Density(tile.TerrainId);
+            if (!submerged && density > 0 && Intervenes((long)tile.Elevation + (density == 3 ? 3 : 2), cell, from, to, aEye, bEye))
+            {
+                // Six units of obstruction represent the published 3/2/1-hex cutoffs.
+                state.AdvancedObstruction += density == 1 ? 2 : density == 2 ? 3 : 6;
+                if (state.AdvancedObstruction + 2 * state.WoodsCount >= 6)
+                    return "Intervening advanced vegetation blocks line of sight.";
+                state.AdvancedVegetation = Math.Max(state.AdvancedVegetation, density);
             }
             if (plantedFields && tile.TerrainId == "planted-fields" && Intervenes(solid + 2, cell, from, to, aEye, bEye))
             {
@@ -990,9 +1021,9 @@ namespace AlphaStrike.Battlefield
             if (smoke > 0 && Intervenes((long)tile.Elevation + smoke * 2, cell, from, to, aEye, bEye))
             {
                 state.Smoke += smoke;
-                if (state.WoodsCount + state.Smoke >= 3) return "Intervening woods and smoke block line of sight.";
+                if (2 * (state.WoodsCount + state.Smoke) + state.AdvancedObstruction >= 6) return "Intervening woods and smoke block line of sight.";
             }
-            if (state.Smoke > 0 && state.WoodsCount + state.Smoke >= 3)
+            if (state.Smoke > 0 && 2 * (state.WoodsCount + state.Smoke) + state.AdvancedObstruction >= 6)
                 return "Intervening woods and smoke block line of sight.";
             return null;
         }

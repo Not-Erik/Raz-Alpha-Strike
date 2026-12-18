@@ -95,6 +95,7 @@ namespace AlphaStrike.Battlefield
             if ((uint)method > (uint)AttackMethod.DualFactor) throw new ArgumentOutOfRangeException(nameof(method));
             Method = method;
             roster.Map.OptionalRules = optionalRules;
+            roster.Map.CommandBattle = this;
             AlternateAmmunitionEnabled = alternateAmmunition;
             PilotAbilitiesEnabled = pilotAbilities;
             this.combatDie = combatDie ?? SeededDie(0xCA55A017u);
@@ -109,16 +110,28 @@ namespace AlphaStrike.Battlefield
 
         public bool RollInitiative()
         {
-            if (Phase != TurnPhase.Initiative || SupportSetupTeam.HasValue) return false;
+            if (Phase != TurnPhase.Initiative || SupportSetupTeam.HasValue || PendingCommandChoice.HasValue) return false;
+            RollInitiativeDice();
+            return OfferTacticalGenius(AlliedRoll < EnemyRoll ? Team.Allied : Team.Enemy) || FinishInitiative();
+        }
+
+        private void RollInitiativeDice()
+        {
+            var alliedCommand = CommandInitiative(Team.Allied);
+            var enemyCommand = CommandInitiative(Team.Enemy);
             do
             {
                 int alliedFirst = D6(), alliedSecond = D6(), enemyFirst = D6(), enemySecond = D6();
-                AlliedRoll = alliedFirst + alliedSecond;
-                EnemyRoll = enemyFirst + enemySecond;
+                AlliedRoll = alliedFirst + alliedSecond + alliedCommand.Total;
+                EnemyRoll = enemyFirst + enemySecond + enemyCommand.Total;
                 Log($"Turn {Number} initiative • Allied {AlliedRoll}, Enemy {EnemyRoll}" +
                     (AlliedRoll == EnemyRoll ? " • tie, reroll" : "") +
-                    $"\nAllied {alliedFirst}+{alliedSecond}; Enemy {enemyFirst}+{enemySecond}.");
+                    $"\nAllied {alliedFirst}+{alliedSecond} ({alliedCommand.Detail}); Enemy {enemyFirst}+{enemySecond} ({enemyCommand.Detail}).");
             } while (AlliedRoll == EnemyRoll);
+        }
+
+        private bool FinishInitiative()
+        {
             Winner = AlliedRoll > EnemyRoll ? Team.Allied : Team.Enemy;
             if (Number == 1 && roster.Map.Buildings.Count > 0)
             {
@@ -126,7 +139,10 @@ namespace AlphaStrike.Battlefield
                 FlushStructuralEffects();
                 if (Conclusion != BattleConclusion.Ongoing) return true;
             }
+            StartMoraleTurn();
+            StartTerrainTurn();
             StartEnvironmentTurn();
+            if (Conclusion != BattleConclusion.Ongoing) return true;
             movers.Clear();
             foreach (var unit in roster.Units)
             {
@@ -151,14 +167,23 @@ namespace AlphaStrike.Battlefield
                 ContinueDismount();
                 return true;
             }
+            if (CompleteRetreatIfAtExit(unit)) return true;
+            if (RequiresWithdrawal(unit))
+            {
+                foreach (var mode in new[] { MovementMode.Ground, MovementMode.Sprint, MovementMode.Jump, MovementMode.Swim })
+                    if (roster.BeginMovement(unit, mode) != null) return false;
+                Log($"{BattleDamage.Name(unit)} has no legal retreat route and holds.");
+            }
+            ResolveTerrainHold(unit);
             if (!roster.Hold(unit)) return false;
+            FinishTerrainMovement();
             Log($"{unit.Team} {unit.Definition.DisplayName} held at {unit.Position.ToOffset()}.");
             return true;
         }
 
         public bool CanEmbark(MovementPlan plan, UnitState carrier, TransportBay bay)
         {
-            if (plan == null || !plan.Active || plan.Dismounting || plan.ApproachStaged || plan.ChoosingFacing ||
+            if (plan == null || !plan.Active || plan.Unit.Withdrawing || plan.Dismounting || plan.ApproachStaged || plan.ChoosingFacing ||
                 plan.Unit.HullDown || plan.HullDownAttempts > 0 || plan.Mode is (MovementMode.Sprint or MovementMode.Swim) || plan.CommittedMode == MovementMode.Minimum || plan.AttackIntent != PhysicalAttackIntent.None ||
                 plan.Remaining < TransportRules.BoardingCost || carrier == null || !roster.Owns(carrier) ||
                 carrier.HasActed || !CanMove(plan.Unit)) return false;
@@ -213,8 +238,8 @@ namespace AlphaStrike.Battlefield
 
         internal int DismountAllowance(MovementMode mode) => mode switch
         {
-            MovementMode.Ground => FollowingDismount?.GroundMove / 2 ?? 0,
-            MovementMode.Jump when dismountedFrom == TransportBay.External => FollowingDismount?.JumpMove / 2 ?? 0,
+            MovementMode.Ground => FollowingDismount is { } passenger ? passenger.GroundMove / (passenger.HasCommand(CommandAbility.InfantryDragoons) ? 1 : 2) : 0,
+            MovementMode.Jump when dismountedFrom == TransportBay.External => FollowingDismount is { } passenger ? passenger.JumpMove / (passenger.HasCommand(CommandAbility.InfantryDragoons) ? 1 : 2) : 0,
             _ => 0
         };
 
@@ -244,6 +269,7 @@ namespace AlphaStrike.Battlefield
                 ContinueDismount();
                 return;
             }
+            if (CompleteRetreatIfAtExit(unit)) return;
             if (!unit.IsDestroyed && unit.Passengers.Count > 0)
             {
                 DismountCarrier = unit;
@@ -271,6 +297,7 @@ namespace AlphaStrike.Battlefield
             Team loser = Opposite(Winner.Value);
             if (allied == 0 && enemy == 0)
             {
+                ResolveRapids();
                 ResolveExtremeDepth();
                 Phase = TurnPhase.Combat;
                 ActiveTeam = loser;
@@ -355,7 +382,7 @@ namespace AlphaStrike.Battlefield
             AttackPreview best = AttackPreview.Unavailable("No eligible friendly spotter has line of sight.");
             foreach (var candidate in roster.Units)
             {
-                if (candidate.Team != attacker.Team || candidate == attacker || spotter != null && candidate != spotter) continue;
+                if (candidate.Team != attacker.Team || candidate == attacker || candidate.Routed || spotter != null && candidate != spotter) continue;
                 bool attacking = attacks.Exists(attack => attack.Attacker == candidate) ||
                     results.Exists(result => result.Declaration.Attacker == candidate);
                 bool alreadySpotting = spotted.TryGetValue(candidate, out var spottedTarget);
@@ -620,7 +647,7 @@ namespace AlphaStrike.Battlefield
                         available |= HasSupportAction(unit);
                         continue;
                     }
-                    if (HasSupportAction(unit) || HasLegalCombatAction(unit)) available = true;
+                    if (HasSupportAction(unit) || CanClearWoods(unit) || HasLegalCombatAction(unit)) available = true;
                     else SkipAttack(unit);
                 }
                 if (available || combatWork != null || SupportDefender.HasValue || HasBspAttack(ActiveTeam.Value)) break;
@@ -762,6 +789,7 @@ namespace AlphaStrike.Battlefield
                 case EndStep.CombatEffects:
                     End = EndStep.Heat;
                     EndEnvironmentDamage();
+                    ResolveTerrainEnd();
                     damage.Apply(roster, unit =>
                     {
                         resolvedUnitLoss = true;
@@ -774,14 +802,15 @@ namespace AlphaStrike.Battlefield
                     End = EndStep.Finish;
                     ApplyHeat();
                     ResolveHeat?.Invoke();
+                    ResolveMorale();
                     CheckConclusion(resolvedUnitLoss);
                     resolvedUnitLoss = false;
                     Log("End • heat step complete.");
                     break;
                 default:
                     burningStructures.Clear();
-                    Environment?.AdvanceFire(roster.Map, Number, CombatD6, (message, detail) => Log(message, detail: detail), TickBuildingFire);
-                    if (burningStructures.Count > 0) FlushStructuralEffects();
+                    Environment?.AdvanceFire(roster.Map, Number, CombatD6, (message, detail) => Log(message, detail: detail), TickTerrainFire);
+                    FlushStructuralEffects();
                     if (Conclusion != BattleConclusion.Ongoing) return true;
                     FinishFieldworks();
                     roster.Map.ExpireIllumination(Number);
@@ -842,6 +871,8 @@ namespace AlphaStrike.Battlefield
 
         internal void LogRouteDetails(MovementPlan plan)
         {
+            if (plan.Unit.Withdrawing || plan.Unit.Withdrawn)
+                Log(null, detail: $"Retreat route: {string.Join(" → ", plan.LockedPath.Select(hex => hex.ToOffset()))}, {plan.LockedCost}″ in {plan.Mode}.");
             if (plan.PavedAllowanceUsed)
                 Log($"{BattleDamage.Name(plan.Unit)} uses the paved-route bonus.",
                     detail: $"The entire route stays on pavement or bridge decks. +2 inches of allowance; {plan.LockedCost} inches spent.");
@@ -882,6 +913,8 @@ namespace AlphaStrike.Battlefield
                 int cooling = old;
                 int hot = overheat > 0 && !unit.Airborne && Environment is { Enabled: true, Temperature: BattlefieldTemperature.Hot } ? 1 : 0;
                 int fireHeat = unit.FireExposure ? 1 : 0;
+                int magmaHeat = unit.MagmaExposure || !unit.Airborne && !unit.OnBridgeDeck &&
+                    roster.Map[unit.Position].TerrainId is ("magma-liquid" or "magma-crust") ? 1 : 0;
                 if (fired && old < (int)HeatStage.Shutdown)
                 {
                     var tile = roster.Map[unit.Position];
@@ -889,18 +922,18 @@ namespace AlphaStrike.Battlefield
                     heat = Math.Max(0, old + overheat + engine - cooling);
                 }
                 incomingHeat.TryGetValue(unit, out int appliedHeat);
-                heat += appliedHeat + hot + fireHeat;
+                heat += appliedHeat + hot + fireHeat + magmaHeat;
                 int cold = heat > 0 && !unit.Airborne && Environment is { Enabled: true, Temperature: BattlefieldTemperature.Cold } ? 1 : 0;
                 int beforeCap = heat - cold;
                 heat = Math.Min((int)HeatStage.Shutdown, beforeCap);
                 unit.UpdateReadout(unit.Readout.Armor, unit.Readout.Structure, (HeatStage)heat);
-                if (heat != old || overheat > 0 || engine > 0 || appliedHeat > 0 || fireHeat > 0)
+                if (heat != old || overheat > 0 || engine > 0 || appliedHeat > 0 || fireHeat > 0 || magmaHeat > 0)
                     Log($"{BattleDamage.Name(unit)} heat {old} → {heat} (OV {overheat}, engine {engine}, external {appliedHeat})." +
                         (heat == 4 ? " Shutdown." : old == 4 ? " Restarted." : "") +
                         $"\nCooling {cooling}. External heat is capped at 2 per turn." +
-                        (hot + cold + fireHeat > 0 ? $" Environment heat: hot +{hot}, fire +{fireHeat}, cold −{cold}." : ""),
+                        (hot + cold + fireHeat + magmaHeat > 0 ? $" Environment heat: hot +{hot}, fire +{fireHeat}, magma +{magmaHeat}, cold −{cold}." : ""),
                         detail: $"End heat: start {old}, OV +{overheat}, engine +{engine}, cooling −{cooling}, " +
-                            $"external +{appliedHeat}, hot +{hot}, fire +{fireHeat}, cold −{cold} → {beforeCap} before shutdown cap → {heat}.");
+                            $"external +{appliedHeat}, hot +{hot}, fire +{fireHeat}, magma +{magmaHeat}, cold −{cold} → {beforeCap} before shutdown cap → {heat}.");
             }
         }
 

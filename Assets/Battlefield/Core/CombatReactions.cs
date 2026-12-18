@@ -141,6 +141,7 @@ namespace AlphaStrike.Battlefield
             if (!work.ArtilleryResolved)
             {
                 work.ArtilleryResolved = true;
+                ResolveTerrainClearing(work.Side);
                 ResolveArtillery(work.Side);
                 ResolveBsp(work.Side);
                 if (RequestCriticalReview()) return;
