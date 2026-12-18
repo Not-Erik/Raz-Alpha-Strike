@@ -34,6 +34,7 @@ namespace AlphaStrike.Battlefield
         private sealed class Choice
         {
             internal HudText Label;
+            internal Button Button;
             internal Option[] Options;
             internal string Key;
             internal string Caption;
@@ -63,6 +64,12 @@ namespace AlphaStrike.Battlefield
         private readonly RawImage modelImage;
         private readonly CatalogModelPreview model;
         private RectTransform popup;
+        private readonly Button pickerConfirm;
+        private readonly HudText pickerStatus;
+        private Func<CatalogUnit, string> pickerBlock;
+        private Action<CatalogUnit> pickerSelect;
+        private int? pickerYear;
+        private string pickerFaction;
         private bool showLocked, resetting;
         private float width, height, scaleTouch;
         private float refreshAt = float.PositiveInfinity;
@@ -123,6 +130,13 @@ namespace AlphaStrike.Battlefield
             model = imageRect.gameObject.AddComponent<CatalogModelPreview>();
             model.Initialize(modelImage);
             modelCaption = HudWidgets.Label(detailColumn, "Model caption", "", 14, HudWidgets.Secondary);
+            pickerConfirm = HudWidgets.Button(detailColumn, "Confirm roster selection", "Select", () =>
+            {
+                if (selection.Id != null && pickerBlock?.Invoke(selection) == null) pickerSelect?.Invoke(selection);
+            }, HudWidgets.Amber);
+            pickerStatus = HudWidgets.Label(detailColumn, "Roster selection status", "", 14, HudWidgets.Secondary);
+            pickerConfirm.gameObject.SetActive(false);
+            pickerStatus.gameObject.SetActive(false);
             detailScroll = BrowserList.CreateScroll(detailColumn, "Unit details scroll", out detailContent);
             details = HudWidgets.Label(detailContent, "Unit statistics and history", "", 17);
             details.alignment = TextAlignmentOptions.TopLeft;
@@ -131,6 +145,23 @@ namespace AlphaStrike.Battlefield
             details.rectTransform.sizeDelta = new Vector2(-8, 0);
             root.gameObject.SetActive(false);
             model.Hide();
+        }
+
+        internal void ConfigurePicker(string caption, int? fixedYear, string fixedFaction,
+            Func<CatalogUnit, string> validate, Action<CatalogUnit> choose)
+        {
+            pickerYear = fixedYear;
+            pickerFaction = fixedFaction;
+            pickerBlock = validate;
+            pickerSelect = choose;
+            title.text = caption;
+            pickerConfirm.GetComponentInChildren<HudText>(true).text = caption.StartsWith("Replace") ? "Replace selected" : "Add selected";
+            pickerConfirm.gameObject.SetActive(true);
+            pickerStatus.gameObject.SetActive(true);
+            year.interactable = !fixedYear.HasValue;
+            era.Button.interactable = !fixedYear.HasValue;
+            faction.Button.interactable = !fixedYear.HasValue;
+            Reset();
         }
 
         internal void Open(float viewportWidth, float viewportHeight, float touch)
@@ -192,7 +223,7 @@ namespace AlphaStrike.Battlefield
                 y += scaleTouch + 6;
             }
             filterContent.sizeDelta = new Vector2(0, y);
-            Place(sort.Label.GetComponentInParent<Button>(), 7, 7, center - 14, scaleTouch);
+            Place(sort.Button, 7, 7, center - 14, scaleTouch);
             HudWidgets.Place(status.rectTransform, 9, scaleTouch + 10, center - 18, 24);
             HudWidgets.Place(list.Root, 7, scaleTouch + 38, center - 14, Mathf.Max(25, body - scaleTouch - 45));
             list.Refresh();
@@ -202,6 +233,12 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(modelImage.rectTransform, 10, 40, modelSize, modelSize);
             HudWidgets.Place(modelCaption.rectTransform, modelSize + 20, 43, right - modelSize - 28, 66);
             float detailTop = selection.Id != null ? modelSize + 48 : 43;
+            if (pickerSelect != null)
+            {
+                Place(pickerConfirm, 10, detailTop, right - 20, scaleTouch);
+                HudWidgets.Place(pickerStatus.rectTransform, 10, detailTop + scaleTouch, right - 20, 46);
+                detailTop += scaleTouch + 48;
+            }
             HudWidgets.Place((RectTransform)detailScroll.transform, 10, detailTop, right - 17, Mathf.Max(20, body - detailTop - 8));
             ResizeDetail();
             if (popup != null) ClosePopup();
@@ -221,6 +258,11 @@ namespace AlphaStrike.Battlefield
             foreach (var field in new[] { search, year, size, pv, movement, damage, sua }) field.SetTextWithoutNotify("");
             foreach (var choice in new[] { era, faction, technology, unitClass, movementMode, damageRange, sort })
                 choice.Update(choice.Options[0]);
+            if (pickerYear is int fixedYear)
+            {
+                year.SetTextWithoutNotify(fixedYear.ToString(CultureInfo.InvariantCulture));
+                faction.Update(faction.Options.FirstOrDefault(option => option.Key == pickerFaction));
+            }
             showLocked = false;
             lockedLabel.text = "Show Locked: off";
             lockedLabel.color = HudWidgets.Ink;
@@ -268,6 +310,15 @@ namespace AlphaStrike.Battlefield
                 ResizeDetail();
             }
             RebuildRows(true);
+            UpdatePicker();
+        }
+
+        private void UpdatePicker()
+        {
+            if (pickerSelect == null) return;
+            string error = selection.Id == null ? "Choose a variant." : pickerBlock?.Invoke(selection);
+            pickerConfirm.interactable = error == null;
+            pickerStatus.text = error ?? "";
         }
 
         private bool ReadFilters()
@@ -276,9 +327,10 @@ namespace AlphaStrike.Battlefield
                 ReadNumber(damage.text, out int? minDamage) & ReadRange(size.text, out int? minSize, out int? maxSize) &
                 ReadRange(pv.text, out int? minPv, out int? maxPv);
             query.Search = search.text.Trim();
-            query.Year = historicalYear;
-            query.Era = era.Key;
-            query.FactionId = faction.Key;
+            query.Year = pickerYear ?? historicalYear;
+            query.Era = pickerYear.HasValue ? null : era.Key;
+            query.FactionId = pickerYear.HasValue ? pickerFaction : faction.Key;
+            query.ApplyCutoff = pickerSelect == null || pickerYear.HasValue;
             query.TechnologyBase = technology.Key;
             query.UnitClass = unitClass.Key;
             query.MinimumSize = minSize;
@@ -338,7 +390,7 @@ namespace AlphaStrike.Battlefield
                 return ($"{marker}  {group.First.GroupName ?? group.First.Chassis}   ·   {group.Variants.Count}",
                     HudWidgets.Ink, false);
             }
-            bool permitted = catalog.GetEligibility(row.Unit.Id).CanDeploy;
+            bool permitted = catalog.GetEligibility(row.Unit.Id, query.ApplyCutoff).CanDeploy;
             string designation = string.IsNullOrWhiteSpace(row.Unit.Variant) ? row.Unit.Chassis : row.Unit.Variant;
             bool selected = selection.Id == row.Unit.Id;
             return ($"    {designation}   ·   PV {row.Unit.Pv?.ToString() ?? "—"}{(permitted ? "" : "   ·   Locked")}",
@@ -364,6 +416,7 @@ namespace AlphaStrike.Battlefield
             UpdateDetails(true);
             Layout(width, height, scaleTouch);
             list.Refresh();
+            UpdatePicker();
             SelectionChanged?.Invoke(selection);
         }
 
@@ -415,28 +468,8 @@ namespace AlphaStrike.Battlefield
             return field;
         }
 
-        private TMP_InputField Input(RectTransform parent, string name, string hint)
-        {
-            var rect = HudWidgets.Rect(parent, name);
-            var input = rect.gameObject.AddComponent<TMP_InputField>();
-            input.targetGraphic = HudWidgets.Surface(rect, HudWidgets.Background);
-            var viewport = HudWidgets.Rect(rect, "Input viewport");
-            HudWidgets.Fill(viewport, 8);
-            viewport.gameObject.AddComponent<RectMask2D>();
-            var value = HudWidgets.Label(viewport, "Value", "", 16);
-            value.richText = false;
-            HudWidgets.Fill(value.rectTransform);
-            var placeholder = HudWidgets.Label(viewport, "Placeholder", hint, 15, HudWidgets.Secondary);
-            HudWidgets.Fill(placeholder.rectTransform);
-            input.textViewport = viewport;
-            input.textComponent = value;
-            input.placeholder = placeholder;
-            input.richText = false;
-            input.lineType = TMP_InputField.LineType.SingleLine;
-            input.characterLimit = 96;
-            input.onValueChanged.AddListener(_ => Schedule());
-            return input;
-        }
+        private TMP_InputField Input(RectTransform parent, string name, string hint) =>
+            HudWidgets.Input(parent, name, hint, _ => Schedule());
 
         private Choice AddChoice(string caption, IEnumerable<Option> options, bool any = true, RectTransform parent = null)
         {
@@ -446,7 +479,8 @@ namespace AlphaStrike.Battlefield
             if (options != null) values.AddRange(options);
             choice.Options = values.ToArray();
             var button = HudWidgets.Button(parent ?? filterContent, caption + " filter", "", () => ShowChoices(choice));
-            choice.Label = button.GetComponentInChildren<HudText>();
+            choice.Button = button;
+            choice.Label = button.GetComponentInChildren<HudText>(true);
             choice.Label.richText = false;
             choice.Label.textWrappingMode = TextWrappingModes.NoWrap;
             choice.Label.overflowMode = TextOverflowModes.Ellipsis;
@@ -458,43 +492,13 @@ namespace AlphaStrike.Battlefield
         private void ShowChoices(Choice choice)
         {
             ClosePopup();
-            popup = Panel(root, "Choice overlay", new Color(0, 0, 0, .57f));
-            HudWidgets.Fill(popup);
-            var outside = popup.gameObject.AddComponent<Button>();
-            outside.targetGraphic = popup.GetComponent<Image>();
-            outside.transition = Selectable.Transition.None;
-            outside.onClick.AddListener(ClosePopup);
-            var panel = Panel(popup, "Choose " + choice.Caption, HudWidgets.Graphite);
-            float w = Mathf.Min(475, width - 40), h = Mathf.Min(460, height - 42);
-            HudWidgets.Place(panel, (width - w) / 2, (height - h) / 2, w, h);
-            var heading = HudWidgets.Label(panel, "Choice title", choice.Caption, 21);
-            HudWidgets.Place(heading.rectTransform, 9, 0, w - 18, 40);
-            List<Option> items = new(choice.Options);
-            var picker = new BrowserList(panel, "Available options",
-                i => (items[i].Label, items[i].Key == choice.Key ? HudWidgets.Amber : HudWidgets.Ink, items[i].Key == choice.Key),
-                i =>
+            popup = HudChoicePopup.Open(root, width, height, scaleTouch, choice.Caption,
+                choice.Options.Select(option => (option.Key, option.Label)), choice.Key, (key, label) =>
                 {
-                    choice.Update(items[i]);
+                    choice.Update(new Option(key, label));
                     ClosePopup();
                     Refresh();
-                });
-            float top = 42;
-            if (choice.Options.Length > 15)
-            {
-                var find = Input(panel, "Filter options", "Find " + choice.Caption.ToLowerInvariant());
-                find.onValueChanged.RemoveAllListeners();
-                HudWidgets.Place((RectTransform)find.transform, 7, top, w - 14, scaleTouch);
-                top += scaleTouch + 6;
-                find.onValueChanged.AddListener(value =>
-                {
-                    items.Clear();
-                    foreach (var option in choice.Options)
-                        if (option.Label.IndexOf(value.Trim(), StringComparison.OrdinalIgnoreCase) >= 0) items.Add(option);
-                    picker.SetCount(items.Count, true);
-                });
-            }
-            HudWidgets.Place(picker.Root, 7, top, w - 14, h - top - 7);
-            picker.SetCount(items.Count, true);
+                }, ClosePopup);
         }
 
         private void ClosePopup()

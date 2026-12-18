@@ -165,6 +165,9 @@ namespace AlphaStrike.Battlefield
 
         public string NativeFactionName(int id) => nativeFactions.GetValueOrDefault(id);
 
+        internal bool HasNativeFaction(string key) => key != null && key.StartsWith("mul:", StringComparison.Ordinal) &&
+            int.TryParse(key.AsSpan(4), out int id) && nativeFactions.ContainsKey(id);
+
         public IEnumerable<string> RecordedEras(string id, string factionId = null)
         {
             foreach (var period in calendar)

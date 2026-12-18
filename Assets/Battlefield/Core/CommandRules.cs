@@ -23,21 +23,29 @@ namespace AlphaStrike.Battlefield
 
         private readonly ForceCommand[] commands = new ForceCommand[2];
 
+        public static int CommandSlots(int totalSkill, int unitCount, CommandAbility? specialization = null)
+        {
+            if (unitCount <= 0) return 0;
+            int average = (int)Math.Round((double)totalSkill / unitCount, MidpointRounding.AwayFromZero);
+            return average <= 1 ? 3 : average <= 3 ? 2 : average == 4 ||
+                specialization is CommandAbility.CombinedArms or CommandAbility.SmallUnitActions ? 1 : 0;
+        }
+
+        public static int OfficerSlots(int unitCount) => unitCount <= 0 ? 0 : (unitCount - 1) / 6 + 1;
+
         public bool ConfigureCommand(Team team, UnitState commander, IReadOnlyList<UnitState> deputies,
             IReadOnlyList<CommandAbility> abilities, bool preferredRegion = false)
         {
-            if (Number != 1 || Phase != TurnPhase.Initiative ||
+            if ((uint)team > 1 || Number != 1 || Phase != TurnPhase.Initiative ||
                 commander == null || commander.Team != team || commander.Definition.Profile == null || !roster.Owns(commander) || commander.IsDestroyed ||
                 abilities == null || abilities.Count > 0 && !roster.Map.HasRule(OptionalBattleRules.SpecialCommand)) return false;
             var force = roster.AllUnits.Where(unit => unit.Team == team && unit.Definition.Profile != null).ToArray();
-            int average = (int)Math.Round(force.Average(unit => unit.Definition.Profile.Skill), MidpointRounding.AwayFromZero);
-            int limit = average <= 1 ? 3 : average <= 3 ? 2 : average == 4 ? 1 : 0;
-            if (limit == 0 && abilities.Count == 1 &&
-                abilities[0] is CommandAbility.CombinedArms or CommandAbility.SmallUnitActions) limit = 1;
+            int limit = CommandSlots(force.Sum(unit => unit.Definition.Profile.Skill), force.Length,
+                abilities.Count == 1 ? abilities[0] : null);
             if (abilities.Count > limit || abilities.Distinct().Count() != abilities.Count ||
                 abilities.Any(ability => !Enum.IsDefined(typeof(CommandAbility), ability))) return false;
             var officers = (deputies ?? Array.Empty<UnitState>()).Prepend(commander).ToArray();
-            if (officers.Length > (force.Length + 5) / 6 || officers.Distinct().Count() != officers.Length ||
+            if (officers.Length > OfficerSlots(force.Length) || officers.Distinct().Count() != officers.Length ||
                 officers.Any(officer => !force.Contains(officer) || officer.IsDestroyed)) return false;
             commands[(int)team] = new ForceCommand
             {

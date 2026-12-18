@@ -291,3 +291,7 @@ Added schema v3 validation of the complete MekBay snapshot, queryable MUL era/fa
 ## 2026-12-18 - Phase 3C unit browser
 
 Added an in-game browser for the private MekBay catalog. Chassis groups, recycled rows, sortable search results and combined catalog/historical filters support all imported variants. Locked entries are hidden by default and explain their restrictions when inspected. Complete printed cards and native era evidence share the existing Graphite & Amber and Roboto UI, with local model or 3D placeholder previews. No army construction changes.
+
+## 2026-12-18 - Phase 3D army builder
+
+Added transient Allied and Enemy rosters using the existing browser. Historical and sandbox checks, official Skill-adjusted Combat PV, separate pilot/command/BSP budgets, optional roster organization and pre-initiative support reservation all feed the existing battle setup. Added roster editing, deployment and rule-boundary tests. Pilot identity editing and roster persistence remain deferred.

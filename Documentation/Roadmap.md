@@ -75,4 +75,8 @@ The [catalog query and validation workflow](Unit_Database.md) uses native MUL er
 
 ## Phase 3C unit browser
 
-The [Unit Browser](Unit_Database.md#phase-3c-browser) provides chassis groups, complete card inspection, historical evidence and model previews using the local catalog. The selection event returns stable UUIDs. Army construction is deferred to Phase 3D.
+The [Unit Browser](Unit_Database.md#phase-3c-browser) provides chassis groups, complete card inspection, historical evidence and model previews using the local catalog. The selection event returns stable UUIDs. Army construction is available in Phase 3D.
+
+## Phase 3D army builder
+
+The [Army Builder](Army_Builder.md) creates two validated forces and starts a battle with their selected skills, command assignments and separately budgeted support. Pilot identity, training progression and roster persistence remain later milestones.

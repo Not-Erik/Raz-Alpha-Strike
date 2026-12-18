@@ -120,6 +120,7 @@ namespace AlphaStrike.Battlefield
         private readonly List<SupportMinefield> supportMinefields = new();
         private readonly List<(Team Side, SupportPreview Shot)> supportOrders = new();
         private (Team Side, SupportPreview Shot)? supportReaction;
+        private bool supportPreallocated;
 
         public bool BattlefieldSupportEnabled { get; private set; }
         public Team? SupportSetupTeam => !BattlefieldSupportEnabled ? null : !supportSetupDone[0] ? Team.Allied :
@@ -141,6 +142,41 @@ namespace AlphaStrike.Battlefield
             supportUnallocated[1] = enabled ? enemy * 2 : 0;
             supportSetupDone[0] = supportUnallocated[0] == 0;
             supportSetupDone[1] = supportUnallocated[1] == 0;
+        }
+
+        // Accept both rosters before support setup so one invalid plan cannot partially spend BSP.
+        public bool TryPreallocateSupport(IReadOnlyList<int> allied, IReadOnlyList<int> enemy)
+        {
+            if (supportPreallocated || Number != 1 || Phase != TurnPhase.Initiative ||
+                !Fits(Team.Allied, allied) || !Fits(Team.Enemy, enemy)) return false;
+            Reserve(Team.Allied, allied);
+            Reserve(Team.Enemy, enemy);
+            supportPreallocated = true;
+            return true;
+
+            bool Fits(Team side, IReadOnlyList<int> plan)
+            {
+                if (plan == null || plan.Count != SupportRules.Count) return false;
+                long price = 0;
+                for (int i = 0; i < plan.Count; i++)
+                {
+                    var profile = SupportRules.Profile((BattlefieldSupport)i);
+                    if (plan[i] < 0 || plan[i] > 0 && (supportSetupDone[(int)side] ||
+                        supportInventory[(int)side, i] != 0 || profile.Target == SupportTarget.Minefield &&
+                        !roster.Map.HasRule(OptionalBattleRules.Minefields))) return false;
+                    price += (long)plan[i] * profile.HalfPoints;
+                }
+                return price <= supportUnallocated[(int)side];
+            }
+
+            void Reserve(Team side, IReadOnlyList<int> plan)
+            {
+                for (int i = 0; i < plan.Count; i++)
+                {
+                    supportInventory[(int)side, i] += plan[i];
+                    supportUnallocated[(int)side] -= plan[i] * SupportRules.Profile((BattlefieldSupport)i).HalfPoints;
+                }
+            }
         }
 
         public decimal RemainingSupportPoints(Team side) => (uint)side < 2 ? supportUnallocated[(int)side] / 2m : 0;

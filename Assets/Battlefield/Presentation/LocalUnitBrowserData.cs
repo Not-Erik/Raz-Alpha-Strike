@@ -104,8 +104,10 @@ namespace AlphaStrike.Battlefield
             var variant = variants[id];
             var card = variant.card;
             var text = new StringBuilder(640);
-            var eligibility = GetEligibility(id);
-            if (eligibility.CanDeploy) text.AppendLine("<color=#D4A34F>Eligible for the default battle policy</color>");
+            var eligibility = GetEligibility(id, context.ApplyCutoff);
+            if (eligibility.CanDeploy) text.AppendLine(context.ApplyCutoff
+                ? "<color=#D4A34F>Eligible for the default battle policy</color>"
+                : "<color=#D4A34F>Eligible for unrestricted selection</color>");
             else
             {
                 text.AppendLine("<color=#CF6464>Locked</color>");

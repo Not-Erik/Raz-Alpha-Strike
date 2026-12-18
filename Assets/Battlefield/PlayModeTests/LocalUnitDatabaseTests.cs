@@ -238,8 +238,89 @@ namespace AlphaStrike.Battlefield
                 Assert.That(browser.Selection.Id, Is.Null);
                 browser.Close();
                 Assert.That(browser.IsOpen, Is.False);
+                browser.ConfigurePicker("Add unit", 3061, "mul:5", _ => null, _ => { });
+                browser.Open(1280, 720, 42);
+                Assert.That(GameObject.Find("Historical year").GetComponent<TMPro.TMP_InputField>().interactable, Is.False);
+                browser.Close();
             }
             finally { UnityEngine.Object.Destroy(screen); }
+        }
+
+        [Test]
+        public void ArmyDraftPreservesSkillAndTrainingWhileRecheckingHistoryAndCompatibility()
+        {
+            const string card = "{\"id\":\"early\",\"chassisId\":\"chassis\",\"unitClass\":\"BattleMech\",\"introductionYear\":3058," +
+                "\"metadata\":{\"chassis\":\"Synthetic\",\"model\":\"SYN-A\"}," +
+                "\"card\":{\"TP\":\"BM\",\"PV\":35,\"SZ\":2,\"Arm\":4,\"Str\":2,\"TMM\":1,\"OV\":1," +
+                "\"dmg\":{\"dmgS\":\"3\",\"dmgM\":\"2\",\"dmgL\":\"0\"}}," +
+                "\"movement\":[{\"mode\":\"\",\"inches\":8,\"primary\":true}],\"simulationAbilities\":[]}";
+            const string history = ",\"nativeAvailability\":{\"factions\":[{\"id\":5,\"name\":\"A\"},{\"id\":30,\"name\":\"B\"}]}," +
+                "\"availability\":[{\"variantId\":\"early\",\"nativeKnown\":true,\"eraRows\":[{\"era\":\"CLAN\",\"factionIds\":[5]}]}]";
+            var later = card.Replace("\"early\"", "\"later\"").Replace("3058", "3062").Replace("35", "40");
+            var incompatible = card.Replace("\"early\"", "\"blocked\"")
+                .Replace("\"simulationAbilities\":[]", "\"simulationAbilities\":[],\"unsupportedAbilities\":[\"TEST\"]");
+            var database = Read("[" + card + "," + later + "," + incompatible + "]", extra: history);
+            var draft = new ArmyDraft(database);
+            var rules = new ArmySetupRules(true, true, true, true);
+            Assert.That(draft.TryAdd("early", out _), Does.Contain("faction"));
+            draft.FactionId = "mul:5";
+            Assert.That(draft.TryAdd("early", out var first), Is.Null);
+            draft.FactionId = "mul:30";
+            Assert.That(draft.SelectionBlock("early"), Does.Contain("UnlistedInEra"));
+            Assert.That(draft.TryDuplicate(first, out _), Is.Not.Null);
+            draft.FactionId = "mul:5";
+            draft.Year = 3057;
+            Assert.That(draft.SelectionBlock("early"), Does.Contain("BeforeIntroduction"));
+            draft.Year = 3061;
+            Assert.That(first.Pv, Is.EqualTo(35));
+            Assert.That(draft.TrySetSkill(first, 3), Is.Null);
+            Assert.That(first.Pv, Is.EqualTo(42));
+            Assert.That(draft.ToggleSpa(first, "Sniper"), Is.Null);
+            Assert.That(first.Definition.Profile.PilotTraining.Cost, Is.EqualTo(3));
+            Assert.That(first.Pv, Is.EqualTo(42));
+            Assert.That(draft.TrySetSkill(first, 4), Does.Contain("Skill 4"));
+            Assert.That(draft.TryDuplicate(first, out var duplicate), Is.Null);
+            Assert.That(duplicate, Is.Not.SameAs(first));
+            Assert.That(draft.TryReplace(duplicate, "later"), Is.Not.Null);
+            draft.Historical = false;
+            Assert.That(draft.TryReplace(duplicate, "later"), Is.Null);
+            Assert.That(duplicate.Skill, Is.EqualTo(3));
+            Assert.That(duplicate.Definition.Profile.PilotTraining.Cost, Is.EqualTo(3));
+            Assert.That(duplicate.Definition.Profile.Pv, Is.EqualTo(40));
+            Assert.That(duplicate.Pv, Is.EqualTo(48));
+            Assert.That(draft.TryReplace(duplicate, "blocked"), Is.Not.Null);
+            Assert.That(draft.TryAdd("blocked", out _), Is.Not.Null);
+            Assert.That(duplicate.Definition.Id, Is.EqualTo("later"));
+            draft.CycleOfficer(first);
+            draft.ToggleCommand(CommandAbility.SmallUnitActions);
+            draft.SupportBudget = 5;
+            Assert.That(draft.ChangeSupport(BattlefieldSupport.LightMines, true, rules), Is.True);
+            Assert.That(draft.SpentBsp, Is.EqualTo(.5m));
+            draft.Budget = 89;
+            Assert.That(draft.TotalPv, Is.EqualTo(90));
+            Assert.That(draft.Blocks(rules), Has.Some.Contains("Over the PV limit by 1"));
+            draft.Budget = 90;
+            Assert.That(draft.Blocks(rules), Is.Empty);
+            var frozen = draft.Snapshot();
+            Assert.That(frozen.Commander, Is.EqualTo(0));
+            draft.Remove(first);
+            Assert.That(draft.Blocks(rules), Has.Some.Contains("force commander"));
+            Assert.That(frozen.Units.Count, Is.EqualTo(2));
+            Assert.That(frozen.Units[0].Id, Is.EqualTo("early"));
+        }
+
+        [Test]
+        public void ArmyDeploymentUsesDistinctHomeZonesUpToCapacity()
+        {
+            var map = BattlefieldMap.Create(MapSize.Large, _ => new Tile("clear", 0));
+            var cells = new System.Collections.Generic.HashSet<Hex>();
+            foreach (Team side in new[] { Team.Allied, Team.Enemy })
+                for (int slot = 0; slot < ArmyDraft.MaxUnits; slot++)
+                {
+                    var hex = ArmyBattleSetup.DeploymentHex(map, side, slot, ArmyDraft.MaxUnits);
+                    Assert.That(map.Contains(hex), Is.True);
+                    Assert.That(cells.Add(hex), Is.True);
+                }
         }
 
         [Test]

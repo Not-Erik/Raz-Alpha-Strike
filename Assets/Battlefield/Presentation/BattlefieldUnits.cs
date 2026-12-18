@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted, ConstructedArmy }
 
     internal sealed class BattlefieldUnits
     {
@@ -56,7 +56,7 @@ namespace AlphaStrike.Battlefield
         internal void Reset(Transform parent, BattlefieldMap map, float elevationStep, int benchmarkCount, int pickingLayer, int elevationTestStart,
             AttackMethod method = AttackMethod.Standard, BattlefieldFixture fixture = BattlefieldFixture.Regular,
             bool alternateAmmunition = true, bool pilotAbilities = true, bool battlefieldSupport = true, int bspBudget = 0, OptionalBattleRules optionalRules = OptionalBattleRules.All,
-            IReadOnlyList<UnitDefinition> catalogLineup = null)
+            IReadOnlyList<UnitDefinition> catalogLineup = null, ArmyBattleSetup army = null)
         {
             if (root != null)
             {
@@ -70,10 +70,20 @@ namespace AlphaStrike.Battlefield
             int bsp = fixture is BattlefieldFixture.BattlefieldSupport or BattlefieldFixture.UiReview ? bspBudget : 0;
             Turn = new BattleTurn(roster, 1u, sprintingEnabled: true, method: method,
                 alternateAmmunition: alternateAmmunition, pilotAbilities: pilotAbilities,
-                battlefieldSupport: battlefieldSupport, alliedBsp: bsp, enemyBsp: bsp, optionalRules: optionalRules);
+                battlefieldSupport: battlefieldSupport, alliedBsp: army?.Force(Team.Allied).SupportBudget ?? bsp,
+                enemyBsp: army?.Force(Team.Enemy).SupportBudget ?? bsp, optionalRules: optionalRules);
             visuals.Clear();
             selected = null;
             Turn.SetHomeEdges(HomeEdge.LowRow, HomeEdge.HighRow);
+
+            if (army != null)
+            {
+                DeployArmy(army, Team.Allied, map, elevationStep);
+                DeployArmy(army, Team.Enemy, map, elevationStep);
+                if (!Turn.TryPreallocateSupport(army.Force(Team.Allied).Support, army.Force(Team.Enemy).Support))
+                    throw new System.InvalidOperationException("The battle rejected the reserved support plan.");
+                return;
+            }
 
             if (catalogLineup != null)
             {
@@ -436,7 +446,25 @@ namespace AlphaStrike.Battlefield
             particles.Emit(count);
         }
 
-        private void Place(int column, int row, int index, BattlefieldMap map, float elevationStep, HexDirection? facing = null,
+        private void DeployArmy(ArmyBattleSetup army, Team side, BattlefieldMap map, float step)
+        {
+            var force = army.Force(side);
+            var placed = new UnitState[force.Units.Count];
+            for (int slot = 0; slot < force.Units.Count; slot++)
+            {
+                var (column, row) = ArmyBattleSetup.DeploymentHex(map, side, slot, force.Units.Count).ToOffset();
+                placed[slot] = Place(column, row, 1000 + slot * 2 + (int)side, map, step,
+                    side == Team.Allied ? HexDirection.North : HexDirection.South, force.Units[slot]);
+            }
+
+            if (force.Commander < 0) return;
+            var deputies = new UnitState[force.Deputies.Count];
+            for (int i = 0; i < deputies.Length; i++) deputies[i] = placed[force.Deputies[i]];
+            if (!Turn.ConfigureCommand(side, placed[force.Commander], deputies, force.Commands))
+                throw new System.InvalidOperationException("The battle rejected the force command assignment.");
+        }
+
+        private UnitState Place(int column, int row, int index, BattlefieldMap map, float elevationStep, HexDirection? facing = null,
             UnitDefinition definition = null, int? altitude = null, HeatStage heat = HeatStage.Cool, string pilotName = null, (int Armor, int Structure)? initialReadout = null)
         {
             definition ??= atlas;
@@ -461,6 +489,7 @@ namespace AlphaStrike.Battlefield
             piece.Initialize(state, definition == atlas ? atlasMeshes : null, baseMesh, team == Team.Allied ? allied : enemy, body, front, selection, proxyBox: proxyBox);
             if (definition.Profile.IsVtol) piece.SetFlightHeight((altitude ?? GroundMovement.Level(map[hex], definition.Profile)) * elevationStep);
             visuals.Add(piece);
+            return state;
         }
 
         internal void ShowVtolCrash(UnitState state, BattlefieldMap map, PlaybackSpeed speed, bool duringMovement)

@@ -187,7 +187,7 @@ namespace AlphaStrike.Battlefield
                 System.Globalization.CultureInfo.InvariantCulture, out _);
 
         public bool TryCreateDefinition(string id, int skill, out UnitDefinition definition, out string reason,
-            string network = null, bool applyCutoff = true)
+            string network = null, bool applyCutoff = true, AbilityTag[] spa = null)
         {
             definition = null;
             if (skill < 0 || skill > 7) throw new ArgumentOutOfRangeException(nameof(skill));
@@ -199,7 +199,7 @@ namespace AlphaStrike.Battlefield
                 var template = generic.Profile;
                 var profile = new UnitProfile(template.Variant, template.Kind, true, template.Pv, skill,
                     template.Size, template.Tmm, template.ShortDamage, template.MediumDamage, template.LongDamage,
-                    template.Overheat, template.Armor, template.Structure, CopyAbilities(template.Sua), motive: template.Motive);
+                    template.Overheat, template.Armor, template.Structure, CopyAbilities(template.Sua), spa, template.Motive);
                 definition = new UnitDefinition(id, generic.DisplayName, generic.GroundMove, profile);
                 reason = null;
                 return true;
@@ -213,7 +213,7 @@ namespace AlphaStrike.Battlefield
                 new AbilityTag(code, $"MekBay card. See the SUA reference for {code}."));
             var profileKind = kind == UnitKind.Vtol && card.TP == "SV" ? UnitKind.SupportVehicle : kind;
             var unit = new UnitProfile(variant.metadata.model, profileKind, false, card.PV.Value, skill, card.SZ.Value, card.TMM.Value,
-                card.dmg.dmgS, card.dmg.dmgM, card.dmg.dmgL, card.OV.Value, card.Arm.Value, card.Str.Value, abilities, motive: motive);
+                card.dmg.dmgS, card.dmg.dmgM, card.dmg.dmgL, card.OV.Value, card.Arm.Value, card.Str.Value, abilities, spa, motive);
             var displayName = string.IsNullOrEmpty(variant.metadata.model)
                 ? variant.metadata.chassis : $"{variant.metadata.chassis} {variant.metadata.model}";
             definition = new UnitDefinition(id, displayName, ground, unit, jumpMove: jump, network: network, swimMove: swim);

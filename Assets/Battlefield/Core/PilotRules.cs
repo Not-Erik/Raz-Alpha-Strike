@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace AlphaStrike.Battlefield
@@ -96,17 +96,21 @@ namespace AlphaStrike.Battlefield
             return 0;
         }
 
+        public static IEnumerable<string> SupportedAbilities => Rules.Keys;
+
         public static AbilityTag Tag(string name) => FindRule(name, out var rule)
             ? new AbilityTag(name, $"{rule.Cost} {(rule.Cost == 1 ? "point" : "points")}. {rule.Description}")
             : throw new ArgumentException("Unknown supported SPA.", nameof(name));
 
+        public static (int Abilities, int Points) TrainingLimits(int skill) => skill switch
+        {
+            4 => (1, 2), 2 or 3 => (2, 4), 0 or 1 => (3, 6), _ => (0, 0)
+        };
+
         internal static PilotTraining Evaluate(UnitProfile profile)
         {
             if (profile.Spa.Count == 0) return default;
-            var (maximum, budget) = profile.Skill switch
-            {
-                4 => (1, 2), 2 or 3 => (2, 4), 0 or 1 => (3, 6), _ => (0, 0)
-            };
+            var (maximum, budget) = TrainingLimits(profile.Skill);
             int cost = 0;
             var active = PilotAbility.None;
             foreach (var tag in profile.Spa)

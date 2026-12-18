@@ -155,3 +155,7 @@ Reimport schema v3 and review the historical evidence and simulation lock counts
 ## Phase 3C browser checks
 
 Open the Unit Browser from the desktop build. Search for Atlas or a designation, expand the chassis, then select a variant. Combine a native era and faction with PV, movement and SUA filters. Toggle Show Locked to review the reason on a locked card, sort by PV and reset. Scroll an expanded set of variants to verify row reuse. Confirm the details retain 0* damage, metadata and a preview model. Press Escape or Back to return to the menu, then resume the battlefield. Launch without the catalog to check the empty state.
+
+## Phase 3D army builder checks
+
+Open Menu > Army Builder with the private catalog. Pick historical factions and use the browser to build both sides. Add, duplicate and replace an entry, then remove it. Change Skill and confirm the adjusted PV and remaining allowance. Assign a compatible SPA, commander and SCA, then reserve BSP separately. Try an over-budget force and switch the year to invalidate a historical selection. In sandbox, add an otherwise compatible post-cutoff unit and verify that an implementation-locked unit still cannot be added. Launch and verify the roster, support setup and normally seeded first turn. See [Army Builder](Army_Builder.md).

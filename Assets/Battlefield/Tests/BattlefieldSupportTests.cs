@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 
@@ -9,6 +9,29 @@ namespace AlphaStrike.Battlefield
         private static readonly Hex Origin = Hex.FromOffset(6, 8);
         private static readonly Hex EnemyPosition = Origin.Neighbor(HexDirection.North);
         private static readonly Hex Aim = Hex.FromOffset(11, 10);
+
+        [Test]
+        public void ForceBuilderSupportReservationsAreAtomicAndUseSeparateSideBudgets()
+        {
+            var (_, turn, _, _) = Setup();
+            var allied = new int[SupportRules.Count];
+            var enemy = new int[SupportRules.Count];
+            allied[(int)BattlefieldSupport.LightMines] = 1;
+            enemy[(int)BattlefieldSupport.LongTom] = 4;
+            Assert.That(turn.TryPreallocateSupport(allied, enemy), Is.False);
+            Assert.That(turn.RemainingSupportPoints(Team.Allied), Is.EqualTo(12m));
+            Assert.That(turn.SupportCount(Team.Allied, BattlefieldSupport.LightMines), Is.Zero);
+            enemy[(int)BattlefieldSupport.LongTom] = 1;
+            Assert.That(turn.TryPreallocateSupport(allied, enemy), Is.True);
+            Assert.That(turn.TryPreallocateSupport(allied, enemy), Is.False);
+            Assert.That(turn.RemainingSupportPoints(Team.Allied), Is.EqualTo(11.5m));
+            Assert.That(turn.RemainingSupportPoints(Team.Enemy), Is.EqualTo(7m));
+            Assert.That(turn.SupportCount(Team.Enemy, BattlefieldSupport.LongTom), Is.EqualTo(1));
+            Assert.That(turn.CompleteSupportSetup(Team.Allied), Is.False);
+            Assert.That(turn.PlaceSupportMinefield(Team.Allied, BattlefieldSupport.LightMines, Aim), Is.True);
+            Assert.That(turn.CompleteSupportSetup(Team.Allied), Is.True);
+            Assert.That(turn.CompleteSupportSetup(Team.Enemy), Is.True);
+        }
 
         [Test]
         public void ScenarioBudgetAndMinePlacementAreLockedBeforeInitiative()

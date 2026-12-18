@@ -100,6 +100,7 @@ namespace AlphaStrike.Battlefield
                 piece => SelectUnit(piece, Time.unscaledTime), FocusUnit,
                 level => ShowMap(currentSize, 0, level), AdvanceTurnControl, skip => CombatShortcut(skip), CancelTarget,
                 ChangeOverheat, CycleWeaponMode, () => CycleDesignation(true), () => CycleDesignation(false), TogglePilotChoice);
+            hud.ConfigureArmyBuilder(CurrentArmyRules, StartArmyBattle);
             ConfigureSupport();
             hud.ConfigureReactions(RespondToReaction, () => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.Reactions));
             hud.ConfigureSplitFire(FocusSplitTarget, EditSplitPoints, RemoveSplitTarget,
@@ -198,7 +199,8 @@ namespace AlphaStrike.Battlefield
             {
                 BattlefieldFixture.Regular => BattlefieldMap.CreateFixture(size, normal),
                 BattlefieldFixture.Compliance => CreateComplianceMap(size, normal),
-                BattlefieldFixture.Reactions or BattlefieldFixture.CatalogHistorical or BattlefieldFixture.CatalogUnrestricted =>
+                BattlefieldFixture.Reactions or BattlefieldFixture.CatalogHistorical or BattlefieldFixture.CatalogUnrestricted
+                    or BattlefieldFixture.ConstructedArmy =>
                     BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.RulesFollowup => BattlefieldMap.Create(size, hex =>
                 {
@@ -223,10 +225,13 @@ namespace AlphaStrike.Battlefield
                 BattlefieldFixture.UrbanOverpass => UrbanFixture(false, overpass: true),
                 _ => BattlefieldMap.CreateGroundFixture(normal)
             };
+            var army = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle : null;
+            var settings = army != null ? constructedRules : (nextAttackMethod, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, nextOptionalRules);
             units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart,
-                scenario == BattlefieldFixture.SplitFire ? AttackMethod.MultipleAttackRolls : nextAttackMethod, scenario, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, bspBudgets[bspTier], nextOptionalRules,
+                scenario == BattlefieldFixture.SplitFire ? AttackMethod.MultipleAttackRolls : settings.Item1,
+                scenario, settings.Item2, settings.Item3, settings.Item4, bspBudgets[bspTier], settings.Item5,
                 scenario == BattlefieldFixture.CatalogHistorical ? historicalLineup :
-                scenario == BattlefieldFixture.CatalogUnrestricted ? unrestrictedLineup : null);
+                scenario == BattlefieldFixture.CatalogUnrestricted ? unrestrictedLineup : null, army);
             selected = null;
             selectedRenderer = null;
             hud.Inspect(null, null);
@@ -315,11 +320,13 @@ namespace AlphaStrike.Battlefield
         {
             animation.Tick(Time.unscaledDeltaTime);
             hud.UpdateLayout();
-            if (hud.HasOpenUnitBrowser)
+            if (hud.HasOpenUnitBrowser || hud.HasOpenArmyBuilder)
             {
                 rightCaptured = false;
                 if (facingPointer != null) AbortFacingGesture();
-                hud.UpdateUnitBrowser(Keyboard.current?.escapeKey.wasPressedThisFrame == true);
+                bool back = Keyboard.current?.escapeKey.wasPressedThisFrame == true;
+                if (hud.HasOpenArmyBuilder) hud.UpdateArmyBuilder(back);
+                else hud.UpdateUnitBrowser(back);
                 return;
             }
             hud.RefreshActions();

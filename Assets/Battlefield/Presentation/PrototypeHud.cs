@@ -242,6 +242,7 @@ namespace AlphaStrike.Battlefield
             LayoutShot();
             if (open != Drawer.None) DrawDrawer(keepLogScroll: true);
             if (HasOpenUnitBrowser) unitBrowser.Layout(width, height, touch);
+            if (HasOpenArmyBuilder) armyBuilder.Layout(width, height, touch);
         }
 
         internal bool HasOpenDrawer => open != Drawer.None;
@@ -272,7 +273,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool Contains(Vector2 position)
         {
-            if (HasOpenUnitBrowser) return true;
+            if (HasOpenUnitBrowser || HasOpenArmyBuilder) return true;
             foreach (var rect in blocking)
                 if (rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(rect, position))
                     return true;
@@ -1057,6 +1058,8 @@ namespace AlphaStrike.Battlefield
                     break;
                 case Drawer.Menu:
                     AddButton("Unit Browser", "Unit Browser", OpenUnitBrowser);
+                    drawerCursor += touch + 4;
+                    AddButton("Army Builder", "Army Builder", OpenArmyBuilder);
                     drawerCursor += touch + 4;
                     AddButton("Objectives", "Objectives", () => SetDrawer(Drawer.Objectives));
                     drawerCursor += touch + 4;

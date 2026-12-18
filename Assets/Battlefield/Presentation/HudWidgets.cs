@@ -84,6 +84,29 @@ namespace AlphaStrike.Battlefield
             return button;
         }
 
+        internal static TMP_InputField Input(RectTransform parent, string name, string hint, Action<string> changed = null)
+        {
+            var rect = Rect(parent, name);
+            var input = rect.gameObject.AddComponent<TMP_InputField>();
+            input.targetGraphic = Surface(rect, Background);
+            var viewport = Rect(rect, "Input viewport");
+            Fill(viewport, 8);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            var value = Label(viewport, "Value", "", 16);
+            value.richText = false;
+            Fill(value.rectTransform);
+            var placeholder = Label(viewport, "Placeholder", hint, 15, Secondary);
+            Fill(placeholder.rectTransform);
+            input.textViewport = viewport;
+            input.textComponent = value;
+            input.placeholder = placeholder;
+            input.richText = false;
+            input.lineType = TMP_InputField.LineType.SingleLine;
+            input.characterLimit = 96;
+            if (changed != null) input.onValueChanged.AddListener(value => changed(value));
+            return input;
+        }
+
         internal static RawImage Lucide(Transform parent, string name)
         {
             var rect = Rect(parent, "Icon");
