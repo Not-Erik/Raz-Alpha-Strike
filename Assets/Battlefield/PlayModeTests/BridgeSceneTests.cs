@@ -4,7 +4,6 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -85,14 +84,23 @@ namespace AlphaStrike.Battlefield
             action.onClick.Invoke();
             Assert.That(view.Movement.Plan.LockedBridge[^1].Altitude, Is.EqualTo(expected));
 
-            var keyboard = InputSystem.AddDevice<Keyboard>();
+            // Use a test input runtime so Editor focus cannot reroute or disable the synthetic keyboard.
+            var input = new InputTestFixture();
+            input.Setup();
             try
             {
-                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Backquote));
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                input.Press(keyboard.backquoteKey);
                 yield return null;
                 Assert.That(view.Movement.Plan.LockedBridge[^1].Altitude, Is.EqualTo(before));
+
+                InputSystem.Update();
+                yield return null;
+                Assert.That(view.Movement.Plan.LockedBridge[^1].Altitude, Is.EqualTo(before),
+                    "Holding the physical key must not cycle again.");
+                input.Release(keyboard.backquoteKey);
             }
-            finally { InputSystem.RemoveDevice(keyboard); }
+            finally { input.TearDown(); }
 
             Assert.That(atlas.State.Position, Is.EqualTo(Hex.FromOffset(6, 7)));
             Assert.That(view.CombatShortcut(false), Is.True);
