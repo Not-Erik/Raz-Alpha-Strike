@@ -110,6 +110,7 @@ namespace AlphaStrike.Battlefield
                     $"\nAllied {alliedFirst}+{alliedSecond}; Enemy {enemyFirst}+{enemySecond}.");
             } while (AlliedRoll == EnemyRoll);
             Winner = AlliedRoll > EnemyRoll ? Team.Allied : Team.Enemy;
+            StartEnvironmentTurn();
             movers.Clear();
             foreach (var unit in roster.Units)
             {
@@ -154,6 +155,7 @@ namespace AlphaStrike.Battlefield
             if (!CanEmbark(plan, carrier, bay)) return false;
             var passenger = plan.Unit;
             ResolveSupportMines(plan);
+            ResolveEnvironmentMovement(plan);
             roster.Embark(passenger, carrier, bay);
             Log($"{BattleDamage.Name(passenger)} boards {carrier.Definition.DisplayName} ({bay}) " +
                 $"for {TransportRules.BoardingCost} inches after {plan.LockedCost} inches of movement.");
@@ -181,6 +183,7 @@ namespace AlphaStrike.Battlefield
             PassengerChanged?.Invoke(passenger);
 
             CheckSupportMine(passenger, hex, carrier.Airborne ? null : carrier.Position);
+            ResolveDismountHazard(passenger, hex);
             if (!carrier.Airborne && passenger.CanMove)
             {
                 FollowingDismount = passenger;
@@ -311,7 +314,7 @@ namespace AlphaStrike.Battlefield
 
         public bool IsCombatAttacker(UnitState unit) => Conclusion == BattleConclusion.Ongoing && Phase == TurnPhase.Combat && unit != null &&
             unit.Team == ActiveTeam && !unit.IsDestroyed && roster.Owns(unit) && !declared.Contains(unit) &&
-            unit.CanAttack && unit.Movement != MovementMode.Sprint;
+            unit.CanAttack && unit.Movement != MovementMode.Sprint && Environment?.CanAttack(unit) != false;
 
         public AttackPreview PreviewAttack(UnitState attacker, UnitState target) => PreviewAttack(attacker, target, 0);
 
@@ -522,7 +525,7 @@ namespace AlphaStrike.Battlefield
         private bool CanFinishEndAutomatically()
         {
             foreach (var unit in roster.Units)
-                if (CanSwitchEcm(unit)) return false;
+                if (CanSwitchEcm(unit) || CanSwitchSearchlight(unit)) return false;
             return true;
         }
 
@@ -596,6 +599,7 @@ namespace AlphaStrike.Battlefield
                     Log($"{BattleDamage.Name(declaration.Target)} suffers +1 weapon TN on turn {Number + 1}.");
                 }
                 damage.Record(result, CombatD6);
+                ResolveEnvironmentalAttack(result);
                 AttackResolved?.Invoke(result);
             }
             ResolveArtillery(side);
@@ -614,6 +618,7 @@ namespace AlphaStrike.Battlefield
             {
                 case EndStep.CombatEffects:
                     End = EndStep.Heat;
+                    EndEnvironmentDamage();
                     damage.Apply(roster, unit =>
                     {
                         resolvedUnitLoss = true;
@@ -631,6 +636,7 @@ namespace AlphaStrike.Battlefield
                     Log("End • heat step complete.");
                     break;
                 default:
+                    Environment?.AdvanceFire(roster.Map, Number, CombatD6, message => Log(message));
                     EndTurn?.Invoke();
                     Number++;
                     Phase = TurnPhase.Initiative;
@@ -671,19 +677,24 @@ namespace AlphaStrike.Battlefield
                 bool fired = fire.TryGetValue(unit, out int overheat);
                 int engine = fired && unit.Readout.Received(CriticalKind.Engine) > 0 ? 1 : 0;
                 int cooling = old;
+                int hot = overheat > 0 && !unit.Airborne && Environment is { Enabled: true, Temperature: BattlefieldTemperature.Hot } ? 1 : 0;
+                int fireHeat = unit.FireExposure ? 1 : 0;
                 if (fired && old < (int)HeatStage.Shutdown)
                 {
                     var tile = roster.Map[unit.Position];
                     cooling = GroundMovement.WaterDepth(tile, unit.Definition.Profile) > 0 ? 1 : 0;
-                    heat = Math.Clamp(old + overheat + engine - cooling, 0, (int)HeatStage.Shutdown);
+                    heat = Math.Max(0, old + overheat + engine - cooling);
                 }
                 incomingHeat.TryGetValue(unit, out int appliedHeat);
-                heat = Math.Min((int)HeatStage.Shutdown, heat + appliedHeat);
+                heat += appliedHeat + hot + fireHeat;
+                int cold = heat > 0 && !unit.Airborne && Environment is { Enabled: true, Temperature: BattlefieldTemperature.Cold } ? 1 : 0;
+                heat = Math.Min((int)HeatStage.Shutdown, heat - cold);
                 unit.UpdateReadout(unit.Readout.Armor, unit.Readout.Structure, (HeatStage)heat);
-                if (heat != old || overheat > 0 || engine > 0 || appliedHeat > 0)
+                if (heat != old || overheat > 0 || engine > 0 || appliedHeat > 0 || fireHeat > 0)
                     Log($"{BattleDamage.Name(unit)} heat {old} → {heat} (OV {overheat}, engine {engine}, external {appliedHeat})." +
                         (heat == 4 ? " Shutdown." : old == 4 ? " Restarted." : "") +
-                        $"\nCooling {cooling}. External heat is capped at 2 per turn.");
+                        $"\nCooling {cooling}. External heat is capped at 2 per turn." +
+                        (hot + cold + fireHeat > 0 ? $" Environment heat: hot +{hot}, fire +{fireHeat}, cold −{cold}." : ""));
             }
         }
 
@@ -735,6 +746,8 @@ namespace AlphaStrike.Battlefield
                 ? $"SK {physical.Skill}, attacker {physical.Attacker:+0;-0;0}, target {physical.Target:+0;-0;0}, woods {physical.Woods:+0;-0;0}, cover {physical.Cover:+0;-0;0}, water {physical.Water:+0;-0;0}"
                 : $"SK {weapon.Skill}, attacker {weapon.Attacker:+0;-0;0}, target {weapon.Target:+0;-0;0}, range {weapon.DistanceModifier:+0;-0;0}, woods {weapon.Woods:+0;-0;0}, cover {weapon.Cover:+0;-0;0}, water {weapon.Water:+0;-0;0}, secondary {weapon.Secondary:+0;-0;0}, indirect {weapon.IndirectModifier:+0;-0;0}, spotting {weapon.SpottingPenalty:+0;-0;0}";
             var effects = new List<string>();
+            int environmental = attack.Physical?.EnvironmentModifier ?? weapon.EnvironmentModifier;
+            if (environmental != 0) effects.Add($"environment {environmental:+0;-0}");
             if (weapon.PilotDamageBonus != 0) effects.Add($"SPA damage {weapon.PilotDamageBonus:+0;-0}");
             if (weapon.Marksman) effects.Add("Marksman");
             if (weapon.Sharpshooter) effects.Add("Sharpshooter");

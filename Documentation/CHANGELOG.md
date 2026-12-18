@@ -205,3 +205,8 @@ Enabled SPAs and alternate ammunition by default, with independent next-battle t
 - Added scenario-funded one-use air, artillery and mine support with fixed TNs, scatter, opposing Air Cover reactions and terrain-aligned previews.
 - Added a combined BSP/SPA test scenario with four published budgets, defaulting to 12 points per side. BSP defaults on. Existing scenarios keep their authored budgets.
 - Added the persistent Detailed combat log menu switch. Expanded entries show actual modifiers, dice, damage, heat, critical and ability interactions. Compact history remains selectable.
+
+### Phase 2F.4 environmental conditions
+
+- Added optional environmental effects with normal conditions on the default maps. Added Storm and Corrosion and Low Gravity and Fire scenarios, an independent fire fixture switch, and terrain-aligned environment and searchlight overlays.
+- Connected verified weather, light, gravity, temperature, wind, smoke, EMI, solid ice and corrosive-pool effects to movement, previews, damage and detailed history. Building CF and advanced terrain mutation are deferred.

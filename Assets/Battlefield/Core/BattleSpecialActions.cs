@@ -46,7 +46,8 @@ namespace AlphaStrike.Battlefield
 
         public bool CanUseSupplemental(UnitState unit) => Conclusion == BattleConclusion.Ongoing &&
             Phase == TurnPhase.Combat && unit != null && ActiveTeam == unit.Team && roster.Owns(unit) &&
-            unit.CanAttack && unit.Movement != MovementMode.Sprint && !declinedSupport.Contains(unit);
+            unit.CanAttack && unit.Movement != MovementMode.Sprint && Environment?.CanAttack(unit) != false &&
+            !declinedSupport.Contains(unit);
 
         private bool HasTag(UnitState unit) => unit.Definition.Profile?.HasAnyAbility("TAG", "LTAG") == true;
 
@@ -246,6 +247,7 @@ namespace AlphaStrike.Battlefield
                 (unit.Airborne ? 1 : 0) + (shooter.HasAbility("SHLD") ? 1 : 0) + indirect +
                 (sight.Woods ? 1 : 0) + (sight.Cover ? 1 : 0) + (target == null ? 0 : CombatGeometry.TargetModifier(target)) -
                 (spotter != null && unit.HasSpa(PilotAbility.ObliqueArtilleryman) ? 1 : 0);
+            number += sight.Smoke + (Environment?.AttackModifier(map, unit, unit.Position, point, weapon: true) ?? 0);
             return new ArtilleryPreview(null, point, profile, number, distance, spotter, inner, outer, ammunition: ammunition);
         }
 
@@ -405,6 +407,7 @@ namespace AlphaStrike.Battlefield
                 ArtilleryImpact?.Invoke(impact, shot.Radius);
                 if (shot.Ammunition != ArtilleryAmmo.Standard)
                 {
+                    EnvironmentalBlast(impact, shot.Radius, shot.Inner.Points, shot.Outer.Points);
                     foreach (var target in roster.Units)
                     {
                         if (shot.Ammunition == ArtilleryAmmo.Flechette && target.Definition.Profile.Kind != UnitKind.ConventionalInfantry)
@@ -417,6 +420,7 @@ namespace AlphaStrike.Battlefield
                 }
                 int inner = shot.Inner.Minimal ? (CombatD6() >= 4 ? 1 : 0) : shot.Inner.Points;
                 int outer = shot.Outer.Minimal ? (CombatD6() >= 4 ? 1 : 0) : shot.Outer.Points;
+                EnvironmentalBlast(impact, shot.Radius, inner, outer);
                 foreach (var target in roster.Units)
                 {
                     int distance = target.Position.Distance(impact);

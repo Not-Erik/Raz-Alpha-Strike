@@ -22,6 +22,7 @@ namespace AlphaStrike.Battlefield
         public int Woods { get; }
         public int Cover { get; }
         public int Water { get; }
+        public int EnvironmentModifier { get; private set; }
         public int Secondary { get; private set; }
         public DamagePotential Damage { get; private set; }
         public DamagePotential FlakRating { get; }
@@ -64,9 +65,10 @@ namespace AlphaStrike.Battlefield
         public bool SubmergedTarget { get; }
         public bool PartiallySubmerged { get; }
         public Hex? CoverBuilding { get; }
+        internal Hex? CoverHex { get; private set; }
         public int RearBonus { get; }
         public bool HalveDamage { get; }
-        public int Number => SpottingPenalty + IndirectModifier + Secondary + Skill + Attacker + Target + DistanceModifier + Woods + Cover + Water;
+        public int Number => SpottingPenalty + IndirectModifier + Secondary + Skill + Attacker + Target + DistanceModifier + Woods + Cover + Water + EnvironmentModifier;
         internal int OrdinaryPointNumber => AmmunitionCritical && Mode == WeaponMode.ArmorPiercing ? Number - 1 : Number;
         public int Hits => Legal ? CombatGeometry.SuccessfulRolls(Number) : 0;
 
@@ -107,6 +109,14 @@ namespace AlphaStrike.Battlefield
             var copy = this;
             copy.Damage = new DamagePotential(points);
             copy.Secondary = secondary;
+            return copy;
+        }
+
+        internal AttackPreview WithEnvironment(int modifier, Hex? coverHex)
+        {
+            var copy = this;
+            copy.EnvironmentModifier = modifier;
+            copy.CoverHex = coverHex;
             return copy;
         }
 
@@ -357,15 +367,20 @@ namespace AlphaStrike.Battlefield
         public bool Woods { get; }
         public bool Cover { get; }
         public bool Underwater { get; }
+        public int Smoke { get; }
+        internal Hex? CoverHex { get; }
         public Hex? CoverBuilding { get; }
 
-        internal Sight(string blocked, bool woods = false, bool cover = false, bool underwater = false, Hex? coverBuilding = null)
+        internal Sight(string blocked, bool woods = false, bool cover = false, bool underwater = false, Hex? coverBuilding = null, int smoke = 0,
+            Hex? coverHex = null)
         {
             BlockedBy = blocked;
             Woods = woods;
             Cover = cover;
             Underwater = underwater;
             CoverBuilding = coverBuilding;
+            Smoke = smoke;
+            CoverHex = coverHex;
         }
 
     }
@@ -424,6 +439,8 @@ namespace AlphaStrike.Battlefield
                 return AttackPreview.Unavailable("An on-map unit profile is required.");
             if (!attacker.CanAttack)
                 return AttackPreview.Unavailable("Attacker cannot fire (shutdown, stunned crew or destruction).");
+            if (map.Environment?.CanAttack(attacker) == false)
+                return AttackPreview.Unavailable("Current wind restrictions prevent this attack.");
             if (attacker.Movement == MovementMode.Sprint)
                 return AttackPreview.Unavailable("A sprinting unit cannot attack.");
 
@@ -543,6 +560,7 @@ namespace AlphaStrike.Battlefield
                 rangeModifier, woods, cover, water, potential, submerged, rear, halve,
                 partiallySubmerged: depth > 0 && !submerged, coverBuilding: sight.CoverBuilding, airborneTarget: unit?.Airborne == true, flak: flak, stealth: stealth)
                 .WithAbilities(mode, heat, heatOnly, defense)
+                .WithEnvironment(sight.Smoke + (map.Environment?.AttackModifier(map, attacker, attacker.Position, target, weapon: true) ?? 0), sight.CoverHex)
                 .WithAmmunition(ammoRating, paired, extraCritical, pulse, ammunition == SpecialMunitions.Flechette && conventionalInfantry);
             if (!targetingOnly) preview = preview.WithPilotAttack(attacker);
             int tolerance = mode switch
@@ -672,7 +690,7 @@ namespace AlphaStrike.Battlefield
 
             // The defender chooses at each shared border. Retain only distinct
             // nonblocking modifier states, so alternating favorable sides is legal.
-            if (edges.Count == 0) return new Sight(null, initial.WoodsModifier, initial.Cover, submerged, initial.CoverBuilding);
+            if (edges.Count == 0) return new Sight(null, initial.WoodsModifier, initial.Cover, submerged, initial.CoverBuilding, initial.Smoke, initial.CoverHex);
             var candidates = new List<Interference> { initial };
             var next = new List<Interference>();
             foreach (var options in edges.Values)
@@ -691,16 +709,16 @@ namespace AlphaStrike.Battlefield
             var best = candidates[0];
             foreach (var state in candidates)
                 if (state.Score > best.Score) best = state;
-            return new Sight(null, best.WoodsModifier, best.Cover, submerged, best.CoverBuilding);
+            return new Sight(null, best.WoodsModifier, best.Cover, submerged, best.CoverBuilding, best.Smoke, best.CoverHex);
         }
 
         private struct Interference
         {
-            public int WoodsCount;
+            public int WoodsCount, Smoke;
             public bool WoodsModifier, Cover;
-            public Hex? CoverBuilding;
-            public int Score => (WoodsModifier ? 1 : 0) + (Cover ? 1 : 0);
-            public int Key => WoodsCount * 4 + (WoodsModifier ? 2 : 0) + (Cover ? 1 : 0);
+            public Hex? CoverBuilding, CoverHex;
+            public int Score => (WoodsModifier ? 1 : 0) + (Cover ? 1 : 0) + Smoke;
+            public int Key => WoodsCount * 16 + Smoke * 4 + (WoodsModifier ? 2 : 0) + (Cover ? 1 : 0);
         }
 
         private static string ReadCell(BattlefieldMap map, Hex cell, Hex from, Hex to,
@@ -719,6 +737,7 @@ namespace AlphaStrike.Battlefield
             if (canTakeCover && cell.Distance(to) == 1 && solid == (long)target.Elevation + 1 && aEye <= bEye)
             {
                 state.Cover = true;
+                state.CoverHex ??= cell;
                 if (tile.BuildingHeight > 0) state.CoverBuilding ??= cell;
             }
             if (tile.TerrainId == "woods" && Intervenes((long)tile.Elevation + 2, cell, from, to, aEye, bEye))
@@ -726,6 +745,14 @@ namespace AlphaStrike.Battlefield
                 if (++state.WoodsCount >= 3) return "Three intervening woods hexes.";
                 if (cell.Distance(from) > 1) state.WoodsModifier = true;
             }
+            int smoke = submerged ? 0 : map.Environment?.SmokeAt(cell) ?? 0;
+            if (smoke > 0 && Intervenes((long)tile.Elevation + smoke * 2, cell, from, to, aEye, bEye))
+            {
+                state.Smoke += smoke;
+                if (state.WoodsCount + state.Smoke >= 3) return "Intervening woods and smoke block line of sight.";
+            }
+            if (state.Smoke > 0 && state.WoodsCount + state.Smoke >= 3)
+                return "Intervening woods and smoke block line of sight.";
             return null;
         }
 

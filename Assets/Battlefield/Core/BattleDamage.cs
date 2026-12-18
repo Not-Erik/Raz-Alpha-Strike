@@ -59,6 +59,14 @@ namespace AlphaStrike.Battlefield
         internal void RecordMine(UnitState target, int points) =>
             Allocate(target, points, target.Definition.Profile?.HasAbility("BAR") == true ? CriticalTrigger.BarrierArmor : CriticalTrigger.None);
 
+        internal void RecordHazard(UnitState target, int points, int depth = 0)
+        {
+            if (target.Definition.Profile == null || target.Lethal) return;
+            var checks = AttackResolution.DamageChecks(target, points, depth, false, die, out var hull);
+            if (hull is { } save) log($"{Name(target)} hazard hull save: {save.First}+{save.Second}.");
+            Allocate(target, points, checks, depth);
+        }
+
         private void RecordAreaAttack(UnitState target, int points, bool natural, bool area, Func<int> combatDie, bool artillery)
         {
             if (points <= 0) return;

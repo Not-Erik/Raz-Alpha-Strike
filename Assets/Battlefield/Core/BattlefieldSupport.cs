@@ -323,6 +323,7 @@ namespace AlphaStrike.Battlefield
                 }
                 Log($"{side} BSP {profile.Name}: {first}+{second} vs TN {profile.Number}{scatter}. Impact {impact.ToOffset()}.");
                 if (roster.Map.Contains(impact)) ArtilleryImpact?.Invoke(impact, profile.Radius);
+                EnvironmentalBlast(impact, profile.Radius, profile.Damage, profile.Fringe);
                 foreach (var target in roster.Units)
                 {
                     int distance = impact.Distance(target.Position);
@@ -380,6 +381,7 @@ namespace AlphaStrike.Battlefield
             if (!hit) return;
             supportMinefields.RemoveAt(index);
             ArtilleryImpact?.Invoke(point, 0);
+            EnvironmentalBlast(point, 0, mine.Profile.Damage);
             SupportMinefieldsChanged?.Invoke();
             damage.RecordMine(unit, mine.Profile.Damage);
         }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace AlphaStrike.Battlefield
 {
@@ -26,6 +27,16 @@ namespace AlphaStrike.Battlefield
         public int Width { get; }
         public int Height => 17;
         public int Count => tiles.Length;
+        public BattlefieldEnvironment Environment { get; private set; }
+        internal IReadOnlyList<UnitState> EnvironmentUnits { get; set; } = Array.Empty<UnitState>();
+
+        public bool IsIlluminated(Hex target)
+        {
+            foreach (var unit in EnvironmentUnits)
+                if (unit.Searchlight && !unit.IsDestroyed && unit.Carrier == null && unit.Position.Distance(target) <= 1)
+                    return true;
+            return false;
+        }
 
         private BattlefieldMap(MapSize size)
         {
@@ -51,17 +62,17 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        public static BattlefieldMap Create(MapSize size, Func<Hex, Tile> tileAt)
+        public static BattlefieldMap Create(MapSize size, Func<Hex, Tile> tileAt, BattlefieldEnvironment environment = null)
         {
             if (tileAt == null) throw new ArgumentNullException(nameof(tileAt));
-            var map = new BattlefieldMap(size);
+            var map = new BattlefieldMap(size) { Environment = environment };
             for (int row = 0; row < map.Height; row++)
             for (int column = 0; column < map.Width; column++)
                 map.tiles[row * map.Width + column] = tileAt(Hex.FromOffset(column, row));
             return map;
         }
 
-        public static BattlefieldMap CreateGroundFixture() => Create(MapSize.Standard, hex =>
+        public static BattlefieldMap CreateGroundFixture(BattlefieldEnvironment environment = null) => Create(MapSize.Standard, hex =>
         {
             var (column, row) = hex.ToOffset();
             if (column is >= 6 and <= 9 && row is >= 4 and <= 6)
@@ -73,10 +84,10 @@ namespace AlphaStrike.Battlefield
             if (column is >= 6 and <= 8 && row is >= 8 and <= 9) return new Tile("woods", 0);
             if (column is >= 7 and <= 9 && row is >= 11 and <= 12) return new Tile("rough", 0);
             return new Tile("clear", 0);
-        });
+        }, environment);
 
         // Fixed fixtures. The terrain IDs refer to presentation catalog entries.
-        public static BattlefieldMap CreateFixture(MapSize size) => Create(size, hex =>
+        public static BattlefieldMap CreateFixture(MapSize size, BattlefieldEnvironment environment = null) => Create(size, hex =>
         {
             var (column, row) = hex.ToOffset();
             int x = column % 16;
@@ -85,6 +96,6 @@ namespace AlphaStrike.Battlefield
                 row is >= 9 and <= 13 && x is >= 2 and <= 5 ? new Tile("woods", 0) :
                 row is >= 6 and <= 12 && x is >= 10 and <= 13 ? new Tile("rough", x is 11 or 12 ? 2 : 1) :
                 new Tile("clear", 0);
-        });
+        }, environment);
     }
 }

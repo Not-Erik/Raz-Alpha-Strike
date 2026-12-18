@@ -12,7 +12,7 @@ namespace AlphaStrike.Battlefield
         private readonly List<Color32> colors = new();
         private readonly List<int> indices = new();
         private readonly Material reachMaterial, routeMaterial;
-        private readonly Mesh reach, locked, preview, aura, blast, supportInk, mines;
+        private readonly Mesh reach, locked, preview, aura, blast, supportInk, mines, environment;
         private readonly Material boundaryMaterial;
         private readonly Transform parent;
 
@@ -31,6 +31,7 @@ namespace AlphaStrike.Battlefield
             blast = Create("Artillery impact preview", boundaryMaterial);
             supportInk = Create("BSP targeting overlay", boundaryMaterial);
             mines = Create("Known minefields", boundaryMaterial);
+            environment = Create("Environmental hexes", boundaryMaterial);
             for (int i = 0; i < corners.Length; i++)
             {
                 float angle = i * Mathf.PI / 3;
@@ -117,6 +118,27 @@ namespace AlphaStrike.Battlefield
             Upload(mines);
         }
 
+        internal void DrawEnvironment(BattlefieldMap map, float step)
+        {
+            Reset();
+            if (map.Environment is { Enabled: true, IsNormal: false } conditions)
+                for (int row = 0; row < map.Height; row++)
+                for (int column = 0; column < map.Width; column++)
+                {
+                    var cell = Hex.FromOffset(column, row);
+                    var flags = conditions.At(cell);
+                    bool illuminated = map.IsIlluminated(cell);
+                    if (flags == EnvironmentalHex.None && !illuminated) continue;
+                    var center = Position(map, cell, step) + Vector3.up * 0.06f;
+                    Color32 ink = (flags & EnvironmentalHex.Fire) != 0 ? new Color32(240, 126, 62, 255) :
+                        (flags & EnvironmentalHex.CorrosivePool) != 0 ? new Color32(158, 212, 107, 235) :
+                        (flags & EnvironmentalHex.Emi) != 0 ? new Color32(190, 144, 230, 235) :
+                        flags != EnvironmentalHex.None ? new Color32(174, 181, 199, 210) : new Color32(252, 230, 169, 210);
+                    Outline(center, ink);
+                }
+            Upload(environment);
+        }
+
         private void DrawBoundary(Mesh mesh, BattlefieldMap map, Hex center, int radius, float step, Color32 color)
         {
             Reset();
@@ -201,7 +223,7 @@ namespace AlphaStrike.Battlefield
 
         internal void Dispose()
         {
-            foreach (var mesh in new[] { reach, locked, preview, aura, blast, supportInk, mines }) Object.Destroy(mesh);
+            foreach (var mesh in new[] { reach, locked, preview, aura, blast, supportInk, mines, environment }) Object.Destroy(mesh);
             Object.Destroy(reachMaterial);
             Object.Destroy(routeMaterial);
             Object.Destroy(boundaryMaterial);

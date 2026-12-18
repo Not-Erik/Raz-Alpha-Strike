@@ -100,6 +100,7 @@ namespace AlphaStrike.Battlefield
                 ChangeOverheat, CycleWeaponMode, () => CycleDesignation(true), () => CycleDesignation(false), TogglePilotChoice);
             ConfigureSupport();
             ConfigureBsp();
+            ConfigureEnvironment();
             hud.ConfigureBattleEnd(() => ShowMap(currentSize, 0, scenario: fixture));
             hud.ConfigureMixedFixtures(ShowGroundFixture, () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.AirSupport));
             hud.ConfigureAlternateAmmunition(() => nextAlternateAmmunition,
@@ -174,11 +175,13 @@ namespace AlphaStrike.Battlefield
             }
             currentSize = size;
             fixture = scenario;
+            var normal = new BattlefieldEnvironment(nextEnvironmentEnabled);
             map = scenario switch
             {
-                BattlefieldFixture.Regular => BattlefieldMap.CreateFixture(size),
-                BattlefieldFixture.Ammunition => BattlefieldMap.Create(size, _ => new Tile("clear", 0)),
-                _ => BattlefieldMap.CreateGroundFixture()
+                BattlefieldFixture.Regular => BattlefieldMap.CreateFixture(size, normal),
+                BattlefieldFixture.Ammunition => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
+                BattlefieldFixture.Storm or BattlefieldFixture.LowGravity => EnvironmentalFixture(scenario),
+                _ => BattlefieldMap.CreateGroundFixture(normal)
             };
             selected = null;
             selectedRenderer = null;
@@ -236,6 +239,7 @@ namespace AlphaStrike.Battlefield
             Physics.SyncTransforms();
             EnsureActingSelection();
             RefreshBsp();
+            RefreshEnvironment();
         }
 
         private void FocusMap()
@@ -256,6 +260,7 @@ namespace AlphaStrike.Battlefield
             hud.RefreshActions();
             RefreshSupport();
             RefreshBsp();
+            RefreshEnvironment();
             RefreshContactHighlights();
             if (animation.Busy)
             {
@@ -1357,7 +1362,8 @@ namespace AlphaStrike.Battlefield
             if (!hex.HasValue) return null;
             var tile = map[hex.Value];
             var (column, row) = hex.Value.ToOffset();
-            return $"{terrains[tile.TerrainId].label}  ({column}, {row})  Elev. {tile.Elevation}";
+            string effects = DescribeEnvironment(hex.Value);
+            return $"{terrains[tile.TerrainId].label}  ({column}, {row})  Elev. {tile.Elevation}{effects}";
         }
 
         private void OnDestroy()

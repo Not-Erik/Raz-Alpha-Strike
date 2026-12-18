@@ -40,6 +40,7 @@ namespace AlphaStrike.Battlefield
                 "clear" => profile?.Kind == UnitKind.SupportVehicle && profile.Motive == GroundMotive.Wheeled && !profile.HasAbility("ORO") ? 2 : 1,
                 "woods" when profile?.IsInfantry == true => 1,
                 "woods" or "rough" => 2,
+                "ice" => profile?.Motive == GroundMotive.Hover ? 1 : 2,
                 "water" => depth == 0 ? 1 : depth == 1 ? 2 : 4,
                 _ => 0
             };

@@ -12,7 +12,7 @@ namespace AlphaStrike.Battlefield
         public readonly bool MinimalDamage;
         public readonly int HeatOnHit;
         public readonly int MinimumDamageOnHit;
-        public readonly int Skill, Attacker, Target, Woods, Cover, Water;
+        public readonly int Skill, Attacker, Target, Woods, Cover, Water, EnvironmentModifier;
         public readonly bool SwordsmanCritical, SwordsmanAvailable;
         public readonly int PilotDamage;
         public double DamageChance => Hits / 36.0 * (MinimumDamageOnHit > 0 ? 1 : TargetDamage > 0 ? 0.5 : 0);
@@ -21,7 +21,8 @@ namespace AlphaStrike.Battlefield
         internal PhysicalAttackPreview(PhysicalAttackIntent kind, Hex destination, HexDirection facing,
             int cost, int skill, int attacker, int target, int woods, int cover, int water,
             int damage, int selfOnHit, int selfOnMiss, int targetWaterDepth, int attackerWaterDepth, bool minimalDamage = false,
-            int heatOnHit = 0, int? minimum = null, bool swordsmanCritical = false, bool swordsmanAvailable = false, int pilotDamage = 0)
+            int heatOnHit = 0, int? minimum = null, bool swordsmanCritical = false, bool swordsmanAvailable = false, int pilotDamage = 0,
+            int environment = 0)
         {
             Kind = kind;
             Destination = destination;
@@ -33,7 +34,8 @@ namespace AlphaStrike.Battlefield
             Woods = woods;
             Cover = cover;
             Water = water;
-            Number = skill + attacker + target + woods + cover + water;
+            EnvironmentModifier = environment;
+            Number = skill + attacker + target + woods + cover + water + environment;
             TargetDamage = damage;
             SelfOnHit = selfOnHit;
             SelfOnMiss = selfOnMiss;
@@ -58,7 +60,8 @@ namespace AlphaStrike.Battlefield
             var profile = attacker?.Definition.Profile;
             bool antiMech = kind == PhysicalAttackIntent.AntiMech;
             if (profile == null || target?.Definition.Profile == null || attacker.Team == target.Team ||
-                target.IsDestroyed || target.Carrier != null || !attacker.CanAttack || !profile.AllowsPhysical(kind) || attacker.Movement == MovementMode.Sprint ||
+                target.IsDestroyed || target.Carrier != null || !attacker.CanAttack || map.Environment?.CanAttack(attacker) == false ||
+                !profile.AllowsPhysical(kind) || attacker.Movement == MovementMode.Sprint ||
                 attacker.Airborne || attacker.UsedVtolMovement || ((kind == PhysicalAttackIntent.Dfa || antiMech) && target.Airborne) ||
                 (kind == PhysicalAttackIntent.Dfa && attacker.JumpMove < 2) || !map.Contains(from) || !map.Contains(target.Position) ||
                 from.Distance(target.Position) != 1 || profile.HasFacing && !CombatGeometry.InArc(from, facing, target.Position))
@@ -117,7 +120,8 @@ namespace AlphaStrike.Battlefield
                 dfa ? WeaponDefense.Physical(attacker, selfHit, selfDfa: true) : selfHit,
                 dfa ? WeaponDefense.Physical(attacker, size + 1, selfDfa: true) : 0,
                 target.Airborne ? 0 : WaterState(map[target.Position], targetProfile), WaterState(map[from], profile),
-                shortDamage.Minimal, heat, minimum, swordsmanCritical, swordsman, pilotDamage);
+                shortDamage.Minimal, heat, minimum, swordsmanCritical, swordsman, pilotDamage,
+                sight.Smoke + (map.Environment?.AttackModifier(map, attacker, from, target.Position, weapon: false) ?? 0));
             return true;
         }
 

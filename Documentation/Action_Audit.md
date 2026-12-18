@@ -233,3 +233,16 @@ AS:CE pp. 54–56 and v7.02 pp. 11–12 govern support. The owner approved using
 | Heavy | 9 | 9 | 5 | 6 | 6 |
 
 The scenario budget is separate from pilot training or PV. Choose a published support tier for the test scenario, then buy, place and lock each side's purchases before initiative. Hidden Units minefields remain deferred. See [BSP rules and digital mapping](Rules_Reference.md#phase-2f3-battlefield-support).
+
+## Phase 2F.4 environmental matrix
+
+| Condition or hazard | Implemented timing and interactions | Authority |
+| --- | --- | --- |
+| Heavy fog, blowing sand, rain/downpour, snow/sleet/blizzard, dusk through pitch black | Combine published attack modifiers with wind, smoke and EMI. BattleMech/SRCH darkness exemptions and an End-step searchlight toggle use the actual target hex. | AS:CE pp. 58, 61–64, 90 |
+| Prevailing wind 0–4 | Infantry movement reductions and emergency move/attack restrictions; force 3/4 attack modifiers and force 4 exposed infantry damage. Explicit wind controls one-hex smoke trails up to three hexes. | pp. 63–64, 167 |
+| Hot/cold and gravity | Heat surcharge for overheat, cold relief, non-heat unit movement penalty, five-turn conventional infantry damage, rounded ground/jump/flight MV and third consecutive low-gravity overuse MP hit. | pp. 62–64 |
+| Thin, thick and very thick air; local/global EMI | Hover and VTOL allowance adjustments. EMI disables probes in its area, doubles active ECM/ECCM coverage from affected emitters and adds +2 to applicable weapons. | pp. 61–62; v7.02 pp. 12–13 |
+| Solid ice and corrosive pools | Ice uses clear surface clearance and adds movement cost except for hover. Pools retain water entry restrictions, apply contact and travel damage, and use BattleMech/SEAL exceptions. | pp. 48, 58–59; v7.02 pp. 12–13 |
+| Fire and smoke | Dedicated scenario switch. Fire/Inferno and accidental ignition, one-turn fires on hexes without terrain factors, immediate damage or End heat, FR protection, adjacent spread, drift, dissipation and qualifying blast extinguishing. Smoke uses the established elevation and border LOS rules. | pp. 58, 68–70, 166–167 |
+
+Terrain-Factor conversion, fire jumping across barriers, deliberate terrain targeting and infantry firefighting remain open. Random/variable weather, earthquakes and tornadoes require event and changing-terrain support. Breakable ice, magma, bogging, vacuum/trace exposure and the optional Concealing Unit Data spotting limits are outside the supported fixture set. Building and CF interactions remain in 2F.5.

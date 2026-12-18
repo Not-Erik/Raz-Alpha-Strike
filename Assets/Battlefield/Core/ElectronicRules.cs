@@ -23,7 +23,8 @@ namespace AlphaStrike.Battlefield
         {
             if (SuiteCount(unit) == 0) return 0;
             var profile = unit.Definition.Profile;
-            return profile.HasAbility("LECM") && !profile.HasAnyAbility("AECM", "ECM", "WAT", "NOVA") ? 1 : 6;
+            int radius = profile.HasAbility("LECM") && !profile.HasAnyAbility("AECM", "ECM", "WAT", "NOVA") ? 1 : 6;
+            return unit.Environment?.EmiAt(unit.Position) == true ? radius * 2 : radius;
         }
 
         public static bool Covers(UnitState unit, Hex hex) =>
@@ -58,7 +59,8 @@ namespace AlphaStrike.Battlefield
 
         public static int ProbeRadius(UnitState unit)
         {
-            if (!Online(unit) || unit.CrewStunned || unit.Movement == MovementMode.Sprint) return 0;
+            if (!Online(unit) || unit.CrewStunned || unit.Movement == MovementMode.Sprint ||
+                unit.Environment?.EmiAt(unit.Position) == true) return 0;
             var profile = unit.Definition.Profile;
             return profile?.HasAbility("BH") == true ? 13 : profile?.HasAbility("PRB") == true ? 9 :
                 profile?.HasAnyAbility("LPRB", "WAT") == true ? 6 : 0;

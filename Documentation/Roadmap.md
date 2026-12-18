@@ -48,3 +48,5 @@ Phase 2F.1 adds the default-off alternate ammunition rule, firing and artillery 
 Phase 2F.2 adds special pilot abilities and enables both SPA and alternate ammunition by default. See the [SPA matrix](Action_Audit.md#phase-2f2-spa-matrix) for pilot limits, supported effects, and timing dependencies. Pilot customization remains in Phase 3.
 
 Phase 2F.3 adds scenario-funded Battlefield Support. See the [implementation matrix](Action_Audit.md#phase-2f3-bsp-matrix). Campaign purchases remain under [Campaign Rules](Campaign_Rules.md).
+
+Phase 2F.4 implements the [environmental fixture matrix](Action_Audit.md#phase-2f4-environmental-matrix). Building and CF work remains in 2F.5.

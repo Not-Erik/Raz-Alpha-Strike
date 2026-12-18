@@ -122,17 +122,30 @@ namespace AlphaStrike.Battlefield
         public int Overheat { get; }
         public int MaxArmor { get; }
         public int MaxStructure { get; }
-        public int GroundMove => EffectiveGroundMove + (EffectiveGroundMove > 0 &&
+        internal BattlefieldMap EnvironmentMap { get; set; }
+        internal BattlefieldEnvironment Environment => EnvironmentMap?.Environment;
+        internal bool EnvironmentSheltered => Environment?.Sheltered(this, EnvironmentMap[Position]) == true;
+        public bool Searchlight { get; internal set; }
+        internal bool WindMoveOnly { get; set; }
+        internal int GravityOveruse { get; set; }
+        internal bool FireExposure { get; set; }
+        internal int NormalGroundMove => EffectiveGroundMove + (EffectiveGroundMove > 0 &&
             (HasSpa(PilotAbility.SpeedDemon) || HasSpa(PilotAbility.FootCavalry)) ? 2 : 0);
+        public int GroundMove => Environment?.AdjustMove(this, NormalGroundMove, false) ?? NormalGroundMove;
         private int EffectiveGroundMove => Math.Max(0, PermanentGroundMove - 2 * (int)Readout.Heat - TransportMovePenalty + TsmMoveBonus);
-        internal int SprintAllowance
+        internal int SprintAllowance => SprintMove(GroundMove, Environment?.AdjustMove(this, EffectiveGroundMove, false) ?? EffectiveGroundMove);
+        internal int MovementWithoutGravity(MovementMode mode)
         {
-            get
-            {
-                bool speedDemon = HasSpa(PilotAbility.SpeedDemon);
-                int basis = speedDemon ? EffectiveGroundMove : GroundMove;
-                return basis + (basis / 2 + basis % 2) + (basis > 0 && speedDemon ? 4 : 0);
-            }
+            int Adjust(int inches, bool jump = false) => Environment?.AdjustMove(this, inches, jump, applyGravity: false) ?? inches;
+            return mode == MovementMode.Jump ? Adjust(NormalJumpMove, true) :
+                mode == MovementMode.Sprint ? SprintMove(Adjust(NormalGroundMove), Adjust(EffectiveGroundMove)) : Adjust(NormalGroundMove);
+        }
+
+        private int SprintMove(int standard, int speedDemonMove)
+        {
+            bool speedDemon = HasSpa(PilotAbility.SpeedDemon);
+            int basis = speedDemon ? speedDemonMove : standard;
+            return basis + (basis / 2 + basis % 2) + (basis > 0 && speedDemon ? 4 : 0);
         }
         public bool PilotAbilitiesEnabled { get; private set; }
         public bool HumanTroSpent { get; private set; }
@@ -144,7 +157,8 @@ namespace AlphaStrike.Battlefield
             ? Readout.Heat == HeatStage.One ? 4 : 2 : 0;
         internal int PermanentGroundMove { get; private set; }
         private int permanentJumpMove;
-        public int JumpMove => Math.Max(0, permanentJumpMove - TransportMovePenalty);
+        internal int NormalJumpMove => Math.Max(0, permanentJumpMove - TransportMovePenalty);
+        public int JumpMove => Environment?.AdjustMove(this, NormalJumpMove, true) ?? NormalJumpMove;
         public int GroundTmm => Math.Max(0, JumpTmm - ((int)Readout.Heat >= 2 ? 1 : 0));
         public int JumpTmm { get; private set; }
         public bool CrewStunned { get; private set; }
@@ -331,7 +345,11 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
-        public UnitRoster(BattlefieldMap map) => this.map = map ?? throw new ArgumentNullException(nameof(map));
+        public UnitRoster(BattlefieldMap map)
+        {
+            this.map = map ?? throw new ArgumentNullException(nameof(map));
+            map.EnvironmentUnits = allUnits;
+        }
 
         public bool TryPlace(UnitDefinition definition, Team team, Hex position, HexDirection facing, out UnitState unit, UnitReadout? snapshot = null, string pilotName = null, int? overheatOverride = null, (int Armor, int Structure)? durabilityOverride = null, int? altitude = null)
         {
@@ -345,6 +363,7 @@ namespace AlphaStrike.Battlefield
                 (uint)facing >= 6 || (uint)team >= 2) return false;
             unit = new UnitState(definition, team, position, facing, snapshot, pilotName, overheatOverride, durabilityOverride,
                 altitude, turn?.PilotAbilitiesEnabled ?? true);
+            unit.EnvironmentMap = map;
             occupancy.Add(position, unit);
             allUnits.Add(unit);
             Revision++;
@@ -354,6 +373,7 @@ namespace AlphaStrike.Battlefield
         internal bool RemoveDestroyed(UnitState unit)
         {
             if (!unit.IsDestroyed || !allUnits.Remove(unit)) return false;
+            if (unit.Searchlight) map.Environment?.RefreshLighting();
             if (unit.Carrier != null) unit.Leave(unit.Position, false);
             else if (Owns(unit)) occupancy.Remove(unit.Position);
             if (Selected == unit) Selected = null;
@@ -368,6 +388,7 @@ namespace AlphaStrike.Battlefield
 
         internal void Embark(UnitState unit, UnitState carrier, TransportBay bay)
         {
+            if (unit.Searchlight) map.Environment?.RefreshLighting();
             occupancy.Remove(unit.Position);
             unit.Board(carrier, bay);
             if (Selected == unit) Selected = null;
@@ -393,6 +414,9 @@ namespace AlphaStrike.Battlefield
                 case MovementMode.Standstill: return null;
                 case MovementMode.Ground: return unit.GroundMove > 0 ? null : "No ground movement remaining.";
                 case MovementMode.Sprint:
+                    if (unit.Environment?.WindUnderMinimum(unit) == true ||
+                        unit.Environment is { Enabled: true, Wind: 4 } && !unit.EnvironmentSheltered &&
+                        unit.Definition.Profile?.Kind == UnitKind.ConventionalInfantry) return "Wind limits this unit to its emergency move.";
                     if (unit.LoadedThisTurn) return "A transport that boarded passengers this turn cannot sprint.";
                     if (unit.GroundMove == 0) return "No ground movement remaining.";
                     return turn?.SprintingEnabled == true ? null : "Sprinting is disabled for this battle.";
@@ -433,11 +457,16 @@ namespace AlphaStrike.Battlefield
                 (turn == null || !plan.TryLockedAttack(facing, out var attack) ||
                     !turn.QueueMovementAttack(unit, plan.AttackTarget, attack))) return false;
             stagedApproach = null;
+            int normal = unit.MovementWithoutGravity(plan.Mode);
+            if (plan.Dismounting) normal /= 2;
             turn?.ResolveSupportMines(plan);
+            turn?.ResolveEnvironmentMovement(plan);
             occupancy.Remove(unit.Position);
             unit.ApplyMove(destination, facing, plan.CommittedMode, plan.CommittedIntent, plan.FlightDestination);
             occupancy.Add(destination, unit);
+            if (unit.Searchlight) map.Environment?.RefreshLighting();
             Revision++;
+            turn?.ApplyGravityMovement(plan, normal);
             if (plan.CrashLanding) turn?.CrashDuringMovement(unit);
             turn?.Moved(unit);
             if (plan.AttackTarget != null) turn.RecordMovementAttack(unit, plan.AttackTarget);

@@ -271,7 +271,7 @@ namespace AlphaStrike.Battlefield
                 damageBeforeDefense, heatBeforeDefense, minimalHeatDie);
         }
 
-        private static CriticalTrigger DamageChecks(UnitState unit, int damage, int depth, bool minimalHit, Func<int> die,
+        internal static CriticalTrigger DamageChecks(UnitState unit, int damage, int depth, bool minimalHit, Func<int> die,
             out (int First, int Second)? hullSave)
         {
             hullSave = null;

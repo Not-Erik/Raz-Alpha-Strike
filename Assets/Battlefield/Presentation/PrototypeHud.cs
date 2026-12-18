@@ -205,6 +205,7 @@ namespace AlphaStrike.Battlefield
             PositionActions();
             if (support != null) LayoutSupport();
             LayoutBsp();
+            LayoutEnvironment();
             LayoutShot();
             if (open != Drawer.None) DrawDrawer(keepLogScroll: true);
         }
@@ -364,6 +365,7 @@ namespace AlphaStrike.Battlefield
             if (preview is not { } p)
             {
                 shot.Root.gameObject.SetActive(false);
+                LayoutEnvironment();
                 return;
             }
             var outcome = p.Outcome(turn.Method);
@@ -387,6 +389,7 @@ namespace AlphaStrike.Battlefield
                 notes.Add($"Avg {outcome.ExpectedDamage:0.00} damage");
             }
             if (p.NetworkRange is { } network) notes.Add($"C3 range modifier: {network}");
+            if (p.EnvironmentModifier != 0) notes.Add($"Environment {p.EnvironmentModifier:+0;-0} TN");
             if (p.Spotter != null) notes.Add($"Spotter: {p.Spotter.Definition.Profile.Variant} ({p.IndirectModifier:+0;-0;0} TN)");
             if (p.Spotterless) notes.Add("Oblique Attacker: no spotter (+2 TN)");
             if (p.SpottingPenalty != 0) notes.Add($"Spotting {p.SpottingPenalty:+0;-0;0} TN");
@@ -758,7 +761,8 @@ namespace AlphaStrike.Battlefield
                 details += $"{(details.Length > 0 ? " · " : "")}SPA damage +{attack.PilotDamage}";
             shot.SetReadout(target, DistanceLabel(1, "Physical"), $"{Mark(HudIcon.Dice)} {attack.Number}+",
                 $"{attack.Hits / 36.0:P1}", $"{Mark(HudIcon.Damage)} {DamageRange(attack.MinimumDamageOnHit, attack.TargetDamage)}",
-                details, confirm, new int?[] { attack.Skill, attack.Attacker, attack.Target, 0, attack.Woods, attack.Cover, attack.Water });
+                details + (attack.EnvironmentModifier == 0 ? "" : $" · Environment {attack.EnvironmentModifier:+0;-0} TN"),
+                confirm, new int?[] { attack.Skill, attack.Attacker, attack.Target, 0, attack.Woods, attack.Cover, attack.Water });
             shot.SetMode(kind);
             shot.SetOverheat(0, 0);
             shot.SetAllocations(false, 0, false, 0);
@@ -782,6 +786,7 @@ namespace AlphaStrike.Battlefield
         private void LayoutShot()
         {
             if (shot.Active) shot.Layout(width, height, touch, UsesTouchSlots);
+            LayoutEnvironment();
             LayoutHint();
         }
 
@@ -985,7 +990,23 @@ namespace AlphaStrike.Battlefield
                     }
                     AddButton("Detailed combat log", $"Detailed combat log: {(detailedCombatLog ? "on" : "off")}", ToggleDetailedLog);
                     drawerCursor += touch + 4;
+                    if (nextEnvironment != null)
+                    {
+                        AddButton("Environmental rules", $"Next battle environment: {(nextEnvironment() ? "on" : "off")} · Current: {(turn.Environment?.Enabled == true ? "on" : "off")}",
+                            () => { toggleEnvironment(); DrawDrawer(); });
+                        drawerCursor += touch + 4;
+                        AddButton("Fire and smoke", $"Fire scenario effects: {(nextFire() ? "on" : "off")}",
+                            () => { toggleFire(); DrawDrawer(); });
+                        drawerCursor += touch + 4;
+                    }
                     Paragraph("Test maps");
+                    if (showStormFixture != null)
+                    {
+                        AddButton("Storm and corrosion scenario", "Storm and corrosion scenario", () => { showStormFixture(); SetDrawer(Drawer.None); });
+                        drawerCursor += touch + 4;
+                        AddButton("Low gravity and fire scenario", "Low gravity and fire scenario", () => { showLowGravityFixture(); SetDrawer(Drawer.None); });
+                        drawerCursor += touch + 4;
+                    }
                     if (showBspFixture != null)
                     {
                         AddButton("BSP and pilot test scenario", "BSP and pilot test scenario", () => { showBspFixture(); SetDrawer(Drawer.None); });

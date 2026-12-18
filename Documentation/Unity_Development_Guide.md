@@ -364,3 +364,9 @@ Open Menu and verify both next-battle toggles start on. Open Pilot ability test 
 Open **Menu > BSP and pilot test scenario**. BSP and SPA default on. The default budget is Objective Raid at 12 BSP per side. **BSP test budget** cycles the four AS:CE tiers. Buy support for each side and aim/click to place any purchased minefields before pressing **Ready**. Keep each side's purchases private during local handoff.
 
 In Combat, cycle the current side's purchased support. Aim at a unit, an impact hex, or both ends of a straight five-hex lane. Select the preview, then use Confirm, the same target click, or Space. Air Cover offers Light, Heavy or Decline as applicable. Use the existing phase button when finished. To compare effects, use a unit SPA attack in the same turn, then open **Menu > Log**. **Detailed combat log** persists and starts enabled with fresh preferences.
+
+### Phase 2F.4 environment testing
+
+Open **Menu > Storm and corrosion scenario** for night, rain, cold, force 4 wind, local EMI, solid ice and corrosive pools. Inspect outlined hexes and compare the tracked vehicle, hovercraft, infantry and BattleMech. In Combat the attack panel displays the environment TN contribution. In the final End step inspect a BattleMech and toggle Searchlight to illuminate its current hex and neighboring hexes.
+
+Open **Menu > Low gravity and fire scenario** to compare ground and jump allowance, thin-air VTOL movement, extreme heat, smoke LOS and wind-driven fire. Enter a burning hex with a heat-tracking unit and check the End-phase log. Toggle **Environmental rules** for the next scenario. The **Fire and smoke** switch controls the fire fixture independently. Ordinary fixtures remain at normal conditions.
