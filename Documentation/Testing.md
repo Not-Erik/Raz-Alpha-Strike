@@ -159,3 +159,11 @@ Open the Unit Browser from the desktop build. Search for Atlas or a designation,
 ## Phase 3D army builder checks
 
 Open Menu > Army Builder with the private catalog. Pick historical factions and use the browser to build both sides. Add, duplicate and replace an entry, then remove it. Change Skill and confirm the adjusted PV and remaining allowance. Assign a compatible SPA, commander and SCA, then reserve BSP separately. Try an over-budget force and switch the year to invalidate a historical selection. In sandbox, add an otherwise compatible post-cutoff unit and verify that an implementation-locked unit still cannot be added. Launch and verify the roster, support setup and normally seeded first turn. See [Army Builder](Army_Builder.md).
+
+## Phase 3E pilot customization
+
+- Open **Menu > Army Builder**, add a unit per side and select a roster entry. Open **Edit pilot**, type a name and callsign, change portrait parts/colors and check that Random name, callsign & portrait leaves Skill, training and command settings intact.
+- Try an oval face with a full beard and swept hair with a headset. Only compatible variants should be selectable. If a previously selected dependent variant becomes incompatible, the preview should fall back immediately.
+- Choose Skill 3 and a permitted SPA. Confirm Combat PV and SPA allowance separately. Try an over-limit SPA or Jumping Jack on a unit without Jump MV and verify Apply leaves the draft unchanged.
+- Assign a commander and select an SCA. Check that Tactical Genius requires that officer role and that command selections respect the force's average Skill.
+- Cancel one edit, apply another, duplicate and replace a roster entry, then start battle. Verify the portrait and identity on the unit card and the expanded unit details. Restart and verify the customization remains associated with the deployed pilot.

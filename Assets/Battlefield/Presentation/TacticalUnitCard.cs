@@ -17,7 +17,7 @@ namespace AlphaStrike.Battlefield
         internal const float Height = 216;
         private readonly Button identity;
         private readonly UnitNameHover nameHover;
-        private readonly RectTransform portrait;
+        private readonly PilotPortraitView portrait;
         private readonly HudText title, pilot, stats, damageStats;
         private readonly (HudIconGraphic Label, HudText Counter, SegmentTrack Track) armor, structure, heat;
         private readonly Button[] criticalButtons = new Button[4];
@@ -59,13 +59,10 @@ namespace AlphaStrike.Battlefield
             nameHover = identity.gameObject.AddComponent<UnitNameHover>();
             nameHover.Bind(title);
             pilot = HudWidgets.Label(root, "Pilot name", "", 13);
-            portrait = HudWidgets.Rect(root, "Pilot portrait placeholder");
-            HudWidgets.Surface(portrait, Color.white).raycastTarget = false;
-            var silhouette = HudWidgets.Rect(portrait, "Portrait artwork").gameObject.AddComponent<ActionGlyph>();
-            HudWidgets.Fill(silhouette.rectTransform);
-            silhouette.raycastTarget = false;
-            silhouette.Icon = BattleAction.Pilot;
-            silhouette.color = HudWidgets.Graphite;
+            pilot.richText = false;
+            pilot.textWrappingMode = TextWrappingModes.NoWrap;
+            pilot.overflowMode = TextOverflowModes.Masking;
+            portrait = new PilotPortraitView(root);
             body = HudWidgets.Scroll(root, "Unit stats scroll", out content);
             stats = StatLine(content, "Unit statistics", "Skill, target movement modifier, and movement allowance");
             damageStats = StatLine(content, "Unit damage statistics", "Short / medium / long damage and overheat");
@@ -112,9 +109,11 @@ namespace AlphaStrike.Battlefield
             var profile = definition.Profile;
             var data = state.Readout;
             string condition = state.Routed ? "Routed" : state.Withdrawing ? "Withdrawing" : state.Bogged ? "Bogged" : "";
-            pilot.text = string.IsNullOrEmpty(condition) ? state.PilotName :
-                string.IsNullOrEmpty(state.PilotName) ? condition : $"{state.PilotName} · {condition}";
-            portrait.gameObject.SetActive(!string.IsNullOrEmpty(state.PilotName));
+            string pilotName = state.Pilot != null && string.IsNullOrEmpty(state.PilotName) ? "Unnamed pilot" : state.PilotName;
+            pilot.text = string.IsNullOrEmpty(condition) ? pilotName :
+                string.IsNullOrEmpty(pilotName) ? condition : $"{pilotName} · {condition}";
+            portrait.Bind(state.Pilot?.Portrait);
+            portrait.Root.gameObject.SetActive(!string.IsNullOrEmpty(pilotName));
             FitTitle();
             string move = MovementStats(state, compact: true);
             stats.text = profile == null ? move : $"{Mark(HudIcon.Skill)} {profile.Skill}  {TmmStats(state)}  {move}";
@@ -164,7 +163,7 @@ namespace AlphaStrike.Battlefield
         {
             if (State == null) return;
             const float padding = 5, portraitMargin = 3, nameHeight = 22 * PrototypeHud.ButtonScale, pilotHeight = 16, statRowHeight = 15;
-            bool hasPilot = portrait.gameObject.activeSelf;
+            bool hasPilot = portrait.Root.gameObject.activeSelf;
             float header = portraitMargin + nameHeight + (hasPilot ? pilotHeight : 0);
             float portraitSize = hasPilot ? nameHeight + pilotHeight + statRowHeight : 0;
             float inner = width - 2 * padding;
@@ -211,7 +210,7 @@ namespace AlphaStrike.Battlefield
             root.anchoredPosition = new Vector2(10, 10);
             HudWidgets.Place((RectTransform)identity.transform, padding, portraitMargin, inner - portraitSize - padding, nameHeight);
             HudWidgets.Place(pilot.rectTransform, padding + 2, portraitMargin + nameHeight, inner - portraitSize - padding, pilotHeight);
-            HudWidgets.Place(portrait, width - portraitMargin - portraitSize, portraitMargin, portraitSize, portraitSize);
+            HudWidgets.Place(portrait.Root, width - portraitMargin - portraitSize, portraitMargin, portraitSize, portraitSize);
             FitTitle();
             HudWidgets.Place(body, padding, header, inner, bodyViewport);
             HudWidgets.Place(abilities, padding, header + bodyViewport + footerGap, inner, AbilityViewportHeight);

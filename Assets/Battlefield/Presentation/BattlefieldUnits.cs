@@ -454,7 +454,7 @@ namespace AlphaStrike.Battlefield
             {
                 var (column, row) = ArmyBattleSetup.DeploymentHex(map, side, slot, force.Units.Count).ToOffset();
                 placed[slot] = Place(column, row, 1000 + slot * 2 + (int)side, map, step,
-                    side == Team.Allied ? HexDirection.North : HexDirection.South, force.Units[slot]);
+                    side == Team.Allied ? HexDirection.North : HexDirection.South, force.Units[slot], battlePilot: force.Pilots[slot]);
             }
 
             if (force.Commander < 0) return;
@@ -465,7 +465,8 @@ namespace AlphaStrike.Battlefield
         }
 
         private UnitState Place(int column, int row, int index, BattlefieldMap map, float elevationStep, HexDirection? facing = null,
-            UnitDefinition definition = null, int? altitude = null, HeatStage heat = HeatStage.Cool, string pilotName = null, (int Armor, int Structure)? initialReadout = null)
+            UnitDefinition definition = null, int? altitude = null, HeatStage heat = HeatStage.Cool, string pilotName = null, (int Armor, int Structure)? initialReadout = null,
+            BattlePilot battlePilot = null)
         {
             definition ??= atlas;
             var hex = Hex.FromOffset(column, row);
@@ -478,7 +479,7 @@ namespace AlphaStrike.Battlefield
                     maxArmor: definition.Profile.Armor, maxStructure: definition.Profile.Structure);
             if (!roster.TryPlace(definition, team, hex, facing ?? (HexDirection)(index % 6),
                 out var state, pilotName: definition.Profile.IsInfantry ? null : pilotName ?? pilot, overheatOverride: definition == atlas ? fixtureOverheat : null,
-                durabilityOverride: definition == atlas ? (4, 4) : null, altitude: altitude, snapshot: snapshot))
+                durabilityOverride: definition == atlas ? (4, 4) : null, altitude: altitude, snapshot: snapshot, pilot: battlePilot))
                 throw new System.InvalidOperationException($"Could not place test unit at {column},{row}.");
             var piece = new GameObject(index == 0 || index == 3 ? $"{team} Atlas" : $"{team} {definition.DisplayName} {index}").AddComponent<UnitPiece>();
             piece.gameObject.layer = pickingLayerForUnits;

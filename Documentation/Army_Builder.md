@@ -1,6 +1,6 @@
 # Phase 3D Army Builder
 
-Open **Menu > Army Builder**. The desktop build reads the existing private schema v3 catalog. The `-army-builder` flag opens the builder directly. The two forces are independent drafts in memory. Use the Allied and Enemy tabs, then add or replace a unit using the existing Unit Browser. Select a roster row to duplicate, remove, reorder or edit its crew Skill and limited SPA assignments. A replacement retains the slot's Skill, training and officer assignment if the new profile supports them. A duplicate copies the unit and crew ratings without inheriting its officer role. Drafts may temporarily exceed a budget while editing. The validation panel blocks launch until both are legal.
+Open **Menu > Army Builder**. The desktop build reads the existing private schema v3 catalog. The `-army-builder` flag opens the builder directly. The two forces are independent drafts in memory. Use the Allied and Enemy tabs, then add or replace a unit using the existing Unit Browser. Select a roster row to duplicate, remove, reorder or open **Edit pilot**. See [Pilot Customization](Pilot_Customization.md) for identity, portrait, Skill, SPA and command controls. A replacement retains the pilot, training and officer assignment if the new profile supports them. A duplicate creates a new pilot ID with the same customization and no officer role. Drafts may temporarily exceed a budget while editing. The validation panel blocks launch until both are legal.
 
 ## Selection and deployment
 
@@ -23,4 +23,4 @@ BSP purchases remain editable during the existing on-board support setup before 
 
 ## Current scope
 
-Test formations and basic Skill/SPA assignment prepare the roster data for later pilot customization. Generic infantry still uses a prototype with no verified base PV and cannot be priced or added. Regional Specialization requires an authored scenario region and is absent from the generic builder. Catalog profiles retain their existing battlefield model/placeholder mappings. Pilot identity editing, C3 network assignment, campaign progression and army save/load remain separate work.
+Generic infantry still uses a prototype with no verified base PV and cannot be priced or added. Regional Specialization requires an authored scenario region and is absent from the generic builder. Catalog profiles retain their existing battlefield model/placeholder mappings. C3 network assignment, campaign progression and army save/load remain separate work.

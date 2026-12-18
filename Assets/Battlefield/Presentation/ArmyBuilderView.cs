@@ -24,10 +24,13 @@ namespace AlphaStrike.Battlefield
         private readonly BrowserList roster;
         private readonly HudText title, totals, warnings, unitInfo, supportInfo, commandInfo, allowanceInfo;
         private readonly Button close, launch, allied, enemy, add, replace, duplicate, remove, up, down;
-        private readonly Button forceTab, unitTab, supportTab, mode, faction, organization, command, officer, spa, skillUp, skillDown;
+        private readonly Button forceTab, unitTab, supportTab, mode, faction, organization, command;
         private readonly Button supportAllowance, reserveSupport, refundSupport;
         private readonly TMP_InputField year, budget;
         private readonly List<(RectTransform Rect, Page Page, int Lines)> settingRows = new();
+        private readonly PilotEditorView pilotEditor;
+        private readonly PilotPortraitView pilotPortrait;
+        private readonly Button editPilot;
         private UnitBrowser picker;
         private RectTransform popup;
         private Team active;
@@ -86,16 +89,11 @@ namespace AlphaStrike.Battlefield
             command = Setting(Page.Force, "Select command abilities", "Command abilities", PickCommand);
             commandInfo = Paragraph(Page.Force, "Command allowance", 3);
 
-            unitInfo = Paragraph(Page.Unit, "Selected unit totals", 3);
-            skillDown = Setting(Page.Unit, "Improve unit skill", "Improve Skill (−1)", () => EditSkill(-1));
-            skillUp = Setting(Page.Unit, "Reduce unit skill", "Reduce Skill (+1)", () => EditSkill(1));
-            spa = Setting(Page.Unit, "Select pilot abilities", "Pilot abilities", PickSpa);
-            officer = Setting(Page.Unit, "Change officer assignment", "Officer", () =>
-            {
-                Draft.CycleOfficer(Selected);
-                Changed();
-            });
-
+            editPilot = Setting(Page.Unit, "Edit pilot", "Edit pilot", OpenPilot);
+            unitInfo = Paragraph(Page.Unit, "Selected unit totals", 4);
+            pilotPortrait = new PilotPortraitView(unitInfo.transform);
+            HudWidgets.Anchor(pilotPortrait.Root, 1, 1);
+            HudWidgets.Place(pilotPortrait.Root, -4, 0, 82, 82);
             supportAllowance = Setting(Page.Support, "BSP allowance", "BSP allowance", PickSupportBudget);
             allowanceInfo = Paragraph(Page.Support, "BSP totals", 1);
             reserveSupport = Setting(Page.Support, "Reserve support", "Reserve support", () => PickSupport(true));
@@ -108,6 +106,7 @@ namespace AlphaStrike.Battlefield
             warnings.alignment = TextAlignmentOptions.TopLeft;
             warnings.textWrappingMode = TextWrappingModes.Normal;
             warnings.rectTransform.anchorMax = new Vector2(1, 1);
+            pilotEditor = new PilotEditorView(root, rules, Changed);
             root.gameObject.SetActive(false);
         }
 
@@ -159,11 +158,16 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(reviewPanel, gutter, contentTop + body + 8, full, reviewHeight);
             HudWidgets.Fill((RectTransform)reviewScroll.transform, 8);
             LayoutWarnings();
+            pilotEditor.Layout(w, h, touch);
         }
 
         internal void Tick(bool escape)
         {
-            if (picker?.IsOpen == true)
+            if (pilotEditor.IsOpen)
+            {
+                if (escape) pilotEditor.Back();
+            }
+            else if (picker?.IsOpen == true)
             {
                 picker.Tick();
                 if (escape && !picker.DismissPopup()) ReturnFromPicker();
@@ -296,9 +300,11 @@ namespace AlphaStrike.Battlefield
             Changed();
         }
 
-        private void EditSkill(int change)
+        private void OpenPilot()
         {
-            if (Selected != null) Changed(Draft.TrySetSkill(Selected, Selected.Skill + change));
+            if (Selected == null) return;
+            ClosePopup();
+            pilotEditor.Open(Draft, Selected, width, height, touch);
         }
 
         private void PickFaction()
@@ -318,12 +324,6 @@ namespace AlphaStrike.Battlefield
                 .Where(value => value != CommandAbility.RegionalSpecialization)
                 .Select(value => (value.ToString(), (Draft.Commands.Contains(value) ? "Remove · " : "Add · ") + Readable(value.ToString()))),
                 null, key => { Draft.ToggleCommand(Enum.Parse<CommandAbility>(key)); Changed(); });
-
-        private void PickSpa() =>
-            Pick("Special Pilot Abilities", PilotRules.SupportedAbilities.OrderBy(value => value)
-                .Select(name => (name, (Selected.Training.Any(ability => ability.Code == name) ? "Remove · " : "Add · ") +
-                    PilotRules.Tag(name).Code + " · " + PilotRules.Tag(name).Explanation.Split('.')[0])),
-                null, key => Changed(Draft.ToggleSpa(Selected, key)));
 
         private void PickSupportBudget()
         {
@@ -411,19 +411,19 @@ namespace AlphaStrike.Battlefield
             string training = chosen == null ? "" : string.Join(", ", chosen.Training.Select(ability => ability.Code));
             unitInfo.text = chosen == null ? "Select a roster entry." :
                 $"{LocalUnitDatabase.Safe(chosen.Definition.DisplayName)}\nBase {chosen.Definition.Profile.Pv} · Skill {chosen.Skill} · Combat PV {chosen.Pv}" +
+                "\n" + LocalUnitDatabase.Safe(string.IsNullOrEmpty(chosen.Pilot.DisplayName) ? "Unnamed pilot" : chosen.Pilot.DisplayName) +
                 $"\nSPA {chosen.Definition.Profile.PilotTraining.Cost} / {PilotRules.TrainingLimits(chosen.Skill).Points} points" +
                 (training.Length == 0 ? "" : " · " + LocalUnitDatabase.Safe(training));
-            Caption(officer, "Officer · " + (chosen?.Officer.ToString() ?? "—"));
+            editPilot.interactable = chosen != null;
+            pilotPortrait.Root.gameObject.SetActive(chosen != null);
+            pilotPortrait.Bind(chosen?.Pilot.Portrait);
+            unitInfo.margin = new Vector4(0, 0, chosen == null ? 0 : 90, 0);
             add.interactable = catalog != null && Draft.Slots.Count < ArmyDraft.MaxUnits;
             replace.interactable = chosen != null;
             duplicate.interactable = chosen != null && Draft.Slots.Count < ArmyDraft.MaxUnits;
             remove.interactable = chosen != null;
             up.interactable = chosen != null && chosen != Draft.Slots[0];
             down.interactable = chosen != null && chosen != Draft.Slots[^1];
-            skillDown.interactable = chosen?.Skill > 0;
-            skillUp.interactable = chosen?.Skill < 7;
-            spa.interactable = chosen != null && (config.Pilots || chosen.Training.Count > 0);
-            officer.interactable = chosen != null;
             supportAllowance.interactable = config.Support || Draft.SupportBudget != 0;
             reserveSupport.interactable = config.Support && Draft.SpentBsp < Draft.SupportBudget;
             refundSupport.interactable = Draft.SpentBsp > 0;
@@ -452,7 +452,8 @@ namespace AlphaStrike.Battlefield
             string group = Draft.GroupLabel(index);
             string officerLabel = slot.Officer == ArmyOfficer.None ? "" : " · " + slot.Officer;
             bool legal = Draft.SelectionBlock(slot.Definition.Id) == null;
-            return ($"{(group == null ? "" : group + " · ")}{slot.Definition.DisplayName} · Skill {slot.Skill} · {slot.Pv} PV{officerLabel}{(legal ? "" : " · Locked")}",
+            string pilotLabel = string.IsNullOrEmpty(slot.Pilot.DisplayName) ? "" : " · " + LocalUnitDatabase.Safe(slot.Pilot.DisplayName);
+            return ($"{(group == null ? "" : group + " · ")}{slot.Definition.DisplayName} · Skill {slot.Skill} · {slot.Pv} PV{officerLabel}{pilotLabel}{(legal ? "" : " · Locked")}",
                 legal ? HudWidgets.Ink : HudWidgets.Damage, slot == Selected);
         }
 
@@ -540,7 +541,7 @@ namespace AlphaStrike.Battlefield
             _ => "Ungrouped"
         };
 
-        private static string Readable(string text)
+        internal static string Readable(string text)
         {
             var output = new System.Text.StringBuilder(text.Length + 5);
             for (int i = 0; i < text.Length; i++)

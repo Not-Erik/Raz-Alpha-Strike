@@ -76,3 +76,7 @@ A parsed capacity profile owns IT/CAR, CT conversion and MT bay doors. A passeng
 ## Phase 3A local catalog
 
 The offline MekBay import and simulation adapter are defined in [Unit_Database.md](Unit_Database.md). The versioned local JSON snapshot retains the complete export outside Unity assets. Battle eligibility applies a configurable introduction-year and class policy alongside implementation support. The catalog exposes historical year/era/faction evidence, including unknown and conflicting states, separately from runtime compatibility and cutoff policy. Existing fixtures retain their authored profiles.
+
+## Phase 3E pilot assignments
+
+Army slots own immutable `BattlePilot` assignments keyed by pilot GUID. The assignment carries identity, Skill, SPA and stable portrait layer, variant and palette IDs. With each valid edit the draft replaces the pilot and projects its combat training into a separate battle definition. Deployment captures both in the same snapshot, with force-level command offices and selections tracked separately. `UnitRoster.TryPlace` checks that pilot Skill and training agree with the projected profile before accepting the assignment. The presentation resolves portrait IDs through the data-driven manifest and shares sprite resources across views. The simulation carries no Unity sprites, colors or random identity generator.

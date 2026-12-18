@@ -202,6 +202,7 @@ namespace AlphaStrike.Battlefield
 
         public bool TracksHeat => Definition.Profile?.TracksHeat == true;
         public int WeaponAttackPenalty => (int)Readout.Heat + 2 * Readout.Received(CriticalKind.FireControl) + (MagneticPulseActive ? 1 : 0);
+        public BattlePilot Pilot { get; }
         public string PilotName { get; }
         public bool IsDestroyed { get; private set; }
         public bool Routed { get; internal set; }
@@ -274,13 +275,14 @@ namespace AlphaStrike.Battlefield
         }
 
         internal UnitState(UnitDefinition definition, Team team, Hex position, HexDirection facing, UnitReadout? snapshot,
-            string pilotName, int? overheatOverride, (int Armor, int Structure)? durabilityOverride, int? altitude, bool pilotAbilities)
+            string pilotName, int? overheatOverride, (int Armor, int Structure)? durabilityOverride, int? altitude, bool pilotAbilities, BattlePilot pilot)
         {
             Definition = definition;
             PilotAbilitiesEnabled = pilotAbilities;
             Passengers = passengers.AsReadOnly();
             Overheat = TracksHeat ? overheatOverride ?? definition.Profile.Overheat : 0;
-            PilotName = pilotName ?? "";
+            Pilot = pilot;
+            PilotName = pilot?.DisplayName ?? pilotName ?? "";
             UnitProfile profile = definition.Profile;
             MaxArmor = durabilityOverride?.Armor ?? profile?.Armor ?? 0;
             MaxStructure = durabilityOverride?.Structure ?? profile?.Structure ?? 0;
@@ -411,9 +413,19 @@ namespace AlphaStrike.Battlefield
             map.EnvironmentUnits = allUnits;
         }
 
-        public bool TryPlace(UnitDefinition definition, Team team, Hex position, HexDirection facing, out UnitState unit, UnitReadout? snapshot = null, string pilotName = null, int? overheatOverride = null, (int Armor, int Structure)? durabilityOverride = null, int? altitude = null, bool onBridgeDeck = false, int? deckLevel = null)
+        private static bool MatchesPilot(UnitProfile profile, BattlePilot pilot)
+        {
+            if (profile == null || profile.Skill != pilot.Skill || profile.Spa.Count != pilot.Abilities.Count)
+                return false;
+            for (int i = 0; i < profile.Spa.Count; i++)
+                if (profile.Spa[i]?.Code != pilot.Abilities[i]?.Code) return false;
+            return true;
+        }
+
+        public bool TryPlace(UnitDefinition definition, Team team, Hex position, HexDirection facing, out UnitState unit, UnitReadout? snapshot = null, string pilotName = null, int? overheatOverride = null, (int Armor, int Structure)? durabilityOverride = null, int? altitude = null, bool onBridgeDeck = false, int? deckLevel = null, BattlePilot pilot = null)
         {
             unit = null;
+            if (pilot != null && !MatchesPilot(definition?.Profile, pilot)) return false;
             var bridge = map.LiveBridgeAt(position, deckLevel);
             if (deckLevel.HasValue) onBridgeDeck = true;
             if (onBridgeDeck && (bridge == null || altitude.HasValue || definition?.Profile?.IsVtol == true ||
@@ -431,7 +443,7 @@ namespace AlphaStrike.Battlefield
                 (inside ? map.InteriorLevel(position).Value : GroundMovement.Level(map[position], definition.Profile));
             if (!map.HasBridgeClearance(position, level, definition.Profile?.Height ?? 2, onBridgeDeck)) return false;
             unit = new UnitState(definition, team, position, facing, snapshot, pilotName, overheatOverride, durabilityOverride,
-                altitude, turn?.PilotAbilitiesEnabled ?? true);
+                altitude, turn?.PilotAbilitiesEnabled ?? true, pilot);
             unit.EnvironmentMap = map;
             unit.BridgeDeckLevel = onBridgeDeck ? bridge.DeckLevel : null;
             unit.BuildingPosition = inside ? BuildingPosition.Interior : BuildingPosition.Ground;

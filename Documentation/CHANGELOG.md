@@ -295,3 +295,7 @@ Added an in-game browser for the private MekBay catalog. Chassis groups, recycle
 ## 2026-12-18 - Phase 3D army builder
 
 Added transient Allied and Enemy rosters using the existing browser. Historical and sandbox checks, official Skill-adjusted Combat PV, separate pilot/command/BSP budgets, optional roster organization and pre-initiative support reservation all feed the existing battle setup. Added roster editing, deployment and rule-boundary tests. Pilot identity editing and roster persistence remain deferred.
+
+## 2026-12-18 - Phase 3E pilot customization
+
+Added session-only pilot identities, callsigns, original modular placeholder portraits, random identity and appearance, and validated Skill, SPA and command editing in the Army Builder. Tactical cards and expanded details show the assigned pilot and portrait. Battle snapshots preserve pilot customization across restart. Printed unit profiles, campaign progression and persistent army files are outside this change.

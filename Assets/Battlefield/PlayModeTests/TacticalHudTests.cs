@@ -151,7 +151,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(pilot.text, Is.EqualTo("Vale"));
             Assert.That(pilot.fontStyle, Is.EqualTo(FontStyles.Normal));
             Assert.That(pilot.fontSize, Is.EqualTo(GameObject.Find("Unit statistics").GetComponent<TMP_Text>().fontSize));
-            Assert.That(GameObject.Find("Pilot portrait placeholder").GetComponent<Image>().color, Is.EqualTo(Color.white));
+            Assert.That(GameObject.Find("Pilot portrait").GetComponent<Image>().color, Is.EqualTo(Color.white));
             Assert.That(GameObject.Find("Information"), Is.Null);
             Assert.That(GameObject.Find("SPA"), Is.Null);
             Assert.That(TextAt("Unit statistics"), Does.Contain($"{HudIcons.Mark(HudIcon.Movement)} 6{TacticalUnitCard.MovementSymbol}j"));
@@ -163,7 +163,7 @@ namespace AlphaStrike.Battlefield
             yield return null;
             Canvas.ForceUpdateCanvases();
             var identity = GameObject.Find("Unit identity");
-            var portrait = (RectTransform)GameObject.Find("Pilot portrait placeholder").transform;
+            var portrait = (RectTransform)GameObject.Find("Pilot portrait").transform;
             var heading = (RectTransform)identity.transform;
             var stats = (RectTransform)GameObject.Find("Unit statistics").transform;
             Assert.That(portrait.rect.width, Is.EqualTo(portrait.rect.height));

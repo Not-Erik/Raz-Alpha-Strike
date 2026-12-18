@@ -79,4 +79,9 @@ The [Unit Browser](Unit_Database.md#phase-3c-browser) provides chassis groups, c
 
 ## Phase 3D army builder
 
-The [Army Builder](Army_Builder.md) creates two validated forces and starts a battle with their selected skills, command assignments and separately budgeted support. Pilot identity, training progression and roster persistence remain later milestones.
+The [Army Builder](Army_Builder.md) creates two validated forces and starts a battle with their selected skills, command assignments and separately budgeted support. Training progression and roster persistence remain later milestones.
+
+
+## Phase 3E pilot customization
+
+[Pilot customization](Pilot_Customization.md) adds transient identity, Skill, SPA, officer assignments, force command selections and modular portraits to drafted forces. Campaign advancement and permanent army saving and loading remain deferred.

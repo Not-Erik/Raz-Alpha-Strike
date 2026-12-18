@@ -19,11 +19,16 @@ namespace AlphaStrike.Battlefield
     {
         internal UnitDefinition Definition { get; set; }
         internal ArmyOfficer Officer { get; set; }
-        internal int Skill => Definition.Profile.Skill;
+        internal BattlePilot Pilot { get; set; }
+        internal int Skill => Pilot.Skill;
         internal long Pv => CombatPointValue.Adjust(Definition.Profile.Pv, Skill);
-        internal IReadOnlyList<AbilityTag> Training => Definition.Profile.Spa;
+        internal IReadOnlyList<AbilityTag> Training => Pilot.Abilities;
 
-        internal ArmySlot(UnitDefinition definition) => Definition = definition;
+        internal ArmySlot(UnitDefinition definition, BattlePilot pilot = null)
+        {
+            Definition = definition;
+            Pilot = pilot ?? new BattlePilot(Guid.NewGuid(), "", "", definition.Profile.Skill, definition.Profile.Spa);
+        }
     }
 
     internal sealed class ArmyDraft
@@ -96,7 +101,8 @@ namespace AlphaStrike.Battlefield
             if (slots.Count >= MaxUnits) return "Deployment capacity reached.";
             string error = SelectionBlock(source.Definition.Id);
             if (error != null) return error;
-            slot = new ArmySlot(source.Definition);
+            slot = new ArmySlot(source.Definition, new BattlePilot(Guid.NewGuid(), source.Pilot.Name,
+                source.Pilot.Callsign, source.Skill, source.Training, source.Pilot.Portrait));
             slots.Insert(slots.IndexOf(source) + 1, slot);
             return null;
         }
@@ -120,8 +126,54 @@ namespace AlphaStrike.Battlefield
         private string Change(ArmySlot slot, string id, int skill, AbilityTag[] abilities)
         {
             string error = Prepare(id, skill, abilities, out var definition);
-            if (error == null) slot.Definition = definition;
+            if (error == null)
+            {
+                slot.Definition = definition;
+                slot.Pilot = new BattlePilot(slot.Pilot.Id, slot.Pilot.Name, slot.Pilot.Callsign, skill, abilities, slot.Pilot.Portrait);
+            }
             return error;
+        }
+
+        internal string ApplyPilot(ArmySlot slot, BattlePilot pilot, ArmyOfficer officer,
+            CommandAbility[] selectedCommands, ArmySetupRules rules)
+        {
+            if (!slots.Contains(slot) || pilot == null || pilot.Id != slot.Pilot.Id) return "Select a pilot assignment.";
+            if (!rules.Pilots && pilot.Abilities.Count != 0) return "Special Pilot Abilities are disabled.";
+            if (!Enum.IsDefined(typeof(ArmyOfficer), officer)) return "Select a valid officer role.";
+
+            string error = Prepare(slot.Definition.Id, pilot.Skill, pilot.Abilities.ToArray(), out var definition);
+            if (error != null) return error;
+            if (officer != ArmyOfficer.Commander && definition.Profile.PilotTraining.ActiveAbilities.HasFlag(PilotAbility.TacticalGenius))
+                return "Tactical Genius requires the force commander.";
+            if (officer == ArmyOfficer.Commander && slots.Any(other => other != slot &&
+                other.Officer == ArmyOfficer.Commander && other.Definition.Profile.PilotTraining.ActiveAbilities.HasFlag(PilotAbility.TacticalGenius)))
+                return "Remove Tactical Genius from the current commander before reassigning command.";
+            int officers = slots.Count(other => other != slot && other.Officer != ArmyOfficer.None &&
+                !(officer == ArmyOfficer.Commander && other.Officer == ArmyOfficer.Commander));
+            if (officer != ArmyOfficer.None && officers >= BattleTurn.OfficerSlots(slots.Count))
+                return "Too many key officers for this force.";
+            if (selectedCommands != null)
+            {
+                if (officer != ArmyOfficer.Commander) return "Select command abilities on the commander.";
+                if (!rules.Commands && selectedCommands.Length != 0) return "Special Command Abilities are disabled.";
+                int totalSkill = slots.Sum(other => other.Skill) - slot.Skill + pilot.Skill;
+                int limit = BattleTurn.CommandSlots(totalSkill, slots.Count,
+                    selectedCommands.Length == 1 ? selectedCommands[0] : null);
+                if (selectedCommands.Length > limit || selectedCommands.Distinct().Count() != selectedCommands.Length ||
+                    selectedCommands.Any(ability => !Enum.IsDefined(typeof(CommandAbility), ability) ||
+                        ability == CommandAbility.RegionalSpecialization))
+                    return $"Select up to {limit} compatible command abilities for this force.";
+            }
+
+            slot.Definition = definition;
+            slot.Pilot = pilot;
+            SetOfficer(slot, officer);
+            if (selectedCommands != null)
+            {
+                commands.Clear();
+                commands.UnionWith(selectedCommands);
+            }
+            return null;
         }
 
         private string Prepare(string id, int skill, AbilityTag[] abilities, out UnitDefinition definition)
@@ -151,13 +203,20 @@ namespace AlphaStrike.Battlefield
         internal void CycleOfficer(ArmySlot slot)
         {
             if (!slots.Contains(slot)) return;
-            if (slot.Officer == ArmyOfficer.None)
+            SetOfficer(slot, slot.Officer switch
             {
+                ArmyOfficer.None => ArmyOfficer.Commander,
+                ArmyOfficer.Commander => ArmyOfficer.Deputy,
+                _ => ArmyOfficer.None
+            });
+        }
+
+        private void SetOfficer(ArmySlot slot, ArmyOfficer officer)
+        {
+            if (officer == ArmyOfficer.Commander)
                 foreach (var other in slots)
-                    if (other.Officer == ArmyOfficer.Commander) other.Officer = ArmyOfficer.None;
-                slot.Officer = ArmyOfficer.Commander;
-            }
-            else slot.Officer = slot.Officer == ArmyOfficer.Commander ? ArmyOfficer.Deputy : ArmyOfficer.None;
+                    if (other != slot && other.Officer == ArmyOfficer.Commander) other.Officer = ArmyOfficer.None;
+            slot.Officer = officer;
         }
 
         internal void ToggleCommand(CommandAbility ability)
@@ -231,6 +290,7 @@ namespace AlphaStrike.Battlefield
         };
 
         internal ArmyBattleForce Snapshot() => new(slots.Select(slot => slot.Definition).ToArray(),
+            slots.Select(slot => slot.Pilot).ToArray(),
             slots.FindIndex(slot => slot.Officer == ArmyOfficer.Commander),
             Enumerable.Range(0, slots.Count).Where(index => slots[index].Officer == ArmyOfficer.Deputy).ToArray(),
             commands.OrderBy(ability => ability).ToArray(), SupportBudget, (int[])support.Clone());
@@ -239,16 +299,18 @@ namespace AlphaStrike.Battlefield
     internal sealed class ArmyBattleForce
     {
         internal IReadOnlyList<UnitDefinition> Units { get; }
+        internal IReadOnlyList<BattlePilot> Pilots { get; }
         internal int Commander { get; }
         internal IReadOnlyList<int> Deputies { get; }
         internal IReadOnlyList<CommandAbility> Commands { get; }
         internal int SupportBudget { get; }
         internal IReadOnlyList<int> Support { get; }
 
-        internal ArmyBattleForce(UnitDefinition[] units, int commander, int[] deputies, CommandAbility[] commands,
+        internal ArmyBattleForce(UnitDefinition[] units, BattlePilot[] pilots, int commander, int[] deputies, CommandAbility[] commands,
             int supportBudget, int[] support)
         {
             Units = Array.AsReadOnly(units);
+            Pilots = Array.AsReadOnly(pilots);
             Commander = commander;
             Deputies = Array.AsReadOnly(deputies);
             Commands = Array.AsReadOnly(commands);

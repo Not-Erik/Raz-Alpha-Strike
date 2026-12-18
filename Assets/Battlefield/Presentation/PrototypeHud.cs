@@ -1201,6 +1201,7 @@ namespace AlphaStrike.Battlefield
                     drawerCursor += touch + 4;
                     break;
                 case Drawer.Information:
+                    DrawPilotDetails(card.State);
                     Paragraph(Details(card.State), movementGlyph: true);
                     break;
                 case Drawer.Explanation:
@@ -1257,6 +1258,26 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(rect, Mathf.Min(inner - buttonWidth, inner * x), drawerCursor, buttonWidth, touch);
             drawerRows.Add(rect);
             return button;
+        }
+
+        private void DrawPilotDetails(UnitState unit)
+        {
+            var pilot = unit?.Pilot;
+            if (pilot == null && string.IsNullOrEmpty(unit?.PilotName)) return;
+            var portrait = new PilotPortraitView(drawerContent);
+            portrait.Bind(pilot?.Portrait);
+            const float frame = 68;
+            HudWidgets.Place(portrait.Root, 2, drawerCursor + 2, frame, frame);
+            var identity = HudWidgets.Label(drawerContent, "Pilot identity",
+                pilot == null ? unit.PilotName :
+                    (string.IsNullOrEmpty(pilot.Name) ? "Unnamed pilot" : pilot.Name) +
+                    (string.IsNullOrEmpty(pilot.Callsign) ? "" : "\nCallsign · " + pilot.Callsign), 16);
+            identity.richText = false;
+            identity.overflowMode = TextOverflowModes.Ellipsis;
+            HudWidgets.Place(identity.rectTransform, frame + 12, drawerCursor + 2, drawerWidth - frame - 32, frame);
+            drawerRows.Add(portrait.Root);
+            drawerRows.Add(identity.rectTransform);
+            drawerCursor += frame + 6;
         }
 
         private void Paragraph(string value, bool movementGlyph = false)

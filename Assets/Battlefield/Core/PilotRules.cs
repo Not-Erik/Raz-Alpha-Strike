@@ -102,6 +102,8 @@ namespace AlphaStrike.Battlefield
             ? new AbilityTag(name, $"{rule.Cost} {(rule.Cost == 1 ? "point" : "points")}. {rule.Description}")
             : throw new ArgumentException("Unknown supported SPA.", nameof(name));
 
+        public static int TrainingCost(string ability) => FindRule(ability, out var rule) ? rule.Cost : 0;
+
         public static (int Abilities, int Points) TrainingLimits(int skill) => skill switch
         {
             4 => (1, 2), 2 or 3 => (2, 4), 0 or 1 => (3, 6), _ => (0, 0)
