@@ -12,17 +12,25 @@ namespace AlphaStrike.Battlefield
         public readonly bool MinimalDamage;
         public readonly int HeatOnHit;
         public readonly int MinimumDamageOnHit;
+        public readonly int Skill, Attacker, Target, Woods, Cover, Water;
         public double DamageChance => Hits / 36.0 * (MinimumDamageOnHit > 0 ? 1 : TargetDamage > 0 ? 0.5 : 0);
         public int Hits => CombatGeometry.SuccessfulRolls(Number);
 
         internal PhysicalAttackPreview(PhysicalAttackIntent kind, Hex destination, HexDirection facing,
-            int cost, int number, int damage, int selfOnHit, int selfOnMiss, int targetWaterDepth, int attackerWaterDepth, bool minimalDamage = false, int heatOnHit = 0, int? minimum = null)
+            int cost, int skill, int attacker, int target, int woods, int cover, int water,
+            int damage, int selfOnHit, int selfOnMiss, int targetWaterDepth, int attackerWaterDepth, bool minimalDamage = false, int heatOnHit = 0, int? minimum = null)
         {
             Kind = kind;
             Destination = destination;
             Facing = facing;
             Cost = cost;
-            Number = number;
+            Skill = skill;
+            Attacker = attacker;
+            Target = target;
+            Woods = woods;
+            Cover = cover;
+            Water = water;
+            Number = skill + attacker + target + woods + cover + water;
             TargetDamage = damage;
             SelfOnHit = selfOnHit;
             SelfOnMiss = selfOnMiss;
@@ -60,11 +68,10 @@ namespace AlphaStrike.Battlefield
             bool dfa = kind == PhysicalAttackIntent.Dfa;
             bool special = dfa || kind == PhysicalAttackIntent.Charge;
             int movement = special ? (dfa ? 2 : 0) : CombatGeometry.AttackerMovementModifier(attacker);
-            int number = profile.Skill + profile.FireControlPenalty + movement + CombatGeometry.TargetModifier(target) +
-                (special || antiMech ? 1 : 0) + (target.ExternalPassenger != null ? 3 : 0) +
-                (antiMech && profile.Kind == UnitKind.ConventionalInfantry ? 3 : 0) + (sight.Woods ? 1 : 0) + (sight.Cover ? 1 : 0) + (sight.Underwater ? 1 : 0);
             bool industrialTsm = profile.HasAbility("I-TSM");
-            if (industrialTsm) number += 2;
+            int attackerModifier = profile.FireControlPenalty + movement + (special || antiMech ? 1 : 0) +
+                (antiMech && profile.Kind == UnitKind.ConventionalInfantry ? 3 : 0) + (industrialTsm ? 2 : 0);
+            int targetModifier = CombatGeometry.TargetModifier(target) + (target.ExternalPassenger != null ? 3 : 0);
             int size = profile.Size, halfTmm = (dfa ? attacker.JumpTmm : attacker.GroundTmm) / 2;
             int jumpJets = profile.JumpTmmAdjustment;
             int damage = size + (special ? halfTmm : 0) + (dfa ? 1 + (Math.Abs(jumpJets) >= 2 ? Math.Sign(jumpJets) : 0) :
@@ -84,7 +91,8 @@ namespace AlphaStrike.Battlefield
             int minimum = WeaponDefense.Physical(target, damage - (shortDamage.Minimal ? 1 : 0));
             damage = WeaponDefense.Physical(target, damage);
             int selfHit = dfa ? size : special ? halfTmm + (target.Definition.Profile.Size >= 3 ? 1 : 0) : 0;
-            preview = new PhysicalAttackPreview(kind, from, facing, cost, number, damage,
+            preview = new PhysicalAttackPreview(kind, from, facing, cost, profile.Skill, attackerModifier, targetModifier,
+                sight.Woods ? 1 : 0, sight.Cover ? 1 : 0, sight.Underwater ? 1 : 0, damage,
                 dfa ? WeaponDefense.Physical(attacker, selfHit, selfDfa: true) : selfHit,
                 dfa ? WeaponDefense.Physical(attacker, size + 1, selfDfa: true) : 0,
                 target.Airborne ? 0 : WaterState(map[target.Position], targetProfile), WaterState(map[from], profile),

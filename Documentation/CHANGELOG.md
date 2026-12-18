@@ -187,3 +187,7 @@ Added ECM/ECCM modes and shared cyan coverage outlines, probe inspection, config
 ### Native HUD typography
 
 Replaced the legacy runtime bitmap font with Roboto Regular 400 and a shared TextMeshPro SDF atlas. Retained native overlay rendering and the 100% HUD scale. Inline icons and the movement hex use explicit TMP sprites with aligned baselines.
+
+### Horizontal attack preview
+
+Grouped the range header, seven modifiers, roll and outcome, and attack controls into compact horizontal rows. The centered firing mode name and arrows cycle legal options in either direction and refresh the prediction. Overheat and roll designation controls appear when applicable.

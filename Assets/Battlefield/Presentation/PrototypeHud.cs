@@ -26,10 +26,6 @@ namespace AlphaStrike.Battlefield
         private readonly HudHint logToggleHint;
         private const int CombatLogFontSize = 15;
         private const float TextLineSpacing = 2f;
-        private const float ShotTopMargin = 10;
-        private const float ShotHorizontalPadding = 8;
-        private const float ShotVerticalPadding = 6;
-        private const float ShotRowSpacing = 4;
         internal const float ButtonScale = 0.8f;
         private const float DockMargin = 10;
         private const float DockGap = 4;
@@ -37,10 +33,8 @@ namespace AlphaStrike.Battlefield
         private readonly RectTransform canvasRect, turnPanel, terrain, drawer, drawerHeader, drawerScroll, drawerContent, hint;
         private readonly HudIconGraphic phaseIcon;
         private readonly HudHint passHint;
-        private readonly HudText turnText, inspection, drawerTitle, hintText, shotText;
-        private readonly RectTransform shot, shotContent;
-        private readonly ScrollRect shotScroll;
-        private readonly LayoutElement shotDetailsLayout;
+        private readonly HudText turnText, inspection, drawerTitle, hintText;
+        private readonly AttackPreviewPanel shot;
         private RectTransform support;
         private HudText supportText;
         private Button supportTag, supportNarc, supportArtillery, supportProbe, supportHoming, supportGuide, modeEcm, modeEccm, modeSplit;
@@ -49,12 +43,9 @@ namespace AlphaStrike.Battlefield
         private bool specialExpanded;
         private int specialCount;
         private UnitState specialOwner;
-        private RectTransform overheatRow, battleEnd, weaponRow;
-        private Button weaponChoice, heatChoice, flakChoice;
-        private HudText overheatLabel, battleEndLabel;
-        private Button overheatMinus, overheatPlus;
-        private HudIconGraphic overheatMinusIcon, overheatPlusIcon;
-        private readonly Button closeDrawer, phaseAction, menuButton, declareShot, cancelShot;
+        private RectTransform battleEnd;
+        private HudText battleEndLabel;
+        private readonly Button closeDrawer, phaseAction, menuButton;
         private BattleTurn turn;
         private BattleActionBar actions;
         private RectTransform actionBarRect;
@@ -86,7 +77,8 @@ namespace AlphaStrike.Battlefield
         private const float MaxHudScale = 1.625f;
         private const float HudScaleStep = 0.125f;
 
-        private PrototypeHud(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select, Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn, Action<bool> combatAction, Action cancelTarget)
+        private PrototypeHud(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select, Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn, Action<bool> combatAction, Action cancelTarget, Action<int> changeOverheat, Action<int> cycleWeapon,
+            Action heatRolls, Action flakRolls)
         {
             this.showMap = showMap;
             this.showElevationTest = showElevationTest;
@@ -140,26 +132,8 @@ namespace AlphaStrike.Battlefield
             inspection = HudWidgets.Label(terrain, "Terrain readout", "", 14);
             HudWidgets.Fill(inspection.rectTransform, 6);
             terrain.gameObject.SetActive(false);
-            shot = Panel("Attack preview");
-            HudWidgets.Anchor(shot, 0.5f, 1);
-            shot.anchoredPosition = new Vector2(0, -ShotTopMargin);
-            var stack = shot.gameObject.AddComponent<VerticalLayoutGroup>();
-            stack.padding = new RectOffset((int)ShotHorizontalPadding, (int)ShotHorizontalPadding,
-                (int)ShotVerticalPadding, (int)ShotVerticalPadding);
-            stack.spacing = ShotRowSpacing;
-            stack.childForceExpandHeight = false;
-            var detailsScroll = HudWidgets.Scroll(shot, "Attack details scroll", out shotContent);
-            shotScroll = detailsScroll.GetComponent<ScrollRect>();
-            shotDetailsLayout = detailsScroll.gameObject.AddComponent<LayoutElement>();
-            shotText = IconText(shotContent, "Shot details", "", 15, "Attack preview and modifiers");
-            shotText.alignment = TextAlignmentOptions.TopLeft;
-            shotText.lineSpacing = TextLineSpacing;
-            shotText.overflowMode = TextOverflowModes.Overflow;
-            var controls = HudWidgets.Rect(shot, "Attack controls");
-            ConfigureButtonRow(controls, 24);
-            declareShot = ShotButton(controls, "Declare shot", "check", Amber, "Declare (Space)", () => combatAction(false));
-            cancelShot = ShotButton(controls, "Cancel target", "x", Color.white, "Cancel target selection", cancelTarget);
-            shot.gameObject.SetActive(false);
+            shot = new AttackPreviewPanel(Panel("Attack preview"), ShowHint, () => combatAction(false),
+                cancelTarget, changeOverheat, cycleWeapon, heatRolls, flakRolls);
 
             card = new TacticalUnitCard(canvasRect, () => Toggle(Drawer.Information), ShowHint, ShowExplanation);
             blocking.Add(card.Root);
@@ -191,7 +165,8 @@ namespace AlphaStrike.Battlefield
         }
 
         internal static PrototypeHud Create(Transform parent, Action<MapSize> showMap, Action<UnitPiece> select,
-            Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn, Action<bool> combatAction, Action cancelTarget) => new PrototypeHud(parent, showMap, select, focus, showElevationTest, advanceTurn, combatAction, cancelTarget);
+            Action<UnitPiece> focus, Action<int> showElevationTest, Action advanceTurn, Action<bool> combatAction, Action cancelTarget, Action<int> changeOverheat,
+            Action<int> cycleWeapon, Action heatRolls, Action flakRolls) => new PrototypeHud(parent, showMap, select, focus, showElevationTest, advanceTurn, combatAction, cancelTarget, changeOverheat, cycleWeapon, heatRolls, flakRolls);
 
         internal void UpdateLayout()
         {
@@ -233,7 +208,7 @@ namespace AlphaStrike.Battlefield
         }
 
         internal bool IsOverShot(Vector2 position) =>
-            shot.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(shot, position);
+            shot.Root.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(shot.Root, position);
 
         internal void SetRoster(IReadOnlyList<UnitPiece> units)
         {
@@ -355,42 +330,56 @@ namespace AlphaStrike.Battlefield
             RecordHistory(new CombatHistoryEntry(full, compact));
         }
 
-        internal void ShowShot(string target, AttackPreview? preview)
+        internal void ShowShot(string target, AttackPreview? preview, bool canConfirm = true, int overheat = 0,
+            int maxOverheat = 0, int legalModes = 0, bool canCycle = false, bool canAllocate = false)
         {
-            shot.gameObject.SetActive(preview.HasValue);
-            if (!preview.HasValue && overheatRow != null) overheatRow.gameObject.SetActive(false);
-            if (!preview.HasValue && weaponRow != null) weaponRow.gameObject.SetActive(false);
-            if (!preview.HasValue) return;
-            var p = preview.Value;
-            declareShot.interactable = p.Legal;
+            if (preview is not { } p)
+            {
+                shot.Root.gameObject.SetActive(false);
+                return;
+            }
             var outcome = p.Outcome(turn.Method);
-            string odds = turn.Method == AttackMethod.Standard ? $"{Mark(HudIcon.Hit)} {p.HitChance(turn.Method):P1}" :
-                $"{Mark(HudIcon.Damage)} {outcome.DamageChance:P1} · {Mark(HudIcon.Hit)} {p.PointHitChance:P1}/pt";
-            string damage = turn.Method == AttackMethod.Standard
+            bool standard = turn.Method == AttackMethod.Standard;
+            string damage = standard
                 ? p.Damage.Minimal ? $"{p.MinimumDamageOnHit}–{p.MaximumDamage} (0*)" : p.MaximumDamage.ToString()
-                : $"{outcome.MinimumDamage}–{outcome.MaximumDamage}";
-            string flak = "";
+                : DamageRange(outcome.MinimumDamage, outcome.MaximumDamage);
+            var notes = new List<string>();
+            if (!standard) notes.Add($"{p.PointHitChance:P1} per damage roll");
             if (p.Legal && p.FlakAvailable)
             {
                 damage = DamageRange(outcome.MinimumDamage, outcome.MaximumDamage);
-                flak = turn.Method == AttackMethod.Standard
-                    ? $"\nFLK {p.FlakRating} on near miss · {Mark(HudIcon.Damage)} {outcome.DamageChance:P1}"
-                    : $"\nFLK {p.Allocation.Flak} rolls · {p.FlakPointChance:P1} per FLK point";
-                flak += $" · Avg {outcome.ExpectedDamage:0.00}";
+                notes.Add(standard ? $"FLK {p.FlakRating} on near miss · {outcome.DamageChance:P1} damage chance"
+                    : $"FLK {p.Allocation.Flak} rolls · {p.FlakPointChance:P1} per FLK point");
+                notes.Add($"Avg {outcome.ExpectedDamage:0.00} damage");
             }
-            string special = p.NetworkRange is { } network ? $"\nC3 range modifier: {network}" : "";
-            if (p.Mode != WeaponMode.Direct) special += $"\n{WeaponLabel(p.Mode)}";
-            if (p.Spotter != null) special += $" via {p.Spotter.Definition.Profile.Variant} ({p.IndirectModifier:+0;-0;0} TN)";
-            if (p.AmmunitionTolerance > 0) special += $"\nMiss by {p.AmmunitionTolerance} still hits";
-            if (p.NarcBonus) special += "\nNarc +1 damage";
-            if (p.MaximumHeat > 0) special += $"\n{Mark(HudIcon.Heat)} up to {p.MaximumHeat}";
-            if (p.DefensiveEffects is { Length: > 0 } defenses) special += $"\nDefense {defenses}";
-            SetShotText($"{target} - {p.Distance} hex{(p.Distance == 1 ? "" : "es")} - {p.Range.ToString().ToLowerInvariant()}\n" +
-                $"{Mark(HudIcon.Skill)} {p.Skill}  {Mark(HudIcon.Combat)} {p.Attacker:+0;-0;0}  {Mark(HudIcon.Target)} {p.Target:+0;-0;0}{(p.AirborneTarget ? " (Airborne +1)" : "")}  {Mark(HudIcon.Range)} +{p.DistanceModifier}{(p.Stealth > 0 ? $"  (STL +{p.Stealth} in target)" : "")}\n" +
-                $"{Mark(HudIcon.Woods)} +{p.Woods}  {Mark(HudIcon.Cover)} +{p.Cover}  {Mark(HudIcon.Water)} +{p.Water}\n" +
-                $"{Mark(HudIcon.Dice)} {p.Number}  ·  {odds}  ·  {Mark(HudIcon.Damage)} {damage}" + flak + special +
-                (p.Legal ? "" : $"\n{p.Reason}"));
+            if (p.NetworkRange is { } network) notes.Add($"C3 range modifier: {network}");
+            if (p.Spotter != null) notes.Add($"Spotter: {p.Spotter.Definition.Profile.Variant} ({p.IndirectModifier:+0;-0;0} TN)");
+            if (p.SpottingPenalty != 0) notes.Add($"Spotting {p.SpottingPenalty:+0;-0;0} TN");
+            if (p.Secondary != 0) notes.Add($"Secondary target {p.Secondary:+0;-0;0} TN");
+            if (p.AmmunitionTolerance > 0) notes.Add($"Miss by {p.AmmunitionTolerance} still hits");
+            if (p.NarcBonus) notes.Add("Narc +1 damage");
+            if (p.MaximumHeat > 0) notes.Add($"{Mark(HudIcon.Heat)} up to {p.MaximumHeat}");
+            if (p.DefensiveEffects.Length > 0) notes.Add($"Defense {p.DefensiveEffects}");
+            if (!p.Legal) notes.Insert(0, p.Reason);
+
+            string targetHint = "Target modifier";
+            if (p.AirborneTarget) targetHint += " · Airborne +1";
+            if (p.Stealth > 0) targetHint += $" · STL +{p.Stealth}";
+            shot.SetReadout(target, DistanceLabel(p.Distance, p.Range.ToString()), $"{Mark(HudIcon.Dice)} {p.Number}+",
+                $"{(standard ? p.HitChance(turn.Method) : outcome.DamageChance):P1}", $"{Mark(HudIcon.Damage)} {damage}",
+                string.Join(" · ", notes), canConfirm && p.Legal,
+                new int?[] { p.Skill, p.Attacker, p.Target, p.DistanceModifier, p.Woods, p.Cover, p.Water },
+                targetHint, standard ? "Chance to hit" : "Chance to deal damage");
+            shot.SetOverheat(overheat, maxOverheat);
+            shot.SetMode(WeaponLabel(p.Mode), legalModes, canCycle);
+            bool allocation = canAllocate && !standard;
+            shot.SetAllocations(allocation && (p.HeatRating.Points > 0 || p.HeatRating.Minimal) && !p.HeatOnly,
+                p.Allocation.Heat, allocation && p.FlakRating.Points > 0, p.Allocation.Flak);
+            LayoutShot();
         }
+
+        private static string DistanceLabel(int distance, string range) =>
+            $"{distance} hex{(distance == 1 ? "" : "es")} · {range}";
 
         internal void Inspect(string hover, string selection)
         {
@@ -518,79 +507,9 @@ namespace AlphaStrike.Battlefield
             hint.Explanation = explanation;
         }
 
-        private Button ShotButton(RectTransform controls, string name, string icon, Color color, string tooltip, Action click)
-        {
-            var button = HudWidgets.Button(controls, name, "", click, label: false);
-            var image = HudWidgets.Lucide(button.transform, icon);
-            image.rectTransform.sizeDelta = Vector2.one * (22 * ButtonScale);
-            image.color = color;
-            SquareButton(button, controls.GetComponent<LayoutElement>().preferredHeight);
-            var hint = button.gameObject.AddComponent<HudHint>();
-            hint.Show = ShowHint;
-            hint.Explanation = tooltip;
-            return button;
-        }
-
-        private static void ConfigureButtonRow(RectTransform row, float originalHeight)
-        {
-            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-            layout.spacing = 3;
-            layout.childAlignment = TextAnchor.MiddleCenter;
-            layout.childForceExpandWidth = false;
-            row.gameObject.AddComponent<LayoutElement>().preferredHeight = originalHeight * ButtonScale;
-        }
-
-        private static void SquareButton(Button button, float size)
-        {
-            var layout = button.gameObject.AddComponent<LayoutElement>();
-            layout.minWidth = layout.preferredWidth = size;
-            layout.minHeight = layout.preferredHeight = size;
-        }
-
-        internal void ConfigureWeaponChoices(Action cycle, Action heat, Action flak)
-        {
-            weaponRow = HudWidgets.Rect(shot, "Weapon choices");
-            weaponRow.SetSiblingIndex(1);
-            ConfigureButtonRow(weaponRow, 26);
-            weaponChoice = IconButton(weaponRow, "Cycle weapon", HudIcon.Combat, cycle);
-            weaponChoice.GetComponentInChildren<HudIconGraphic>().rectTransform.sizeDelta = Vector2.one * (22 * ButtonScale);
-            heatChoice = CountButton(weaponRow, "Assign heat rolls", heat, HudIcon.Heat);
-            flakChoice = CountButton(weaponRow, "Assign flak rolls", flak, HudIcon.Target);
-            foreach (var button in new[] { weaponChoice, heatChoice, flakChoice })
-                SquareButton(button, weaponRow.GetComponent<LayoutElement>().preferredHeight);
-            weaponRow.gameObject.SetActive(false);
-        }
-
-        internal void ShowWeaponChoices(bool selected, bool alternate, AttackPreview preview)
-        {
-            if (weaponRow == null) return;
-            bool points = selected && turn.Method != AttackMethod.Standard;
-            bool heat = points && (preview.HeatRating.Points > 0 || preview.HeatRating.Minimal) && !preview.HeatOnly;
-            bool flak = points && preview.FlakRating.Points > 0;
-            weaponChoice.gameObject.SetActive(selected && alternate);
-            heatChoice.gameObject.SetActive(heat);
-            flakChoice.gameObject.SetActive(flak);
-            if (selected && alternate) weaponChoice.GetComponent<HudHint>().Explanation = $"Cycle weapon · {WeaponLabel(preview.Mode)}";
-            if (heat) heatChoice.GetComponentInChildren<HudText>().text = $"{Mark(HudIcon.Heat)} {preview.Allocation.Heat}";
-            if (flak) flakChoice.GetComponentInChildren<HudText>().text = $"{Mark(HudIcon.Target)} {preview.Allocation.Flak}";
-            bool show = selected && (alternate || heat || flak);
-            bool changed = weaponRow.gameObject.activeSelf != show;
-            weaponRow.gameObject.SetActive(show);
-            if (changed) LayoutShot();
-        }
-
-        private Button CountButton(Transform parent, string name, Action click, HudIcon icon)
-        {
-            var button = HudWidgets.Button(parent, name, "", click, label: false);
-            var text = IconText(button.transform, "Value", Mark(icon), 11);
-            text.alignment = TextAlignmentOptions.Midline;
-            HudWidgets.Fill(text.rectTransform);
-            HintControl(button, name);
-            return button;
-        }
-
         private static string WeaponLabel(WeaponMode mode) => mode switch
         {
+            WeaponMode.Direct => "Direct fire",
             WeaponMode.Indirect => "Indirect fire",
             WeaponMode.Autocannon => "AC",
             WeaponMode.LongRangeMissiles => "LRM",
@@ -734,39 +653,6 @@ namespace AlphaStrike.Battlefield
         internal void ShowProbeScan(UnitState target) =>
             ShowExplanation($"Probe contact\n{Details(target)}");
 
-        internal void ConfigureOverheat(Action<int> change)
-        {
-            overheatRow = HudWidgets.Rect(shot, "Overheat");
-            overheatRow.SetSiblingIndex(1);
-            ConfigureButtonRow(overheatRow, 23);
-            overheatMinus = IconButton(overheatRow, "Decrease overheat", HudIcon.Minus, () => change(-1));
-            overheatLabel = IconText(overheatRow, "Overheat value", "", 12, "Overheat selected / available");
-            overheatLabel.color = Amber;
-            overheatLabel.alignment = TextAlignmentOptions.Midline;
-            overheatPlus = IconButton(overheatRow, "Increase overheat", HudIcon.Plus, () => change(1));
-            float size = overheatRow.GetComponent<LayoutElement>().preferredHeight;
-            SquareButton(overheatMinus, size);
-            SquareButton(overheatPlus, size);
-            overheatLabel.gameObject.AddComponent<LayoutElement>().minWidth = 50;
-            overheatMinusIcon = overheatMinus.GetComponentInChildren<HudIconGraphic>();
-            overheatPlusIcon = overheatPlus.GetComponentInChildren<HudIconGraphic>();
-            overheatMinusIcon.rectTransform.sizeDelta = overheatPlusIcon.rectTransform.sizeDelta = Vector2.one * 16;
-            overheatRow.gameObject.SetActive(false);
-        }
-
-        internal void ShowOverheat(int value, int maximum)
-        {
-            bool show = maximum > 0;
-            bool changed = overheatRow.gameObject.activeSelf != show;
-            overheatRow.gameObject.SetActive(show);
-            overheatMinus.interactable = value > 0;
-            overheatPlus.interactable = value < maximum;
-            overheatMinusIcon.color = overheatMinus.interactable ? Color.white : HudWidgets.Secondary;
-            overheatPlusIcon.color = overheatPlus.interactable ? Color.white : HudWidgets.Secondary;
-            overheatLabel.text = $"{Mark(HudIcon.Overheat)} {value} / {maximum}";
-            if (changed) LayoutShot();
-        }
-
         internal void ConfigureMixedFixtures(Action ground, Action airSupport)
         {
             showGroundFixture = ground;
@@ -796,67 +682,36 @@ namespace AlphaStrike.Battlefield
 
         internal void ShowPhysicalShot(string target, PhysicalAttackPreview attack, bool confirm)
         {
-            shot.gameObject.SetActive(true);
-            ShowOverheat(0, 0);
-            ShowWeaponChoices(false, false, default);
-            declareShot.interactable = confirm;
             string kind = attack.Kind == PhysicalAttackIntent.AntiMech ? "Anti-Mech" : attack.Kind.ToString();
-            string heat = attack.HeatOnHit > 0 ? $" · {Mark(HudIcon.Heat)} {attack.HeatOnHit}" : "";
-            string self = attack.SelfOnHit > 0 || attack.SelfOnMiss > 0
-                ? $"\nSelf {Mark(HudIcon.Damage)} {attack.SelfOnHit} {Mark(HudIcon.Hit)} / {attack.SelfOnMiss} {Mark(HudIcon.Miss)}" : "";
-            SetShotText($"{target}\n{kind}\n{Mark(HudIcon.Dice)} {attack.Number}  ·  {Mark(HudIcon.Hit)} {attack.Hits / 36.0:P1}\n{Mark(HudIcon.Damage)} {DamageRange(attack.MinimumDamageOnHit, attack.TargetDamage)}{heat}{self}");
-        }
-
-        internal void ShowUnavailablePhysicalShot(string target)
-        {
-            shot.gameObject.SetActive(true);
-            ShowOverheat(0, 0);
-            ShowWeaponChoices(false, false, default);
-            declareShot.interactable = false;
-            SetShotText($"{target}\nOutside physical range or arc.");
-        }
-
-        private void SetShotText(string content)
-        {
-            bool changed = shotText.text != content;
-            if (!changed && shot.rect.width > 0) return;
-            shotText.text = content;
+            string details = attack.HeatOnHit > 0 ? $"{Mark(HudIcon.Heat)} {attack.HeatOnHit} on hit" : "";
+            if (attack.SelfOnHit > 0 || attack.SelfOnMiss > 0)
+                details += $"{(details.Length > 0 ? " · " : "")}Self {Mark(HudIcon.Damage)} {attack.SelfOnHit} {Mark(HudIcon.Hit)} / {attack.SelfOnMiss} {Mark(HudIcon.Miss)}";
+            shot.SetReadout(target, DistanceLabel(1, "Physical"), $"{Mark(HudIcon.Dice)} {attack.Number}+",
+                $"{attack.Hits / 36.0:P1}", $"{Mark(HudIcon.Damage)} {DamageRange(attack.MinimumDamageOnHit, attack.TargetDamage)}",
+                details, confirm, new int?[] { attack.Skill, attack.Attacker, attack.Target, 0, attack.Woods, attack.Cover, attack.Water });
+            shot.SetMode(kind);
+            shot.SetOverheat(0, 0);
+            shot.SetAllocations(false, 0, false, 0);
             LayoutShot();
-            shotScroll.verticalNormalizedPosition = 1;
+        }
+
+        internal void ShowUnavailablePhysicalShot(string target, int distance)
+        {
+            shot.SetReadout(target, DistanceLabel(distance, "Physical"), "—", "—", "—",
+                "Outside physical range or arc.", false, null);
+            shot.SetMode("Physical attack");
+            shot.SetOverheat(0, 0);
+            shot.SetAllocations(false, 0, false, 0);
+            LayoutShot();
         }
 
         private void LayoutShot()
         {
-            if (!shot.gameObject.activeSelf) { LayoutHint(); return; }
-            var available = new Vector2(width, height);
-            LayoutElement[] rows = { declareShot.transform.parent.GetComponent<LayoutElement>(),
-                weaponRow != null && weaponRow.gameObject.activeSelf ? weaponRow.GetComponent<LayoutElement>() : null,
-                overheatRow != null && overheatRow.gameObject.activeSelf ? overheatRow.GetComponent<LayoutElement>() : null };
-            float chrome = 2 * ShotVerticalPadding;
-            foreach (var row in rows)
-                if (row != null) chrome += row.preferredHeight + ShotRowSpacing;
-            float textWidth = AttackDetailWidth(available.x, shotText.preferredWidth, touch);
-            HudWidgets.Place(shotText.rectTransform, 0, 0, textWidth, 0);
-            float naturalHeight = Mathf.Ceil(shotText.preferredHeight) + 4;
-            float viewHeight = AttackDetailHeight(available.y, naturalHeight, chrome);
-            shotDetailsLayout.preferredHeight = viewHeight;
-            shotContent.sizeDelta = new Vector2(0, naturalHeight);
-            HudWidgets.Place(shotText.rectTransform, 0, 0, textWidth, naturalHeight);
-            shotScroll.vertical = naturalHeight > viewHeight;
-            shot.sizeDelta = new Vector2(textWidth + 2 * ShotHorizontalPadding, viewHeight + chrome);
-            LayoutRebuilder.ForceRebuildLayoutImmediate(shot);
+            if (shot.Active) shot.Layout(width, height, touch, UsesTouchSlots);
             LayoutHint();
         }
 
         private static float PanelTop(RectTransform panel) => panel.anchoredPosition.y + panel.rect.height;
-
-        internal static float AttackDetailWidth(float viewportWidth, float preferred, float menuSize) =>
-            Mathf.Min(Mathf.Max(242, Mathf.Ceil(preferred)), viewportWidth - 2 * (menuSize + 16 + ShotHorizontalPadding));
-
-        internal static float AttackDetailHeight(float viewportHeight, float preferred, float chrome) =>
-            Mathf.Min(preferred, Mathf.Max(36, viewportHeight * 0.50f - chrome - ShotTopMargin));
-
-        internal void SetShotConfirm(bool canConfirm) => declareShot.interactable = canConfirm;
 
         internal string AttackTip(AttackPreview attack)
         {
@@ -921,9 +776,9 @@ namespace AlphaStrike.Battlefield
                 if (new Rect(tipX, tipY, tipWidth, tipHeight).Overlaps(specials))
                     tipY = specials.yMin - tipHeight - 5;
             }
-            if (shot.gameObject.activeSelf)
+            if (shot.Active)
             {
-                var panel = new Rect((width - shot.rect.width) * 0.5f, ShotTopMargin, shot.rect.width, shot.rect.height);
+                var panel = new Rect((width - shot.Root.rect.width) * 0.5f, AttackPreviewPanel.TopMargin, shot.Root.rect.width, shot.Height);
                 if (new Rect(tipX, tipY, tipWidth, tipHeight).Overlaps(panel))
                     tipY = Mathf.Min(height - tipHeight - 4, panel.yMax + 5);
             }
@@ -966,7 +821,7 @@ namespace AlphaStrike.Battlefield
 
         private void LayoutHint()
         {
-            float y = shot.gameObject.activeSelf ? ShotTopMargin + shot.rect.height + 6 : 8;
+            float y = shot.Active ? AttackPreviewPanel.TopMargin + shot.Height + 6 : 8;
             HudWidgets.Place(hint, 0, y, Mathf.Min(440, width * 0.54f), 54);
         }
 

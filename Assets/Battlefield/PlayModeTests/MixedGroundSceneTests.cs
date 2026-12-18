@@ -83,7 +83,8 @@ namespace AlphaStrike.Battlefield
 
             view.SelectUnit(infantry, 3);
             Assert.That(view.ExecuteAction(BattleAction.Physical), Is.True);
-            Assert.That(GameObject.Find("Shot details").GetComponent<TMP_Text>().text, Does.Contain("Anti-Mech").And.Contain($"{HudIcons.Mark(HudIcon.Dice)} "));
+            Assert.That(GameObject.Find("Firing mode").GetComponent<TMP_Text>().text, Is.EqualTo("Anti-Mech"));
+            Assert.That(GameObject.Find("Required attack roll").GetComponent<TMP_Text>().text, Does.StartWith(HudIcons.Mark(HudIcon.Dice)));
         }
 
         [UnityTest]
@@ -150,8 +151,21 @@ namespace AlphaStrike.Battlefield
             view.SelectUnit(tank, 3);
             Assert.That(view.Hud.PressAction(1), Is.True);
             Assert.That(GameObject.Find("Cycle weapon"), Is.Not.Null);
+            Assert.That(GameObject.Find("Overheat"), Is.Null, "The tracked tank has no OV.");
+            string Mode() => GameObject.Find("Firing mode").GetComponent<TMP_Text>().text;
+            var panel = GameObject.Find("Attack preview").GetComponent<RectTransform>();
+            var selector = (RectTransform)panel.Find("Attack controls/Firing mode selector");
+            Assert.That(panel.InverseTransformPoint(selector.TransformPoint(selector.rect.center)).x, Is.EqualTo(0).Within(0.01f));
+            string first = Mode();
+            Click("Previous firing mode");
+            Assert.That(Mode(), Is.Not.EqualTo(first));
+            Click("Next firing mode");
+            Assert.That(Mode(), Is.EqualTo(first));
+            string initialDamage = GameObject.Find("Predicted attack damage").GetComponent<TMP_Text>().text;
             Click("Cycle weapon");
-            Assert.That(GameObject.Find("Shot details").GetComponent<TMP_Text>().text, Does.Contain("AC").And.Contain($"{HudIcons.Mark(HudIcon.Dice)} "));
+            Assert.That(Mode(), Is.EqualTo("AC"));
+            Assert.That(GameObject.Find("Predicted attack damage").GetComponent<TMP_Text>().text, Is.Not.EqualTo(initialDamage));
+            Assert.That(GameObject.Find("Required attack roll").GetComponent<TMP_Text>().text, Does.StartWith(HudIcons.Mark(HudIcon.Dice)));
             Assert.That(view.CombatShortcut(false), Is.True);
             Assert.That(GameObject.Find("Cycle weapon"), Is.Null);
         }

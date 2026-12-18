@@ -233,7 +233,8 @@ namespace AlphaStrike.Battlefield
             Vector2 screen = Camera.main.WorldToScreenPoint(model.TransformPoint(collider.center));
             Assert.That(view.Hud.Contains(screen), Is.False);
             view.PressBoard(screen, 12, 6);
-            Assert.That(GameObject.Find("Shot details").GetComponent<TMP_Text>().text, Does.Contain("VTL-AMP").And.Contain("Airborne +1"));
+            Assert.That(GameObject.Find("Attack target").GetComponent<TMP_Text>().text, Is.EqualTo("VTL-AMP"));
+            Assert.That(GameObject.Find("Modifier Target").GetComponent<HudHint>().Explanation, Does.Contain("Airborne +1"));
             var line = GameObject.Find("Combat sight line").GetComponent<LineRenderer>();
             Assert.That(line.enabled, Is.True);
             Assert.That(line.GetPosition(1).y, Is.EqualTo(4 * BattlefieldView.ElevationStep + UnitPiece.BaseHeight).Within(0.001f));
@@ -256,7 +257,8 @@ namespace AlphaStrike.Battlefield
             Vector2 screen = Camera.main.WorldToScreenPoint(collider.transform.TransformPoint(collider.center));
             view.PressBoard(screen, 12, 6);
             string shot = GameObject.Find("Shot details").GetComponent<TMP_Text>().text;
-            Assert.That(shot, Does.Contain("VTL-AMP").And.Contain("FLK 1 on near miss").And.Contain("Avg"));
+            Assert.That(GameObject.Find("Attack target").GetComponent<TMP_Text>().text, Is.EqualTo("VTL-AMP"));
+            Assert.That(shot, Does.Contain("FLK 1 on near miss").And.Contain("Avg"));
         }
 
         private static void Click(string name) => GameObject.Find(name).GetComponent<Button>().onClick.Invoke();

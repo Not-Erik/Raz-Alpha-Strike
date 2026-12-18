@@ -76,8 +76,8 @@ namespace AlphaStrike.Battlefield
 
             view.SelectUnit(flank, 7);
             Assert.That(view.CycleTarget(), Is.True);
-            var text = GameObject.Find("Shot details").GetComponent<TMP_Text>().text;
-            Assert.That(text.Split('\n')[0], Is.EqualTo("ATLAS-TST-1 - 4 hexes - medium"));
+            Assert.That(Label("Attack target").text, Is.EqualTo("ATLAS-TST-1"));
+            Assert.That(Label("Attack distance and range").text, Is.EqualTo("4 hexes · Medium"));
             var panel = GameObject.Find("Attack preview").GetComponent<RectTransform>();
             var panelCenter = ScreenCenter(panel.gameObject);
             Assert.That(panelCenter.x / Screen.width, Is.EqualTo(0.5f).Within(0.01f));
@@ -86,14 +86,22 @@ namespace AlphaStrike.Battlefield
             panel.GetWorldCorners(corners);
             float top = RectTransformUtility.WorldToScreenPoint(null, corners[1]).y;
             Assert.That(top, Is.InRange(Screen.height - 16, Screen.height - 3));
-            var details = GameObject.Find("Shot details").GetComponent<TMP_Text>();
-            Assert.That(details.fontSize, Is.EqualTo(15));
-            Assert.That(details.enableAutoSizing, Is.False);
-            Assert.That(details.preferredHeight, Is.LessThanOrEqualTo(details.rectTransform.rect.height));
+            Assert.That(Label("Attack probability").fontSize, Is.GreaterThan(Label("Required attack roll").fontSize));
+            Assert.That(Label("Attack probability").enableAutoSizing, Is.False);
+            Assert.That(panel.Find("Modifier Cover/Value").GetComponent<TMP_Text>().text, Is.EqualTo("+1"));
+            Canvas.ForceUpdateCanvases();
+            foreach (string modifier in new[] { "Skill", "Combat", "Target", "Range", "Woods", "Cover", "Water" })
+            {
+                var label = panel.Find($"Modifier {modifier}/Value").GetComponent<TMP_Text>();
+                Assert.That(label.textInfo.characterCount, Is.EqualTo(label.text.Length), modifier);
+                Assert.That(label.textInfo.characterInfo[0].isVisible, Is.True, modifier);
+                Assert.That(label.textInfo.characterInfo[0].character, Is.EqualTo(label.text[0]), modifier);
+            }
+            Assert.That(Label("Required attack roll").text, Is.EqualTo($"{HudIcons.Mark(HudIcon.Dice)} 7+"));
+            Assert.That(Label("Predicted attack damage").text, Does.StartWith(HudIcons.Mark(HudIcon.Damage)));
             Assert.That(GameObject.Find("Action Physical").transform.Find("Hotkey").GetComponent<TMP_Text>().text, Is.EqualTo("3"));
             Assert.That(GameObject.Find("Action Skip").transform.Find("Hotkey").GetComponent<TMP_Text>().text, Is.EqualTo("4"));
             Assert.That(GameObject.Find("Focus selected"), Is.Null);
-            Assert.That(text, Does.Contain("4 hex").And.Contain($"{HudIcons.Mark(HudIcon.Cover)} +1").And.Contain($"{HudIcons.Mark(HudIcon.Dice)} 7").And.Contain(HudIcons.Mark(HudIcon.Damage)));
             Assert.That(line.startColor, Is.EqualTo((Color)new Color32(0xBC, 0x8F, 0xD8, 255)));
             Assert.That(enemy.transform.Find("Selection rim").GetComponent<MeshRenderer>().enabled, Is.True);
             Assert.That(flank.State.Overheat, Is.EqualTo(2));
@@ -102,7 +110,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(overheatPlus.GetComponentInChildren<HudIconGraphic>().rectTransform.rect.width,
                 Is.LessThan(overheatPlus.GetComponent<RectTransform>().rect.width));
             overheatPlus.onClick.Invoke();
-            Assert.That(GameObject.Find("Overheat value").GetComponent<TMP_Text>().text, Is.EqualTo($"{HudIcons.Mark(HudIcon.Overheat)} 1 / 2"));
+            Assert.That(Label("Overheat value").text, Is.EqualTo($"{HudIcons.Mark(HudIcon.Overheat)} 1/2"));
             GameObject.Find("Cancel target").GetComponent<Button>().onClick.Invoke();
             view.TickTargetCamera(1);
             Assert.That(Camera.main.orthographicSize, Is.EqualTo(previousZoom).Within(0.001f));
@@ -162,11 +170,35 @@ namespace AlphaStrike.Battlefield
         [TestCase(720, 360)]
         public void AttackPanelConstrainsTheDetailsInsteadOfShrinkingText(int width, int height)
         {
-            Assert.That(PrototypeHud.AttackDetailWidth(width, 160, 48), Is.EqualTo(242));
-            Assert.That(PrototypeHud.AttackDetailWidth(width, 2000, 48), Is.LessThan(width - 100));
-            Assert.That(PrototypeHud.AttackDetailHeight(height, 68, 70), Is.EqualTo(68));
-            Assert.That(PrototypeHud.AttackDetailHeight(height, 600, 70) + 70, Is.LessThan(height / 2f));
+            var root = new GameObject("Test attack panel", typeof(RectTransform));
+            try
+            {
+                var panel = new AttackPreviewPanel(root.GetComponent<RectTransform>(), _ => { }, () => { }, () => { },
+                    _ => { }, _ => { }, () => { }, () => { });
+                panel.SetReadout("AM-PRM-RH7", "12 hexes · Medium", "7+", "83.3%", "0–4", new string('W', 800),
+                    true, new int?[] { 4, 0, 1, 2, 0, 0, 0 });
+                panel.SetMode("Semi-guided LRM", 2, true);
+                panel.SetAllocations(true, 1, true, 1);
+                panel.SetOverheat(1, 2);
+                panel.Layout(width, height, 40, false);
+                Assert.That(panel.Root.rect.width, Is.LessThan(width - 80));
+                Assert.That(panel.Height + AttackPreviewPanel.TopMargin, Is.LessThanOrEqualTo(height / 2f));
+                var rect = (RectTransform)panel.Root.Find("Attack controls/Firing mode selector");
+                var center = panel.Root.InverseTransformPoint(rect.TransformPoint(rect.rect.center)).x;
+                Assert.That(center, Is.EqualTo(0).Within(0.01f));
+                float before = panel.Root.rect.width;
+                panel.SetOverheat(0, 0);
+                panel.SetMode("Direct fire", 1);
+                panel.Layout(width, height, 40, false);
+                Assert.That(panel.Root.rect.width, Is.LessThan(before));
+                Assert.That(panel.Root.InverseTransformPoint(rect.TransformPoint(rect.rect.center)).x, Is.EqualTo(0).Within(0.01f));
+                Assert.That(rect.Find("Previous firing mode").gameObject.activeSelf, Is.False);
+                Assert.That(rect.Find("Next firing mode").gameObject.activeSelf, Is.False);
+            }
+            finally { Object.DestroyImmediate(root); }
         }
+
+        private static TMP_Text Label(string name) => GameObject.Find(name).GetComponent<TMP_Text>();
 
         private static Vector2 ScreenCenter(GameObject overlay)
         {

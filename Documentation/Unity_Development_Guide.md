@@ -333,6 +333,10 @@ Open Menu > Mixed ground scenario. The 32×17 board includes the Long Tom Artill
 
 Aim at (27,12) to test a delayed shot. The preview shows its impact turn. For Arrow IV Homing, choose Aim Arrow IV homing and use the Forward TAG Observer to paint a target near the reference point during the impact turn. If several eligible targets are painted, choose one with Guide Arrow IV. Check the launch, TAG and impact entries in the log. The water at (8,5) and (8,6) provides a depth −2 visual check beside the shallow bank.
 
+### Attack preview controls
+
+In the top-center preview, read the target designation and range above seven modifier columns. The roll, probability and damage share the next row. Click the centered firing mode name or the right arrow to cycle forward through legal modes. Use the left arrow to cycle backward. The arrows appear only when multiple modes are legal. Use the Atlas fixture to check overheat and the mixed fixture's tracked test tank to verify mode cycling without overheat. Rule-specific details and HT/FLK roll allocation appear below the main controls when applicable.
+
 ### Windows native rendering and HUD scale
 
 Windows starts borderless at the current display's native resolution. The validation shortcut opens on display 1, the Full HD primary monitor on this workstation. The desktop settings use 1920×1080, and the PC URP asset renders at 1.0 with 4× MSAA. The battlefield camera uses the display backbuffer with dynamic resolution and camera post-processing disabled. The HUD renders directly through the pixel-perfect overlay canvas. The former 80% UI dimensions now display as 100%. Saved values migrate once, preserving the old physical range from 80–130% as the new 100–162.5%.
