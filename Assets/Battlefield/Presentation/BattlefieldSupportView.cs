@@ -77,6 +77,7 @@ namespace AlphaStrike.Battlefield
 
         private void BeginSupport(SupportAim aim)
         {
+            CancelBsp();
             if (animation.Busy || movement.IsAiming || movement.ContactPending || loadingBay.HasValue ||
                 units.Turn.DismountCarrier != null) return;
             var unit = units.Selected?.State;

@@ -71,13 +71,16 @@ namespace AlphaStrike.Battlefield
         public bool PilotAbilitiesEnabled { get; }
 
         public BattleTurn(UnitRoster roster, uint seed, bool sprintingEnabled = false, AttackMethod method = AttackMethod.Standard,
-            bool alternateAmmunition = true, bool pilotAbilities = true)
+            bool alternateAmmunition = true, bool pilotAbilities = true, bool battlefieldSupport = true,
+            int alliedBsp = 0, int enemyBsp = 0)
             : this(roster, SeededDie(seed), sprintingEnabled: sprintingEnabled, method: method, combatDie: SeededDie(seed ^ 0xCA55A017u),
-                criticalDie: SeededDie(seed ^ 0x635194E3u), alternateAmmunition: alternateAmmunition, pilotAbilities: pilotAbilities) { }
+                criticalDie: SeededDie(seed ^ 0x635194E3u), alternateAmmunition: alternateAmmunition, pilotAbilities: pilotAbilities,
+                battlefieldSupport: battlefieldSupport, alliedBsp: alliedBsp, enemyBsp: enemyBsp) { }
 
         public BattleTurn(UnitRoster roster, Func<int> die, Func<UnitState, bool> eligible = null, bool sprintingEnabled = false,
             AttackMethod method = AttackMethod.Standard, Func<int> combatDie = null, Func<int> criticalDie = null,
-            bool alternateAmmunition = true, bool pilotAbilities = true)
+            bool alternateAmmunition = true, bool pilotAbilities = true, bool battlefieldSupport = true,
+            int alliedBsp = 0, int enemyBsp = 0)
         {
             this.roster = roster ?? throw new ArgumentNullException(nameof(roster));
             this.die = die ?? throw new ArgumentNullException(nameof(die));
@@ -87,7 +90,8 @@ namespace AlphaStrike.Battlefield
             AlternateAmmunitionEnabled = alternateAmmunition;
             PilotAbilitiesEnabled = pilotAbilities;
             this.combatDie = combatDie ?? SeededDie(0xCA55A017u);
-            damage = new BattleDamage(criticalDie ?? SeededDie(0x635194E3u), message => Logged?.Invoke(message));
+            damage = new BattleDamage(criticalDie ?? SeededDie(0x635194E3u), message => Log(message));
+            ConfigureBattlefieldSupport(battlefieldSupport, alliedBsp, enemyBsp);
             CombatResults = results.AsReadOnly();
             SprintingEnabled = sprintingEnabled;
             roster.Attach(this);
@@ -95,13 +99,15 @@ namespace AlphaStrike.Battlefield
 
         public bool RollInitiative()
         {
-            if (Phase != TurnPhase.Initiative) return false;
+            if (Phase != TurnPhase.Initiative || SupportSetupTeam.HasValue) return false;
             do
             {
-                AlliedRoll = D6() + D6();
-                EnemyRoll = D6() + D6();
+                int alliedFirst = D6(), alliedSecond = D6(), enemyFirst = D6(), enemySecond = D6();
+                AlliedRoll = alliedFirst + alliedSecond;
+                EnemyRoll = enemyFirst + enemySecond;
                 Log($"Turn {Number} initiative • Allied {AlliedRoll}, Enemy {EnemyRoll}" +
-                    (AlliedRoll == EnemyRoll ? " • tie, reroll" : ""));
+                    (AlliedRoll == EnemyRoll ? " • tie, reroll" : "") +
+                    $"\nAllied {alliedFirst}+{alliedSecond}; Enemy {enemyFirst}+{enemySecond}.");
             } while (AlliedRoll == EnemyRoll);
             Winner = AlliedRoll > EnemyRoll ? Team.Allied : Team.Enemy;
             movers.Clear();
@@ -147,6 +153,7 @@ namespace AlphaStrike.Battlefield
         {
             if (!CanEmbark(plan, carrier, bay)) return false;
             var passenger = plan.Unit;
+            ResolveSupportMines(plan);
             roster.Embark(passenger, carrier, bay);
             Log($"{BattleDamage.Name(passenger)} boards {carrier.Definition.DisplayName} ({bay}) " +
                 $"for {TransportRules.BoardingCost} inches after {plan.LockedCost} inches of movement.");
@@ -173,6 +180,7 @@ namespace AlphaStrike.Battlefield
             Log($"{BattleDamage.Name(passenger)} leaves {carrier.Definition.DisplayName}.");
             PassengerChanged?.Invoke(passenger);
 
+            CheckSupportMine(passenger, hex, carrier.Airborne ? null : carrier.Position);
             if (!carrier.Airborne && passenger.CanMove)
             {
                 FollowingDismount = passenger;
@@ -492,7 +500,7 @@ namespace AlphaStrike.Battlefield
                     if (HasSupportAction(unit) || HasLegalCombatAction(unit)) available = true;
                     else SkipAttack(unit);
                 }
-                if (available) break;
+                if (available || SupportDefender.HasValue || HasBspAttack(ActiveTeam.Value)) break;
                 if (!FinishCombatSide(ActiveTeam.Value)) break;
                 changed = true;
             }
@@ -549,7 +557,7 @@ namespace AlphaStrike.Battlefield
 
         public bool FinishCombatSide(Team side)
         {
-            if (Conclusion != BattleConclusion.Ongoing || Phase != TurnPhase.Combat || ActiveTeam != side) return false;
+            if (Conclusion != BattleConclusion.Ongoing || Phase != TurnPhase.Combat || ActiveTeam != side || SupportDefender.HasValue) return false;
             if (HasUnguidedChoice(side))
             {
                 Log("Choose a TAG-designated target for each arriving homing round.");
@@ -591,10 +599,13 @@ namespace AlphaStrike.Battlefield
                 AttackResolved?.Invoke(result);
             }
             ResolveArtillery(side);
+            ResolveBsp(side);
             ResolveCombatSide?.Invoke(side, Array.AsReadOnly(batch));
             Log($"{side} completed combat ({batch.Length} declarations). Effects deferred to End.");
             return true;
         }
+
+        private bool resolvedUnitLoss;
 
         public bool AdvanceEnd()
         {
@@ -603,7 +614,11 @@ namespace AlphaStrike.Battlefield
             {
                 case EndStep.CombatEffects:
                     End = EndStep.Heat;
-                    damage.Apply(roster, unit => UnitDestroyed?.Invoke(unit), unit => VtolCrashed?.Invoke(unit), unit => PassengerChanged?.Invoke(unit));
+                    damage.Apply(roster, unit =>
+                    {
+                        resolvedUnitLoss = true;
+                        UnitDestroyed?.Invoke(unit);
+                    }, unit => VtolCrashed?.Invoke(unit), unit => PassengerChanged?.Invoke(unit));
                     ApplyCombatEffects?.Invoke();
                     Log("End • combat effects step complete.");
                     break;
@@ -611,7 +626,8 @@ namespace AlphaStrike.Battlefield
                     End = EndStep.Finish;
                     ApplyHeat();
                     ResolveHeat?.Invoke();
-                    CheckConclusion();
+                    CheckConclusion(resolvedUnitLoss);
+                    resolvedUnitLoss = false;
                     Log("End • heat step complete.");
                     break;
                 default:
@@ -654,10 +670,11 @@ namespace AlphaStrike.Battlefield
                 int heat = 0;
                 bool fired = fire.TryGetValue(unit, out int overheat);
                 int engine = fired && unit.Readout.Received(CriticalKind.Engine) > 0 ? 1 : 0;
+                int cooling = old;
                 if (fired && old < (int)HeatStage.Shutdown)
                 {
                     var tile = roster.Map[unit.Position];
-                    int cooling = GroundMovement.WaterDepth(tile, unit.Definition.Profile) > 0 ? 1 : 0;
+                    cooling = GroundMovement.WaterDepth(tile, unit.Definition.Profile) > 0 ? 1 : 0;
                     heat = Math.Clamp(old + overheat + engine - cooling, 0, (int)HeatStage.Shutdown);
                 }
                 incomingHeat.TryGetValue(unit, out int appliedHeat);
@@ -665,7 +682,8 @@ namespace AlphaStrike.Battlefield
                 unit.UpdateReadout(unit.Readout.Armor, unit.Readout.Structure, (HeatStage)heat);
                 if (heat != old || overheat > 0 || engine > 0 || appliedHeat > 0)
                     Log($"{BattleDamage.Name(unit)} heat {old} → {heat} (OV {overheat}, engine {engine}, external {appliedHeat})." +
-                        (heat == 4 ? " Shutdown." : old == 4 ? " Restarted." : ""));
+                        (heat == 4 ? " Shutdown." : old == 4 ? " Restarted." : "") +
+                        $"\nCooling {cooling}. External heat is capped at 2 per turn.");
             }
         }
 
@@ -698,7 +716,7 @@ namespace AlphaStrike.Battlefield
                 if (roll.Designation == WeaponRollKind.Heat) outcome = "HT " + outcome;
                 if (roll.AmmunitionNearHit) outcome = "ammunition near hit";
                 else if (roll.Designation == WeaponRollKind.SpecialAmmunition) outcome = "ammunition " + outcome;
-                dice.Add($"{roll.First}+{roll.Second} {outcome}");
+                dice.Add($"{roll.First}+{roll.Second} ({roll.First + roll.Second} vs {roll.TargetNumber}, {outcome})");
             }
             string minimal = result.MinimalDie.HasValue ? $" | 0* die {result.MinimalDie}" : "";
             string flak = result.FlakMinimalDie.HasValue ? $" | FLK 0* die {result.FlakMinimalDie}" : "";
@@ -712,8 +730,27 @@ namespace AlphaStrike.Battlefield
             string ammo = result.AmmunitionChecks.Count == 0 ? "" : " | ammunition critical gates " +
                 string.Join(", ", result.AmmunitionChecks.Select(gate => $"{gate.First}+{gate.Second} vs 10"));
             string shared = result.SharedPilotDie.HasValue ? $" | pilot die {result.SharedPilotDie}" : "";
+            var weapon = attack.Weapon;
+            string modifiers = attack.Physical is { } physical
+                ? $"SK {physical.Skill}, attacker {physical.Attacker:+0;-0;0}, target {physical.Target:+0;-0;0}, woods {physical.Woods:+0;-0;0}, cover {physical.Cover:+0;-0;0}, water {physical.Water:+0;-0;0}"
+                : $"SK {weapon.Skill}, attacker {weapon.Attacker:+0;-0;0}, target {weapon.Target:+0;-0;0}, range {weapon.DistanceModifier:+0;-0;0}, woods {weapon.Woods:+0;-0;0}, cover {weapon.Cover:+0;-0;0}, water {weapon.Water:+0;-0;0}, secondary {weapon.Secondary:+0;-0;0}, indirect {weapon.IndirectModifier:+0;-0;0}, spotting {weapon.SpottingPenalty:+0;-0;0}";
+            var effects = new List<string>();
+            if (weapon.PilotDamageBonus != 0) effects.Add($"SPA damage {weapon.PilotDamageBonus:+0;-0}");
+            if (weapon.Marksman) effects.Add("Marksman");
+            if (weapon.Sharpshooter) effects.Add("Sharpshooter");
+            if (weapon.HumanTro) effects.Add("Human TRO");
+            if (attack.Physical?.SwordsmanCritical == true) effects.Add("Swordsman");
+            if (!attack.Physical.HasValue && weapon.DefensiveEffects.Length != 0) effects.Add(weapon.DefensiveEffects);
+            if (weapon.NarcBonus) effects.Add("Narc");
+            if (weapon.RearBonus > 0) effects.Add($"rear +{weapon.RearBonus} damage");
+            if (attack.Overheat > 0) effects.Add($"OV +{attack.Overheat}");
+            if (result.MinimalHeatDie is { } ht) effects.Add($"HT 0* die {ht}");
+            string ruleEffects = effects.Count == 0 ? "" : $"\n{string.Join(" · ", effects)}";
+            string defense = result.DamageBeforeDefense != result.TargetDamage
+                ? $" | pre-defense damage {result.DamageBeforeDefense} → {result.TargetDamage}" : "";
+            if (result.HeatBeforeDefense != result.TargetHeat) defense += $" | pre-defense heat {result.HeatBeforeDefense} → {result.TargetHeat}";
             Log($"{attack.Attacker.Team} {attack.Attacker.Definition.DisplayName} → {target} ({kind}, TN {result.TargetNumber}){shared}\n" +
-                $"{string.Join(", ", dice)}{minimal}{flak}{hull}{heat}{ammo} | damage {result.TargetDamage}, self {result.SelfDamage} | checks {result.Checks}{selfChecks}{cover}", result);
+                $"{modifiers}\n{string.Join(", ", dice)}{minimal}{flak}{hull}{heat}{ammo} | damage {result.TargetDamage}, self {result.SelfDamage} | checks {result.Checks}{selfChecks}{cover}{defense}{ruleEffects}", result);
         }
 
         private int CombatD6()

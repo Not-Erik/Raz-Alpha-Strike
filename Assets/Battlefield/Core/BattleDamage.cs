@@ -51,15 +51,24 @@ namespace AlphaStrike.Battlefield
         }
 
         internal void RecordArtillery(UnitState target, int points, bool natural, bool area = true, Func<int> combatDie = null)
+            => RecordAreaAttack(target, points, natural, area, combatDie, artillery: true);
+
+        internal void RecordBsp(UnitState target, int points, bool natural, bool area, Func<int> combatDie)
+            => RecordAreaAttack(target, points, natural, area, combatDie, artillery: false);
+
+        internal void RecordMine(UnitState target, int points) =>
+            Allocate(target, points, target.Definition.Profile?.HasAbility("BAR") == true ? CriticalTrigger.BarrierArmor : CriticalTrigger.None);
+
+        private void RecordAreaAttack(UnitState target, int points, bool natural, bool area, Func<int> combatDie, bool artillery)
         {
             if (points <= 0) return;
             int incoming = points;
-            points = ArtilleryDamage(target, incoming);
+            if (artillery) points = ArtilleryDamage(target, incoming);
             var trigger = natural ? CriticalTrigger.NaturalTwelve : CriticalTrigger.None;
             if (target.Definition.Profile.HasAbility("BAR")) trigger |= CriticalTrigger.BarrierArmor;
             if (target.ExternalPassenger is { } rider)
             {
-                if (area) Allocate(rider, ArtilleryDamage(rider, incoming), CriticalTrigger.None);
+                if (area) Allocate(rider, artillery ? ArtilleryDamage(rider, incoming) : incoming, CriticalTrigger.None);
                 else if (!rider.Lethal && combatDie != null)
                 {
                     int redirect = combatDie();

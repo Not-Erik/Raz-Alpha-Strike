@@ -358,3 +358,9 @@ Open Menu, verify **Next battle ammo** is on, select the next battle's resolutio
 ### Phase 2F.2 pilot ability testing
 
 Open Menu and verify both next-battle toggles start on. Open Pilot ability test scenario. Use the unit card and expanded information to inspect ability text and point costs. Jump Kite to check Jumping Jack, or compare its normal and Sprint allowances. In Combat, use Keel to arm Human TRO in the attack preview. Cancel once and verify it is still available, then confirm one attack and check the critical log. Use Edge next to Aegis to compare the two Swordsman options. Repeat with the SPA toggle off and start a new fixture to check the baseline.
+
+### Phase 2F.3 BSP and SPA testing
+
+Open **Menu > BSP and pilot test scenario**. BSP and SPA default on. The default budget is Objective Raid at 12 BSP per side. **BSP test budget** cycles the four AS:CE tiers. Buy support for each side and aim/click to place any purchased minefields before pressing **Ready**. Keep each side's purchases private during local handoff.
+
+In Combat, cycle the current side's purchased support. Aim at a unit, an impact hex, or both ends of a straight five-hex lane. Select the preview, then use Confirm, the same target click, or Space. Air Cover offers Light, Heavy or Decline as applicable. Use the existing phase button when finished. To compare effects, use a unit SPA attack in the same turn, then open **Menu > Log**. **Detailed combat log** persists and starts enabled with fresh preferences.

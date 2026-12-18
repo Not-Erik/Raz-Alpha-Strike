@@ -433,6 +433,7 @@ namespace AlphaStrike.Battlefield
                 (turn == null || !plan.TryLockedAttack(facing, out var attack) ||
                     !turn.QueueMovementAttack(unit, plan.AttackTarget, attack))) return false;
             stagedApproach = null;
+            turn?.ResolveSupportMines(plan);
             occupancy.Remove(unit.Position);
             unit.ApplyMove(destination, facing, plan.CommittedMode, plan.CommittedIntent, plan.FlightDestination);
             occupancy.Add(destination, unit);

@@ -10,6 +10,7 @@ namespace AlphaStrike.Battlefield
         private static readonly Regex DicePair = new(@"(?<!\d)([1-6])\+([1-6])(?!\d)", RegexOptions.CultureInvariant);
         internal readonly string Full;
         internal readonly string Compact;
+        internal string Detailed => FormatDice(WithInitiativeIcon(Full));
 
         internal CombatHistoryEntry(string full, string compact)
         {
@@ -60,7 +61,8 @@ namespace AlphaStrike.Battlefield
         private static string CompactEvent(string message)
         {
             if (message.Contains(" initiative ", StringComparison.Ordinal))
-                return FormatDice(message.Replace(" initiative • ", $" {Mark(HudIcon.Initiative)} initiative ", StringComparison.Ordinal));
+                return WithInitiativeIcon(message.Split('\n')[0]);
+            if (message.Contains("\nCooling ", StringComparison.Ordinal)) message = message.Split('\n')[0];
             return FormatDice(message
                 .Replace(" held at ", $" {Mark(HudIcon.Hold)} ", StringComparison.Ordinal)
                 .Replace(" skips its attack at ", $" {Mark(HudIcon.Skip)} ", StringComparison.Ordinal)
@@ -77,6 +79,9 @@ namespace AlphaStrike.Battlefield
                 .Replace(" misses", $" {Mark(HudIcon.Miss)}", StringComparison.Ordinal)
                 .Replace('\n', ' '));
         }
+
+        private static string WithInitiativeIcon(string message) =>
+            message.Replace(" initiative • ", $" {Mark(HudIcon.Initiative)} initiative ", StringComparison.Ordinal);
 
         internal static string FormatDice(string message)
         {

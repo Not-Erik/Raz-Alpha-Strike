@@ -26,7 +26,7 @@ Reviewed local AS:CE corrected third printing and v7.02 errata. References use p
 | Alternate munitions and mine actions | Battle setup enables fitted ammunition and eligible attacks. Mines require a separate hazard system. | pp. 54–56, 143–150, 168 and replacement tables | [Phase 2F.1](#phase-2f1-ammunition-matrix) for supported profiles |
 | SPAs and SCAs | Passive SPAs resolve automatically. Human TRO and Swordsman appear when their choices are legal. Lucky and Tactical Genius require decision windows. | pp. 92–104, v7.02 pp. 20–21, 27. [Phase 2F.2](#phase-2f2-spa-matrix) | SPA prototype in 2F.2. SCA and pilot customization remain separate. |
 | Edge and Edge abilities | Configurable campaign/pilot resource and spend timing only for supported abilities. Do not equate every SPA or reroll with a general Edge command | Approved Campaign Rules personnel section and future Draconis Reach verification. Pilot state and roll hooks | Phase 3 data / campaign integration |
-| Spend BSP, counter support and place scenario assets | Scenario-authorized pool, purchase and timing. Choose attack, defense, or setup asset according to support rules | pp. 54–56, replacement BSP tables. Scenario and campaign support budget | Later Phase 2 BSP |
+| Spend BSP, counter support and place scenario assets | Scenario-authorized pool, purchase and timing. Choose attack, defense, or setup asset according to support rules | pp. 54–56, replacement BSP tables. Scenario and campaign support budget | [Phase 2F.3](#phase-2f3-bsp-matrix) |
 | Withdrawal and retreat | Scenario/legal voluntary exit, or mandatory behavior under an enabled forced-withdrawal rule. Keep campaign consequences separate | p. 126, withdrawal/exit errata where applicable and approved Campaign Rules. Map exits, conditions and campaign integration | Later Phase 2 scenario / campaign |
 | Scenario interactions and special declarations | Objectives, scanning, pickup, demolition or specialty actions only for the relevant scenario/SUA. Sprint cannot perform actions beyond movement | pp. 126–135, p. 38 errata, ability-specific chapter. Scenario and action eligibility | Later Phase 2 scenario, Phase 5 editors |
 
@@ -213,3 +213,23 @@ Deferred SPA groups
 - Cross-Country, Stand-Aside, Slugger, Environmental Specialist, Sure-Footed and Terrain Master variants other than Mountaineer need dedicated path, occupancy, equipment or terrain rules. Drag Racer costs 1 and Forest Ranger costs 3 under v7.02 p. 20.
 - Dust-Off, Golden Goose, Ground-Hugger, Ride the Wash, Shaky Stick and Wind Walker await their specific flight, air-to-ground pass or control-roll rules. Eagle's Eyes and Human TRO's identification effect await hidden information and related systems. Heavy Lifter awaits external cargo. Light Horseman and Heavy Horse await beast mounts.
 - Hot Dog needs an independent Heat 4 and shutdown representation. Urban Guerrilla needs urban deployment and reinforcements. Weapon Specialist's near-miss damage needs point-roll treatment beyond the current attack profiles. Oblique Artilleryman's counter-battery effect awaits counter-battery support.
+
+## Phase 2F.3 BSP matrix
+
+AS:CE pp. 54–56 and v7.02 pp. 11–12 govern support. The owner approved using the full corrected Air Cover table for both cover types.
+
+| Support | BSP | TN | Timing and effect |
+| --- | ---: | ---: | --- |
+| Light / Heavy Strike | 2 / 3 | 5 / 6 | Declare against one eligible enemy in Combat. Deal 1 / 2 damage on a hit. |
+| Light / Heavy Bombing | 3 / 4 | 5 / 7 | Choose an impact hex. Deal 1 / 2 damage within one hex of impact. Scatter on miss. |
+| Strafing | 5 | 7 | Choose five straight hexes. Roll separately for each eligible unit on the ground, friend or foe. Deal 2 damage on a hit before RFA. |
+| Light / Heavy Air Cover | 1 / 2 | See below | Optional defender reaction before an incoming air-support attack rolls. Success spends both support purchases and cancels the attack. |
+| Thumper / Sniper / Long Tom | 2 / 3 / 5 | 7 / 8 / 9 | Pick a Combat impact hex without LOS. Deal 1 / 2 / 3 within one hex. Long Tom deals 1 in the second ring. Scatter on miss. |
+| Light / Medium / Heavy Minefield | 0.5 / 2 / 4 | 9 / 8 / 7 | Place a non-overlapping field with a two-hex radius at setup. Deal 1 / 2 / 3 on entry or landing. A miss leaves the field active. |
+
+| Air Cover | Light Strike | Light Bombing | Heavy Strike | Heavy Bombing | Strafing |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Light | 3 | 4 | 9 | 11 | 11 |
+| Heavy | 9 | 9 | 5 | 6 | 6 |
+
+The scenario budget is separate from pilot training or PV. Choose a published support tier for the test scenario, then buy, place and lock each side's purchases before initiative. Hidden Units minefields remain deferred. See [BSP rules and digital mapping](Rules_Reference.md#phase-2f3-battlefield-support).

@@ -46,3 +46,5 @@ Mixed-unit rules and regression gate. The ground and alternate air-support fixtu
 Phase 2F.1 adds the default-off alternate ammunition rule, firing and artillery choices, and a dedicated fixture. See the [ammunition matrix](Action_Audit.md#phase-2f1-ammunition-matrix) for supported profiles and dependencies. Later 2F optional rules remain gated.
 
 Phase 2F.2 adds special pilot abilities and enables both SPA and alternate ammunition by default. See the [SPA matrix](Action_Audit.md#phase-2f2-spa-matrix) for pilot limits, supported effects, and timing dependencies. Pilot customization remains in Phase 3.
+
+Phase 2F.3 adds scenario-funded Battlefield Support. See the [implementation matrix](Action_Audit.md#phase-2f3-bsp-matrix). Campaign purchases remain under [Campaign Rules](Campaign_Rules.md).

@@ -70,6 +70,7 @@ namespace AlphaStrike.Battlefield
     {
         public readonly int First, Second;
         public readonly bool Hit;
+        public int TargetNumber { get; }
         public WeaponRollKind Designation { get; }
         public bool FlakNearMiss { get; }
         public bool AmmunitionNearHit { get; }
@@ -77,6 +78,7 @@ namespace AlphaStrike.Battlefield
         {
             First = first;
             Second = second;
+            TargetNumber = number;
             int margin = number - first - second;
             AmmunitionNearHit = margin > 0 && margin <= ammunitionTolerance;
             Hit = margin <= 0 || AmmunitionNearHit;
@@ -100,6 +102,9 @@ namespace AlphaStrike.Battlefield
         public int TargetDamage { get; }
         public int SelfDamage { get; }
         public int TargetHeat { get; }
+        public int DamageBeforeDefense { get; }
+        public int HeatBeforeDefense { get; }
+        public int? MinimalHeatDie { get; }
         public int CoverBuildingDamage { get; }
         public IReadOnlyList<(int First, int Second)> AmmunitionChecks { get; }
         public CriticalTrigger Checks { get; }
@@ -109,7 +114,8 @@ namespace AlphaStrike.Battlefield
         internal AttackResult(AttackDeclaration declaration, AttackMethod method, int number, AttackDice[] rolls,
             int hits, int? minimalDie, int damage, int self, int coverDamage, CriticalTrigger checks, (int, int)? hullSave,
             CriticalTrigger selfChecks, (int, int)? selfHullSave, int flakDamage = 0, int? flakMinimalDie = null,
-            int targetHeat = 0, IReadOnlyList<(int First, int Second)> ammunitionChecks = null)
+            int targetHeat = 0, IReadOnlyList<(int First, int Second)> ammunitionChecks = null,
+            int damageBeforeDefense = 0, int heatBeforeDefense = 0, int? minimalHeatDie = null)
         {
             Declaration = declaration;
             Method = method;
@@ -122,6 +128,9 @@ namespace AlphaStrike.Battlefield
             TargetDamage = damage;
             SelfDamage = self;
             TargetHeat = targetHeat;
+            DamageBeforeDefense = damageBeforeDefense;
+            HeatBeforeDefense = heatBeforeDefense;
+            MinimalHeatDie = minimalHeatDie;
             CoverBuildingDamage = coverDamage;
             Checks = checks;
             HullSave = hullSave;
@@ -217,15 +226,19 @@ namespace AlphaStrike.Battlefield
             int self = (hits > 0 ? physical?.SelfOnHit : physical?.SelfOnMiss) ?? 0;
             int depth = physical?.TargetWaterDepth ?? (weapon.PartiallySubmerged ? 1 : weapon.SubmergedTarget ? 2 : 0);
             int heat = hits > 0 ? physical?.HeatOnHit ?? 0 : 0;
+            int damageBeforeDefense = damage, heatBeforeDefense = heat;
+            int? minimalHeatDie = null;
             if (!physical.HasValue)
             {
                 if (method == AttackMethod.Standard && hits > 0)
-                    heat = weapon.HeatRating.Minimal ? (die() >= 4 ? 1 : 0) : weapon.HeatRating.Points;
+                    heat = weapon.HeatRating.Minimal ? ((minimalHeatDie = die()) >= 4 ? 1 : 0) : weapon.HeatRating.Points;
                 else if (method != AttackMethod.Standard)
-                    heat = weapon.HeatRating.Minimal && heatHits > 0 ? (die() >= 4 ? 1 : 0) : heatHits;
+                    heat = weapon.HeatRating.Minimal && heatHits > 0 ? ((minimalHeatDie = die()) >= 4 ? 1 : 0) : heatHits;
                 if (weapon.HeatOnly || weapon.MagneticPulse) damage = 0;
                 else if (method != AttackMethod.Standard && weapon.InfernoConversion > 0) damage -= heatHits;
                 if (weapon.Mode == WeaponMode.Inferno) heat = Math.Min(2, heat);
+                damageBeforeDefense = damage + flakDamage;
+                heatBeforeDefense = heat;
                 (damage, heat) = weapon.Defense.Resolve(damage - flakHits, flakDamage + flakHits, heat);
             }
             var checks = DamageChecks(attack.Target, damage, depth, normalMinimal && rolls[0].Hit, die, out var hullSave);
@@ -254,7 +267,8 @@ namespace AlphaStrike.Battlefield
             }
             var selfChecks = DamageChecks(attack.Attacker, self, physical?.AttackerWaterDepth ?? 0, false, die, out var selfSave);
             return new AttackResult(attack, method, number, rolls, hits, minimal, damage, self,
-                coverDamage, checks, hullSave, selfChecks, selfSave, flakDamage, flakMinimal, heat, ammunitionChecks);
+                coverDamage, checks, hullSave, selfChecks, selfSave, flakDamage, flakMinimal, heat, ammunitionChecks,
+                damageBeforeDefense, heatBeforeDefense, minimalHeatDie);
         }
 
         private static CriticalTrigger DamageChecks(UnitState unit, int damage, int depth, bool minimalHit, Func<int> die,

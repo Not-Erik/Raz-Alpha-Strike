@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport }
 
     internal sealed class BattlefieldUnits
     {
@@ -53,7 +53,7 @@ namespace AlphaStrike.Battlefield
 
         internal void Reset(Transform parent, BattlefieldMap map, float elevationStep, int benchmarkCount, int pickingLayer, int elevationTestStart,
             AttackMethod method = AttackMethod.Standard, BattlefieldFixture fixture = BattlefieldFixture.Regular,
-            bool alternateAmmunition = true, bool pilotAbilities = true)
+            bool alternateAmmunition = true, bool pilotAbilities = true, bool battlefieldSupport = true, int bspBudget = 0)
         {
             if (root != null)
             {
@@ -64,8 +64,10 @@ namespace AlphaStrike.Battlefield
             root.transform.SetParent(parent, false);
             pickingLayerForUnits = pickingLayer;
             roster = new UnitRoster(map);
+            int bsp = fixture == BattlefieldFixture.BattlefieldSupport ? bspBudget : 0;
             Turn = new BattleTurn(roster, 1u, sprintingEnabled: true, method: method,
-                alternateAmmunition: alternateAmmunition, pilotAbilities: pilotAbilities);
+                alternateAmmunition: alternateAmmunition, pilotAbilities: pilotAbilities,
+                battlefieldSupport: battlefieldSupport, alliedBsp: bsp, enemyBsp: bsp);
             visuals.Clear();
             selected = null;
 
@@ -74,7 +76,7 @@ namespace AlphaStrike.Battlefield
                 PlaceAmmunitionFixtures(map, elevationStep);
                 return;
             }
-            if (fixture == BattlefieldFixture.PilotAbilities)
+            if (fixture is BattlefieldFixture.PilotAbilities or BattlefieldFixture.BattlefieldSupport)
             {
                 PlacePilotFixtures(map, elevationStep);
                 return;

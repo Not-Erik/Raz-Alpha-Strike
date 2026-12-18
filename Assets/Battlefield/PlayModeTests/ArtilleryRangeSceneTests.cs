@@ -26,7 +26,8 @@ namespace AlphaStrike.Battlefield
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             var pieces = Object.FindObjectsByType<UnitPiece>();
-            Assert.That(pieces.Count(piece => piece.State.Definition.Munitions != SpecialMunitions.None), Is.EqualTo(11));
+            Assert.That(pieces.Count(piece => piece.State.Definition.Id.StartsWith("ammo-") &&
+                piece.State.Definition.Munitions != SpecialMunitions.None), Is.EqualTo(11));
             var phase = GameObject.Find("Turn and phase").GetComponent<TMP_Text>();
             for (int i = 0; i < pieces.Length && phase.text.Contains("Movement"); i++)
                 Assert.That(view.CombatShortcut(true), Is.True);
@@ -127,6 +128,10 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.CombatShortcut(false), Is.True);
             Click("Toggle combat log");
             var log = GameObject.Find("Recent combat log").GetComponentInChildren<TMP_Text>();
+            var dock = (RectTransform)log.transform.parent;
+            var pointer = RectTransformUtility.WorldToScreenPoint(null, dock.TransformPoint(dock.rect.center));
+            for (int i = 0; i < 6 && !log.text.Contains("ART-AIS homing"); i++)
+                view.ReadCameraWheel(pointer, 120, false);
             Assert.That(log.text, Does.Contain("ART-AIS homing").And.Contain("impact turn 2"));
             var logPoint = RectTransformUtility.WorldToScreenPoint(null, log.rectTransform.TransformPoint(log.rectTransform.rect.center));
             for (int i = 0; i < 5 && !log.text.Contains("ART-LT"); i++) view.Hud.ScrollRecentLog(logPoint, 120);

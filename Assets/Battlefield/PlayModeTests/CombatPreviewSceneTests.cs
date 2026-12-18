@@ -125,6 +125,8 @@ namespace AlphaStrike.Battlefield
             Assert.That(recent.GetComponent<Image>().raycastTarget, Is.False);
             Assert.That(recent.GetComponentInChildren<TMP_Text>().raycastTarget, Is.True);
             Assert.That(view.Hud.Contains(ScreenCenter(recent)), Is.False);
+            for (int i = 0; i < 6 && !recent.GetComponentInChildren<TMP_Text>().text.Contains("\u00A0+\u00A0"); i++)
+                view.ReadCameraWheel(ScreenCenter(recent), 120, false);
             Assert.That(recent.GetComponentInChildren<TMP_Text>().text, Does.Contain("\u00A0+\u00A0"));
             view.Hud.ShowFloatingAttack(new Vector3(Screen.width / 2f, Screen.height / 2f, 1), "TN 7  ·  Hit 58.3%");
             var floating = GameObject.Find("Floating attack preview");
@@ -137,7 +139,8 @@ namespace AlphaStrike.Battlefield
             GameObject.Find("Menu").GetComponent<Button>().onClick.Invoke();
             GameObject.Find("Log").GetComponent<Button>().onClick.Invoke();
             Assert.That(System.Array.Exists(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None),
-                label => label.text.Contains("(Standard, TN") && label.text.Contains("damage") && label.text.Contains("checks")), Is.True);
+                label => label.text.Contains("(Standard, TN") && label.text.Contains("damage") && label.text.Contains("checks") &&
+                    label.text.Contains("woods") && label.text.Contains("spotting")), Is.True);
             Assert.That(enemy.State.Readout.Armor, Is.LessThanOrEqualTo(enemy.State.Definition.Profile.Armor));
         }
 

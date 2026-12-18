@@ -278,6 +278,10 @@ namespace AlphaStrike.Battlefield
         internal void DrawAura(BattlefieldMap battlefield, Hex hex, int radius) => overlay.DrawAura(battlefield, hex, radius, elevationStep);
 
         internal void DrawBlast(BattlefieldMap battlefield, Hex hex, int radius) => overlay.DrawBlast(battlefield, hex, radius, elevationStep);
+        internal void DrawBsp(BattlefieldMap battlefield, Hex hex, int radius, HexDirection? lane = null) =>
+            overlay.DrawBsp(battlefield, hex, radius, lane, elevationStep);
+        internal void DrawBspMines(BattlefieldMap battlefield, System.Collections.Generic.IReadOnlyList<SupportMinefield> fields, Team? setup) =>
+            overlay.DrawBspMines(battlefield, fields, setup, elevationStep);
 
         internal void Dispose() => overlay.Dispose();
 

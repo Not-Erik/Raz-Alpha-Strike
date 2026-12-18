@@ -199,3 +199,9 @@ Added a default-off battle rule, fitted AC/LRM/SRM firing modes, and Cluster, Co
 ### Phase 2F.2 pilot abilities
 
 Enabled SPAs and alternate ammunition by default, with independent next-battle toggles. Added validated SPA loadouts, passive movement and combat modifiers, Human TRO and Swordsman choices, and a dedicated pilot fixture. Documented remaining timing windows and Phase 3 ownership.
+
+### Phase 2F.3 battlefield support and detailed history
+
+- Added scenario-funded one-use air, artillery and mine support with fixed TNs, scatter, opposing Air Cover reactions and terrain-aligned previews.
+- Added a combined BSP/SPA test scenario with four published budgets, defaulting to 12 points per side. BSP defaults on. Existing scenarios keep their authored budgets.
+- Added the persistent Detailed combat log menu switch. Expanded entries show actual modifiers, dice, damage, heat, critical and ability interactions. Compact history remains selectable.

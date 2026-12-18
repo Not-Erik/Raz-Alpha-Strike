@@ -12,7 +12,7 @@ namespace AlphaStrike.Battlefield
         private readonly List<Color32> colors = new();
         private readonly List<int> indices = new();
         private readonly Material reachMaterial, routeMaterial;
-        private readonly Mesh reach, locked, preview, aura, blast;
+        private readonly Mesh reach, locked, preview, aura, blast, supportInk, mines;
         private readonly Material boundaryMaterial;
         private readonly Transform parent;
 
@@ -29,6 +29,8 @@ namespace AlphaStrike.Battlefield
             boundaryMaterial.SetFloat("_InkGain", 1f);
             aura = Create("ECM coverage", boundaryMaterial);
             blast = Create("Artillery impact preview", boundaryMaterial);
+            supportInk = Create("BSP targeting overlay", boundaryMaterial);
+            mines = Create("Known minefields", boundaryMaterial);
             for (int i = 0; i < corners.Length; i++)
             {
                 float angle = i * Mathf.PI / 3;
@@ -81,6 +83,39 @@ namespace AlphaStrike.Battlefield
 
         internal void DrawBlast(BattlefieldMap map, Hex center, int radius, float step) =>
             DrawBoundary(blast, map, center, radius, step, Ink);
+
+        internal void DrawBsp(BattlefieldMap map, Hex center, int radius, HexDirection? lane, float step)
+        {
+            if (!lane.HasValue)
+            {
+                DrawBoundary(supportInk, map, center, radius, step, Ink);
+                return;
+            }
+            Reset();
+            for (int i = 0; i < 5; i++)
+            {
+                var cell = SupportRules.Offset(center, lane.Value, i);
+                if (map.Contains(cell)) Outline(Position(map, cell, step) + Vector3.up * 0.045f, Ink);
+            }
+            Upload(supportInk);
+        }
+
+        internal void DrawBspMines(BattlefieldMap map, IReadOnlyList<SupportMinefield> fields, Team? setup, float step)
+        {
+            Reset();
+            foreach (var field in fields)
+            {
+                if (setup.HasValue && field.Owner != setup.Value) continue;
+                for (int row = 0; row < map.Height; row++)
+                for (int col = 0; col < map.Width; col++)
+                {
+                    var cell = Hex.FromOffset(col, row);
+                    if (field.Covers(cell))
+                        Outline(Position(map, cell, step) + Vector3.up * 0.035f, new Color32(240, 128, 128, 200));
+                }
+            }
+            Upload(mines);
+        }
 
         private void DrawBoundary(Mesh mesh, BattlefieldMap map, Hex center, int radius, float step, Color32 color)
         {
@@ -166,7 +201,7 @@ namespace AlphaStrike.Battlefield
 
         internal void Dispose()
         {
-            foreach (var mesh in new[] { reach, locked, preview, aura, blast }) Object.Destroy(mesh);
+            foreach (var mesh in new[] { reach, locked, preview, aura, blast, supportInk, mines }) Object.Destroy(mesh);
             Object.Destroy(reachMaterial);
             Object.Destroy(routeMaterial);
             Object.Destroy(boundaryMaterial);

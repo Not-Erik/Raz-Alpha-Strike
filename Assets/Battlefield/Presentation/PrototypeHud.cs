@@ -10,7 +10,7 @@ using static AlphaStrike.Battlefield.HudIcons;
 
 namespace AlphaStrike.Battlefield
 {
-    internal sealed class PrototypeHud
+    internal sealed partial class PrototypeHud
     {
         internal static Color Amber => HudWidgets.Amber;
         private enum Drawer { None, Roster, Log, Objectives, Menu, Information, Explanation }
@@ -19,6 +19,8 @@ namespace AlphaStrike.Battlefield
         private readonly List<CombatHistoryEntry> events = new();
         private readonly HudText recentLog, floatingAttack;
         private int recentLogOffset;
+        private readonly List<string> detailedDockLines = new();
+        private int DockLogCount => detailedCombatLog ? detailedDockLines.Count : events.Count;
         private bool logExpanded;
         private float recentLogHeight;
         private readonly Button logToggle;
@@ -202,6 +204,7 @@ namespace AlphaStrike.Battlefield
             actions?.Layout(touch);
             PositionActions();
             if (support != null) LayoutSupport();
+            LayoutBsp();
             LayoutShot();
             if (open != Drawer.None) DrawDrawer(keepLogScroll: true);
         }
@@ -221,6 +224,7 @@ namespace AlphaStrike.Battlefield
         {
             pieces = units;
             events.Clear();
+            detailedDockLines.Clear();
             recentLogOffset = 0;
             logExpanded = false;
             UpdateLogExpansion();
@@ -245,7 +249,9 @@ namespace AlphaStrike.Battlefield
         private void RecordHistory(CombatHistoryEntry entry)
         {
             events.Add(entry);
-            if (recentLogOffset > 0) recentLogOffset++;
+            var lines = entry.Detailed.Split('\n');
+            detailedDockLines.AddRange(lines);
+            if (recentLogOffset > 0) recentLogOffset += detailedCombatLog ? lines.Length : 1;
             UpdateRecentLog();
             if (open == Drawer.Log) DrawDrawer(keepLogScroll: true);
         }
@@ -325,6 +331,7 @@ namespace AlphaStrike.Battlefield
                 _ => HudIcon.End
             };
             phaseAction.interactable = turn.Conclusion == BattleConclusion.Ongoing &&
+                !turn.SupportSetupTeam.HasValue && !turn.SupportDefender.HasValue &&
                 (turn.Phase != TurnPhase.Movement || turn.CanMove(card.State) || turn.DismountCarrier != null);
             phaseIcon.color = phaseAction.interactable ? Amber : new Color(1, 1, 1, 0.38f);
             passHint.Explanation = turn.Phase switch
@@ -463,7 +470,7 @@ namespace AlphaStrike.Battlefield
             var rect = (RectTransform)recentLog.transform.parent;
             if (!rect.gameObject.activeInHierarchy || !RectTransformUtility.RectangleContainsScreenPoint(rect, pointer))
                 return false;
-            int offset = Mathf.Clamp(recentLogOffset + (wheel > 0 ? 1 : -1), 0, Mathf.Max(0, events.Count - 1));
+            int offset = Mathf.Clamp(recentLogOffset + (wheel > 0 ? 1 : -1), 0, Mathf.Max(0, DockLogCount - 1));
             if (offset != recentLogOffset)
             {
                 recentLogOffset = offset;
@@ -496,11 +503,12 @@ namespace AlphaStrike.Battlefield
             recentLogHeight = Mathf.Max(0, dockHeight - turnPanel.rect.height - DockGap);
             HudWidgets.Place(rect, 0, -recentLogHeight - DockGap, logWidth, recentLogHeight);
             float available = recentLog.rectTransform.rect.height;
-            int end = events.Count - recentLogOffset;
+            int end = DockLogCount - recentLogOffset;
             string visible = "";
             for (int i = end - 1; i >= 0; i--)
             {
-                string candidate = visible.Length == 0 ? events[i].Compact : events[i].Compact + "\n" + visible;
+                string entry = detailedCombatLog ? detailedDockLines[i] : events[i].Compact;
+                string candidate = visible.Length == 0 ? entry : entry + "\n" + visible;
                 recentLog.text = candidate;
                 if (visible.Length > 0 && recentLog.preferredHeight > available) break;
                 visible = candidate;
@@ -924,7 +932,7 @@ namespace AlphaStrike.Battlefield
                     break;
                 case Drawer.Log:
                     if (events.Count == 0) Paragraph("No movement events yet.");
-                    foreach (var entry in events) Paragraph(CombatHistoryEntry.FormatDice(entry.Full));
+                    foreach (var entry in events) Paragraph(HistoryText(entry));
                     break;
                 case Drawer.Objectives:
                     Paragraph("No objectives assigned to this prototype battlefield.");
@@ -967,7 +975,22 @@ namespace AlphaStrike.Battlefield
                             () => { togglePilotAbilities(); DrawDrawer(); });
                         drawerCursor += touch + 4;
                     }
+                    if (nextBsp != null)
+                    {
+                        AddButton("Battlefield support", $"Next battle BSP: {(nextBsp() ? "on" : "off")} · Current: {(turn.BattlefieldSupportEnabled ? "on" : "off")}",
+                            () => { toggleBsp(); DrawDrawer(); });
+                        drawerCursor += touch + 4;
+                        AddButton("BSP test budget", bspTierLabel(), () => { changeBspTier(); DrawDrawer(); });
+                        drawerCursor += touch + 4;
+                    }
+                    AddButton("Detailed combat log", $"Detailed combat log: {(detailedCombatLog ? "on" : "off")}", ToggleDetailedLog);
+                    drawerCursor += touch + 4;
                     Paragraph("Test maps");
+                    if (showBspFixture != null)
+                    {
+                        AddButton("BSP and pilot test scenario", "BSP and pilot test scenario", () => { showBspFixture(); SetDrawer(Drawer.None); });
+                        drawerCursor += touch + 4;
+                    }
                     foreach (MapSize size in new[] { MapSize.Small, MapSize.Standard, MapSize.Large })
                     {
                         AddButton(size.ToString(), $"{(int)size} × 17", () => { showMap(size); SetDrawer(Drawer.None); });

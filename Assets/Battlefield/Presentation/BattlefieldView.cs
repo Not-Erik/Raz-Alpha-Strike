@@ -99,6 +99,7 @@ namespace AlphaStrike.Battlefield
                 level => ShowMap(currentSize, 0, level), AdvanceTurnControl, skip => CombatShortcut(skip), CancelTarget,
                 ChangeOverheat, CycleWeaponMode, () => CycleDesignation(true), () => CycleDesignation(false), TogglePilotChoice);
             ConfigureSupport();
+            ConfigureBsp();
             hud.ConfigureBattleEnd(() => ShowMap(currentSize, 0, scenario: fixture));
             hud.ConfigureMixedFixtures(ShowGroundFixture, () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.AirSupport));
             hud.ConfigureAlternateAmmunition(() => nextAlternateAmmunition,
@@ -210,7 +211,10 @@ namespace AlphaStrike.Battlefield
                 else bounds.Encapsulate(renderer.bounds);
             }
             units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart,
-                nextAttackMethod, scenario, nextAlternateAmmunition, nextPilotAbilities);
+                nextAttackMethod, scenario, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, bspBudgets[bspTier]);
+            CancelBsp();
+            units.Turn.SupportMinefieldsChanged += DrawBspMines;
+            DrawBspMines();
             hud.SetRoster(units.Visuals);
             units.Turn.HistoryLogged += hud.RecordBattleEvent;
             combatFeedback.Clear();
@@ -231,6 +235,7 @@ namespace AlphaStrike.Battlefield
             UpdateCamera();
             Physics.SyncTransforms();
             EnsureActingSelection();
+            RefreshBsp();
         }
 
         private void FocusMap()
@@ -250,6 +255,7 @@ namespace AlphaStrike.Battlefield
             hud.UpdateLayout();
             hud.RefreshActions();
             RefreshSupport();
+            RefreshBsp();
             RefreshContactHighlights();
             if (animation.Busy)
             {
@@ -328,6 +334,7 @@ namespace AlphaStrike.Battlefield
             var hovered = overUi ? null : Pick(position, out _);
             var hoveredUnit = overUi ? null : PickUnit(position);
             if (supportAim != SupportAim.None && !overUi) PreviewSupport(hoveredUnit?.State.Position ?? hovered, hoveredUnit?.State);
+            if (aimBsp && !overUi) PreviewBsp(hoveredUnit?.State.Position ?? hovered, hoveredUnit?.State);
             else if (supportAim == SupportAim.None && loadingBay == null && unloadingPassenger == null && !hud.IsOverShot(position))
             {
                 if (movement.AttackIntent != PhysicalAttackIntent.None)
@@ -359,6 +366,7 @@ namespace AlphaStrike.Battlefield
             if (animation.Busy || hud.Contains(position)) return false;
             var piece = PickUnit(position);
             var hex = Pick(position, out var renderer);
+            if (ReadBspBoard(piece?.State.Position ?? hex, piece?.State)) return false;
             if (supportAim != SupportAim.None)
             {
                 PickSupport(piece?.State.Position ?? hex, piece?.State);
@@ -460,7 +468,7 @@ namespace AlphaStrike.Battlefield
 
         private void AdvanceTurnControl()
         {
-            if (animation.Busy || movement.IsAiming || movement.ContactPending) return;
+            if (animation.Busy || movement.IsAiming || movement.ContactPending || aimBsp) return;
             var turn = units.Turn;
             var state = units.Selected != null ? units.Selected.State : null;
             if (turn.DismountCarrier != null && turn.FollowingDismount == null)
@@ -522,12 +530,12 @@ namespace AlphaStrike.Battlefield
 
         internal void CancelInput()
         {
-            if (!hud.CloseOpenDrawer() && !CancelSupport()) ClearSelection();
+            if (!hud.CloseOpenDrawer() && !CancelBsp() && !CancelSupport()) ClearSelection();
         }
 
         private void NavigateBack()
         {
-            if (hud.CloseOpenDrawer() || CancelSupport() || movement.ContactPending) return;
+            if (hud.CloseOpenDrawer() || CancelBsp() || CancelSupport() || movement.ContactPending) return;
             if (loadingBay.HasValue || unloadingPassenger != null)
             {
                 ResetTransportChoice();
@@ -675,7 +683,8 @@ namespace AlphaStrike.Battlefield
 
         private bool CycleTarget(bool eligibleOnly)
         {
-            if (animation.Busy || movement.IsAiming || !units.Turn.IsCombatAttacker(units.Selected?.State)) return false;
+            if (animation.Busy || movement.IsAiming || aimBsp || units.Turn.SupportDefender.HasValue ||
+                !units.Turn.IsCombatAttacker(units.Selected?.State)) return false;
             var pieces = units.Visuals;
             int start = -1;
             for (int i = 0; i < pieces.Count; i++)
@@ -695,6 +704,8 @@ namespace AlphaStrike.Battlefield
 
         internal bool CombatShortcut(bool skip)
         {
+            if (aimBsp) return !skip && ConfirmBsp();
+            if (units.Turn.SupportDefender.HasValue) return false;
             if (animation.Busy || movement.ContactPending || (skip && movement.IsAiming)) return false;
             var selected = units.Selected;
             var turn = units.Turn;
@@ -815,6 +826,7 @@ namespace AlphaStrike.Battlefield
             if (animation.Busy) return "Wait for movement playback to finish.";
             if (movement.IsAiming) return "Release or undo the facing gesture first.";
             var turn = units.Turn;
+            if (aimBsp || turn.SupportDefender.HasValue) return "Finish or cancel the battlefield support choice first.";
             if (action == BattleAction.Load) return HasLoadTargets(TransportBay.Infantry) || HasLoadTargets(TransportBay.Mech) ||
                 HasLoadTargets(TransportBay.External) ? null : "No compatible carrier in contact within the remaining allowance.";
             if (action == BattleAction.Unload) return turn.DismountCarrier != null && turn.FollowingDismount == null
