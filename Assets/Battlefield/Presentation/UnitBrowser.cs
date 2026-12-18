@@ -1,0 +1,566 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace AlphaStrike.Battlefield
+{
+    internal sealed class UnitBrowser
+    {
+        private sealed class Group
+        {
+            internal readonly CatalogUnit First;
+            internal readonly List<CatalogUnit> Variants = new();
+            internal Group(CatalogUnit first) => First = first;
+        }
+
+        private readonly struct Row
+        {
+            internal readonly Group Group;
+            internal readonly CatalogUnit Unit;
+            internal Row(Group group, CatalogUnit unit = default) => (Group, Unit) = (group, unit);
+        }
+
+        private readonly struct Option
+        {
+            internal readonly string Key, Label;
+            internal Option(string key, string label) => (Key, Label) = (key, label);
+        }
+
+        private sealed class Choice
+        {
+            internal HudText Label;
+            internal Option[] Options;
+            internal string Key;
+            internal string Caption;
+            internal void Update(Option option)
+            {
+                Key = option.Key;
+                Label.text = Caption + "  ·  " + option.Label;
+            }
+        }
+
+        private readonly LocalUnitDatabase catalog;
+        private readonly RectTransform root, header, filterColumn, resultColumn, detailColumn;
+        private readonly RectTransform filterContent, detailContent;
+        private readonly Button close, locked, reset;
+        private readonly HudText title, status, detailTitle, modelCaption, details, lockedLabel;
+        private readonly TMP_InputField search, year, size, pv, movement, damage, sua;
+        private readonly Choice era, faction, technology, unitClass, movementMode, damageRange, sort;
+        private readonly List<RectTransform> filters = new();
+        private readonly HashSet<string> expanded = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, Group> byGroup = new(StringComparer.Ordinal);
+        private readonly List<Group> groups = new();
+        private readonly List<CatalogUnit> sorted = new();
+        private readonly List<Row> rows = new();
+        private readonly UnitCatalogQuery query = new();
+        private readonly BrowserList list;
+        private readonly ScrollRect filterScroll, detailScroll;
+        private readonly RawImage modelImage;
+        private readonly CatalogModelPreview model;
+        private RectTransform popup;
+        private bool showLocked, resetting;
+        private float width, height, scaleTouch;
+        private float refreshAt = float.PositiveInfinity;
+        private CatalogUnit selection;
+
+        internal bool IsOpen => root.gameObject.activeSelf;
+        internal int VariantCount => sorted.Count;
+        internal int VisibleRowObjects => list.PoolCount;
+        internal CatalogUnit Selection => selection;
+        internal event Action<CatalogUnit> SelectionChanged;
+
+        internal UnitBrowser(RectTransform parent, LocalUnitDatabase catalog, Action back)
+        {
+            this.catalog = catalog;
+            root = Panel(parent, "Unit Browser view", HudWidgets.Background);
+            HudWidgets.Fill(root);
+            header = Panel(root, "Browser title bar", HudWidgets.Title);
+            title = HudWidgets.Label(header, "Title", "Unit Browser", 23);
+            close = HudWidgets.Button(header, "Close Unit Browser", "Back", back);
+            search = Input(root, "Catalog search", "Search chassis, designation or SUA");
+            search.targetGraphic.color = HudWidgets.Graphite;
+            locked = HudWidgets.Button(root, "Show Locked", "Show Locked: off", ToggleLocked);
+            lockedLabel = locked.GetComponentInChildren<HudText>();
+            reset = HudWidgets.Button(root, "Reset browser filters", "Reset filters", Reset);
+
+            filterColumn = Panel(root, "Catalog filters", HudWidgets.Graphite);
+            filterScroll = BrowserList.CreateScroll(filterColumn, "Filter scroll", out filterContent);
+            year = AddField("Historical year", "Year", "e.g. 3061");
+            era = AddChoice("Era", catalog?.BrowserEras.Select(item => new Option(item.Key, item.Label)));
+            faction = AddChoice("Faction", catalog?.BrowserFactions.Select(item => new Option(item.Key, item.Label)));
+            technology = AddChoice("Technology", catalog?.BrowserTechnology.Select(value => new Option(value, value)));
+            unitClass = AddChoice("Unit type", catalog?.BrowserClasses.Select(value => new Option(value, ClassLabel(value))));
+            size = AddField("Size", "Size", "e.g. 2–4");
+            pv = AddField("PV", "PV", "e.g. 25–45");
+            movementMode = AddChoice("Movement", catalog?.BrowserMovementModes.Select(value => new Option(value, ModeLabel(value))));
+            movement = AddField("Minimum movement", "Min MV", "Printed MV");
+            damageRange = AddChoice("Damage range", new[] { new Option("Short", "Short"), new Option("Medium", "Medium"),
+                new Option("Long", "Long"), new Option("Extreme", "Extreme") }, false);
+            damage = AddField("Minimum damage", "Min damage", "Points");
+            sua = AddField("Required SUAs", "Require SUAs", "AMS, ECM");
+
+            resultColumn = Panel(root, "Catalog results", HudWidgets.Graphite);
+            status = HudWidgets.Label(resultColumn, "Result count", "", 15, HudWidgets.Secondary);
+            sort = AddChoice("Sort", new[] { new Option("name", "Chassis"), new Option("pvAsc", "PV low to high"),
+                new Option("pvDesc", "PV high to low"), new Option("old", "Oldest first"), new Option("new", "Newest first"),
+                new Option("size", "Size low to high") }, false, resultColumn);
+            filters.RemoveAt(filters.Count - 1);
+            list = new BrowserList(resultColumn, "Unit list", RowReadout, SelectRow);
+
+            detailColumn = Panel(root, "Catalog details", HudWidgets.Graphite);
+            detailTitle = HudWidgets.Label(detailColumn, "Selected unit", "Select a variant", 21);
+            detailTitle.richText = false;
+            detailTitle.textWrappingMode = TextWrappingModes.NoWrap;
+            detailTitle.overflowMode = TextOverflowModes.Ellipsis;
+            var imageRect = HudWidgets.Rect(detailColumn, "Unit model");
+            modelImage = imageRect.gameObject.AddComponent<RawImage>();
+            modelImage.raycastTarget = false;
+            model = imageRect.gameObject.AddComponent<CatalogModelPreview>();
+            model.Initialize(modelImage);
+            modelCaption = HudWidgets.Label(detailColumn, "Model caption", "", 14, HudWidgets.Secondary);
+            detailScroll = BrowserList.CreateScroll(detailColumn, "Unit details scroll", out detailContent);
+            details = HudWidgets.Label(detailContent, "Unit statistics and history", "", 17);
+            details.alignment = TextAlignmentOptions.TopLeft;
+            details.textWrappingMode = TextWrappingModes.Normal;
+            details.rectTransform.anchorMax = new Vector2(1, 1);
+            details.rectTransform.sizeDelta = new Vector2(-8, 0);
+            root.gameObject.SetActive(false);
+            model.Hide();
+        }
+
+        internal void Open(float viewportWidth, float viewportHeight, float touch)
+        {
+            root.gameObject.SetActive(true);
+            root.SetAsLastSibling();
+            Layout(viewportWidth, viewportHeight, touch);
+            Refresh();
+            if (selection.Id != null) UpdateDetails(true);
+        }
+
+        internal void Close()
+        {
+            ClosePopup();
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+            root.gameObject.SetActive(false);
+            model.Hide();
+        }
+
+        internal bool DismissPopup()
+        {
+            if (popup == null) return false;
+            ClosePopup();
+            return true;
+        }
+
+        internal void Tick()
+        {
+            if (Time.unscaledTime >= refreshAt) Refresh();
+        }
+
+        internal void Layout(float viewportWidth, float viewportHeight, float touch)
+        {
+            width = viewportWidth;
+            height = viewportHeight;
+            scaleTouch = Mathf.Max(42, touch);
+            float pad = 14, barHeight = scaleTouch + 10;
+            float w = width - pad * 2;
+            HudWidgets.Place(header, pad, pad, w, barHeight);
+            HudWidgets.Place(title.rectTransform, 12, 0, w - 130, barHeight);
+            Place(close, w - 100, 5, 92, scaleTouch);
+            float toolsY = pad + barHeight + 9;
+            float lockWidth = Mathf.Min(164, w * .23f), resetWidth = Mathf.Min(130, w * .19f);
+            HudWidgets.Place((RectTransform)search.transform, pad, toolsY, w - lockWidth - resetWidth - 16, scaleTouch);
+            Place(locked, width - pad - resetWidth - lockWidth - 8, toolsY, lockWidth, scaleTouch);
+            Place(reset, width - pad - resetWidth, toolsY, resetWidth, scaleTouch);
+
+            float top = toolsY + scaleTouch + 10, body = Mathf.Max(100, height - top - pad);
+            float left = Mathf.Min(260, w * .24f), right = w * .38f, center = w - left - right - 16;
+            HudWidgets.Place(filterColumn, pad, top, left, body);
+            HudWidgets.Place(resultColumn, pad + left + 8, top, center, body);
+            HudWidgets.Place(detailColumn, width - pad - right, top, right, body);
+
+            HudWidgets.Fill((RectTransform)filterScroll.transform, 8);
+            float y = 0;
+            foreach (var field in filters)
+            {
+                HudWidgets.Place(field, 0, y, left - 30, scaleTouch);
+                y += scaleTouch + 6;
+            }
+            filterContent.sizeDelta = new Vector2(0, y);
+            Place(sort.Label.GetComponentInParent<Button>(), 7, 7, center - 14, scaleTouch);
+            HudWidgets.Place(status.rectTransform, 9, scaleTouch + 10, center - 18, 24);
+            HudWidgets.Place(list.Root, 7, scaleTouch + 38, center - 14, Mathf.Max(25, body - scaleTouch - 45));
+            list.Refresh();
+
+            HudWidgets.Place(detailTitle.rectTransform, 10, 0, right - 20, 38);
+            float modelSize = Mathf.Min(144, Mathf.Min(right - 20, body * .30f));
+            HudWidgets.Place(modelImage.rectTransform, 10, 40, modelSize, modelSize);
+            HudWidgets.Place(modelCaption.rectTransform, modelSize + 20, 43, right - modelSize - 28, 66);
+            float detailTop = selection.Id != null ? modelSize + 48 : 43;
+            HudWidgets.Place((RectTransform)detailScroll.transform, 10, detailTop, right - 17, Mathf.Max(20, body - detailTop - 8));
+            ResizeDetail();
+            if (popup != null) ClosePopup();
+        }
+
+        internal void ToggleLocked()
+        {
+            showLocked = !showLocked;
+            lockedLabel.text = showLocked ? "Show Locked: on" : "Show Locked: off";
+            lockedLabel.color = showLocked ? HudWidgets.Amber : HudWidgets.Ink;
+            Refresh();
+        }
+
+        internal void Reset()
+        {
+            resetting = true;
+            foreach (var field in new[] { search, year, size, pv, movement, damage, sua }) field.SetTextWithoutNotify("");
+            foreach (var choice in new[] { era, faction, technology, unitClass, movementMode, damageRange, sort })
+                choice.Update(choice.Options[0]);
+            showLocked = false;
+            lockedLabel.text = "Show Locked: off";
+            lockedLabel.color = HudWidgets.Ink;
+            expanded.Clear();
+            resetting = false;
+            Refresh();
+        }
+
+        private void Schedule()
+        {
+            if (!resetting) refreshAt = Time.unscaledTime + .16f;
+        }
+
+        internal void Refresh()
+        {
+            refreshAt = float.PositiveInfinity;
+            sorted.Clear();
+            byGroup.Clear();
+            groups.Clear();
+            string problem = null;
+            if (catalog == null) problem = "Local catalog unavailable";
+            else if (!ReadFilters()) problem = "Check the numeric filters";
+            else
+            {
+                sorted.AddRange(catalog.Query(query));
+                sorted.Sort(Compare);
+                foreach (var unit in sorted)
+                {
+                    if (!byGroup.TryGetValue(unit.ChassisId, out var group))
+                    {
+                        group = new Group(unit);
+                        byGroup.Add(unit.ChassisId, group);
+                        groups.Add(group);
+                    }
+                    group.Variants.Add(unit);
+                }
+            }
+
+            status.text = problem ?? $"{sorted.Count:N0} variants · {groups.Count:N0} chassis groups";
+            if (selection.Id != null && !sorted.Exists(unit => unit.Id == selection.Id)) SetSelection(default);
+            else if (selection.Id != null) UpdateDetails(false);
+            if (problem == "Local catalog unavailable")
+            {
+                details.text = "Launch with -unit-catalog and the path to your local MekBay schema v3 file. The catalog stays outside the game installation.";
+                ResizeDetail();
+            }
+            RebuildRows(true);
+        }
+
+        private bool ReadFilters()
+        {
+            bool valid = ReadNumber(year.text, out int? historicalYear) & ReadNumber(movement.text, out int? minMovement) &
+                ReadNumber(damage.text, out int? minDamage) & ReadRange(size.text, out int? minSize, out int? maxSize) &
+                ReadRange(pv.text, out int? minPv, out int? maxPv);
+            query.Search = search.text.Trim();
+            query.Year = historicalYear;
+            query.Era = era.Key;
+            query.FactionId = faction.Key;
+            query.TechnologyBase = technology.Key;
+            query.UnitClass = unitClass.Key;
+            query.MinimumSize = minSize;
+            query.MaximumSize = maxSize;
+            query.MinimumPv = minPv;
+            query.MaximumPv = maxPv;
+            query.MovementMode = movementMode.Key;
+            query.MinimumMovement = minMovement;
+            query.MinimumDamage = minDamage;
+            query.DamageRange = Enum.Parse<CatalogDamageRange>(damageRange.Key);
+            query.RequiredSua = sua.text;
+            query.PlayableOnly = !showLocked;
+            return valid;
+        }
+
+        private int Compare(CatalogUnit a, CatalogUnit b)
+        {
+            int metric = sort.Key switch
+            {
+                "pvAsc" => CompareValue(a.Pv, b.Pv),
+                "pvDesc" => CompareValue(a.Pv, b.Pv, true),
+                "old" => CompareValue(a.IntroductionYear, b.IntroductionYear),
+                "new" => CompareValue(a.IntroductionYear, b.IntroductionYear, true),
+                "size" => CompareValue(a.Size, b.Size),
+                _ => 0
+            };
+            if (metric != 0) return metric;
+            int group = string.Compare(a.GroupName, b.GroupName, StringComparison.OrdinalIgnoreCase);
+            if (group != 0) return group;
+            int designation = string.Compare(a.Variant, b.Variant, StringComparison.OrdinalIgnoreCase);
+            return designation != 0 ? designation : string.CompareOrdinal(a.Id, b.Id);
+        }
+
+        private static int CompareValue(int? a, int? b, bool descending = false) =>
+            !a.HasValue ? b.HasValue ? 1 : 0 : !b.HasValue ? -1 :
+            descending ? b.Value.CompareTo(a.Value) : a.Value.CompareTo(b.Value);
+
+        private void RebuildRows(bool resetScroll)
+        {
+            rows.Clear();
+            foreach (var group in groups)
+            {
+                rows.Add(new Row(group));
+                if (expanded.Contains(group.First.ChassisId))
+                    foreach (var unit in group.Variants) rows.Add(new Row(null, unit));
+            }
+            list.SetCount(rows.Count, resetScroll);
+        }
+
+        private (string Text, Color Ink, bool Selected) RowReadout(int index)
+        {
+            var row = rows[index];
+            if (row.Group != null)
+            {
+                var group = row.Group;
+                string marker = expanded.Contains(group.First.ChassisId) ? "−" : "+";
+                return ($"{marker}  {group.First.GroupName ?? group.First.Chassis}   ·   {group.Variants.Count}",
+                    HudWidgets.Ink, false);
+            }
+            bool permitted = catalog.GetEligibility(row.Unit.Id).CanDeploy;
+            string designation = string.IsNullOrWhiteSpace(row.Unit.Variant) ? row.Unit.Chassis : row.Unit.Variant;
+            bool selected = selection.Id == row.Unit.Id;
+            return ($"    {designation}   ·   PV {row.Unit.Pv?.ToString() ?? "—"}{(permitted ? "" : "   ·   Locked")}",
+                selected || permitted ? HudWidgets.Ink : HudWidgets.Secondary, selected);
+        }
+
+        internal void SelectRow(int index)
+        {
+            if ((uint)index >= rows.Count) return;
+            var row = rows[index];
+            if (row.Group != null)
+            {
+                string id = row.Group.First.ChassisId;
+                if (!expanded.Add(id)) expanded.Remove(id);
+                RebuildRows(false);
+            }
+            else SetSelection(row.Unit);
+        }
+
+        private void SetSelection(CatalogUnit unit)
+        {
+            selection = unit;
+            UpdateDetails(true);
+            Layout(width, height, scaleTouch);
+            list.Refresh();
+            SelectionChanged?.Invoke(selection);
+        }
+
+        private void UpdateDetails(bool resetScroll)
+        {
+            if (selection.Id == null)
+            {
+                detailTitle.text = "Select a variant";
+                details.text = "";
+                modelCaption.text = "";
+                model.Hide();
+            }
+            else
+            {
+                detailTitle.text = string.IsNullOrWhiteSpace(selection.Variant) ? selection.Chassis :
+                    selection.Chassis + " " + selection.Variant;
+                details.text = catalog.BrowserCard(selection.Id, query);
+                if (resetScroll)
+                {
+                    bool present = model.Show(selection, catalog.ModelAssetKeyFor(selection.Id));
+                    modelCaption.text = present ? "Local model" : "Placeholder model";
+                }
+            }
+            if (resetScroll) detailContent.anchoredPosition = Vector2.zero;
+            ResizeDetail();
+        }
+
+        private void ResizeDetail()
+        {
+            float availableWidth = Mathf.Max(24, detailScroll.viewport.rect.width - 8);
+            float h = Mathf.Ceil(details.GetPreferredValues(details.text, availableWidth, 0).y) + 10;
+            details.rectTransform.sizeDelta = new Vector2(-8, h);
+            detailContent.sizeDelta = new Vector2(0, h);
+        }
+
+        private TMP_InputField AddField(string name, string caption, string hint)
+        {
+            var row = Panel(filterContent, name + " row", HudWidgets.Background);
+            var label = HudWidgets.Label(row, "Filter label", caption, 15, HudWidgets.Secondary);
+            HudWidgets.Fill(label.rectTransform);
+            label.rectTransform.anchorMax = new Vector2(.46f, 1);
+            label.rectTransform.offsetMin = new Vector2(8, 0);
+            var field = Input(row, name, hint);
+            var rect = (RectTransform)field.transform;
+            HudWidgets.Fill(rect, 2);
+            rect.anchorMin = new Vector2(.47f, 0);
+            field.targetGraphic.color = HudWidgets.Graphite;
+            filters.Add(row);
+            return field;
+        }
+
+        private TMP_InputField Input(RectTransform parent, string name, string hint)
+        {
+            var rect = HudWidgets.Rect(parent, name);
+            var input = rect.gameObject.AddComponent<TMP_InputField>();
+            input.targetGraphic = HudWidgets.Surface(rect, HudWidgets.Background);
+            var viewport = HudWidgets.Rect(rect, "Input viewport");
+            HudWidgets.Fill(viewport, 8);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            var value = HudWidgets.Label(viewport, "Value", "", 16);
+            value.richText = false;
+            HudWidgets.Fill(value.rectTransform);
+            var placeholder = HudWidgets.Label(viewport, "Placeholder", hint, 15, HudWidgets.Secondary);
+            HudWidgets.Fill(placeholder.rectTransform);
+            input.textViewport = viewport;
+            input.textComponent = value;
+            input.placeholder = placeholder;
+            input.richText = false;
+            input.lineType = TMP_InputField.LineType.SingleLine;
+            input.characterLimit = 96;
+            input.onValueChanged.AddListener(_ => Schedule());
+            return input;
+        }
+
+        private Choice AddChoice(string caption, IEnumerable<Option> options, bool any = true, RectTransform parent = null)
+        {
+            var choice = new Choice { Caption = caption };
+            var values = new List<Option>();
+            if (any) values.Add(new Option(null, "Any"));
+            if (options != null) values.AddRange(options);
+            choice.Options = values.ToArray();
+            var button = HudWidgets.Button(parent ?? filterContent, caption + " filter", "", () => ShowChoices(choice));
+            choice.Label = button.GetComponentInChildren<HudText>();
+            choice.Label.richText = false;
+            choice.Label.textWrappingMode = TextWrappingModes.NoWrap;
+            choice.Label.overflowMode = TextOverflowModes.Ellipsis;
+            choice.Update(choice.Options[0]);
+            filters.Add((RectTransform)button.transform);
+            return choice;
+        }
+
+        private void ShowChoices(Choice choice)
+        {
+            ClosePopup();
+            popup = Panel(root, "Choice overlay", new Color(0, 0, 0, .57f));
+            HudWidgets.Fill(popup);
+            var outside = popup.gameObject.AddComponent<Button>();
+            outside.targetGraphic = popup.GetComponent<Image>();
+            outside.transition = Selectable.Transition.None;
+            outside.onClick.AddListener(ClosePopup);
+            var panel = Panel(popup, "Choose " + choice.Caption, HudWidgets.Graphite);
+            float w = Mathf.Min(475, width - 40), h = Mathf.Min(460, height - 42);
+            HudWidgets.Place(panel, (width - w) / 2, (height - h) / 2, w, h);
+            var heading = HudWidgets.Label(panel, "Choice title", choice.Caption, 21);
+            HudWidgets.Place(heading.rectTransform, 9, 0, w - 18, 40);
+            List<Option> items = new(choice.Options);
+            var picker = new BrowserList(panel, "Available options",
+                i => (items[i].Label, items[i].Key == choice.Key ? HudWidgets.Amber : HudWidgets.Ink, items[i].Key == choice.Key),
+                i =>
+                {
+                    choice.Update(items[i]);
+                    ClosePopup();
+                    Refresh();
+                });
+            float top = 42;
+            if (choice.Options.Length > 15)
+            {
+                var find = Input(panel, "Filter options", "Find " + choice.Caption.ToLowerInvariant());
+                find.onValueChanged.RemoveAllListeners();
+                HudWidgets.Place((RectTransform)find.transform, 7, top, w - 14, scaleTouch);
+                top += scaleTouch + 6;
+                find.onValueChanged.AddListener(value =>
+                {
+                    items.Clear();
+                    foreach (var option in choice.Options)
+                        if (option.Label.IndexOf(value.Trim(), StringComparison.OrdinalIgnoreCase) >= 0) items.Add(option);
+                    picker.SetCount(items.Count, true);
+                });
+            }
+            HudWidgets.Place(picker.Root, 7, top, w - 14, h - top - 7);
+            picker.SetCount(items.Count, true);
+        }
+
+        private void ClosePopup()
+        {
+            if (popup == null) return;
+            popup.gameObject.SetActive(false);
+            UnityEngine.Object.Destroy(popup.gameObject);
+            popup = null;
+        }
+
+        private static bool ReadNumber(string value, out int? result)
+        {
+            result = null;
+            if (string.IsNullOrWhiteSpace(value)) return true;
+            if (!int.TryParse(value.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int number)) return false;
+            result = number;
+            return true;
+        }
+
+        internal static bool ReadRange(string value, out int? minimum, out int? maximum)
+        {
+            var parts = value.Replace('–', '-').Split('-');
+            bool validMin = ReadNumber(parts[0], out minimum);
+            if (parts.Length == 1) { maximum = minimum; return validMin; }
+            bool validMax = ReadNumber(parts[1], out maximum);
+            return parts.Length == 2 && validMin && validMax &&
+                (minimum.HasValue || maximum.HasValue) && (!(minimum > maximum));
+        }
+
+        private static RectTransform Panel(Transform parent, string name, Color color)
+        {
+            var rect = HudWidgets.Rect(parent, name);
+            HudWidgets.Surface(rect, color);
+            return rect;
+        }
+
+        private static void Place(Button button, float x, float y, float w, float h) =>
+            HudWidgets.Place((RectTransform)button.transform, x, y, w, h);
+
+        private static string ClassLabel(string value)
+        {
+            var output = new System.Text.StringBuilder(value.Length + 4);
+            for (int i = 0; i < value.Length; i++)
+            {
+                if (i > 0 && char.IsUpper(value[i]) && char.IsLower(value[i - 1])) output.Append(' ');
+                output.Append(value[i]);
+            }
+            return value == "Vtol" ? "VTOL" : output.ToString();
+        }
+
+        private static string ModeLabel(string mode) => mode switch
+        {
+            "" => "Ground",
+            "j" => "Jump",
+            "t" => "Tracked",
+            "w" => "Wheeled",
+            "h" => "Hover",
+            "v" => "VTOL",
+            "f" => "Foot",
+            "m" => "Motorized",
+            "s" => "Submersible",
+            "a" => "Aerospace",
+            "n" => "Naval",
+            "g" => "WiGE",
+            "r" => "Rail",
+            _ => mode + " (printed)"
+        };
+    }
+}

@@ -72,6 +72,8 @@ namespace AlphaStrike.Battlefield
         private string explanation, lastHover, lastSelection;
         private Action showGroundFixture, showAirSupportFixture, showOptionalFixture, showRulesFollowup, showComplianceFixture;
         private Action showHistoricalCatalog, showUnrestrictedCatalog;
+        private LocalUnitDatabase browserCatalog;
+        private UnitBrowser unitBrowser;
         private Func<OptionalBattleRules> nextOptionalRules;
         private Action<OptionalBattleRules> toggleOptionalRule;
         private static readonly (OptionalBattleRules Flag, string Name)[] optionalRules =
@@ -239,12 +241,38 @@ namespace AlphaStrike.Battlefield
             LayoutEnvironment();
             LayoutShot();
             if (open != Drawer.None) DrawDrawer(keepLogScroll: true);
+            if (HasOpenUnitBrowser) unitBrowser.Layout(width, height, touch);
         }
 
         internal bool HasOpenDrawer => open != Drawer.None;
+        internal bool HasOpenUnitBrowser => unitBrowser?.IsOpen == true;
+        internal void ConfigureUnitBrowser(LocalUnitDatabase database) => browserCatalog = database;
+
+        internal void OpenUnitBrowser()
+        {
+            SetDrawer(Drawer.None);
+            ShowHint(null);
+            unitBrowser ??= new UnitBrowser(canvasRect, browserCatalog, () =>
+            {
+                unitBrowser.Close();
+                SetDrawer(Drawer.Menu);
+            });
+            unitBrowser.Open(width, height, touch);
+        }
+
+        internal void UpdateUnitBrowser(bool escape)
+        {
+            unitBrowser.Tick();
+            if (escape && !unitBrowser.DismissPopup())
+            {
+                unitBrowser.Close();
+                SetDrawer(Drawer.Menu);
+            }
+        }
 
         internal bool Contains(Vector2 position)
         {
+            if (HasOpenUnitBrowser) return true;
             foreach (var rect in blocking)
                 if (rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(rect, position))
                     return true;
@@ -1028,6 +1056,8 @@ namespace AlphaStrike.Battlefield
                     Paragraph("No objectives assigned to this prototype battlefield.");
                     break;
                 case Drawer.Menu:
+                    AddButton("Unit Browser", "Unit Browser", OpenUnitBrowser);
+                    drawerCursor += touch + 4;
                     AddButton("Objectives", "Objectives", () => SetDrawer(Drawer.Objectives));
                     drawerCursor += touch + 4;
                     AddButton("Roster", "Roster", () => SetDrawer(Drawer.Roster));

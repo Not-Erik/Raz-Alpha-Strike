@@ -71,4 +71,8 @@ The [complete local catalog and offline importer](Unit_Database.md) keep all sou
 
 ## Phase 3B database and historical validation
 
-The [catalog query and validation workflow](Unit_Database.md) uses native MUL era listings with independent implementation and cutoff policy. It includes database-driven historical and unrestricted battle fixtures. Exact extinction and reintroduction dates are unavailable in the source. The browser follows in Phase 3C.
+The [catalog query and validation workflow](Unit_Database.md) uses native MUL era listings with independent implementation and cutoff policy. It includes database-driven historical and unrestricted battle fixtures. Exact extinction and reintroduction dates are unavailable in the source. The browser is available in Phase 3C.
+
+## Phase 3C unit browser
+
+The [Unit Browser](Unit_Database.md#phase-3c-browser) provides chassis groups, complete card inspection, historical evidence and model previews using the local catalog. The selection event returns stable UUIDs. Army construction is deferred to Phase 3D.

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using UnityEngine;
+using Newtonsoft.Json;
 
 namespace AlphaStrike.Battlefield
 {
@@ -11,7 +11,7 @@ namespace AlphaStrike.Battlefield
         public const int SchemaVersion = 3;
         public const string GenericInfantryId = "alphastrike:generic-rifle-infantry";
 
-        [Serializable] private sealed class Snapshot
+        private sealed class Snapshot
         {
             public int schemaVersion;
             public Chassis[] chassis;
@@ -22,48 +22,59 @@ namespace AlphaStrike.Battlefield
             public FactionHistory[] historyFactions;
         }
 
-        [Serializable] private sealed class Chassis
+        private sealed class Chassis
         {
             public string id, name, unitClass, modelReferenceId;
         }
 
-        [Serializable] private sealed class ModelReference
+        private sealed class ModelReference
         {
             public string id, assetKey;
         }
 
-        [Serializable] private sealed class Movement
+        private sealed class Movement
         {
             public string mode;
             public int inches;
             public bool primary;
         }
 
-        [Serializable] private sealed class Metadata
+        private sealed class Metadata
         {
-            public string chassis, model;
+            public string chassis, model, techBase, role;
         }
 
-        [Serializable] private sealed class Card
+        private sealed class Card
         {
-            public string TP;
-            public int PV, SZ, TMM, OV, Arm, Str;
+            public string TP, MV, MVp;
+            public int? PV, SZ, TMM, OV, Arm, Str, Th;
+            public bool usesOV, usesTh, usesE, usesArcs;
+            public string[] specials;
             public Damage dmg;
+            public AttackArc frontArc, leftArc, rightArc, rearArc;
         }
 
-        [Serializable] private sealed class Damage
+        private sealed class AttackArc
         {
-            public string dmgS, dmgM, dmgL;
+            public Damage STD, CAP, SCAP, MSL;
+            public string[] specials;
         }
 
-        [Serializable] private sealed class Variant
+        private sealed class Damage
+        {
+            public string dmgS, dmgM, dmgL, dmgE;
+        }
+
+        private sealed class Variant
         {
             public string id, chassisId, unitClass, implementationBlock;
-            public int introductionYear;
+            public int? introductionYear;
+            public int Year => introductionYear.GetValueOrDefault();
             public Movement[] movement;
             public Metadata metadata;
             public Card card;
             public string[] simulationAbilities, unsupportedAbilities;
+            [NonSerialized] public string supportReason;
         }
 
         private readonly Dictionary<string, Variant> variants = new(StringComparer.Ordinal);
@@ -101,12 +112,26 @@ namespace AlphaStrike.Battlefield
                     entry.unitClass != variant.unitClass || variant.metadata == null ||
                     !variants.TryAdd(variant.id, variant))
                     throw new InvalidDataException("Invalid or duplicate unit variant.");
+                variant.supportReason = string.IsNullOrEmpty(variant.implementationBlock)
+                    ? ValidateSimulationProfile(variant) : variant.implementationBlock;
             }
             IndexHistory(snapshot);
         }
 
-        public static LocalUnitDatabase Load(string path, UnitUnlockPolicy policy = null) =>
-            new(JsonUtility.FromJson<Snapshot>(File.ReadAllText(path)), policy ?? UnitUnlockPolicy.LoadDefault());
+        public static LocalUnitDatabase Load(string path, UnitUnlockPolicy policy = null)
+        {
+            try
+            {
+                using var file = File.OpenText(path);
+                using var reader = new JsonTextReader(file) { DateParseHandling = DateParseHandling.None };
+                return new LocalUnitDatabase(JsonSerializer.CreateDefault().Deserialize<Snapshot>(reader),
+                    policy ?? UnitUnlockPolicy.LoadDefault());
+            }
+            catch (JsonException error)
+            {
+                throw new InvalidDataException("Invalid MekBay catalog JSON.", error);
+            }
+        }
 
         public string ModelReferenceIdFor(string id) => chassis[variants[id].chassisId].modelReferenceId;
         public string ModelAssetKeyFor(string id) => models[ModelReferenceIdFor(id)].assetKey;
@@ -120,10 +145,9 @@ namespace AlphaStrike.Battlefield
             if (id == null || !variants.TryGetValue(id, out var variant))
                 return new("Unit ID is not in this catalog.", null, null);
 
-            string support = string.IsNullOrEmpty(variant.implementationBlock) ? null : variant.implementationBlock;
-            support ??= ValidateSimulationProfile(variant);
-            string era = !applyCutoff ? null : variant.introductionYear <= 0 ? "Missing or invalid introduction year" :
-                variant.introductionYear > Policy.LatestIntroductionYear ? "Past configured introduction year" : null;
+            string support = variant.supportReason;
+            string era = !applyCutoff ? null : variant.Year <= 0 ? "Missing or invalid introduction year" :
+                variant.Year > Policy.LatestIntroductionYear ? "Past configured introduction year" : null;
             string scope = Policy.AllowsClass(variant.unitClass) ? null : "Unit class disabled by policy";
             return new(support, era, scope);
         }
@@ -148,8 +172,8 @@ namespace AlphaStrike.Battlefield
             if (!TryGetSupportedKind(variant, out var kind)) return "Unsupported unit type";
             if (variant.unsupportedAbilities is { Length: > 0 }) return "Unverified or partially supported SUA";
             var card = variant.card;
-            if (card.dmg == null || card.PV <= 0 || card.SZ <= 0 || card.Str <= 0 ||
-                card.Arm < 0 || card.OV < 0 || card.TMM < 0 || string.IsNullOrWhiteSpace(variant.metadata.chassis) ||
+            if (card.dmg == null || !(card.PV > 0) || !(card.SZ > 0) || !(card.Str > 0) ||
+                !(card.Arm >= 0) || !(card.OV >= 0) || !(card.TMM >= 0) || string.IsNullOrWhiteSpace(variant.metadata.chassis) ||
                 !ValidDamage(card.dmg.dmgS) || !ValidDamage(card.dmg.dmgM) || !ValidDamage(card.dmg.dmgL) ||
                 variant.simulationAbilities == null || Array.Exists(variant.simulationAbilities, string.IsNullOrWhiteSpace) ||
                 !TryMovement(variant, kind, out _, out _, out _, out int swim))
@@ -188,8 +212,8 @@ namespace AlphaStrike.Battlefield
             var abilities = Array.ConvertAll(variant.simulationAbilities, code =>
                 new AbilityTag(code, $"MekBay card. See the SUA reference for {code}."));
             var profileKind = kind == UnitKind.Vtol && card.TP == "SV" ? UnitKind.SupportVehicle : kind;
-            var unit = new UnitProfile(variant.metadata.model, profileKind, false, card.PV, skill, card.SZ, card.TMM,
-                card.dmg.dmgS, card.dmg.dmgM, card.dmg.dmgL, card.OV, card.Arm, card.Str, abilities, motive: motive);
+            var unit = new UnitProfile(variant.metadata.model, profileKind, false, card.PV.Value, skill, card.SZ.Value, card.TMM.Value,
+                card.dmg.dmgS, card.dmg.dmgM, card.dmg.dmgL, card.OV.Value, card.Arm.Value, card.Str.Value, abilities, motive: motive);
             var displayName = string.IsNullOrEmpty(variant.metadata.model)
                 ? variant.metadata.chassis : $"{variant.metadata.chassis} {variant.metadata.model}";
             definition = new UnitDefinition(id, displayName, ground, unit, jumpMove: jump, network: network, swimMove: swim);

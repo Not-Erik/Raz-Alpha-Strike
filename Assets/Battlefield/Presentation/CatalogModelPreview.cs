@@ -1,0 +1,161 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.UI;
+
+namespace AlphaStrike.Battlefield
+{
+    internal sealed class CatalogModelPreview : MonoBehaviour
+    {
+        private const int PreviewLayer = 29;
+        private Camera preview;
+        private RenderTexture texture;
+        private Transform stage;
+        private Transform model;
+        private Mesh cube;
+        private Mesh pedestal;
+        private Material material;
+        private RawImage image;
+
+        internal void Initialize(RawImage target)
+        {
+            image = target;
+        }
+
+        internal bool Show(CatalogUnit unit, string assetKey)
+        {
+            if (stage == null) BuildStage();
+            for (int index = model.childCount - 1; index >= 0; index--)
+            {
+                var old = model.GetChild(index);
+                old.gameObject.SetActive(false);
+                Destroy(old.gameObject);
+            }
+            string key = string.IsNullOrWhiteSpace(assetKey) && unit.GroupName == "Atlas" ? "Units/atlas/LOD0" : assetKey;
+            Mesh mesh = string.IsNullOrWhiteSpace(key) ? null : Resources.Load<Mesh>(key) ?? Resources.Load<Mesh>(key + "/LOD0");
+            if (mesh != null && mesh.bounds.size.sqrMagnitude > 0.0001f)
+            {
+                var bounds = mesh.bounds;
+                float scale = 1.45f / Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+                Part(mesh, -(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z)) * scale, Vector3.one * scale);
+            }
+            else
+            {
+                mesh = null;
+                BuildProxy(unit.UnitClass);
+            }
+            stage.gameObject.SetActive(true);
+            preview.enabled = true;
+            image.enabled = true;
+            return mesh != null;
+        }
+
+        internal void Hide()
+        {
+            if (stage != null) stage.gameObject.SetActive(false);
+            image.enabled = false;
+        }
+
+        private void BuildStage()
+        {
+            stage = new GameObject("Catalog model stage").transform;
+            stage.position = new Vector3(20000, 0, 0);
+            model = new GameObject("Catalog model").transform;
+            model.SetParent(stage, false);
+            model.localRotation = Quaternion.Euler(0, -20, 0);
+            var primitive = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            primitive.SetActive(false);
+            cube = primitive.GetComponent<MeshFilter>().sharedMesh;
+            Destroy(primitive);
+            pedestal = HexGeometry.CreateMesh();
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            material = new Material(shader) { color = HudWidgets.Secondary };
+            Part(pedestal, Vector3.zero, new Vector3(1, .10f, 1), stage);
+            texture = new RenderTexture(320, 320, 24, RenderTextureFormat.ARGB32) { name = "Catalog model render" };
+            image.texture = texture;
+            preview = new GameObject("Catalog model camera").AddComponent<Camera>();
+            preview.enabled = false;
+            preview.transform.SetParent(stage, false);
+            preview.transform.localPosition = new Vector3(2.7f, 2.2f, 3.5f);
+            preview.transform.LookAt(stage.position + Vector3.up * .65f);
+            preview.orthographic = true;
+            preview.orthographicSize = 1.15f;
+            preview.nearClipPlane = .1f;
+            preview.farClipPlane = 12;
+            preview.clearFlags = CameraClearFlags.SolidColor;
+            preview.backgroundColor = HudWidgets.Background;
+            preview.cullingMask = 1 << PreviewLayer;
+            preview.targetTexture = texture;
+            var light = new GameObject("Catalog model light").AddComponent<Light>();
+            light.transform.SetParent(stage, false);
+            light.transform.localRotation = Quaternion.Euler(35, -40, 0);
+            light.type = LightType.Directional;
+            light.cullingMask = 1 << PreviewLayer;
+            light.intensity = 1.65f;
+            RenderPipelineManager.endCameraRendering += Rendered;
+        }
+
+        private void BuildProxy(string unitClass)
+        {
+            void Box(float x, float y, float z, float width, float height, float length) =>
+                Part(cube, new Vector3(x, y, z), new Vector3(width, height, length));
+            switch (unitClass)
+            {
+                case "BattleMech":
+                case "IndustrialMech":
+                case "ProtoMech":
+                    Box(0, .96f, 0, .7f, .60f, .45f);
+                    Box(0, 1.34f, .08f, .28f, .26f, .28f);
+                    foreach (float side in new[] { -.24f, .24f })
+                    {
+                        Box(side, .34f, 0, .21f, .68f, .32f);
+                        Box(side * 2, .86f, .03f, .18f, .56f, .24f);
+                    }
+                    break;
+                case "BattleArmor":
+                case "ConventionalInfantry":
+                    foreach (float side in new[] { -.32f, .32f })
+                    {
+                        Box(side, .33f, 0, .27f, .65f, .24f);
+                        Box(side, .76f, 0, .22f, .21f, .24f);
+                    }
+                    break;
+                case "Vtol":
+                case "AerospaceFighter":
+                case "ConventionalFighter":
+                case "SupportAircraft":
+                    Box(0, .49f, .04f, .46f, .35f, 1.14f);
+                    Box(0, .43f, -.03f, 1.48f, .1f, .37f);
+                    break;
+                default:
+                    Box(0, .29f, 0, 1.15f, .53f, 1.02f);
+                    Box(0, .64f, 0, .68f, .24f, .61f);
+                    break;
+            }
+        }
+
+        private void Part(Mesh mesh, Vector3 position, Vector3 scale, Transform parent = null)
+        {
+            var piece = new GameObject("Preview part", typeof(MeshFilter), typeof(MeshRenderer)) { layer = PreviewLayer };
+            piece.transform.SetParent(parent ?? model, false);
+            piece.transform.localPosition = position;
+            piece.transform.localScale = scale;
+            piece.GetComponent<MeshFilter>().sharedMesh = mesh;
+            piece.GetComponent<MeshRenderer>().sharedMaterial = material;
+        }
+
+        private void Rendered(ScriptableRenderContext context, Camera camera)
+        {
+            if (camera == preview) preview.enabled = false;
+        }
+
+        private void OnDestroy()
+        {
+            RenderPipelineManager.endCameraRendering -= Rendered;
+            if (texture != null) texture.Release();
+            Destroy(texture);
+            Destroy(material);
+            Destroy(pedestal);
+            if (stage != null) Destroy(stage.gameObject);
+        }
+    }
+}

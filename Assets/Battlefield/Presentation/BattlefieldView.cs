@@ -315,6 +315,13 @@ namespace AlphaStrike.Battlefield
         {
             animation.Tick(Time.unscaledDeltaTime);
             hud.UpdateLayout();
+            if (hud.HasOpenUnitBrowser)
+            {
+                rightCaptured = false;
+                if (facingPointer != null) AbortFacingGesture();
+                hud.UpdateUnitBrowser(Keyboard.current?.escapeKey.wasPressedThisFrame == true);
+                return;
+            }
             hud.RefreshActions();
             RefreshSupport();
             RefreshBsp();

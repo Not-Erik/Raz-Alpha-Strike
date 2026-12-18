@@ -151,3 +151,7 @@ Run the offline workflow in [Unit_Database.md](Unit_Database.md) twice against t
 ## Phase 3B catalog scenarios
 
 Reimport schema v3 and review the historical evidence and simulation lock counts in the policy audit. Run the full Edit and Play Mode suites through Pipeline. Launch the Phase 3B player with the private catalog path and enter both catalog scenarios from Menu > Scenarios. Check the unit cards, movement and attack previews on the six imported pieces. The unrestricted lineup includes a later design. Launch without a catalog to exercise the original authored scenarios. See [Unit_Database.md](Unit_Database.md).
+
+## Phase 3C browser checks
+
+Open the Unit Browser from the desktop build. Search for Atlas or a designation, expand the chassis, then select a variant. Combine a native era and faction with PV, movement and SUA filters. Toggle Show Locked to review the reason on a locked card, sort by PV and reset. Scroll an expanded set of variants to verify row reuse. Confirm the details retain 0* damage, metadata and a preview model. Press Escape or Back to return to the menu, then resume the battlefield. Launch without the catalog to check the empty state.

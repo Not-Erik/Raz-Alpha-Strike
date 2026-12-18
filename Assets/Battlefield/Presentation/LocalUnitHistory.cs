@@ -9,9 +9,18 @@ namespace AlphaStrike.Battlefield
 
     public sealed class UnitCatalogQuery
     {
+        public string Search { get; set; }
         public string Chassis { get; set; }
         public string Variant { get; set; }
         public string UnitClass { get; set; }
+        public string TechnologyBase { get; set; }
+        public int? MinimumSize { get; set; }
+        public int? MaximumSize { get; set; }
+        public string MovementMode { get; set; }
+        public int? MinimumMovement { get; set; }
+        public CatalogDamageRange DamageRange { get; set; }
+        public int? MinimumDamage { get; set; }
+        public string RequiredSua { get; set; }
         public int? MinimumPv { get; set; }
         public int? MaximumPv { get; set; }
         public int? IntroducedBy { get; set; }
@@ -26,18 +35,25 @@ namespace AlphaStrike.Battlefield
     public readonly struct CatalogUnit
     {
         public string Id { get; }
+        public string ChassisId { get; }
+        public string GroupName { get; }
         public string Chassis { get; }
         public string Variant { get; }
         public string UnitClass { get; }
+        public int? Size { get; }
         public int? Pv { get; }
         public int? IntroductionYear { get; }
 
-        internal CatalogUnit(string id, string chassis, string variant, string unitClass, int? pv, int? year)
+        internal CatalogUnit(string id, string chassisId, string groupName, string chassis, string variant, string unitClass,
+            int? size, int? pv, int? year)
         {
             Id = id;
+            ChassisId = chassisId;
+            GroupName = groupName;
             Chassis = chassis;
             Variant = variant;
             UnitClass = unitClass;
+            Size = size;
             Pv = pv;
             IntroductionYear = year;
         }
@@ -58,7 +74,7 @@ namespace AlphaStrike.Battlefield
 
         [Serializable] private sealed class CatalogAvailability
         {
-            public string variantId;
+            public string variantId, weightedMatch;
             public bool nativeKnown;
             public EraMembership[] eraRows;
         }
@@ -162,9 +178,11 @@ namespace AlphaStrike.Battlefield
             var status = filter.Availability;
             if (!status.HasValue && (filter.Year.HasValue || filter.Era != null || filter.FactionId != null))
                 status = HistoricalAvailability.ListedInEra;
+            var required = filter.RequiredSua?.Split(',', StringSplitOptions.RemoveEmptyEntries);
             foreach (var variant in variants.Values)
             {
                 var unit = Describe(variant);
+                if (!MatchesCard(variant, unit, filter, required)) continue;
                 if (!Contains(unit.Chassis, filter.Chassis) || !Contains(unit.Variant, filter.Variant) ||
                     filter.UnitClass != null && !string.Equals(filter.UnitClass, unit.UnitClass, StringComparison.OrdinalIgnoreCase) ||
                     filter.MinimumPv is int min && !(unit.Pv >= min) ||
@@ -180,14 +198,15 @@ namespace AlphaStrike.Battlefield
         private static bool Contains(string value, string query) =>
             string.IsNullOrEmpty(query) || value?.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
 
-        private static CatalogUnit Describe(Variant variant) => new(variant.id, variant.metadata.chassis, variant.metadata.model,
-            variant.unitClass, variant.card?.PV, variant.introductionYear > 0 ? variant.introductionYear : null);
+        private CatalogUnit Describe(Variant variant) => new(variant.id, variant.chassisId, chassis[variant.chassisId].name,
+            variant.metadata.chassis, variant.metadata.model, variant.unitClass, variant.card?.SZ, variant.card?.PV,
+            variant.Year > 0 ? variant.Year : null);
 
         public HistoricalAvailability GetHistoricalAvailability(string id, int? year = null, string era = null, string factionId = null)
         {
-            if (id == null || !variants.TryGetValue(id, out var variant) || variant.introductionYear <= 0)
+            if (id == null || !variants.TryGetValue(id, out var variant) || variant.Year <= 0)
                 return HistoricalAvailability.Unknown;
-            if (year < variant.introductionYear) return HistoricalAvailability.BeforeIntroduction;
+            if (year < variant.Year) return HistoricalAvailability.BeforeIntroduction;
             if (year.HasValue)
             {
                 string yearEra = EraForYear(year.Value);
@@ -223,13 +242,13 @@ namespace AlphaStrike.Battlefield
                     int.TryParse(factionId.AsSpan(4), out int mul) && nativeFactions.ContainsKey(mul))
                 {
                     if (exactNativeHistories.TryGetValue(mul, out var exact) &&
-                        FactionActivity(exact, year ?? Math.Max(era.start, variant.introductionYear), year ?? era.end) == false)
+                        FactionActivity(exact, year ?? Math.Max(era.start, variant.Year), year ?? era.end) == false)
                         return HistoricalAvailability.FactionInactive;
                     faction = mul;
                 }
                 else if (factionHistory.TryGetValue(factionId, out var named))
                 {
-                    int from = year ?? Math.Max(era.start, variant.introductionYear);
+                    int from = year ?? Math.Max(era.start, variant.Year);
                     int to = year ?? era.end;
                     var activity = FactionActivity(named, from, to);
                     if (activity == false) return HistoricalAvailability.FactionInactive;
@@ -245,7 +264,7 @@ namespace AlphaStrike.Battlefield
             var membership = Array.Find(evidence?.eraRows ?? Array.Empty<EraMembership>(), row => row.era == era.id);
             var ids = membership?.factionIds ?? Array.Empty<int>();
             bool listed = faction.HasValue ? Array.IndexOf(ids, faction.Value) >= 0 : ids.Length != 0;
-            if (era.end < variant.introductionYear)
+            if (era.end < variant.Year)
                 return listed ? HistoricalAvailability.ConflictingEvidence : HistoricalAvailability.BeforeIntroduction;
             if (evidence?.nativeKnown != true) return HistoricalAvailability.Unknown;
             return listed ? HistoricalAvailability.ListedInEra : HistoricalAvailability.UnlistedInEra;

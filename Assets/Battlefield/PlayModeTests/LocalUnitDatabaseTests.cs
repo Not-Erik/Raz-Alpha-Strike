@@ -1,5 +1,9 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Collections;
+using UnityEngine;
+using UnityEngine.TestTools;
 using NUnit.Framework;
 
 namespace AlphaStrike.Battlefield
@@ -48,7 +52,7 @@ namespace AlphaStrike.Battlefield
         {
             var database = Read("[{\"id\":\"unit\",\"chassisId\":\"chassis\",\"unitClass\":\"" + type + "\"," +
                 "\"introductionYear\":3060,\"metadata\":{\"chassis\":\"Synthetic\"}," +
-                "\"card\":{\"TP\":\"" + cardType + "\",\"PV\":2,\"SZ\":1,\"Str\":1," +
+                "\"card\":{\"TP\":\"" + cardType + "\",\"PV\":2,\"SZ\":1,\"Str\":1,\"Arm\":0,\"TMM\":0,\"OV\":0," +
                 "\"dmg\":{\"dmgS\":\"0\",\"dmgM\":\"0\",\"dmgL\":\"0\"}}," +
                 "\"movement\":[{\"mode\":\"" + mode + "\",\"inches\":6,\"primary\":true}]," +
                 "\"simulationAbilities\":[" + (ability.Length == 0 ? "" : "\"" + ability + "\"") + "]}]", type);
@@ -82,7 +86,7 @@ namespace AlphaStrike.Battlefield
             const string rows =
                 "[{\"id\":\"future\",\"chassisId\":\"chassis\",\"unitClass\":\"BattleMech\"," +
                 "\"introductionYear\":3062,\"metadata\":{\"chassis\":\"Synthetic\"}," +
-                "\"card\":{\"TP\":\"BM\",\"PV\":2,\"SZ\":1,\"Str\":1," +
+                "\"card\":{\"TP\":\"BM\",\"PV\":2,\"SZ\":1,\"Str\":1,\"Arm\":0,\"TMM\":0,\"OV\":0," +
                 "\"dmg\":{\"dmgS\":\"0\",\"dmgM\":\"0\",\"dmgL\":\"0\"}}," +
                 "\"movement\":[{\"mode\":\"\",\"inches\":6,\"primary\":true}],\"simulationAbilities\":[]}]";
             var stock = Read(rows);
@@ -131,7 +135,7 @@ namespace AlphaStrike.Battlefield
         {
             var row = "{\"id\":\"synthetic\",\"chassisId\":\"chassis\",\"unitClass\":\"BattleMech\"," +
                 "\"introductionYear\":3030,\"metadata\":{\"chassis\":\"Synthetic\",\"model\":\"SYN-01\"}," +
-                "\"card\":{\"TP\":\"BM\",\"PV\":25,\"SZ\":2,\"Arm\":4,\"Str\":2," +
+                "\"card\":{\"TP\":\"BM\",\"PV\":25,\"SZ\":2,\"Arm\":4,\"Str\":2,\"TMM\":0,\"OV\":0," +
                 "\"dmg\":{\"dmgS\":\"2\",\"dmgM\":\"0*\",\"dmgL\":\"0\"}}," +
                 "\"movement\":[{\"mode\":\"\",\"inches\":8,\"primary\":true}],\"simulationAbilities\":[]}";
             var later = row.Replace("synthetic", "later").Replace("3030", "3062");
@@ -167,6 +171,75 @@ namespace AlphaStrike.Battlefield
             Assert.That(matches[0].Id, Is.EqualTo("synthetic"));
             filter.MinimumPv = 26;
             Assert.That(database.Query(filter), Is.Empty);
+        }
+
+        [Test]
+        public void BrowserFiltersPreservePrintedDamageAndArcAbilities()
+        {
+            const string row = "{\"id\":\"arc\",\"chassisId\":\"chassis\",\"unitClass\":\"BattleMech\"," +
+                "\"introductionYear\":3061,\"metadata\":{\"chassis\":\"Synthetic\",\"model\":\"SYN-X\",\"techBase\":\"Clan\"}," +
+                "\"implementationBlock\":\"Unsupported arc card\",\"card\":{\"TP\":\"BM\",\"PV\":31,\"SZ\":3,\"TMM\":null," +
+                "\"OV\":2,\"usesOV\":true,\"MV\":\"10\\\"j\",\"Arm\":6,\"Str\":4,\"Th\":1,\"usesTh\":true,\"usesE\":true,\"usesArcs\":true," +
+                "\"specials\":[\"TUR(AMS)\",\"CASEII\"],\"dmg\":{\"dmgS\":\"0*\",\"dmgM\":\"0\",\"dmgL\":\"0\",\"dmgE\":\"0\"}," +
+                "\"frontArc\":{\"STD\":{\"dmgS\":\"2\",\"dmgM\":\"1\",\"dmgL\":\"0\",\"dmgE\":\"0\"}," +
+                "\"CAP\":{\"dmgE\":\"3\"},\"specials\":[\"ECM\"]}}," +
+                "\"movement\":[{\"mode\":\"j\",\"inches\":10,\"primary\":true}],\"simulationAbilities\":[]}";
+            var database = Read("[" + row + "]");
+            var query = new UnitCatalogQuery { Search = "syn-x", TechnologyBase = "Clan", MovementMode = "j",
+                MinimumMovement = 10, MinimumSize = 3, MaximumSize = 3, MinimumPv = 30, MaximumPv = 32,
+                RequiredSua = "AMS, ECM", DamageRange = CatalogDamageRange.Extreme, MinimumDamage = 3 };
+            Assert.That(database.Query(query).Single().Id, Is.EqualTo("arc"));
+            query.PlayableOnly = true;
+            Assert.That(database.Query(query), Is.Empty);
+            query.PlayableOnly = false;
+            query.RequiredSua = "CASE";
+            Assert.That(database.Query(query), Is.Empty);
+            string detail = database.BrowserCard("arc", query);
+            StringAssert.Contains("TMM —", detail);
+            StringAssert.Contains("0* / 0 / 0 / 0", detail);
+            StringAssert.Contains("CAP — / — / — / 3", detail);
+            StringAssert.Contains("Unsupported arc card", detail);
+        }
+
+        [UnityTest]
+        public IEnumerator BrowserRecyclesRowsAndKeepsLockedEntriesInspectable()
+        {
+            const string row = "{\"id\":\"variant-@\",\"chassisId\":\"chassis\",\"unitClass\":\"BattleMech\"," +
+                "\"introductionYear\":3061,\"metadata\":{\"chassis\":\"Synthetic\",\"model\":\"SYN-@\"}," +
+                "\"card\":{\"TP\":\"BM\",\"PV\":31,\"SZ\":3,\"TMM\":2,\"OV\":0,\"MV\":\"8\\\"\",\"Arm\":6,\"Str\":4," +
+                "\"dmg\":{\"dmgS\":\"2\",\"dmgM\":\"1\",\"dmgL\":\"0\"}}," +
+                "\"movement\":[{\"mode\":\"\",\"inches\":8,\"primary\":true}],\"simulationAbilities\":[]}";
+            string variants = string.Join(",", Enumerable.Range(0, 1200).Select(i => row.Replace("@", i.ToString("D4"))));
+            var database = Read("[" + variants + "," + row.Replace("@", "locked").Replace("\"introductionYear\":3061", "\"introductionYear\":3062") + "]");
+            var screen = new GameObject("Browser test canvas", typeof(Canvas));
+            try
+            {
+                var canvas = screen.GetComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                var browser = new UnitBrowser((RectTransform)canvas.transform, database, () => { });
+                browser.Open(1280, 720, 42);
+                Canvas.ForceUpdateCanvases();
+                yield return null;
+                Assert.That(browser.VariantCount, Is.EqualTo(1200));
+                var firstLabel = GameObject.Find("Unit list row 1").GetComponentInChildren<TMPro.TMP_Text>();
+                firstLabel.ForceMeshUpdate();
+                Assert.That(firstLabel.textInfo.characterInfo.Take(firstLabel.textInfo.characterCount).Any(c => c.isVisible), Is.True);
+                browser.SelectRow(0);
+                Assert.That(browser.VisibleRowObjects, Is.InRange(2, 24));
+                browser.SelectRow(1);
+                Assert.That(browser.Selection.Id, Is.EqualTo("variant-0000"));
+                browser.ToggleLocked();
+                Assert.That(browser.VariantCount, Is.EqualTo(1201));
+                browser.SelectRow(1201);
+                Assert.That(browser.Selection.Id, Is.EqualTo("variant-locked"));
+                Assert.That(database.TryCreateDefinition(browser.Selection.Id, 4, out _, out _), Is.False);
+                browser.Reset();
+                Assert.That(browser.VariantCount, Is.EqualTo(1200));
+                Assert.That(browser.Selection.Id, Is.Null);
+                browser.Close();
+                Assert.That(browser.IsOpen, Is.False);
+            }
+            finally { UnityEngine.Object.Destroy(screen); }
         }
 
         [Test]

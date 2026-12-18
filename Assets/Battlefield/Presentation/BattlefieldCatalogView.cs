@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -14,18 +14,30 @@ namespace AlphaStrike.Battlefield
         {
             var args = Environment.GetCommandLineArgs();
             int pathArgument = Array.IndexOf(args, "-unit-catalog");
-            if (pathArgument < 0 || pathArgument + 1 >= args.Length) return;
+            if (pathArgument < 0 || pathArgument + 1 >= args.Length)
+            {
+                if (Array.IndexOf(args, "-unit-browser") >= 0) hud.OpenUnitBrowser();
+                return;
+            }
             try
             {
                 unitCatalog = LocalUnitDatabase.Load(args[pathArgument + 1]);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
             {
-                Debug.LogWarning($"Catalog fixtures unavailable. {error.Message}");
+                Debug.LogWarning($"Catalog unavailable. {error.Message}");
+                if (Array.IndexOf(args, "-unit-browser") >= 0) hud.OpenUnitBrowser();
                 return;
             }
 
+            hud.ConfigureUnitBrowser(unitCatalog);
             hud.ConfigureCatalogFixtures(() => ShowCatalogFixture(false), () => ShowCatalogFixture(true));
+            if (Array.IndexOf(args, "-unit-browser") >= 0)
+            {
+                hud.OpenUnitBrowser();
+                Debug.Log("Unit Browser opened with the local catalog.");
+                return;
+            }
             int modeArgument = Array.IndexOf(args, "-catalog-fixture");
             if (modeArgument >= 0 && modeArgument + 1 < args.Length)
             {
