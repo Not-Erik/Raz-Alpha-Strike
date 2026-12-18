@@ -249,3 +249,7 @@ Moved elevation cycling to the movement action bar and bound it to the physical 
 ### Phase 2F.6 optional ground rules and elevation preselection
 
 Added default-on individual switches for Hull Down, Hitting the Deck, Digging In, Expanded Ground Ranges, Planted Fields, Extreme Depth and existing BSP minefields. Added the optional-rules fixture, posture and range calculations in the detailed log, and coverage for remaining dependencies. The apostrophe action now appears on selection when multiple elevations are reachable and supports preselection before a waypoint.
+
+## 2026-12-18 - Phase 2G gameplay UI
+
+Added the contextual MAR Multi-target editor, shared authoritative previews and allocation validation, target markers, linked rear/forward controls and dedicated MAR and mixed HUD review scenarios. Updated the action audit and regression checks for target admission, point editing, confirmation, log output and menu coverage.

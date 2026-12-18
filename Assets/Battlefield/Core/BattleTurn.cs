@@ -420,18 +420,63 @@ namespace AlphaStrike.Battlefield
             UnitState secondary, int secondaryPoints, int? primaryFlak = null, int? secondaryFlak = null, int? primaryHeat = null, int? secondaryHeat = null,
             WeaponMode primaryMode = WeaponMode.Direct, WeaponMode secondaryMode = WeaponMode.Direct)
         {
-            if (Method != AttackMethod.MultipleAttackRolls || primary == secondary || primaryPoints < 1 || secondaryPoints < 1)
+            if (!TryPreviewSplitAttack(attacker, new SplitShot(primary, primaryPoints, primaryMode, primaryFlak, primaryHeat),
+                new SplitShot(secondary, secondaryPoints, secondaryMode, secondaryFlak, secondaryHeat), out var first, out var second)) return false;
+            declared.Add(attacker);
+            attacks.Add(new AttackDeclaration(attacker, primary, weapon: first));
+            attacks.Add(new AttackDeclaration(attacker, secondary, weapon: second));
+            Log($"{BattleDamage.Name(attacker)} splits fire: {BattleDamage.Name(primary)} ({primaryPoints}), {BattleDamage.Name(secondary)} ({secondaryPoints}).");
+            return true;
+        }
+
+        public readonly struct SplitShot
+        {
+            public UnitState Target { get; }
+            public int Points { get; }
+            public WeaponMode Mode { get; }
+            public int? Flak { get; }
+            public int? Heat { get; }
+
+            public SplitShot(UnitState target, int points, WeaponMode mode = WeaponMode.Direct, int? flak = null, int? heat = null)
+            {
+                Target = target;
+                Points = points;
+                Mode = mode;
+                Flak = flak;
+                Heat = heat;
+            }
+        }
+
+        public int SplitPointLimit(UnitState attacker, UnitState target, WeaponMode mode)
+        {
+            if (Method != AttackMethod.MultipleAttackRolls || mode is not (WeaponMode.Direct or WeaponMode.Turret)) return 0;
+            var preview = WeaponPreview(attacker, target, mode);
+            return preview.Range == WeaponRange.Outside ? 0 :
+                Math.Min(preview.Damage.Points, attacker.WeaponDamage(preview.Range).Points);
+        }
+
+        public bool TryPreviewSplitAttack(UnitState attacker, SplitShot primaryShot, SplitShot secondaryShot,
+            out AttackPreview first, out AttackPreview second)
+        {
+            first = second = AttackPreview.Unavailable("Invalid split-fire allocation.");
+            var (primary, primaryPoints, primaryMode, primaryFlak, primaryHeat) =
+                (primaryShot.Target, primaryShot.Points, primaryShot.Mode, primaryShot.Flak, primaryShot.Heat);
+            var (secondary, secondaryPoints, secondaryMode, secondaryFlak, secondaryHeat) =
+                (secondaryShot.Target, secondaryShot.Points, secondaryShot.Mode, secondaryShot.Flak, secondaryShot.Heat);
+            if (Method != AttackMethod.MultipleAttackRolls || primary == null || secondary == null || primary == secondary ||
+                primaryPoints < 1 || secondaryPoints < 1)
                 return false;
             if (primaryMode is not (WeaponMode.Direct or WeaponMode.Turret) ||
                 secondaryMode is not (WeaponMode.Direct or WeaponMode.Turret) ||
                 primaryMode == WeaponMode.Turret && secondaryMode == WeaponMode.Turret) return false;
-            var first = WeaponPreview(attacker, primary, primaryMode);
-            var second = WeaponPreview(attacker, secondary, secondaryMode);
+            first = WeaponPreview(attacker, primary, primaryMode);
+            second = WeaponPreview(attacker, secondary, secondaryMode);
+            if (first.Range == WeaponRange.Outside || second.Range == WeaponRange.Outside) return false;
             if (primaryPoints > first.Damage.Points || primaryPoints > attacker.WeaponDamage(first.Range).Points ||
                 secondaryPoints > Math.Min(second.Damage.Points, attacker.WeaponDamage(second.Range).Points - primaryPoints)) return false;
 
-            first = first.Allocate(primaryPoints, 0);
-            second = second.Allocate(secondaryPoints, attacker.HasSpa(PilotAbility.MultiTasker) ? 0 : 1);
+            first = ApplyNarc(attacker, primary, first.Allocate(primaryPoints, 0));
+            second = ApplyNarc(attacker, secondary, second.Allocate(secondaryPoints, attacker.HasSpa(PilotAbility.MultiTasker) ? 0 : 1));
             int firstRating = first.FlakRating.Points, secondRating = second.FlakRating.Points;
             int firstOffer = first.HasCompetingDesignation || first.Number > 14 ? 0 : first.FlakRollLimit(firstRating);
             int secondOffer = second.HasCompetingDesignation || second.Number > 14 ? 0 : second.FlakRollLimit(secondRating);
@@ -456,25 +501,28 @@ namespace AlphaStrike.Battlefield
             first = first.WithAllocation(Method, firstCount, firstRating, firstHeat, firstHeatLimit);
             second = second.WithAllocation(Method, secondCount, remainingFlak,
                 secondaryHeat ?? Math.Min(secondHeatOffer, remainingHeat), remainingHeat);
-            if (!first.Legal || !second.Legal) return false;
-            declared.Add(attacker);
-            attacks.Add(new AttackDeclaration(attacker, primary, weapon: first));
-            attacks.Add(new AttackDeclaration(attacker, secondary, weapon: second));
-            Log($"{attacker.Team} {attacker.Definition.DisplayName} splits fire ({primaryPoints}/{secondaryPoints}).");
-            return true;
+            return first.Legal && second.Legal;
+        }
+
+        public bool TryPreviewRearAndForward(UnitState attacker, UnitState rearTarget, UnitState forwardTarget,
+            out AttackPreview rear, out AttackPreview forward, int overheat = 0, int? flakRolls = null, int? heatRolls = null)
+        {
+            rear = forward = AttackPreview.Unavailable("Choose distinct rear and forward targets.");
+            if (rearTarget == forwardTarget) return false;
+            rear = PreviewAttack(attacker, rearTarget, 0, mode: WeaponMode.Rear);
+            forward = WeaponPreview(attacker, forwardTarget, WeaponMode.Direct);
+            int remaining = Math.Max(0, forward.Damage.Points - (rear.Damage.Minimal ? 1 : rear.Damage.Points));
+            if (!rear.Legal || !forward.Legal || remaining == 0 && overheat == 0) return false;
+            forward = PreviewWithOverheat(attacker, ApplyNarc(attacker, forwardTarget, forward.Allocate(remaining, 0)), overheat)
+                .WithAllocation(Method, flakRolls, heatRolls: heatRolls);
+            return forward.Legal;
         }
 
         public bool DeclareRearAndForward(UnitState attacker, UnitState rearTarget, UnitState forwardTarget,
             int overheat = 0, int? flakRolls = null, int? heatRolls = null)
         {
-            if (rearTarget == forwardTarget) return false;
-            var rear = PreviewAttack(attacker, rearTarget, 0, mode: WeaponMode.Rear);
-            var forward = WeaponPreview(attacker, forwardTarget);
-            int remaining = Math.Max(0, forward.Damage.Points - (rear.Damage.Minimal ? 1 : rear.Damage.Points));
-            if (!rear.Legal || !forward.Legal || remaining == 0 && overheat == 0) return false;
-            forward = PreviewWithOverheat(attacker, forward.Allocate(remaining, 0), overheat)
-                .WithAllocation(Method, flakRolls, heatRolls: heatRolls);
-            if (!forward.Legal) return false;
+            if (!TryPreviewRearAndForward(attacker, rearTarget, forwardTarget, out var rear, out var forward,
+                overheat, flakRolls, heatRolls)) return false;
             declared.Add(attacker);
             attacks.Add(new AttackDeclaration(attacker, rearTarget, weapon: rear));
             attacks.Add(new AttackDeclaration(attacker, forwardTarget, weapon: forward, overheat: overheat));

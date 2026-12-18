@@ -202,7 +202,7 @@ The rule defaults on as of Phase 2F.2. Each fixture records its fitted payload. 
 | Forward Observer; Oblique Attacker; Oblique Artilleryman | 1 each | Forward Observer waives the spotter firing penalty and can spot repeated artillery shots at one point. Oblique Attacker grants IF TN −1 with a spotter or +2 in place of spotter-derived modifiers without one. Oblique Artilleryman applies −1 TN to indirect and off-board artillery. | AS:CE pp. 41, 96, 98, v7.02 pp. 20, 31 |
 | Speed Demon | 2 | Ground or VTOL movement +2 inches, sprint +4 inches and unchanged TMM. | AS:CE p. 99 |
 | Maneuvering Ace; Foot Cavalry; Mountaineer | 2; 1; 3 | Existing hex movement pays lower woods, rough or elevation surcharges as applicable. Foot Cavalry is conventional foot infantry only and gives +2 inches. Unit movement restrictions still apply. | AS:CE pp. 97, 100–101 |
-| Multi-Tasker | 2 | MAR simulation ignores the secondary target penalty. Standard successive half-damage attacks and a split-fire HUD await their declaration sequence. | AS:CE p. 98, v7.02 p. 27 |
+| Multi-Tasker | 2 | MAR simulation ignores the secondary target penalty. The split-fire HUD exposes the MAR waiver. Standard successive half-damage attacks remain deferred. | AS:CE p. 98, v7.02 p. 27 |
 
 Local AS:CE pp. 29 and 92 establish eligible skill grades, counts and SPA budgets. The prototype checks those costs on loadouts. Test pilots are deliberately preassigned more densely than the book's suggested one-in-four scenario mix. No pilot recruitment or campaign pricing changes.
 
@@ -287,4 +287,20 @@ All seven are on for new battles by default. The Menu switches apply when a new 
 - Skidding (pp. 74–75, v7.02 p. 14), rapids (p. 135), bogging and evolving hazardous terrain (pp. 58–64) need an interrupted-route flow that can replace the planned endpoint, resolve collisions and update occupancy before the next activation.
 - Advanced woods/jungle densities, terrain-factor damage and conversion, armed buildings, ENG/TRN construction and alternate mine payloads remain outside the implemented terrain/position paths. Existing BSP mines cover the published BSP profiles. This pass does not use the optional mine-type tables as interchangeable BSP profiles.
 - Critical Success/Failure (p. 158), ejection and engine explosions (pp. 161–162), combat drops, VTOL attack passes and remaining alternate payloads remain open. Critical Success/Failure additionally needs a decision for individual MAR rolls and the shared Dual-Factor die.
-- Hex LOS stays authoritative. Physical miniature templates and the excluded Concealing Unit Data and Hidden Units systems are outside this pass. Multi-target attack presentation remains 2G and final compliance remains 2H.
+- Hex LOS stays authoritative. Physical miniature templates and the excluded Concealing Unit Data and Hidden Units systems are outside this pass. The Phase 2G section below covers implemented multi-target presentation. Final compliance remains 2H.
+
+## Phase 2G gameplay UI
+
+| Player action | Control and fixture |
+| --- | --- |
+| Ground, sprint, jump, altitude and Hold | Movement bar and existing numbered keys. The physical key left of 1 cycles legal destination elevations. Use Mixed HUD review to compare ground, airborne and infantry controls. |
+| Charge/DFA, physical, transport and buildings | Existing destination-first physical sequence, Combat Melee (3/V), contextual Load/Unload and normal roof movement. |
+| Weapon, alternate ammunition and SPA choices | Attack (1), firing-mode arrows/name, overheat steppers, HT/FLK or Inferno designation, Human TRO and Swordsman choices where eligible. Passive effects flow through the same stat and attack readouts. |
+| MAR split-fire | Open the combat special row and select Multi-target. Add two distinct enemies. Edit base allocations, remove a target or choose its row for the individual readout. Tab/Ctrl+Tab and Next Target add legal candidates or cycle the drafted pair. Space, Attack (1) and the amber check confirm the whole declaration. |
+| Linked REAR plus forward | Contextual Rear and forward fire action uses the existing linked declaration. Select rear first. Its fixed reservation reduces the forward shot, which retains eligible overheat and point designations. AS:CE pp. 78–79. |
+| ECM/ECCM, probe, TAG, Narc, artillery and TAG guidance | Existing contextual inspection/special controls. Use Mixed HUD review and the dedicated electronics and artillery fixtures. |
+| BSP and scenarios | Existing setup, aiming and reaction panel. Mixed HUD review starts with BSP setup when enabled. Rule settings apply to the next scenario and detailed logging remains a live preference. |
+
+MAR split fire follows AS:CE p. 175 and v7.02 pp. 26–27. The two roll groups use their own TNs, range budgets and actual results. HT and FLK reservations share the published limits and cannot overlap. For the implemented forward/turret pairing, only one shot may use TUR. Multi-Tasker waives the secondary TN modifier. The separate linked REAR action exposes the existing forward pairing with a fixed rear allocation.
+
+Single-target firing retains alternate ammunition, IF, OV and active SPA choices. Split special munitions, IF and other special weapon pairings, split OV allocation, configurable spotter selection, REAR with TUR and Ground-Hugger remain outside this UI pass. See the tables above for other rules awaiting mechanics or a design ruling.

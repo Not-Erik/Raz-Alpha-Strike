@@ -101,6 +101,9 @@ namespace AlphaStrike.Battlefield
                 level => ShowMap(currentSize, 0, level), AdvanceTurnControl, skip => CombatShortcut(skip), CancelTarget,
                 ChangeOverheat, CycleWeaponMode, () => CycleDesignation(true), () => CycleDesignation(false), TogglePilotChoice);
             ConfigureSupport();
+            hud.ConfigureSplitFire(FocusSplitTarget, EditSplitPoints, RemoveSplitTarget,
+                () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.SplitFire),
+                () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.UiReview));
             ConfigureBsp();
             ConfigureEnvironment();
             hud.ConfigureOptionalRules(() => nextOptionalRules, flag => nextOptionalRules ^= flag,
@@ -193,7 +196,7 @@ namespace AlphaStrike.Battlefield
                 BattlefieldFixture.OptionalRules => BattlefieldMap.Create(size, hex =>
                     new Tile(hex.ToOffset() is (4, 6) or (5, 6) ? "woods" :
                         hex.ToOffset() is (5, 8) or (6, 8) or (7, 8) ? "planted-fields" : "clear", 0), normal),
-                BattlefieldFixture.Ammunition => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
+                BattlefieldFixture.Ammunition or BattlefieldFixture.SplitFire => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.Storm or BattlefieldFixture.LowGravity => EnvironmentalFixture(scenario),
                 BattlefieldFixture.Urban or BattlefieldFixture.UrbanFire => UrbanFixture(scenario == BattlefieldFixture.UrbanFire),
                 BattlefieldFixture.RiverBridges => BridgeFixture(),
@@ -204,7 +207,7 @@ namespace AlphaStrike.Battlefield
                 _ => BattlefieldMap.CreateGroundFixture(normal)
             };
             units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart,
-                nextAttackMethod, scenario, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, bspBudgets[bspTier], nextOptionalRules);
+                scenario == BattlefieldFixture.SplitFire ? AttackMethod.MultipleAttackRolls : nextAttackMethod, scenario, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, bspBudgets[bspTier], nextOptionalRules);
             selected = null;
             selectedRenderer = null;
             hud.Inspect(null, null);
@@ -474,6 +477,14 @@ namespace AlphaStrike.Battlefield
             {
                 if (piece != null && piece.State.Team != units.Selected.State.Team)
                 {
+                    if (splitFire)
+                    {
+                        bool accepted = SelectSplitTarget(piece);
+                        hud.ShowTransportHint(accepted ? null : splitTargets[1] != null
+                            ? "Remove a target before adding another."
+                            : "No legal allocation for this target.");
+                        return false;
+                    }
                     if (piece.State.BuildingPosition == BuildingPosition.Interior && piece.State.Definition.Profile.IsInfantry &&
                         (units.Selected.State.BuildingPosition != BuildingPosition.Interior ||
                         !units.Selected.State.Definition.Profile.IsInfantry ||
@@ -490,7 +501,7 @@ namespace AlphaStrike.Battlefield
                     }
                     return false;
                 }
-                if (hex.HasValue && map.HasStructureAt(hex.Value) && piece == null)
+                if (!splitFire && hex.HasValue && map.HasStructureAt(hex.Value) && piece == null)
                 {
                     SelectBuilding(hex.Value);
                     return false;
@@ -571,7 +582,9 @@ namespace AlphaStrike.Battlefield
 
         internal void CancelInput()
         {
-            if (!hud.CloseOpenDrawer() && !CancelBsp() && !CancelSupport()) ClearSelection();
+            if (hud.CloseOpenDrawer() || CancelBsp() || CancelSupport()) return;
+            if (splitFire) CancelTarget();
+            else ClearSelection();
         }
 
         private void NavigateBack()
@@ -589,7 +602,7 @@ namespace AlphaStrike.Battlefield
                 movement.ChooseBuildingEntry(null);
                 return;
             }
-            if (shotTarget != null || shotBuilding.HasValue) CancelTarget();
+            if (splitFire || shotTarget != null || shotBuilding.HasValue) CancelTarget();
             else if (movement.Active && movement.Plan.CanUndo) movement.Undo();
             else ClearSelection();
         }
@@ -731,6 +744,7 @@ namespace AlphaStrike.Battlefield
         {
             if (animation.Busy || movement.IsAiming || aimBsp || units.Turn.SupportDefender.HasValue ||
                 !units.Turn.IsCombatAttacker(units.Selected?.State)) return false;
+            if (splitFire) return CycleSplitTarget();
             var pieces = units.Visuals;
             int start = -1;
             for (int i = 0; i < pieces.Count; i++)
@@ -771,6 +785,7 @@ namespace AlphaStrike.Battlefield
                 if (committed) facingPointer = null;
                 return committed;
             }
+            if (!skip && splitFire) return ConfirmSplitFire();
             if (!skip && supportAim != SupportAim.None) return ConfirmSupport();
             if (!turn.IsCombatAttacker(selected.State))
             {
@@ -906,6 +921,7 @@ namespace AlphaStrike.Battlefield
             if (action == BattleAction.Skip && turn.CanUseSupplemental(selected.State)) return null;
             if (!turn.IsCombatAttacker(selected.State)) return "Select a ready unit on the acting side.";
             if (action == BattleAction.Physical && MeleeTarget() == null && !LegalBuildingMelee().HasValue) return "No legal physical target.";
+            if (action == BattleAction.Attack && splitFire && !splitReady) return "Choose two legal targets and allocate damage.";
             if (action == BattleAction.Attack && !physicalSelected && !shotLegal &&
                 !WeaponAvailable(selected.State)) return "No legal weapon target.";
             return null;
@@ -992,6 +1008,7 @@ namespace AlphaStrike.Battlefield
             if (action == BattleAction.Hold || action == BattleAction.Skip) return CombatShortcut(true);
             if (action == BattleAction.Attack)
             {
+                if (splitFire) return ConfirmSplitFire();
                 if (!physicalSelected)
                 {
                     if (shotLegal) return CombatShortcut(false);
@@ -1122,6 +1139,11 @@ namespace AlphaStrike.Battlefield
 
         private void UpdateAttackTip(UnitPiece hovered)
         {
+            if (splitFire)
+            {
+                UpdateSplitTip(hovered);
+                return;
+            }
             var attacker = units.Selected?.State;
             var target = hovered != null && hovered.State.Team != attacker?.Team ? hovered : shotTarget;
             if (movement.AttackIntent != PhysicalAttackIntent.None)
@@ -1190,7 +1212,7 @@ namespace AlphaStrike.Battlefield
             hud.ShowFloatingAttack(viewCamera.WorldToScreenPoint(transform.TransformPoint(position)), value, clearance);
         }
 
-        private void PreviewShot(Hex target, string label, AttackPreview preview, bool building)
+        private void PreviewShot(Hex target, string label, AttackPreview preview, bool building, bool showWeaponPanel = true)
         {
             var attacker = units.Selected.State;
             var targetProfile = building ? null : shotTarget?.State.Definition.Profile;
@@ -1208,7 +1230,7 @@ namespace AlphaStrike.Battlefield
             sightInk.SetFloat("_DashRepeat", preview.Legal ? 0 : Mathf.Max(1, Mathf.Round(Vector3.Distance(origin, destination) / 0.45f)));
             sightLine.enabled = true;
             shotLegal = preview.Legal;
-            ShowWeaponShot(label, preview, true, !building && shotTarget != null);
+            if (showWeaponPanel) ShowWeaponShot(label, preview, true, !building && shotTarget != null);
         }
 
         private void ShowWeaponShot(string label, AttackPreview preview, bool canConfirm, bool selectMode)
@@ -1251,6 +1273,11 @@ namespace AlphaStrike.Battlefield
 
         private void CycleWeaponMode(int direction)
         {
+            if (splitFire)
+            {
+                if (OtherSplitMode(splitFocus, true)) RefreshSplitFire();
+                return;
+            }
             int count = legalWeaponModes.Count;
             if (animation.Busy || shotTarget == null || physicalSelected || count == 0) return;
             int index = direction < 0
@@ -1267,6 +1294,11 @@ namespace AlphaStrike.Battlefield
 
         private void CycleDesignation(bool heat)
         {
+            if (splitFire)
+            {
+                CycleSplitDesignation(heat);
+                return;
+            }
             if (shotTarget == null || physicalSelected) return;
             var preview = SelectedWeapon();
             if (heat && preview.InfernoConversionLimit > 0)
@@ -1289,6 +1321,13 @@ namespace AlphaStrike.Battlefield
 
         private void ChangeOverheat(int delta)
         {
+            if (splitFire)
+            {
+                if (!linkedFire || splitFocus != 1 || !splitReady) return;
+                overheat = Mathf.Clamp(overheat + delta, 0, units.Turn.MaxOverheat(units.Selected.State, splitSecondaryPreview));
+                RefreshSplitFire();
+                return;
+            }
             var turn = units.Turn;
             var attacker = units.Selected?.State;
             if (animation.Busy || physicalSelected || !turn.IsCombatAttacker(attacker)) return;
@@ -1321,6 +1360,7 @@ namespace AlphaStrike.Battlefield
 
         private void ClearShot(bool keepTargetCamera = false)
         {
+            ClearSplitFire();
             CancelSupport();
             if (!keepTargetCamera && targetingZoom is { } previousZoom)
             {

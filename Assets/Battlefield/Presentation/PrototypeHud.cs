@@ -41,7 +41,7 @@ namespace AlphaStrike.Battlefield
         private RectTransform support;
         private HudText supportText;
         private Button supportTag, supportNarc, supportArtillery, supportProbe, supportHoming, supportGuide, modeEcm, modeEccm, modeSplit;
-        private Button artilleryAmmoChoice;
+        private Button artilleryAmmoChoice, splitFireAction, linkedFireAction;
         private Button[] specialButtons, inspectionButtons;
         private RectTransform specialRow;
         private bool specialExpanded;
@@ -220,6 +220,7 @@ namespace AlphaStrike.Battlefield
             actions?.Layout(touch);
             PositionActions();
             if (support != null) LayoutSupport();
+            LayoutSplitDraft();
             LayoutBsp();
             LayoutEnvironment();
             LayoutShot();
@@ -602,7 +603,7 @@ namespace AlphaStrike.Battlefield
         };
 
         internal void ConfigureSupport(Action tag, Action artillery, Action probe, Action narc, Action homing, Action guide,
-            Action<ElectronicMode> mode, Action cycleArtilleryAmmo)
+            Action<ElectronicMode> mode, Action cycleArtilleryAmmo, Action toggleSplitFire, Action toggleLinkedFire)
         {
             support = Panel("Electronic and artillery controls");
             supportText = IconText(support, "Electronic readout", "", 14, "Electronic and support action preview");
@@ -614,7 +615,11 @@ namespace AlphaStrike.Battlefield
             supportProbe = IconButton(support, "Scan with probe", HudIcon.Probe, probe, "Active probe · scan a unit");
             supportHoming = IconButton(specialRow, "Aim Arrow IV homing", HudIcon.Homing, homing);
             supportGuide = IconButton(specialRow, "Guide Arrow IV", HudIcon.Guide, guide, "Guide a TAG-designated homing round");
-            specialButtons = new[] { supportTag, supportNarc, supportArtillery, supportHoming, supportGuide, supportProbe };
+            splitFireAction = IconButton(specialRow, "Multi-target", HudIcon.Split, toggleSplitFire,
+                "Multi-target · split MAR damage between two enemies");
+            linkedFireAction = IconButton(specialRow, "Rear and forward fire", HudIcon.Target, toggleLinkedFire,
+                "REAR · pair a rear armament attack with forward fire");
+            specialButtons = new[] { supportTag, supportNarc, supportArtillery, supportHoming, supportGuide, supportProbe, splitFireAction, linkedFireAction };
             specialRow.gameObject.SetActive(false);
             modeEcm = IconButton(support, "Select ECM", HudIcon.Ecm, () => mode(ElectronicMode.Ecm));
             modeEccm = IconButton(support, "Select ECCM", HudIcon.Eccm, () => mode(ElectronicMode.Eccm));
@@ -627,7 +632,7 @@ namespace AlphaStrike.Battlefield
         }
 
         internal void ShowSupport(string status, string details, bool tag, bool narc, bool artillery, bool probe,
-            ElectronicMode? mode, bool angel, bool homing, bool guide, HudIcon? active, string artilleryAmmunition = null)
+            ElectronicMode? mode, bool angel, bool homing, bool guide, HudIcon? active, string artilleryAmmunition, bool canSplitFire, bool splitFireSelected, bool canLinkFire, bool linkedFireSelected)
         {
             if (support == null) return;
             var message = status == null ? details ?? "" : details == null ? status : status + "\n" + details;
@@ -640,6 +645,8 @@ namespace AlphaStrike.Battlefield
             SetSupportButton(supportProbe, probe, ref changed);
             SetSupportButton(supportHoming, homing, ref changed);
             SetSupportButton(supportGuide, guide, ref changed);
+            SetSupportButton(splitFireAction, canSplitFire, ref changed);
+            SetSupportButton(linkedFireAction, canLinkFire, ref changed);
             SetSupportButton(modeEcm, mode.HasValue && mode != ElectronicMode.Ecm, ref changed);
             SetSupportButton(modeEccm, mode.HasValue && mode != ElectronicMode.Eccm, ref changed);
             SetSupportButton(modeSplit, angel && mode.HasValue && mode != ElectronicMode.Split, ref changed);
@@ -657,7 +664,8 @@ namespace AlphaStrike.Battlefield
             foreach (var button in specialButtons)
             {
                 var icon = button.GetComponentInChildren<HudIconGraphic>(includeInactive: true);
-                icon.color = icon.Icon == active ? Amber : Color.white;
+                icon.color = icon.Icon == active || button == splitFireAction && splitFireSelected ||
+                    button == linkedFireAction && linkedFireSelected ? Amber : Color.white;
             }
             if (!changed) return;
             specialCount = 0;
@@ -884,6 +892,10 @@ namespace AlphaStrike.Battlefield
                 if (new Rect(tipX, tipY, tipWidth, tipHeight).Overlaps(panel))
                     tipY = Mathf.Min(height - tipHeight - 4, panel.yMax + 5);
             }
+            if (SplitDraftVisible &&
+                new Rect(tipX, tipY, tipWidth, tipHeight).Overlaps(new Rect(splitDraft.anchoredPosition.x,
+                    -splitDraft.anchoredPosition.y, splitDraft.rect.width, splitDraft.rect.height)))
+                tipY = Mathf.Min(height - tipHeight - 4, SplitDraftBottom + 5);
             HudWidgets.Place(rect, tipX, tipY, tipWidth, tipHeight);
         }
 
@@ -924,7 +936,7 @@ namespace AlphaStrike.Battlefield
 
         private void LayoutHint()
         {
-            float y = shot.Active ? AttackPreviewPanel.TopMargin + shot.Height + 6 : 8;
+            float y = SplitDraftVisible ? SplitDraftBottom + 6 : shot.Active ? AttackPreviewPanel.TopMargin + shot.Height + 6 : 8;
             HudWidgets.Place(hint, 0, y, Mathf.Min(440, width * 0.54f), 54);
         }
 
@@ -1043,6 +1055,8 @@ namespace AlphaStrike.Battlefield
                         AddScenario("Water bridge showcase", showWaterShowcase);
                         AddScenario("Urban bridge showcase", showUrbanShowcase);
                     }
+                    AddScenario("MAR split-fire scenario", showSplitFixture);
+                    AddScenario("Mixed HUD review scenario", showUiFixture);
                     AddScenario("Optional rules scenario", showOptionalFixture);
                     if (showStreets != null) AddScenario("Street tiles scenario", showStreets);
                     if (showRiver != null)

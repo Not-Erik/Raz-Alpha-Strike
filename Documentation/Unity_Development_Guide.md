@@ -394,3 +394,9 @@ The future editor can store a six-bit connection mask and the existing integer h
 Open **Menu > Scenarios > Optional rules scenario**. The main menu offers seven independent next-battle toggles, all on by default. During Movement, use the Hull Down button with an eligible ground unit. Each press adds one reserved attempt until the available count wraps to zero, and confirmation resolves the rolls. Use Hit the deck or Dig in on eligible infantry before locking a waypoint. Inspect the fieldwork hex or the card after End. The far line includes ground targets in Extreme and Horizon range with friendly sensor observers. Use River crossing to compare deck travel against travel by an eligible unit on the deep bed. Inspect detailed logs for terrain, posture, range and pressure calculations.
 
 Run both Pipeline test suites with AlphaStrike.Battlefield, then build Windows x64 to D:/UnityDev/AlphaStrike-Artifacts/Phase2F6/AlphaStrike.exe.
+
+## Phase 2G tactical UI fixtures
+
+Use Menu → Scenarios → **MAR split-fire scenario**. This scenario uses MAR without changing the new-battle setting. Hold through Movement, select the MAR test mech, and open the special action row. Select Multi-target and click two enemies. The allocation panel edits points and opens each weapon preview. Remove a target to add another. Confirm with Space, Attack (1) or the amber check. Use Menu → Log to see both target results. **Mixed HUD review scenario** combines existing unit types with BSP setup, electronics, artillery, transport and a REAR/SPA test profile.
+
+Build with the open Editor Pipeline after Edit and Play Mode tests. Phase 2G output is `D:/UnityDev/AlphaStrike-Artifacts/Phase2G/AlphaStrike.exe`. Standard remains the default outside the MAR scenario.

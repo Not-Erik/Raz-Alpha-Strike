@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview }
 
     internal sealed class BattlefieldUnits
     {
@@ -66,7 +66,7 @@ namespace AlphaStrike.Battlefield
             root.transform.SetParent(parent, false);
             pickingLayerForUnits = pickingLayer;
             roster = new UnitRoster(map);
-            int bsp = fixture == BattlefieldFixture.BattlefieldSupport ? bspBudget : 0;
+            int bsp = fixture is BattlefieldFixture.BattlefieldSupport or BattlefieldFixture.UiReview ? bspBudget : 0;
             Turn = new BattleTurn(roster, 1u, sprintingEnabled: true, method: method,
                 alternateAmmunition: alternateAmmunition, pilotAbilities: pilotAbilities,
                 battlefieldSupport: battlefieldSupport, alliedBsp: bsp, enemyBsp: bsp, optionalRules: optionalRules);
@@ -82,6 +82,12 @@ namespace AlphaStrike.Battlefield
                 Place(34, 5, 6, map, elevationStep, HexDirection.NorthEast);
                 Place(4, 6, 2, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeInfantry"));
                 Place(6, 6, 5, map, elevationStep, definition: PrototypeUnitData.Load("PrototypeBattleArmor"));
+                return;
+            }
+
+            if (fixture == BattlefieldFixture.SplitFire)
+            {
+                PlaceSplitFixture(map, elevationStep);
                 return;
             }
 
@@ -134,6 +140,14 @@ namespace AlphaStrike.Battlefield
                 Place(16, 12, 15, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeArtilleryTarget"));
                 Place(17, 13, 17, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeArtilleryTarget"));
                 Place(27, 12, 19, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeArtilleryTarget"));
+                if (fixture == BattlefieldFixture.UiReview)
+                {
+                    var profile = new UnitProfile("UI-REAR", UnitKind.BattleMech, true, 0, 2, 3, 1, "4", "3", "2", 2, 8, 5,
+                        new[] { new AbilityTag("REAR1/1/1", ""), new AbilityTag("AC2/2/1", "") },
+                        new[] { PilotRules.Tag("Human TRO") });
+                    Place(17, 12, 60, map, elevationStep, HexDirection.North,
+                        new UnitDefinition("hud-review", "HUD Review Test Mech", 12, profile), pilotName: "Review");
+                }
                 return;
             }
 
@@ -183,6 +197,21 @@ namespace AlphaStrike.Battlefield
         }
 
         private const int fixtureOverheat = 2;
+
+        private void PlaceSplitFixture(BattlefieldMap map, float step)
+        {
+            var profile = new UnitProfile("MAR-TST-1", UnitKind.BattleMech, true, 0, 2, 3, 1,
+                "4", "3", "2", 0, 8, 5, new[] { new AbilityTag("HT1/0/0", "") });
+            var definition = new UnitDefinition("mar-test", "Split-fire Test Mech", 12, profile);
+            Place(6, 8, 60, map, step, HexDirection.NorthEast, definition);
+            Place(7, 9, 61, map, step, HexDirection.SouthWest, Target("MAR-NEAR"));
+            Place(10, 10, 63, map, step, HexDirection.SouthWest, Target("MAR-MID"));
+            Place(15, 12, 65, map, step, HexDirection.SouthWest, Target("MAR-LONG"));
+
+            static UnitDefinition Target(string variant) => new UnitDefinition(variant, variant, 10,
+                new UnitProfile(variant, UnitKind.CombatVehicle, true, 0, 4, 2, 1,
+                    "2", "2", "1", 0, 8, 5, motive: GroundMotive.Tracked));
+        }
 
         private void PlacePilotFixtures(BattlefieldMap map, float step)
         {

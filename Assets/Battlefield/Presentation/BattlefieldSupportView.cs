@@ -25,7 +25,7 @@ namespace AlphaStrike.Battlefield
                     if (!units.Turn.SwitchEcm(units.Selected?.State, mode)) return;
                     EnsureActingSelection();
                     RefreshSupport();
-                }, CycleArtilleryAmmo);
+                }, CycleArtilleryAmmo, () => ToggleSplitFire(false), () => ToggleSplitFire(true));
         }
 
         private void RefreshSupport()
@@ -56,7 +56,7 @@ namespace AlphaStrike.Battlefield
                     SupportAim.Homing => HudIcon.Homing,
                     SupportAim.Guide => HudIcon.Guide,
                     _ => null
-                }, CanCycleArtilleryAmmo(unit) ? artilleryAmmo.ToString() : null);
+                }, CanCycleArtilleryAmmo(unit) ? artilleryAmmo.ToString() : null, CanSplitFire(), splitFire && !linkedFire, CanSplitFire(linked: true), linkedFire);
         }
 
         private static string ModeLabel(ElectronicMode mode) =>

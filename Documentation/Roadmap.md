@@ -54,3 +54,5 @@ Phase 2F.4 implements the [environmental fixture matrix](Action_Audit.md#phase-2
 Phase 2F.5 adds the [urban combat fixtures and structural rules](Action_Audit.md#phase-2f5-buildings-and-urban-terrain). General map editing remains in Phase 5.
 
 Phase 2F.6 adds the verified optional-rule paths in the [coverage matrix](Action_Audit.md#phase-2f6-optional-rule-coverage). The matrix records rules still blocked on scenario data, timing, or hex adaptations. MAR split-fire UI remains Phase 2G and the final compliance review remains Phase 2H.
+
+Phase 2G adds MAR split-fire and linked REAR/forward selection to the tactical HUD. The [UI action audit](Action_Audit.md#phase-2g-gameplay-ui) maps implemented commands to the MAR and mixed HUD review fixtures. The final rules compliance review remains Phase 2H.

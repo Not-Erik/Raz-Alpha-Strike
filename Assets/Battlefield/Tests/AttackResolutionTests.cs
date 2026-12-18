@@ -150,20 +150,32 @@ namespace AlphaStrike.Battlefield
             roster.TryPlace(def, Team.Allied, new Hex(4, 4), HexDirection.North, out var attacker);
             roster.TryPlace(def, Team.Enemy, new Hex(4, 6), HexDirection.South, out var primary);
             roster.TryPlace(def, Team.Enemy, new Hex(4, 9), HexDirection.South, out var secondary);
-            var turn = new BattleTurn(roster, new Queue<int>(new[] { 1, 1, 6, 6 }).Dequeue, method: method, combatDie: () => 6);
+            int diceUsed = 0;
+            var turn = new BattleTurn(roster, new Queue<int>(new[] { 1, 1, 6, 6 }).Dequeue, method: method,
+                combatDie: () => { diceUsed++; return 6; });
             turn.RollInitiative();
             turn.Hold(attacker);
             turn.Hold(primary);
             turn.Hold(secondary);
             Assert.That(turn.DeclareSplitAttack(attacker, primary, 2, secondary, 1), Is.False,
                 "The secondary range rating is exhausted by the two assigned points.");
+            var firstShot = new BattleTurn.SplitShot(primary, 1);
+            var secondShot = new BattleTurn.SplitShot(secondary, 1);
+            bool mar = method == AttackMethod.MultipleAttackRolls;
+            Assert.That(turn.TryPreviewSplitAttack(attacker, firstShot, secondShot, out var first, out var second), Is.EqualTo(mar));
+            Assert.That(turn.TryPreviewSplitAttack(attacker, firstShot, firstShot, out _, out _), Is.False);
+            Assert.That(turn.TryPreviewSplitAttack(attacker, new BattleTurn.SplitShot(primary, 2), secondShot, out _, out _), Is.False);
             Assert.That(turn.DeclareSplitAttack(attacker, primary, 1, secondary, 1), Is.EqualTo(method == AttackMethod.MultipleAttackRolls));
+            Assert.That(turn.TryPreviewSplitAttack(attacker, firstShot, secondShot, out _, out _), Is.False, "One declaration per activation.");
             Assert.That(turn.CombatResults, Is.Empty);
+            Assert.That(diceUsed, Is.Zero, "Preview and declaration do not consume combat dice.");
             turn.FinishCombatSide(Team.Allied);
             if (method != AttackMethod.MultipleAttackRolls) { Assert.That(turn.CombatResults, Is.Empty); return; }
             Assert.That(turn.CombatResults.Select(result => result.TargetDamage), Is.EqualTo(new[] { 1, 1 }));
             Assert.That(turn.CombatResults[1].Declaration.Weapon.Secondary, Is.EqualTo(1));
             Assert.That(turn.CombatResults[1].TargetNumber, Is.EqualTo(6));
+            Assert.That(turn.CombatResults[0].TargetNumber, Is.EqualTo(first.Number));
+            Assert.That(turn.CombatResults[1].TargetNumber, Is.EqualTo(second.Number));
         }
 
         [TestCase(AttackMethod.Standard, 3)]

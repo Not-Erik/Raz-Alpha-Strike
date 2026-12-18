@@ -87,3 +87,9 @@ From **Menu > Scenarios**, open Urban combat. Use Load (7) with the Allied Atlas
 Open the water and urban bridge showcases and orbit at deck height. Check the two halves of each ramp meet at the same height, the straight road lines up with both neighboring hexes, and intersections stay on flat deck tiles. Cross a ramp with a ground unit and cycle to the lower surface where clearance permits. In the submenu, Back returns to the main menu.
 
 At the default HUD scale, compare a unit with few abilities to one with enough abilities to overflow. The unit sheet and expanded log stay aligned. The ability viewport reserves three rows and scrolls without zooming the camera.
+
+## Phase 2G UI checks
+
+- **MAR split-fire scenario**. Hold through Movement and select MAR-TST-1 in Combat. Add MAR-NEAR and MAR-MID from the special action row. Reduce the primary allocation, increase the secondary, switch previews with Tab and check the secondary TN. Try a third target, then remove a target and replace it. Confirm with Attack (1) or Space and inspect both results in Menu → Log.
+- **Mixed HUD review scenario**. Check the BSP purchase/ready handoff, inspect unit-specific stats for each unit type and verify the existing transport, probe, ECM and artillery controls. Inspect UI-REAR and check its available linked rear/forward and pilot controls. Compare compact and detailed log at the existing HUD scale.
+- In a normal Standard battle verify that Multi-target is absent and single-target attack, Melee and the accepted movement controls still work.
