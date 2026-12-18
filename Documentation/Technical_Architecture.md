@@ -72,3 +72,7 @@ A unit keeps its occupied hex and optional absolute altitude separately. The mov
 ### Ground transport
 
 A parsed capacity profile owns IT/CAR, CT conversion and MT bay doors. A passenger remains in the roster while leaving the map occupancy index. The turn owns the carrier's unload window and any half-MV continuation, so deployment consumes no additional initiative slot. Damage uses authoritative passenger links at allocation and cleanup. Unity consumes passenger lifecycle events to hide/reposition pieces and refreshes the existing action bar, contact overlay and roster.
+
+## Phase 3A local catalog
+
+The offline MekBay import and simulation adapter are defined in [Unit_Database.md](Unit_Database.md). The versioned local snapshot uses JSON and stays outside Unity assets. Future historical eligibility and unit browsing will consume the separate variant, availability and model references. Existing fixtures retain their authored profiles.

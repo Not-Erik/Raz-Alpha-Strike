@@ -64,3 +64,7 @@ Phase 2H.1 implements the paved-route bonus, deliberate overheating, active STL 
 Phase 2H.2 adds the [reaction, ammunition and split-fire follow-up](Action_Audit.md#phase-2h2-reactions-ammunition-and-split-fire). The matrix tracks remaining reaction windows and payloads. Phase 3 remains gated on owner review.
 
 Phase 2H.3 adds terrain hazards, tactical withdrawal and morale, and independently applicable command abilities. See [the tactical compliance matrix](Action_Audit.md#phase-2h3-tactical-compliance) for the implemented and deferred rules. Phase 3 remains gated on owner review.
+
+## Phase 3A unit import
+
+[Unit database schema and offline import](Unit_Database.md). Historical eligibility validation, force-building integration and browser UI follow this milestone.

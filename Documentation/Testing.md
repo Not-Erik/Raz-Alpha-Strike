@@ -143,3 +143,7 @@ Open Menu → Scenarios → Ammunition test scenario. Select Swarm Test or Swarm
 3. Move SKID-TST through pavement, solid ice, thin ice and mud. Compare ground versus Sprint. Review skill/TMM, collision, damage and the actual endpoint. Try a jump landing on thin ice or magma crust. Observe conversion and the exposed water bed. Test swamp bogging, a follow-up escape, quicksand sinking and rapids displacement.
 4. Compare Light, Heavy and Ultra-Heavy vegetation lanes and a mixed lane at different elevations. Check the inspector and actual LOS. Use CMD-TST's ENG option from a woods hex to spend its attack on TF. Compare the fire tick and TRN Fieldworks where equipped.
 5. Apply damage to MOR-TST to cross half its armor and structure. Check the individual morale source terms, route and later recovery. Try an indirect declaration with a routed spotter. Verify eligible direct fire remains available. Compare commander and infantry recovery LOS as units leave the battlefield.
+
+## Phase 3A import verification
+
+Run the offline workflow in [Unit_Database.md](Unit_Database.md) twice against the same archive. The second run verifies identical catalog and audit bytes. Inspect the audit's exclusions, missing fields and deployment reasons. The Play Mode fixture uses synthetic cards to test shared models, distinct UUIDs, runtime roster placement, preserved damage notation, movement modes and invalid data. Run both AlphaStrike.Battlefield suites and smoke-test the existing Battlefield scene in the standalone build.

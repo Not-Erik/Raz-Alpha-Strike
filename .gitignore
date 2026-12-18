@@ -22,3 +22,8 @@
 
 /Assets/PrivateStreetAssets/
 /Assets/PrivateStreetAssets.meta
+
+# Private MekBay snapshots and derived catalogs
+/MekBay_Complete_Alpha_Strike_Export.zip
+/PrivateData/
+mekbay-v[0-9]-*.json

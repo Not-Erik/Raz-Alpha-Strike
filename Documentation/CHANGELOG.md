@@ -275,3 +275,7 @@ Added Standard retargeting and the owner-approved independent point searches in 
 ## 2026-12-18 - Phase 2H.3 tactical compliance
 
 Added advanced vegetation and terrain hazards, route interruption and terrain evolution, tactical withdrawal, morale and recovery, authored command abilities and Tactical Genius. The Terrain, retreat and command fixture exercises the new contextual actions. See the [compliance matrix](Action_Audit.md#phase-2h3-tactical-compliance) and [acceptance checklist](Testing.md#phase-2h3-manual-acceptance).
+
+## 2026-12-18 - Phase 3A unit database import
+
+Added the private offline MekBay schema v1 import through 3061, including source reconciliation, independent historical availability, shared chassis model references and a catalog-to-simulation adapter. Entries with unsupported profile requirements remain indexed with deployment reasons. Existing fixtures retain their authored profiles. The local export and normalized data stay outside Git and player builds.
