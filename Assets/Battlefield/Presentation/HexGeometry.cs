@@ -5,11 +5,12 @@ namespace AlphaStrike.Battlefield
 {
     internal static class HexGeometry
     {
-        public static Mesh CreateMesh(bool surfaceOnly = false)
+        public static Mesh CreateMesh(bool surfaceOnly = false, bool separateWalls = false, int waterEdgeMask = 0)
         {
             var vertices = new List<Vector3> { Vector3.zero };
             var uv = new List<Vector2> { Vector2.one * 0.5f };
             var triangles = new List<int>();
+            var walls = separateWalls ? new List<int>() : triangles;
             for (int i = 0; i < 6; i++)
             {
                 float angle = i * Mathf.PI / 3;
@@ -21,17 +22,20 @@ namespace AlphaStrike.Battlefield
             {
                 int next = i % 6 + 1;
                 triangles.AddRange(new[] { 0, next, i });
-                if (surfaceOnly) continue;
+                // The corner order begins at +X. Edge 1 faces north-east.
+                if (surfaceOnly && (waterEdgeMask & (1 << ((8 - i) % 6))) == 0) continue;
                 int start = vertices.Count;
                 Vector3 a = vertices[i], b = vertices[next];
                 vertices.AddRange(new[] { a, b, b + Vector3.down, a + Vector3.down });
                 for (int j = 0; j < 4; j++) uv.Add(Vector2.one * 0.5f);
-                triangles.AddRange(new[] { start, start + 1, start + 2, start, start + 2, start + 3 });
+                walls.AddRange(new[] { start, start + 1, start + 2, start, start + 2, start + 3 });
             }
             var mesh = new Mesh { name = "Shared hex column" };
             mesh.SetVertices(vertices);
             mesh.SetUVs(0, uv);
+            mesh.subMeshCount = separateWalls ? 2 : 1;
             mesh.SetTriangles(triangles, 0);
+            if (separateWalls) mesh.SetTriangles(walls, 1);
             mesh.RecalculateNormals();
             return mesh;
         }

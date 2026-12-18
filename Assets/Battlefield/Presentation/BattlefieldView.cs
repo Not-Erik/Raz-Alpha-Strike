@@ -21,7 +21,7 @@ namespace AlphaStrike.Battlefield
 
         private readonly Dictionary<string, Terrain> terrains = new();
         private readonly Dictionary<string, Material> materials = new();
-        private Mesh mesh;
+        private Mesh mesh, terrainMesh;
         private Texture2D border;
         private Material highlight;
         private BattlefieldMap map;
@@ -88,7 +88,9 @@ namespace AlphaStrike.Battlefield
 
         private void Awake()
         {
+            parallaxLibrary = Resources.Load<ParallaxTerrainLibrary>(ParallaxTerrainLibrary.ResourceKey);
             mesh = HexGeometry.CreateMesh();
+            terrainMesh = StaticTerrainInstalled ? HexGeometry.CreateMesh(separateWalls: true) : mesh;
             border = HexGeometry.BakeBorder();
             foreach (var entry in JsonUtility.FromJson<Catalog>(terrainCatalog.text).terrains)
             {
@@ -128,7 +130,7 @@ namespace AlphaStrike.Battlefield
             hud.ConfigurePilotAbilities(() => nextPilotAbilities, () => nextPilotAbilities = !nextPilotAbilities,
                 () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.PilotAbilities));
             units = new BattlefieldUnits(mesh, terrainShader);
-            movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep, animation, EnsureActingSelection);
+            movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep, animation, EnsureActingSelection, BridgeDeckRenderer);
             animation.Speed = (PlaybackSpeed)Mathf.Clamp(PlayerPrefs.GetInt("AlphaStrike.Animation", 1), 0, 3);
             hud.CreateActions(ActionReason, ExecuteAction, IsActionSelected, () => SpeedLabel(animation.Speed), CycleSpeed);
             hud.ConfigureAttackMethod(() => nextAttackMethod, () =>
@@ -243,6 +245,7 @@ namespace AlphaStrike.Battlefield
             urbanTerrain.Clear();
             evolvingTerrain.Clear();
             waterColliders.Clear();
+            waterViews.Clear();
             terrainRoot.transform.SetParent(transform, false);
             int lowestElevation = 0;
             for (int row = 0; row < map.Height; row++)
@@ -262,20 +265,19 @@ namespace AlphaStrike.Battlefield
                 var top = new Vector3((float)x, tile.Elevation * ElevationStep, (float)z);
                 cell.transform.localPosition = top;
                 cell.transform.localScale = new Vector3(1, top.y - baseHeight, 1);
-                cell.GetComponent<MeshFilter>().sharedMesh = mesh;
+                cell.GetComponent<MeshFilter>().sharedMesh = terrainMesh;
                 var renderer = cell.GetComponent<MeshRenderer>();
-                renderer.sharedMaterial = TerrainSurface(hex, tile);
+                SetTerrainMaterials(renderer, hex, tile);
                 evolvingTerrain.Add(hex, renderer);
                 if (map.BuildingAt(hex) != null) urbanTerrain.Add(hex, renderer);
                 cell.GetComponent<MeshCollider>().sharedMesh = mesh;
                 if (row == 0 && column == 0) bounds = renderer.bounds;
                 else bounds.Encapsulate(renderer.bounds);
-                if (tile.TerrainId == "water") CreateWater(hex, tile);
+                if (tile.TerrainId == "water") RefreshWater(hex, tile);
             }
             CreateUrbanVolumes();
             CreateBridgeVolumes();
             CreateStreets();
-            CreateMeadow();
             AttachMapVisualEvents();
             CancelBsp();
             units.Turn.SupportMinefieldsChanged += DrawBspMines;
@@ -1533,6 +1535,7 @@ namespace AlphaStrike.Battlefield
             if (selectedRenderer != null && selected.HasValue)
             {
                 if (selectedTerrainOriginal == streetDeckMaterial) SetDeckSelection(selectedRenderer, false);
+                else if (waterViews.TryGetValue(selected.Value, out var water) && water == selectedRenderer) SetWaterSelection(water, false);
                 else selectedRenderer.sharedMaterial = selectedTerrainOriginal;
             }
             selected = hex;
@@ -1541,6 +1544,7 @@ namespace AlphaStrike.Battlefield
             if (renderer != null)
             {
                 if (selectedTerrainOriginal == streetDeckMaterial) SetDeckSelection(renderer, true);
+                else if (hex is { } point && waterViews.TryGetValue(point, out var water) && water == renderer) SetWaterSelection(water, true);
                 else renderer.sharedMaterial = highlight;
             }
         }
@@ -1629,6 +1633,7 @@ namespace AlphaStrike.Battlefield
             movement?.Dispose();
             units?.Dispose();
             Destroy(highlight);
+            if (terrainMesh != mesh) Destroy(terrainMesh);
             Destroy(mesh);
             Destroy(border);
         }

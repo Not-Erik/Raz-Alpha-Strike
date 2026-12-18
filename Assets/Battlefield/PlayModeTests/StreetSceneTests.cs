@@ -72,7 +72,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(deck.transform.localPosition.y, Is.EqualTo(BattlefieldView.ElevationStep));
             Assert.That(deck.GetComponent<MeshRenderer>().sharedMaterial.GetFloat("_Street"), Is.Zero);
             Assert.That(deck.GetComponent<MeshCollider>().sharedMesh.bounds.max.y, Is.Zero);
-            Assert.That(deck.GetComponent<MeshCollider>().sharedMesh.name, Does.StartWith("Straight bridge ramp"));
+            Assert.That(deck.GetComponent<MeshCollider>().sharedMesh, Is.SameAs(deck.GetComponent<MeshFilter>().sharedMesh));
             Assert.That(deck.transform.Find("Street grade face"), Is.Null);
             Assert.That(GameObject.Find("Water surface (12, 8)").transform.localPosition.y, Is.Zero);
         }

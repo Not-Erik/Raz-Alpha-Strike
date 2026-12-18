@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using Object = UnityEngine.Object;
 using UnityEngine;
 
 namespace AlphaStrike.Battlefield
@@ -15,10 +17,15 @@ namespace AlphaStrike.Battlefield
         private readonly Mesh reach, locked, preview, aura, blast, supportInk, mines, environment;
         private readonly Material boundaryMaterial;
         private readonly Transform parent;
+        private readonly Func<Hex, int, MeshRenderer> deckAt;
+        private readonly List<MeshRenderer> markedDecks = new();
+        private readonly MaterialPropertyBlock deckInk = new();
+        private static readonly int DeckReach = Shader.PropertyToID("_DeckReach");
 
-        internal MovementOverlay(Transform parent)
+        internal MovementOverlay(Transform parent, Func<Hex, int, MeshRenderer> deckAt)
         {
             this.parent = parent;
+            this.deckAt = deckAt;
             var shader = Resources.Load<Shader>("MovementInk");
             reachMaterial = new Material(shader);
             routeMaterial = new Material(shader) { renderQueue = reachMaterial.renderQueue + 1 };
@@ -41,6 +48,7 @@ namespace AlphaStrike.Battlefield
 
         internal void DrawPlan(BattlefieldMap map, MovementPlan plan, float elevationStep)
         {
+            ClearDeckMarks();
             Reset();
             if (!plan.ChoosingFacing)
                 for (int row = 0; row < map.Height; row++)
@@ -49,9 +57,13 @@ namespace AlphaStrike.Battlefield
                     var hex = Hex.FromOffset(col, row);
                     var center = Position(map, hex, elevationStep,
                         plan.IsFlight ? null : plan.Unit.Definition.Profile) + Vector3.up * (0.012f + plan.PreviewBuildingLevel(hex) * elevationStep);
-                    if (plan.PreviewSurfaceElevation(hex) is { } deck) center.y = deck * elevationStep + 0.012f;
+                    int? elevated = plan.PreviewSurfaceElevation(hex);
+                    if (elevated is { } deck) center.y = deck * elevationStep + 0.012f;
                     else if (map[hex].TerrainId == "water") center.y = map[hex].WaterSurface * elevationStep + 0.012f;
-                    if (plan.IsReachable(hex)) HexTile(center);
+                    if (plan.IsReachable(hex))
+                    {
+                        if (!MarkDeck(hex, elevated, 1)) HexTile(center);
+                    }
                     else if (plan.IsFlight && plan.IsUnsafeFlightLanding(hex) && plan.CanPreviewFlight(hex))
                         Outline(center, new Color32(240, 128, 128, 255));
                 }
@@ -64,15 +76,40 @@ namespace AlphaStrike.Battlefield
 
         internal void DrawContact(BattlefieldMap map, IReadOnlyList<Hex> destinations, float step, UnitProfile profile, MovementPlan plan = null)
         {
+            ClearDeckMarks();
             Reset();
             foreach (var hex in destinations)
             {
                 var center = Position(map, hex, step, profile) + Vector3.up * 0.016f;
-                if (plan?.PreviewSurfaceElevation(hex) is { } deck) center.y = deck * step + 0.016f;
+                var elevated = plan?.PreviewSurfaceElevation(hex);
+                if (MarkDeck(hex, elevated, 2)) continue;
+                if (elevated is { } deck) center.y = deck * step + 0.016f;
                 else if (map[hex].TerrainId == "water") center.y = map[hex].WaterSurface * step + 0.016f;
                 Outline(center, new Color32(255, 210, 83, 255));
             }
             Upload(reach);
+        }
+
+        private bool MarkDeck(Hex hex, int? level, float ink)
+        {
+            if (level is not int elevation || deckAt(hex, elevation) is not { } renderer) return false;
+            SetDeckInk(renderer, ink);
+            markedDecks.Add(renderer);
+            return true;
+        }
+
+        private void ClearDeckMarks()
+        {
+            foreach (var renderer in markedDecks)
+                if (renderer != null) SetDeckInk(renderer, 0);
+            markedDecks.Clear();
+        }
+
+        private void SetDeckInk(MeshRenderer renderer, float value)
+        {
+            renderer.GetPropertyBlock(deckInk);
+            deckInk.SetFloat(DeckReach, value);
+            renderer.SetPropertyBlock(deckInk);
         }
 
         private void Outline(Vector3 center, Color32 color)
@@ -223,6 +260,7 @@ namespace AlphaStrike.Battlefield
 
         internal void Clear()
         {
+            ClearDeckMarks();
             reach.Clear();
             locked.Clear();
             preview.Clear();
@@ -249,7 +287,8 @@ namespace AlphaStrike.Battlefield
 
         private void HexTile(Vector3 center)
         {
-            const float innerScale = 0.94f;
+            const float outerScale = 0.97f;
+            const float innerScale = 0.91f;
             int start = vertices.Count;
             Vertex(center, Fill);
             for (int edge = 0; edge < 6; edge++) Vertex(center + corners[edge] * innerScale, Fill);
@@ -257,7 +296,7 @@ namespace AlphaStrike.Battlefield
             {
                 int next = (edge + 1) % 6;
                 Triangle(start, start + edge + 1, start + next + 1);
-                Quad(center + corners[edge], center + corners[next],
+                Quad(center + corners[edge] * outerScale, center + corners[next] * outerScale,
                     center + corners[next] * innerScale, center + corners[edge] * innerScale);
             }
             DrawCenterMark(center);
@@ -310,7 +349,9 @@ namespace AlphaStrike.Battlefield
                 }
                 if (elevated != null && elevated.Count == path.Count && IsBridgeGrade(map, elevated[i - 1], elevated[i]))
                 {
-                    Strip(a, b, wing, dashed);
+                    var seam = BridgeSeam(a, b);
+                    Strip(a, seam, wing, dashed);
+                    Strip(seam, b, wing, dashed);
                     continue;
                 }
                 var nearEdge = a + flat * 0.5f;
@@ -320,6 +361,13 @@ namespace AlphaStrike.Battlefield
                 Strip(farEdge, b, wing, dashed);
             }
             Upload(mesh);
+        }
+
+        internal static Vector3 BridgeSeam(Vector3 from, Vector3 to)
+        {
+            var seam = (from + to) * 0.5f;
+            seam.y = Mathf.Max(from.y, to.y);
+            return seam;
         }
 
         internal static bool IsBridgeGrade(BattlefieldMap map, FlightStep from, FlightStep to) =>

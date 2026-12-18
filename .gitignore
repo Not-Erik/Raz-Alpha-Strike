@@ -36,3 +36,9 @@ mekbay-v[0-9]-*.json
 # Generated static terrain catalog, prefab and material
 /Assets/Battlefield/Presentation/Resources/StaticTerrain/
 /Assets/Battlefield/Presentation/Resources/StaticTerrain.meta
+
+# Local Razgriz parallax maps and generated materials
+/Assets/RazgrizParallaxTerrain/
+/Assets/RazgrizParallaxTerrain.meta
+/Assets/Battlefield/Presentation/Resources/ParallaxTerrain/
+/Assets/Battlefield/Presentation/Resources/ParallaxTerrain.meta

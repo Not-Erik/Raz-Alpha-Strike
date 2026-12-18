@@ -51,7 +51,7 @@ namespace AlphaStrike.Battlefield
         private const float FacingDeadZonePixels = 6f;
         private bool showingStationaryGhost;
 
-        internal MovementInteraction(BattlefieldUnits units, PrototypeHud hud, Transform parent, Camera camera, float elevationStep, MovementAnimation animation, Action onCommitted)
+        internal MovementInteraction(BattlefieldUnits units, PrototypeHud hud, Transform parent, Camera camera, float elevationStep, MovementAnimation animation, Action onCommitted, Func<Hex, int, MeshRenderer> deckAt)
         {
             this.units = units;
             this.hud = hud;
@@ -60,7 +60,7 @@ namespace AlphaStrike.Battlefield
             this.elevationStep = elevationStep;
             this.animation = animation;
             this.onCommitted = onCommitted;
-            overlay = new MovementOverlay(parent);
+            overlay = new MovementOverlay(parent, deckAt);
             hud.CreateFlightControls(ChangeAltitude);
         }
 

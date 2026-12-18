@@ -9,7 +9,7 @@ namespace AlphaStrike.Battlefield
     {
         private StreetTileLibrary.TileMesh[] streetMeshes;
         private Texture2D streetPaint;
-        private readonly Dictionary<int, Mesh> rampMeshes = new();
+        private readonly Dictionary<(Mesh Deck, string Grade), Mesh> rampMeshes = new();
         private readonly Dictionary<(BattlefieldBridge Span, BridgeAccess Access), MeshRenderer> approachRenderers = new();
         private Material streetMaterial, streetDeckMaterial;
         private readonly Dictionary<Hex, (int Ports, int Level)> streetLayout = new();
@@ -61,7 +61,7 @@ namespace AlphaStrike.Battlefield
                     int side = SideTo(access.Approach, access.Deck);
                     int rise = bridge.DeckLevel - level;
                     var renderer = CreateStreetRenderer($"Street {access.Approach.ToOffset()}", access.Approach,
-                        level, StraightPorts(side), deck: true, ramp: (side, rise));
+                        level, StraightPorts(side), deck: true, rises: EntranceGrade(side, rise));
                     renderer.shadowCastingMode = ShadowCastingMode.Off;
                     approachRenderers.Add((bridge, access), renderer);
                     bounds.Encapsulate(renderer.bounds);
@@ -93,7 +93,7 @@ namespace AlphaStrike.Battlefield
 
         private static int StraightPorts(int side) => (1 << side) | (1 << ((side + 3) % 6));
 
-        private MeshRenderer CreateStreetRenderer(string label, Hex hex, int level, int ports, bool deck, (int Side, int Rise)? ramp = null)
+        private MeshRenderer CreateStreetRenderer(string label, Hex hex, int level, int ports, bool deck, int[] rises = null)
         {
             LoadStreetMaterials();
             var (variant, rotation) = StreetTiles.Resolve(ports);
@@ -108,36 +108,50 @@ namespace AlphaStrike.Battlefield
             var item = new GameObject(label, typeof(MeshFilter), typeof(MeshRenderer));
             item.transform.SetParent(terrainRoot.transform, false);
             var (x, z) = hex.ToPlane();
-            bool graded = ramp.HasValue && ramp.Value.Rise != 0;
-            if (graded) rotation = ramp.Value.Side;
             item.transform.SetLocalPositionAndRotation(new Vector3((float)x, level * ElevationStep, (float)z),
                 Quaternion.Euler(0, rotation * 60, 0));
-            item.GetComponent<MeshFilter>().sharedMesh = graded ? RampMesh(ramp.Value.Rise) : deck ? shape.Deck : shape.Surface;
+            item.GetComponent<MeshFilter>().sharedMesh = deck ? GradeDeck(shape.Deck, rotation, rises) : shape.Surface;
             var renderer = item.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = deck ? streetDeckMaterial : streetMaterial;
             return renderer;
         }
 
-        private Mesh RampMesh(int rise)
+        private static int[] EntranceGrade(int side, int rise)
         {
-            if (rampMeshes.TryGetValue(rise, out var mesh)) return mesh;
-            var builder = new StreetMeshBuilder();
-            AddStrip(-StreetTiles.CurbHalfWidth, -StreetTiles.AsphaltHalfWidth, StreetTiles.Curb);
-            AddStrip(-StreetTiles.AsphaltHalfWidth, StreetTiles.AsphaltHalfWidth, StreetTiles.Asphalt);
-            AddStrip(StreetTiles.AsphaltHalfWidth, StreetTiles.CurbHalfWidth, StreetTiles.Curb);
-            var tile = builder.Build(StraightPorts(0), $"Straight bridge ramp {rise:+0;-0}");
-            Destroy(tile.Surface);
-            return rampMeshes[rise] = tile.Deck;
+            var sides = new int[6];
+            sides[side] = Mathf.Max(0, rise);
+            return sides;
+        }
 
-            void AddStrip(float left, float right, Color32 color)
+        private Mesh GradeDeck(Mesh source, int rotation, int[] rises)
+        {
+            if (rises == null || !rises.Any(rise => rise > 0)) return source;
+            var local = new int[6];
+            for (int side = 0; side < 6; side++) local[side] = rises[(side + rotation) % 6];
+            var key = (source, string.Join(",", local));
+            if (rampMeshes.TryGetValue(key, out var mesh)) return mesh;
+            mesh = Instantiate(source);
+            mesh.name = source.name + " graded";
+            var vertices = mesh.vertices;
+            for (int i = 0; i < vertices.Length; i++)
             {
-                builder.Quad(new Vector3(left, 0, -StreetTiles.Apothem), new Vector3(right, 0, -StreetTiles.Apothem),
-                    new Vector3(right, 0, 0), new Vector3(left, 0, 0), color);
-                // The two half ramps meet at the edge, between the authoritative center elevations.
-                float edge = rise * ElevationStep * 0.5f;
-                builder.Quad(new Vector3(left, 0, 0), new Vector3(right, 0, 0),
-                    new Vector3(right, edge, StreetTiles.Apothem), new Vector3(left, edge, StreetTiles.Apothem), color);
+                int portal = 0;
+                float along = 0;
+                for (int side = 0; side < local.Length; side++)
+                {
+                    float projection = Vector3.Dot(vertices[i], StreetTiles.Direction(side));
+                    if (projection <= along) continue;
+                    portal = side;
+                    along = projection;
+                }
+                // The lower half rises to the higher cell's lip. Keep the original portals, paint and thickness.
+                vertices[i].y += Mathf.Clamp01(along / StreetTiles.Apothem) * local[portal] * ElevationStep;
             }
+            mesh.vertices = vertices;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            rampMeshes.Add(key, mesh);
+            return mesh;
         }
 
         private void LoadStreetMaterials()
@@ -155,12 +169,17 @@ namespace AlphaStrike.Battlefield
             var shader = Resources.Load<Shader>("StreetSurface");
             streetMaterial = new Material(shader) { name = "Street paint" };
             streetMaterial.SetTexture("_Brush", streetPaint);
+            if (StaticTerrainInstalled)
+            {
+                SetParallaxMaps(streetMaterial, "Paved");
+                streetMaterial.EnableKeyword("TERRAIN_PARALLAX");
+            }
             streetMaterial.SetTexture("_Border", border);
             streetMaterial.SetColor("_SelectionColor", PrototypeHud.Amber);
             streetDeckMaterial = new Material(streetMaterial) { name = "Bridge deck paint" };
             streetDeckMaterial.SetFloat("_Street", 0);
             streetDeckMaterial.SetFloat("_ZWrite", 1);
-            streetDeckMaterial.SetFloat("_Offset", 0);
+            streetDeckMaterial.SetFloat("_Offset", -1);
         }
 
         private static Texture2D PaintStreetTexture()

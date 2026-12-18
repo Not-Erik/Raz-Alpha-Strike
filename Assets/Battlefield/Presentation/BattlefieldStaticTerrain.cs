@@ -9,70 +9,111 @@ namespace AlphaStrike.Battlefield
 {
     public sealed partial class BattlefieldView
     {
-        private StaticTerrainAssets staticTerrain;
-        private Material meadowSurface, roughSurface, sandSurface;
-        private StaticMeadowView meadowView;
-        internal bool StaticTerrainInstalled => staticTerrain != null;
+        private ParallaxTerrainLibrary parallaxLibrary;
+        private readonly Dictionary<string, Material> parallaxSources = new();
+        private readonly Dictionary<string, Material> parallaxMaterials = new();
+        private readonly Dictionary<string, Material[]> parallaxPairs = new();
+        internal bool StaticTerrainInstalled => parallaxLibrary != null;
         internal const string StaticTerrainShowcaseFlag = "--static-terrain-showcase";
         private const string StaticTerrainBenchmarkFlag = "--benchmark-static-terrain";
-        private static readonly float StaticTiling = 1f / (4.5f * Mathf.Sqrt(3));
 
         private void ConfigureStaticTerrain()
         {
-            staticTerrain = Resources.Load<StaticTerrainAssets>(StaticTerrainAssets.ResourceKey);
-            if (staticTerrain == null) return;
-            meadowSurface = CreateStaticSurface(staticTerrain.Grass);
-            roughSurface = CreateStaticSurface(staticTerrain.Rough);
-            sandSurface = CreateStaticSurface(staticTerrain.Desert);
+            if (!StaticTerrainInstalled) return;
+            foreach (var source in parallaxLibrary.materials) parallaxSources.Add(source.id, source.material);
             hud.ConfigureStaticTerrain(ShowStaticTerrain);
         }
 
-        private Material CreateStaticSurface(Texture2D texture)
+        internal static string SurfaceId(string terrain, int depth, bool desert = false, bool rapids = false) => terrain switch
         {
-            var material = new Material(Resources.Load<Shader>("StaticTerrainSurface")) { enableInstancing = true };
-            material.SetTexture("_BaseMap", texture);
+            "clear" when desert => "Sand",
+            "clear" => "Grass",
+            "woods" or "light-woods" => "WoodsLight",
+            "heavy-woods" => "WoodsHeavy",
+            "ultra-woods" => "WoodsUltra",
+            "light-jungle" => "JungleLight",
+            "heavy-jungle" => "JungleHeavy",
+            "ultra-jungle" => "JungleUltra",
+            "rough" => "Rough",
+            "ultra-rough" or "crater" => "UltraRough",
+            "paved" => "Paved",
+            "rubble" => "Rubble",
+            "ultra-rubble" => "UltraRubble",
+            "planted-fields" => "PlantedFields",
+            "ice" => "FrozenSolid",
+            "thin-ice" => "Ice",
+            "snow" => "DeepSnow",
+            "mud" => "Mud",
+            "swamp" => "Swamp",
+            "quicksand" => "Quicksand",
+            "tundra" => "Tundra",
+            "sand" => "Sand",
+            "magma-crust" => "MagmaCrust",
+            "magma-liquid" => "MagmaLiquid",
+            "gravel" => "GravelPiles",
+            "rails" => "RailGround",
+            "water" when rapids => "Rapids",
+            "water" when depth == 0 => "Water",
+            "water" when depth <= 2 => "WaterShallow",
+            "water" when depth < 6 => "Water",
+            "water" when depth < 11 => "WaterDeep",
+            "water" => "WaterExtreme",
+            _ => null
+        };
+
+        private static string WallId(string surface) => surface switch
+        {
+            "Sand" or "Quicksand" => "SandWall",
+            "DeepSnow" or "Ice" or "FrozenSolid" => "SnowWall",
+            "Rough" or "UltraRough" or "Rubble" or "UltraRubble" or "GravelPiles" or "Paved" or
+                "RailGround" or "MagmaCrust" or "MagmaLiquid" => "RockWall",
+            _ => "EarthWall"
+        };
+
+        private Material ParallaxMaterial(string id)
+        {
+            if (parallaxMaterials.TryGetValue(id, out var material)) return material;
+            material = new Material(Resources.Load<Shader>("StaticTerrainSurface")) { name = "Terrain " + id, enableInstancing = true };
+            SetParallaxMaps(material, id);
+            material.SetFloat("_Wall", parallaxSources[id].GetFloat("_Wall"));
             material.SetTexture("_Border", border);
-            material.SetFloat("_Tiling", StaticTiling);
+            parallaxMaterials.Add(id, material);
             return material;
         }
 
-        private Material TerrainSurface(Hex hex, Tile tile)
+        private void SetTerrainMaterials(MeshRenderer renderer, Hex hex, Tile tile)
         {
-            if (staticTerrain != null)
+            string id = SurfaceId(tile.TerrainId, tile.WaterDepth, fixture == BattlefieldFixture.StaticTerrainShowcase &&
+                hex.ToOffset().Column >= 37, tile.RapidsFlow.HasValue);
+            if (!StaticTerrainInstalled || id == null)
             {
-                if (tile.TerrainId == "rough") return roughSurface;
-                if (tile.TerrainId == "clear")
-                    return StaticMeadowView.Desert(fixture == BattlefieldFixture.StaticTerrainShowcase, hex) ? sandSurface : meadowSurface;
+                renderer.sharedMaterial = materials[tile.TerrainId];
+                return;
             }
-            return materials[tile.TerrainId];
+            if (!parallaxPairs.TryGetValue(id, out var pair))
+                parallaxPairs.Add(id, pair = new[] { ParallaxMaterial(id), ParallaxMaterial(WallId(id)) });
+            renderer.sharedMaterials = pair;
+            if (renderer == selectedRenderer)
+            {
+                selectedTerrainOriginal = pair[0];
+                renderer.sharedMaterial = highlight;
+            }
         }
 
-        private void ApplyWaterPattern(Material material)
+        private void SetParallaxMaps(Material target, string id)
         {
-            if (staticTerrain == null) return;
-            material.SetTexture("_SurfacePattern", staticTerrain.Water);
-            material.SetFloat("_PatternTiling", StaticTiling);
-            material.SetFloat("_PatternStrength", .26f);
-        }
-
-        private void CreateMeadow()
-        {
-            meadowView = null;
-            if (staticTerrain?.MeadowPrefab == null) return;
-            var objectView = Instantiate(staticTerrain.MeadowPrefab, terrainRoot.transform);
-            var renderer = objectView.GetComponent("StaticMeadowRenderer") as Behaviour;
-            if (renderer == null) { Destroy(objectView); return; }
-            meadowView = objectView.AddComponent<StaticMeadowView>();
-            var roads = new HashSet<Hex>(streetLayout.Keys);
-            foreach (var approach in approachRenderers.Keys) roads.Add(approach.Access.Approach);
-            meadowView.Bind(renderer, map, transform, fixture == BattlefieldFixture.StaticTerrainShowcase, roads);
+            if (!parallaxSources.TryGetValue(id, out var source)) return;
+            target.SetTexture("_BaseMap", source.GetTexture("_BaseMap"));
+            target.SetTexture("_NormalMap", source.GetTexture("_NormalMap"));
+            target.SetTexture("_HeightMap", source.GetTexture("_HeightMap"));
+            target.SetFloat("_Tiling", source.GetFloat("_Tiling") / Mathf.Sqrt(3f));
+            target.SetFloat("_NormalStrength", source.GetFloat("_NormalStrength"));
+            target.SetFloat("_ParallaxDepth", source.GetFloat("_ParallaxDepth"));
         }
 
         private void DisposeStaticTerrain()
         {
-            if (meadowSurface != null) Destroy(meadowSurface);
-            if (roughSurface != null) Destroy(roughSurface);
-            if (sandSurface != null) Destroy(sandSurface);
+            foreach (var material in parallaxMaterials.Values) Destroy(material);
         }
 
         internal void ShowStaticTerrain() => ShowMap(MapSize.Large, 0, scenario: BattlefieldFixture.StaticTerrainShowcase);
@@ -104,27 +145,23 @@ namespace AlphaStrike.Battlefield
             ShowStaticTerrain();
             using var draws = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count");
             using var triangles = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count");
-            Debug.Log($"STATIC_CONFIG {Screen.width}x{Screen.height}; {SystemInfo.graphicsDeviceName}; {SystemInfo.graphicsDeviceType}; " +
-                $"hexes={map.Width * map.Height}, clumps={meadowView?.Instances}, batches={meadowView?.Batches}");
+            Debug.Log($"PARALLAX_CONFIG {Screen.width}x{Screen.height}; {SystemInfo.graphicsDeviceName}; {SystemInfo.graphicsDeviceType}; " +
+                $"hexes={map.Width * map.Height}, scatter=disabled");
             var end = new WaitForEndOfFrame();
-            foreach (bool grass in new[] { false, true })
+            yield return new WaitForSecondsRealtime(1.5f);
+            double elapsed = 0, drawTotal = 0, triangleTotal = 0;
+            int frames = 0;
+            while (elapsed < 4)
             {
-                meadowView?.ShowGrass(grass);
-                yield return new WaitForSecondsRealtime(1.5f);
-                double elapsed = 0, drawTotal = 0, triangleTotal = 0;
-                int frames = 0;
-                while (elapsed < 4)
-                {
-                    yield return end;
-                    elapsed += Time.unscaledDeltaTime;
-                    drawTotal += draws.Valid ? draws.LastValue : 0;
-                    triangleTotal += triangles.Valid ? triangles.LastValue : 0;
-                    frames++;
-                }
-                Debug.Log(string.Format(CultureInfo.InvariantCulture,
-                    "STATIC_RESULT grass={0} fps={1:F1} ms={2:F2} draws={3:F0} triangles={4:F0} frames={5}",
-                    grass, frames / elapsed, 1000 * elapsed / frames, drawTotal / frames, triangleTotal / frames, frames));
+                yield return end;
+                elapsed += Time.unscaledDeltaTime;
+                drawTotal += draws.Valid ? draws.LastValue : 0;
+                triangleTotal += triangles.Valid ? triangles.LastValue : 0;
+                frames++;
             }
+            Debug.Log(string.Format(CultureInfo.InvariantCulture,
+                "PARALLAX_RESULT fps={0:F1} ms={1:F2} draws={2:F0} triangles={3:F0} frames={4}",
+                frames / elapsed, 1000 * elapsed / frames, drawTotal / frames, triangleTotal / frames, frames));
             QualitySettings.vSyncCount = previousVSync;
             Application.targetFrameRate = previousLimit;
             Application.Quit();

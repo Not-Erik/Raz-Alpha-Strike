@@ -19,6 +19,12 @@ namespace AlphaStrike.Battlefield
             Click("Scenarios");
             Click("River crossing scenario");
             yield return null;
+            var exterior = Surface(0).GetComponent<MeshFilter>().sharedMesh;
+            var interior = Surface(2).GetComponent<MeshFilter>().sharedMesh;
+            Assert.That(exterior.bounds.min.y, Is.EqualTo(-1));
+            Assert.That(exterior.bounds.max.y, Is.Zero);
+            Assert.That(interior.bounds.min.y, Is.Zero);
+            Assert.That(Surface(0).GetComponent<MeshCollider>().sharedMesh.bounds.min.y, Is.Zero);
             var shallow = Surface(2);
             var medium = Surface(4);
             var dark = Surface(5);
@@ -75,6 +81,10 @@ namespace AlphaStrike.Battlefield
             var hex = Hex.FromOffset(7, 6);
             Assert.That(view.Movement.Press(hex, Vector2.zero, 1, false), Is.False);
             Assert.That(view.Movement.Plan.LockedBridge[^1].Altitude, Is.EqualTo(2));
+            var ink = new MaterialPropertyBlock();
+            var deck = GameObject.Find("Urban overpass (7, 6)").GetComponent<MeshRenderer>();
+            deck.GetPropertyBlock(ink);
+            Assert.That(ink.GetFloat("_DeckReach"), Is.EqualTo(1));
             Assert.That(action.transform.parent.name, Is.EqualTo("Battle actions"));
             var before = view.Movement.Plan.LockedBridge[^1].Altitude;
             var expected = before.HasValue ? (int?)null : 2;

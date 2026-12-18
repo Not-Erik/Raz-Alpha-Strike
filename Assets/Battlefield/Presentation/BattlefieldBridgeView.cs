@@ -7,7 +7,9 @@ namespace AlphaStrike.Battlefield
     public sealed partial class BattlefieldView
     {
         private Mesh waterPlane;
-        private readonly Material[] waterSurfaces = new Material[12];
+        private readonly Dictionary<int, Mesh> waterEdges = new();
+        private readonly Dictionary<Hex, MeshRenderer> waterViews = new();
+        private readonly Material[,] waterSurfaces = new Material[12, 2];
         private readonly HashSet<Collider> waterColliders = new();
         private readonly Dictionary<(BattlefieldBridge Span, Hex Hex), MeshRenderer> bridgeVolumes = new();
         private readonly HashSet<Collider> bridgeColliders = new();
@@ -74,31 +76,68 @@ namespace AlphaStrike.Battlefield
                 (byte)Mathf.RoundToInt(Mathf.Lerp(0xE5, 0x80, fraction)), 255);
         }
 
-        private void CreateWater(Hex hex, Tile tile)
+        private void RefreshWater(Hex hex, Tile tile)
         {
+            if (tile.TerrainId != "water")
+            {
+                if (waterViews.Remove(hex, out var removed))
+                {
+                    if (selectedRenderer == removed) SelectTerrain(hex, null);
+                    waterColliders.Remove(removed.GetComponent<MeshCollider>());
+                    removed.gameObject.SetActive(false);
+                    Destroy(removed.gameObject);
+                }
+                return;
+            }
             waterPlane ??= HexGeometry.CreateMesh(surfaceOnly: true);
             int depth = Mathf.Min(tile.WaterDepth, 11);
-            if (waterSurfaces[depth] == null)
+            bool rapids = tile.RapidsFlow.HasValue;
+            int style = rapids ? 1 : 0;
+            if (waterSurfaces[depth, style] == null)
             {
-                waterSurfaces[depth] = new Material(Resources.Load<Shader>("WaterSurface"));
-                waterSurfaces[depth].SetColor("_WaterColor", DepthColor(depth));
-                waterSurfaces[depth].SetTexture("_Border", border);
-                ApplyWaterPattern(waterSurfaces[depth]);
+                waterSurfaces[depth, style] = new Material(Resources.Load<Shader>("WaterSurface"));
+                waterSurfaces[depth, style].SetColor("_WaterColor", DepthColor(depth));
+                waterSurfaces[depth, style].SetTexture("_Border", border);
+                SetParallaxMaps(waterSurfaces[depth, style], SurfaceId("water", depth, rapids: rapids));
             }
-            var surface = new GameObject($"Water surface {hex.ToOffset()}", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
-            surface.layer = TerrainLayer;
-            surface.transform.SetParent(terrainRoot.transform, false);
+            if (!waterViews.TryGetValue(hex, out var renderer))
+            {
+                var surface = new GameObject($"Water surface {hex.ToOffset()}", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
+                surface.layer = TerrainLayer;
+                surface.transform.SetParent(terrainRoot.transform, false);
+                var collider = surface.GetComponent<MeshCollider>();
+                collider.sharedMesh = waterPlane;
+                waterColliders.Add(collider);
+                renderer = surface.GetComponent<MeshRenderer>();
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                waterViews.Add(hex, renderer);
+            }
             var (x, z) = hex.ToPlane();
-            surface.transform.localPosition = new Vector3((float)x, tile.WaterSurface * ElevationStep, (float)z);
-            surface.GetComponent<MeshFilter>().sharedMesh = waterPlane;
-            var collider = surface.GetComponent<MeshCollider>();
-            collider.sharedMesh = waterPlane;
-            waterColliders.Add(collider);
-            var renderer = surface.GetComponent<MeshRenderer>();
-            renderer.sharedMaterial = waterSurfaces[depth];
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.transform.localPosition = new Vector3((float)x, tile.WaterSurface * ElevationStep, (float)z);
+            renderer.transform.localScale = new Vector3(1, Mathf.Max(1, tile.WaterDepth) * ElevationStep, 1);
+            int edgeMask = 0;
+            if (tile.WaterDepth > 0)
+                for (int side = 0; side < 6; side++)
+                    if (!map.Contains(hex.Neighbor((HexDirection)side))) edgeMask |= 1 << side;
+            if (edgeMask != 0 && !waterEdges.ContainsKey(edgeMask))
+                waterEdges.Add(edgeMask, HexGeometry.CreateMesh(surfaceOnly: true, waterEdgeMask: edgeMask));
+            renderer.GetComponent<MeshFilter>().sharedMesh = edgeMask == 0 ? waterPlane : waterEdges[edgeMask];
+            var material = waterSurfaces[depth, style];
+            if (renderer == selectedRenderer) selectedTerrainOriginal = material;
+            renderer.sharedMaterial = material;
             bounds.Encapsulate(renderer.bounds);
         }
+
+        private void SetWaterSelection(MeshRenderer renderer, bool selectedWater)
+        {
+            urbanTint ??= new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(urbanTint);
+            urbanTint.SetFloat("_Selected", selectedWater ? 1 : 0);
+            renderer.SetPropertyBlock(urbanTint);
+        }
+
+        private MeshRenderer BridgeDeckRenderer(Hex hex, int level) =>
+            map.LiveBridgeAt(hex, level) is { } bridge && bridgeVolumes.TryGetValue((bridge, hex), out var renderer) ? renderer : null;
 
         private void CreateBridgeVolumes()
         {
@@ -108,16 +147,17 @@ namespace AlphaStrike.Battlefield
             foreach (var bridge in map.Bridges)
             foreach (var hex in bridge.Footprint)
             {
-                (int Side, int Rise)? ramp = null;
+                int[] rises = null;
                 foreach (var access in bridge.Accesses)
                     if (access.Deck.Equals(hex))
                     {
                         var tile = map[access.Approach];
                         int level = access.Roof ? tile.Elevation + tile.BuildingHeight : tile.SurfaceElevation;
-                        ramp = (SideTo(hex, access.Approach), level - bridge.DeckLevel);
+                        rises ??= new int[6];
+                        rises[SideTo(hex, access.Approach)] = Mathf.Max(0, level - bridge.DeckLevel);
                     }
                 var renderer = CreateStreetRenderer($"{bridge.Name} {hex.ToOffset()}", hex, bridge.DeckLevel,
-                    BridgeStreetPorts(bridge, hex), deck: true, ramp: ramp);
+                    BridgeStreetPorts(bridge, hex), deck: true, rises: rises);
                 var deck = renderer.gameObject;
                 deck.layer = TerrainLayer;
                 var collider = deck.AddComponent<MeshCollider>();
@@ -179,6 +219,7 @@ namespace AlphaStrike.Battlefield
         {
             foreach (var material in waterSurfaces) Destroy(material);
             Destroy(waterPlane);
+            foreach (var edge in waterEdges.Values) Destroy(edge);
         }
     }
 }

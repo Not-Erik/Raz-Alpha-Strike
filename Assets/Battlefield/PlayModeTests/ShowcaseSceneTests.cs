@@ -92,21 +92,26 @@ namespace AlphaStrike.Battlefield
         {
             var approach = GameObject.Find(approachName).GetComponent<MeshFilter>();
             var deck = GameObject.Find(deckName).GetComponent<MeshFilter>();
-            Assert.That(approach.sharedMesh.name, Does.StartWith("Straight bridge ramp"));
-            Assert.That(deck.sharedMesh.name, Does.StartWith("Straight bridge ramp"));
-            Assert.That(Vector3.Dot(approach.transform.forward, deck.transform.forward), Is.EqualTo(-1).Within(0.0001f));
-            var edgeA = Edge(approach);
-            var edgeB = Edge(deck);
-            Assert.That(edgeA.Length, Is.GreaterThan(0));
-            foreach (var a in edgeA)
-                Assert.That(edgeB.Any(b => Vector3.Distance(a, b) < 0.0001f), Is.True);
+            Vector3 direction = deck.transform.position - approach.transform.position;
+            direction.y = 0;
+            direction.Normalize();
+            var tangent = Vector3.Cross(Vector3.up, direction);
+            var edgeA = Edge(approach, direction);
+            var edgeB = Edge(deck, -direction);
+            Assert.That(edgeA, Is.Not.Empty);
+            Assert.That(edgeB, Is.Not.Empty);
+            float lip = Mathf.Max(approach.transform.position.y, deck.transform.position.y);
+            Assert.That(edgeA.Max(v => v.y), Is.EqualTo(lip).Within(0.0002f));
+            Assert.That(edgeB.Max(v => v.y), Is.EqualTo(lip).Within(0.0002f));
+            Assert.That(edgeA.Min(v => Vector3.Dot(v, tangent)), Is.EqualTo(edgeB.Min(v => Vector3.Dot(v, tangent))).Within(0.0002f));
+            Assert.That(edgeA.Max(v => Vector3.Dot(v, tangent)), Is.EqualTo(edgeB.Max(v => Vector3.Dot(v, tangent))).Within(0.0002f));
+            var library = Resources.Load<StreetTileLibrary>("Streets/StreetTileLibrary");
+            if (library != null)
+                Assert.That(approach.sharedMesh.colors32.Any(color => color.Equals(StreetTiles.Marking)), Is.True);
 
-            static Vector3[] Edge(MeshFilter filter)
-            {
-                var vertices = filter.sharedMesh.vertices.Where(v => Mathf.Approximately(v.z, StreetTiles.Apothem)).ToArray();
-                float top = vertices.Max(v => v.y);
-                return vertices.Where(v => Mathf.Approximately(v.y, top)).Select(filter.transform.TransformPoint).ToArray();
-            }
+            static Vector3[] Edge(MeshFilter filter, Vector3 toward) =>
+                filter.sharedMesh.vertices.Select(filter.transform.TransformPoint)
+                    .Where(v => Mathf.Abs(Vector3.Dot(v - filter.transform.position, toward) - StreetTiles.Apothem) < 0.0002f).ToArray();
         }
 
         private static void AssertPlayable()

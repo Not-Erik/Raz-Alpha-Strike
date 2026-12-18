@@ -16,41 +16,40 @@ namespace AlphaStrike.Battlefield
         private const BindingFlags PrivateInstance = BindingFlags.NonPublic | BindingFlags.Instance;
 
         [UnityTest]
-        public IEnumerator StaticShowcaseKeepsPhysicalDepthAndFixedGrassDensity()
+        public IEnumerator ParallaxShowcaseRetainsDepthAndUsesSeparateRisersWithoutGrass()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
-            if (!view.StaticTerrainInstalled) Assert.Ignore("Local static terrain pack is not registered.");
+            if (!view.StaticTerrainInstalled) Assert.Ignore("Local parallax terrain pack is not registered.");
             OpenScenario("Static terrain showcase");
             yield return null;
             var map = CurrentMap(view);
-            var meadow = Object.FindAnyObjectByType<StaticMeadowView>();
-            int eligible = 0;
-            for (int row = 0; row < map.Height; row++)
-                for (int column = 0; column < map.Width; column++)
-                    if (StaticMeadowView.Eligible(map, Hex.FromOffset(column, row), true)) eligible++;
             Assert.That(map.Width * map.Height, Is.EqualTo(816));
-            Assert.That(meadow.Instances, Is.EqualTo(96 * eligible));
-            Assert.That(meadow.Batches, Is.GreaterThan(0).And.LessThan(eligible));
+            Assert.That(Object.FindAnyObjectByType<StaticMeadowView>(), Is.Null);
             var shallow = map[Hex.FromOffset(20, 8)];
             var deep = map[Hex.FromOffset(24, 8)];
             Assert.That(deep.WaterSurface, Is.EqualTo(shallow.WaterSurface));
             Assert.That(deep.WaterDepth, Is.GreaterThan(shallow.WaterDepth));
             Assert.That(map[Hex.FromOffset(43, 8)].TerrainId, Is.EqualTo("clear"));
+            var desert = Cell(Hex.FromOffset(43, 8));
+            Assert.That(desert.GetComponent<MeshFilter>().sharedMesh.subMeshCount, Is.EqualTo(2));
+            Assert.That(desert.GetComponent<MeshRenderer>().sharedMaterials.Select(material => material.name),
+                Is.EqualTo(new[] { "Terrain Sand", "Terrain SandWall" }));
+            var water = GameObject.Find("Water surface (20, 8)").GetComponent<MeshRenderer>().sharedMaterial;
+            Assert.That(water.GetTexture("_NormalMap").name, Is.EqualTo("WaterShallow_Normal"));
 
-            OpenScenario("Street showcase");
-            yield return null;
-            var streets = CurrentMap(view);
-            var roads = (System.Collections.IDictionary)typeof(BattlefieldView).GetField("streetLayout", PrivateInstance).GetValue(view);
-            eligible = 0;
-            for (int row = 0; row < streets.Height; row++)
-                for (int column = 0; column < streets.Width; column++)
-                {
-                    var hex = Hex.FromOffset(column, row);
-                    if (!roads.Contains(hex) && StaticMeadowView.Eligible(streets, hex, false)) eligible++;
-                }
-            Assert.That(roads.Count, Is.GreaterThan(0));
-            Assert.That(Object.FindAnyObjectByType<StaticMeadowView>().Instances, Is.EqualTo(96 * eligible));
+            ChangeTerrain(map, Hex.FromOffset(19, 8), new Tile("water", -1, rapidsFlow: HexDirection.North));
+            var rapids = GameObject.Find("Water surface (19, 8)").GetComponent<MeshRenderer>().sharedMaterial;
+            Assert.That(rapids.GetTexture("_NormalMap").name, Is.EqualTo("Rapids_Normal"));
+            Assert.That(rapids.GetColor("_WaterColor"), Is.EqualTo(water.GetColor("_WaterColor")));
+
+            var library = Resources.Load<ParallaxTerrainLibrary>(ParallaxTerrainLibrary.ResourceKey);
+            Assert.That(library.materials.Length, Is.EqualTo(39));
+            var catalog = (IDictionary)typeof(BattlefieldView).GetField("terrains", PrivateInstance).GetValue(view);
+            foreach (string terrain in catalog.Keys)
+                Assert.That(library.materials.Any(entry => entry.id == BattlefieldView.SurfaceId(terrain, 0)), Is.True, terrain);
+            foreach (int depth in new[] { 0, 1, 3, 6, 11, 16 })
+                Assert.That(library.materials.Any(entry => entry.id == BattlefieldView.SurfaceId("water", depth)), Is.True);
         }
 
         [UnityTest]
@@ -90,6 +89,13 @@ namespace AlphaStrike.Battlefield
             Assert.That(water.transform.localPosition.y, Is.Zero);
             Assert.That(water.GetComponent<MeshCollider>().sharedMesh, Is.Not.Null);
             Assert.That(current.localPosition.y, Is.EqualTo(-2 * BattlefieldView.ElevationStep));
+
+            ChangeTerrain(riverMap, cell, new Tile("water", -3, waterSurface: 0));
+            Assert.That(GameObject.Find("Water surface (0, 0)"), Is.SameAs(water));
+            Assert.That(water.transform.localScale.y, Is.EqualTo(3 * BattlefieldView.ElevationStep));
+            Assert.That(Object.FindObjectsByType<MeshRenderer>().Count(renderer => renderer.name == water.name), Is.EqualTo(1));
+            ChangeTerrain(riverMap, cell, new Tile("clear", 0));
+            Assert.That(water.activeSelf, Is.False);
 
             Object.Destroy(view.gameObject);
             yield return null;

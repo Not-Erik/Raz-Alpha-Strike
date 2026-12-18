@@ -1,4 +1,12 @@
 # Changelog
+## 2026-12-18 - Terrain seams and bridge overlays
+
+Bound bridge reachability to the actual deck, connected graded entrances using the original painted geometry, and closed exterior water columns while preserving flat water picking. Increased the visibility of supplied parallax details at tactical zoom.
+
+## 2026-12-18 - Minimal parallax terrain
+
+Replaced static grass scatter and previous terrain art with the local Razgriz minimal parallax surfaces, shared water and road maps, and dedicated elevation wall materials. Preserved terrain geometry and simulation rules.
+
 ## 2026-12-18 - Random forces, portrait framing and static terrain
 
 Added per-force generation previews and explicit replacement confirmation, weighted pilot colors and tighter Army Builder portrait framing. Registered the optional local Razgriz grass and terrain surface packs and a 48×17 showcase with a standalone grass benchmark.

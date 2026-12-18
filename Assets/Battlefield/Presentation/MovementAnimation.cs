@@ -116,7 +116,8 @@ namespace AlphaStrike.Battlefield
                 Vector3 a = points[edge], b = points[edge + 1];
                 float ramp = b.y >= a.y ? Mathf.Min(1, t * 2) : Mathf.Max(0, t * 2 - 1);
                 var position = Vector3.Lerp(a, b, t);
-                if (straightGrades == null || !straightGrades[edge]) position.y = Mathf.SmoothStep(a.y, b.y, ramp);
+                if (straightGrades != null && straightGrades[edge]) position.y = Mathf.Lerp(a.y, b.y, ramp);
+                else position.y = Mathf.SmoothStep(a.y, b.y, ramp);
                 var before = edge == 0 ? startFacing : Heading(points[edge - 1], a);
                 piece.transform.SetLocalPositionAndRotation(position,
                     Quaternion.Slerp(before, Heading(a, b), Mathf.SmoothStep(0, 1, Mathf.Min(1, t * 2))));
