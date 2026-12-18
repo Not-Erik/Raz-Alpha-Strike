@@ -15,7 +15,7 @@ namespace AlphaStrike.Battlefield
                 "\"card\":{\"TP\":\"BM\",\"PV\":33,\"SZ\":2,\"TMM\":2,\"OV\":1,\"Arm\":5,\"Str\":3," +
                 "\"dmg\":{\"dmgS\":\"3\",\"dmgM\":\"0*\",\"dmgL\":\"0\"}}," +
                 "\"movement\":[{\"mode\":\"\",\"inches\":14,\"primary\":true},{\"mode\":\"j\",\"inches\":6}]," +
-                "\"simulationAbilities\":[\"JMPW1\",\"ART-AIS2\",\"FAKE\"],\"unsupportedAbilities\":[\"FAKE\"]}";
+                "\"simulationAbilities\":[\"JMPW1\",\"ART-AIS2\"]}";
             string source = "[" + rows + "," + rows.Replace("unit-a", "unit-b") + "]";
             var database = Read(source);
             Assert.That(database.TryCreateDefinition("unit-a", 5, out var unit, out var reason), Is.True, reason);
@@ -29,8 +29,8 @@ namespace AlphaStrike.Battlefield
             Assert.That(unit.JumpMove, Is.EqualTo(6));
             Assert.That(unit.Artillery[0].Code, Is.EqualTo("ART-AIS"));
             Assert.That(unit.Artillery[0].Shots, Is.EqualTo(2));
-            Assert.That(unit.Profile.HasAbility("FAKE"), Is.True);
-            Assert.That(database.UnsupportedAbilitiesFor("unit-a"), Is.EqualTo(new[] { "FAKE" }));
+            Assert.That(unit.Profile.HasAbility("JMPW1"), Is.True);
+            Assert.That(database.UnsupportedAbilitiesFor("unit-a"), Is.Empty);
             Assert.That(database.ModelReferenceIdFor("unit-b"), Is.EqualTo(database.ModelReferenceIdFor("unit-a")));
             Assert.That(database.ModelAssetKeyFor("unit-a"), Is.EqualTo("test-model"));
             var roster = new UnitRoster(BattlefieldMap.CreateFixture(MapSize.Small));
@@ -127,6 +127,49 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
+        public void HistoricalQueriesKeepEraEvidenceSeparateFromCutoffAndUnsupportedProfiles()
+        {
+            var row = "{\"id\":\"synthetic\",\"chassisId\":\"chassis\",\"unitClass\":\"BattleMech\"," +
+                "\"introductionYear\":3030,\"metadata\":{\"chassis\":\"Synthetic\",\"model\":\"SYN-01\"}," +
+                "\"card\":{\"TP\":\"BM\",\"PV\":25,\"SZ\":2,\"Arm\":4,\"Str\":2," +
+                "\"dmg\":{\"dmgS\":\"2\",\"dmgM\":\"0*\",\"dmgL\":\"0\"}}," +
+                "\"movement\":[{\"mode\":\"\",\"inches\":8,\"primary\":true}],\"simulationAbilities\":[]}";
+            var later = row.Replace("synthetic", "later").Replace("3030", "3062");
+            var unsupported = row.Replace("synthetic", "blocked").Replace("\"simulationAbilities\":[]",
+                "\"simulationAbilities\":[\"UNKNOWN\"],\"unsupportedAbilities\":[\"UNKNOWN\"]");
+            const string history = ",\"nativeAvailability\":{\"factions\":[{\"id\":5,\"name\":\"Test Faction\"}]}," +
+                "\"historyFactions\":[{\"id\":\"TF\",\"name\":\"Test Faction\",\"mulIds\":[5],\"periods\":[{\"start\":3035,\"end\":3067}]}," +
+                "{\"id\":\"ALIAS\",\"name\":\"Different Group\",\"mulIds\":[5],\"periods\":[{\"start\":3010}]}]," +
+                "\"availability\":[{\"variantId\":\"synthetic\",\"nativeKnown\":true,\"eraRows\":[" +
+                "{\"era\":\"SW-LL\",\"factionIds\":[5]},{\"era\":\"SW-LR\",\"factionIds\":[5]},{\"era\":\"CW\",\"factionIds\":[5]}]}]";
+            var database = Read("[" + row + "," + later + "," + unsupported + "]", extra: history);
+
+            Assert.That(database.EraForYear(3061), Is.EqualTo("CLAN"));
+            Assert.That(database.EraForYear(3062), Is.EqualTo("CW"));
+            Assert.That(database.RecordedEras("synthetic", "mul:5"), Is.EqualTo(new[] { "SW-LR", "CW" }));
+            Assert.That(database.GetHistoricalAvailability("synthetic", era: "SW-LL"), Is.EqualTo(HistoricalAvailability.ConflictingEvidence));
+            Assert.That(database.GetHistoricalAvailability("synthetic", 3029), Is.EqualTo(HistoricalAvailability.BeforeIntroduction));
+            Assert.That(database.GetHistoricalAvailability("synthetic", 3055), Is.EqualTo(HistoricalAvailability.UnlistedInEra));
+            Assert.That(database.GetHistoricalAvailability("synthetic", 3063, factionId: "TF"), Is.EqualTo(HistoricalAvailability.ListedInEra));
+            Assert.That(database.GetHistoricalAvailability("synthetic", 3063, factionId: "ALIAS"), Is.EqualTo(HistoricalAvailability.Unknown));
+            Assert.That(database.GetHistoricalAvailability("synthetic", 3033, factionId: "TF"), Is.EqualTo(HistoricalAvailability.FactionInactive));
+            Assert.That(database.GetHistoricalAvailability("later", 3063), Is.EqualTo(HistoricalAvailability.Unknown));
+            Assert.That(database.TryCreateHistoricalDefinition("synthetic", 4, 3063, "mul:5", out _, out var reason), Is.True, reason);
+            Assert.That(database.TryCreateHistoricalDefinition("synthetic", 4, 3055, "mul:5", out _, out _), Is.False);
+            Assert.That(database.TryCreateDefinition("later", 4, out _, out _, applyCutoff: false), Is.True);
+            Assert.That(database.TryCreateDefinition("blocked", 4, out _, out _, applyCutoff: false), Is.False);
+            Assert.That(database.UnsupportedAbilitiesFor("blocked"), Is.EqualTo(new[] { "UNKNOWN" }));
+
+            var filter = new UnitCatalogQuery { Chassis = "synt", Variant = "syn-01", UnitClass = "BattleMech",
+                IntroducedBy = 3050, Year = 3063, Era = "CW", FactionId = "mul:5", MinimumPv = 24, MaximumPv = 25, PlayableOnly = true };
+            var matches = new System.Collections.Generic.List<CatalogUnit>(database.Query(filter));
+            Assert.That(matches.Count, Is.EqualTo(1));
+            Assert.That(matches[0].Id, Is.EqualTo("synthetic"));
+            filter.MinimumPv = 26;
+            Assert.That(database.Query(filter), Is.Empty);
+        }
+
+        [Test]
         public void InvalidSchemaAndDuplicateIdsAreRejected()
         {
             const string row = "{\"id\":\"duplicate\",\"chassisId\":\"chassis\",\"unitClass\":\"BattleMech\"," +
@@ -136,7 +179,7 @@ namespace AlphaStrike.Battlefield
         }
 
         private static LocalUnitDatabase Read(string rows, string classification = "BattleMech", int schema = LocalUnitDatabase.SchemaVersion,
-            UnitUnlockPolicy policy = null)
+            UnitUnlockPolicy policy = null, string extra = "")
         {
             string file = Path.Combine(Path.GetTempPath(), "AlphaStrike-CatalogTest-" + Guid.NewGuid() + ".json");
             try
@@ -144,7 +187,7 @@ namespace AlphaStrike.Battlefield
                 File.WriteAllText(file, "{\"schemaVersion\":" + schema + "," +
                     "\"modelReferences\":[{\"id\":\"model\",\"assetKey\":\"test-model\"}]," +
                     "\"chassis\":[{\"id\":\"chassis\",\"name\":\"Synthetic\",\"unitClass\":\"" + classification +
-                    "\",\"modelReferenceId\":\"model\"}],\"variants\":" + rows + "}");
+                    "\",\"modelReferenceId\":\"model\"}],\"variants\":" + rows + extra + "}");
                 return LocalUnitDatabase.Load(file, policy);
             }
             finally { File.Delete(file); }

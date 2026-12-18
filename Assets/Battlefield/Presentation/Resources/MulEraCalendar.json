@@ -1,0 +1,17 @@
+{
+  "source": "https://masterunitlist.azurewebsites.net/Era/FactionEraDetails?EraId=13&FactionId=33",
+  "eras": [
+    {"id":"AOW","start":2005,"end":2570},
+    {"id":"SL","start":2571,"end":2780},
+    {"id":"SW-E","start":2781,"end":2900},
+    {"id":"SW-LL","start":2901,"end":3019},
+    {"id":"SW-LR","start":3020,"end":3049},
+    {"id":"CLAN","start":3050,"end":3061},
+    {"id":"CW","start":3062,"end":3067},
+    {"id":"JIHAD","start":3068,"end":3080},
+    {"id":"REP","start":3081,"end":3100},
+    {"id":"REPL","start":3101,"end":3130},
+    {"id":"DA","start":3131,"end":3150},
+    {"id":"IC","start":3151,"end":9999}
+  ]
+}

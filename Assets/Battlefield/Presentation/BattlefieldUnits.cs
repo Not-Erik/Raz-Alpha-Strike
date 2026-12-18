@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted }
 
     internal sealed class BattlefieldUnits
     {
@@ -55,7 +55,8 @@ namespace AlphaStrike.Battlefield
 
         internal void Reset(Transform parent, BattlefieldMap map, float elevationStep, int benchmarkCount, int pickingLayer, int elevationTestStart,
             AttackMethod method = AttackMethod.Standard, BattlefieldFixture fixture = BattlefieldFixture.Regular,
-            bool alternateAmmunition = true, bool pilotAbilities = true, bool battlefieldSupport = true, int bspBudget = 0, OptionalBattleRules optionalRules = OptionalBattleRules.All)
+            bool alternateAmmunition = true, bool pilotAbilities = true, bool battlefieldSupport = true, int bspBudget = 0, OptionalBattleRules optionalRules = OptionalBattleRules.All,
+            IReadOnlyList<UnitDefinition> catalogLineup = null)
         {
             if (root != null)
             {
@@ -73,6 +74,14 @@ namespace AlphaStrike.Battlefield
             visuals.Clear();
             selected = null;
             Turn.SetHomeEdges(HomeEdge.LowRow, HomeEdge.HighRow);
+
+            if (catalogLineup != null)
+            {
+                for (int slot = 0; slot < catalogLineup.Count; slot++)
+                    Place(5 + slot / 2, slot % 2 == 0 ? 7 : 10, 100 + slot, map, elevationStep,
+                        slot % 2 == 0 ? HexDirection.North : HexDirection.South, catalogLineup[slot]);
+                return;
+            }
 
             if (fixture == BattlefieldFixture.Compliance)
             {

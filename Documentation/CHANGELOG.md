@@ -283,3 +283,7 @@ Added the private offline MekBay schema v1 import through 3061, including source
 ### Phase 3A full-catalog revision
 
 Schema v2 retains all 10,213 MekBay records with complete source statistics and era data. The 3061 cutoff and enabled classes are configurable battle policy, evaluated alongside simulation support. The default unlocks 2,556 imported units, with 7,657 retained as locked entries. The separate generic rifle profile and existing scenarios remain available.
+
+## 2026-12-18 - Phase 3B historical availability
+
+Added schema v3 validation of the complete MekBay snapshot, queryable MUL era/faction evidence, independent unrestricted selection and strict simulation guards for unverified abilities. The audit preserves date conflicts, incomplete faction histories and gaps between era listings without inferring extinction. Two optional standalone scenarios exercise actual local catalog cards. Existing fixtures remain available.

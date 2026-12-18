@@ -6,9 +6,9 @@ using UnityEngine;
 namespace AlphaStrike.Battlefield
 {
     /// <summary>Searchable snapshot of the private local catalog. Unit creation is opt-in by stable ID.</summary>
-    public sealed class LocalUnitDatabase
+    public sealed partial class LocalUnitDatabase
     {
-        public const int SchemaVersion = 2;
+        public const int SchemaVersion = 3;
         public const string GenericInfantryId = "alphastrike:generic-rifle-infantry";
 
         [Serializable] private sealed class Snapshot
@@ -17,6 +17,9 @@ namespace AlphaStrike.Battlefield
             public Chassis[] chassis;
             public Variant[] variants;
             public ModelReference[] modelReferences;
+            public CatalogAvailability[] availability;
+            public NativeFactions nativeAvailability;
+            public FactionHistory[] historyFactions;
         }
 
         [Serializable] private sealed class Chassis
@@ -74,9 +77,10 @@ namespace AlphaStrike.Battlefield
         {
             if (snapshot == null || snapshot.schemaVersion != SchemaVersion ||
                 snapshot.variants == null || snapshot.chassis == null || snapshot.modelReferences == null)
-                throw new InvalidDataException("Expected a Phase 3A MekBay schema v2 catalog.");
+                throw new InvalidDataException("Expected a Phase 3B MekBay schema v3 catalog. Reimport the original MekBay ZIP.");
 
             Policy = policy;
+            calendar = LoadCalendar();
             foreach (var model in snapshot.modelReferences)
             {
                 if (string.IsNullOrWhiteSpace(model?.id) || !models.TryAdd(model.id, model))
@@ -98,6 +102,7 @@ namespace AlphaStrike.Battlefield
                     !variants.TryAdd(variant.id, variant))
                     throw new InvalidDataException("Invalid or duplicate unit variant.");
             }
+            IndexHistory(snapshot);
         }
 
         public static LocalUnitDatabase Load(string path, UnitUnlockPolicy policy = null) =>
@@ -108,7 +113,7 @@ namespace AlphaStrike.Battlefield
         public IReadOnlyList<string> UnsupportedAbilitiesFor(string id) =>
             Array.AsReadOnly(variants[id].unsupportedAbilities ?? Array.Empty<string>());
 
-        public UnitCatalogEligibility GetEligibility(string id)
+        public UnitCatalogEligibility GetEligibility(string id, bool applyCutoff = true)
         {
             if (id == GenericInfantryId)
                 return new(null, null, Policy.AllowsGenericInfantry ? null : "Generic infantry disabled by policy.");
@@ -116,8 +121,8 @@ namespace AlphaStrike.Battlefield
                 return new("Unit ID is not in this catalog.", null, null);
 
             string support = string.IsNullOrEmpty(variant.implementationBlock) ? null : variant.implementationBlock;
-            if (!TryGetSupportedKind(variant, out _)) support ??= "Unsupported unit type";
-            string era = variant.introductionYear <= 0 ? "Missing or invalid introduction year" :
+            support ??= ValidateSimulationProfile(variant);
+            string era = !applyCutoff ? null : variant.introductionYear <= 0 ? "Missing or invalid introduction year" :
                 variant.introductionYear > Policy.LatestIntroductionYear ? "Past configured introduction year" : null;
             string scope = Policy.AllowsClass(variant.unitClass) ? null : "Unit class disabled by policy";
             return new(support, era, scope);
@@ -138,11 +143,31 @@ namespace AlphaStrike.Battlefield
             return kind != UnitKind.ConventionalInfantry;
         }
 
-        public bool TryCreateDefinition(string id, int skill, out UnitDefinition definition, out string reason, string network = null)
+        private static string ValidateSimulationProfile(Variant variant)
+        {
+            if (!TryGetSupportedKind(variant, out var kind)) return "Unsupported unit type";
+            if (variant.unsupportedAbilities is { Length: > 0 }) return "Unverified or partially supported SUA";
+            var card = variant.card;
+            if (card.dmg == null || card.PV <= 0 || card.SZ <= 0 || card.Str <= 0 ||
+                card.Arm < 0 || card.OV < 0 || card.TMM < 0 || string.IsNullOrWhiteSpace(variant.metadata.chassis) ||
+                !ValidDamage(card.dmg.dmgS) || !ValidDamage(card.dmg.dmgM) || !ValidDamage(card.dmg.dmgL) ||
+                variant.simulationAbilities == null || Array.Exists(variant.simulationAbilities, string.IsNullOrWhiteSpace) ||
+                !TryMovement(variant, kind, out _, out _, out _, out int swim))
+                return "Catalog data cannot be represented by the current ground simulation.";
+            return swim > 0 && Array.IndexOf(variant.simulationAbilities, "UMU") < 0
+                ? "The card lacks UMU for its submerged movement." : null;
+        }
+
+        private static bool ValidDamage(string value) =>
+            value == "0*" || int.TryParse(value, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out _);
+
+        public bool TryCreateDefinition(string id, int skill, out UnitDefinition definition, out string reason,
+            string network = null, bool applyCutoff = true)
         {
             definition = null;
             if (skill < 0 || skill > 7) throw new ArgumentOutOfRangeException(nameof(skill));
-            reason = GetEligibility(id).Block;
+            reason = GetEligibility(id, applyCutoff).Block;
             if (reason != null) return false;
             if (id == GenericInfantryId)
             {
@@ -158,23 +183,10 @@ namespace AlphaStrike.Battlefield
 
             var variant = variants[id];
             var card = variant.card;
-            if (card?.dmg == null || card.PV <= 0 || card.SZ <= 0 || card.Str <= 0 ||
-                card.Arm < 0 || card.OV < 0 || card.TMM < 0 || string.IsNullOrWhiteSpace(variant.metadata.chassis) ||
-                !TryGetSupportedKind(variant, out UnitKind kind) ||
-                !TryMovement(variant, kind, out GroundMotive motive, out int ground, out int jump, out int swim) ||
-                variant.simulationAbilities == null)
-            {
-                reason = "Catalog data cannot be represented by the current ground simulation.";
-                return false;
-            }
-
+            TryGetSupportedKind(variant, out var kind);
+            TryMovement(variant, kind, out var motive, out var ground, out var jump, out var swim);
             var abilities = Array.ConvertAll(variant.simulationAbilities, code =>
-                new AbilityTag(code, code is { Length: > 0 } ? $"MekBay card. See the SUA reference for {code}." : "Invalid SUA."));
-            if (swim > 0 && !Array.Exists(abilities, tag => tag.Code == "UMU"))
-            {
-                reason = "The card lacks UMU for its submerged movement.";
-                return false;
-            }
+                new AbilityTag(code, $"MekBay card. See the SUA reference for {code}."));
             var profileKind = kind == UnitKind.Vtol && card.TP == "SV" ? UnitKind.SupportVehicle : kind;
             var unit = new UnitProfile(variant.metadata.model, profileKind, false, card.PV, skill, card.SZ, card.TMM,
                 card.dmg.dmgS, card.dmg.dmgM, card.dmg.dmgL, card.OV, card.Arm, card.Str, abilities, motive: motive);

@@ -68,3 +68,7 @@ Phase 2H.3 adds terrain hazards, tactical withdrawal and morale, and independent
 ## Phase 3A unit import
 
 The [complete local catalog and offline importer](Unit_Database.md) keep all source variants. Configurable battle unlocks use the current simulation support and introduction year. Historical eligibility validation, force-building integration and browser UI follow this milestone.
+
+## Phase 3B database and historical validation
+
+The [catalog query and validation workflow](Unit_Database.md) uses native MUL era listings with independent implementation and cutoff policy. It includes database-driven historical and unrestricted battle fixtures. Exact extinction and reintroduction dates are unavailable in the source. The browser follows in Phase 3C.

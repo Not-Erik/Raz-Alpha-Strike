@@ -147,3 +147,7 @@ Open Menu → Scenarios → Ammunition test scenario. Select Swarm Test or Swarm
 ## Phase 3A import verification
 
 Run the offline workflow in [Unit_Database.md](Unit_Database.md) twice against the same archive. The second run verifies identical catalog and audit bytes. Inspect the audit's total, unlocked and locked counts, missing fields and lock reasons. Repeat with a policy using a later cutoff and confirm that the catalog hash stays the same and implementations stay locked where unsupported. The Play Mode fixture uses synthetic cards to test policy changes, unsupported types, unknown years, shared models, distinct UUIDs, roster placement, movement and invalid data. Run both AlphaStrike.Battlefield suites and smoke-test the existing Battlefield scene in the standalone build.
+
+## Phase 3B catalog scenarios
+
+Reimport schema v3 and review the historical evidence and simulation lock counts in the policy audit. Run the full Edit and Play Mode suites through Pipeline. Launch the Phase 3B player with the private catalog path and enter both catalog scenarios from Menu > Scenarios. Check the unit cards, movement and attack previews on the six imported pieces. The unrestricted lineup includes a later design. Launch without a catalog to exercise the original authored scenarios. See [Unit_Database.md](Unit_Database.md).

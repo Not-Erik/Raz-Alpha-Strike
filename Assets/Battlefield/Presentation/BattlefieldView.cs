@@ -148,6 +148,7 @@ namespace AlphaStrike.Battlefield
             sightLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             ClearShot();
             ShowMap(MapSize.Small);
+            ConfigureCatalogFixtures();
             if (!Application.isEditor && Array.IndexOf(Environment.GetCommandLineArgs(), AtlasBenchmark.Flag) >= 0)
                 StartCoroutine(gameObject.AddComponent<AtlasBenchmark>().Measure(this));
         }
@@ -197,7 +198,8 @@ namespace AlphaStrike.Battlefield
             {
                 BattlefieldFixture.Regular => BattlefieldMap.CreateFixture(size, normal),
                 BattlefieldFixture.Compliance => CreateComplianceMap(size, normal),
-                BattlefieldFixture.Reactions => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
+                BattlefieldFixture.Reactions or BattlefieldFixture.CatalogHistorical or BattlefieldFixture.CatalogUnrestricted =>
+                    BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.RulesFollowup => BattlefieldMap.Create(size, hex =>
                 {
                     var (col, row) = hex.ToOffset();
@@ -222,7 +224,9 @@ namespace AlphaStrike.Battlefield
                 _ => BattlefieldMap.CreateGroundFixture(normal)
             };
             units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart,
-                scenario == BattlefieldFixture.SplitFire ? AttackMethod.MultipleAttackRolls : nextAttackMethod, scenario, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, bspBudgets[bspTier], nextOptionalRules);
+                scenario == BattlefieldFixture.SplitFire ? AttackMethod.MultipleAttackRolls : nextAttackMethod, scenario, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, bspBudgets[bspTier], nextOptionalRules,
+                scenario == BattlefieldFixture.CatalogHistorical ? historicalLineup :
+                scenario == BattlefieldFixture.CatalogUnrestricted ? unrestrictedLineup : null);
             selected = null;
             selectedRenderer = null;
             hud.Inspect(null, null);

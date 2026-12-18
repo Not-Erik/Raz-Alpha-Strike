@@ -71,6 +71,7 @@ namespace AlphaStrike.Battlefield
         private Drawer open;
         private string explanation, lastHover, lastSelection;
         private Action showGroundFixture, showAirSupportFixture, showOptionalFixture, showRulesFollowup, showComplianceFixture;
+        private Action showHistoricalCatalog, showUnrestrictedCatalog;
         private Func<OptionalBattleRules> nextOptionalRules;
         private Action<OptionalBattleRules> toggleOptionalRule;
         private static readonly (OptionalBattleRules Flag, string Name)[] optionalRules =
@@ -94,6 +95,8 @@ namespace AlphaStrike.Battlefield
         };
 
         internal void ConfigureComplianceFixture(Action scenario) => showComplianceFixture = scenario;
+        internal void ConfigureCatalogFixtures(Action historical, Action unrestricted) =>
+            (showHistoricalCatalog, showUnrestrictedCatalog) = (historical, unrestricted);
         internal void ConfigureOptionalRules(Func<OptionalBattleRules> current, Action<OptionalBattleRules> toggle, Action scenario, Action followup) =>
             (nextOptionalRules, toggleOptionalRule, showOptionalFixture, showRulesFollowup) = (current, toggle, scenario, followup);
         private float userScale, touch, width, height, drawerWidth, drawerCursor;
@@ -1103,6 +1106,8 @@ namespace AlphaStrike.Battlefield
                     AddScenario("Combat reactions", showReactionFixture);
                     AddScenario("Pavement, heat, stealth and UMU", showRulesFollowup);
                     AddScenario("Terrain, retreat and command", showComplianceFixture);
+                    AddScenario("Catalog · 3061 faction lists", showHistoricalCatalog);
+                    AddScenario("Catalog · Unrestricted", showUnrestrictedCatalog);
                     if (showStreets != null) AddScenario("Street tiles scenario", showStreets);
                     if (showRiver != null)
                     {

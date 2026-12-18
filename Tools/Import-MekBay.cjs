@@ -7,7 +7,9 @@ const path = require('node:path');
 
 const [input, output, archiveSha256, policyPath] = process.argv.slice(2);
 assert.match(archiveSha256, /^[0-9a-f]{64}$/);
-const schemaVersion = 2;
+const schemaVersion = 3;
+const calendar = JSON.parse(fs.readFileSync(path.join(__dirname, '../Assets/Battlefield/Presentation/Resources/MulEraCalendar.json'), 'utf8'));
+const eraIndex = new Map(calendar.eras.map((era, index) => [era.id, { ...era, index }]));
 const policy = JSON.parse(fs.readFileSync(policyPath, 'utf8').replace(/^\uFEFF/, ''));
 assert(Number.isSafeInteger(policy.latestIntroductionYear) && policy.latestIntroductionYear > 0 &&
     policy.latestIntroductionYear <= 2147483647, 'Policy requires a positive latestIntroductionYear');
@@ -94,10 +96,11 @@ function parseCard(unit) {
 const mapped = new Set(('AC AECM AFC AM AMP AMS ARS ARM BAR BFC BH CAR CASE CASEII CR CT DUN ECM EE ENE ENG FC FLK FR HT I-TSM IF ' +
     'BHJ CNARC INARC IRA IT JMPS JMPW LECM LG LPRB LRM LTAG MEC MEL MT OMNI ORO OVL PAR PNT PRB RAMS RCN REAR REL RFA SAW SEAL SHLD SLG SNARC SRCH SRM STL SUBS SUBW TAG TOR TRN TSM UMU VLG WAT XMEC').split(' '));
 
-function unverifiedAbilities(specials) {
+function unverifiedAbilities(specials, classification) {
     const unverified = new Set();
     for (const code of specials) {
-        if (artillery.test(code) || code === 'TUR(AMS)') continue;
+        if (artillery.test(code) || /^TUR\((?:(?:\d+\*?|-)(?:\/(?:\d+\*?|-)){2}|AMS)\)$/.test(code) ||
+            code === 'ATMO' && classification === 'Vtol') continue;
         if (['C3M', 'C3M1', 'C3S', 'C3I', 'C3BSM', 'C3BSM1', 'C3BSS'].includes(code)) continue;
         if (/^C3/.test(code)) { unverified.add(code); continue; }
         const family = code.match(/^[A-Z]+(?:-[A-Z]+)*/)?.[0] ?? code;
@@ -162,11 +165,36 @@ const audit = {
     input: units.length, policy, sourceTypeTotals, byUnitClass: {}, lockReasons: {}, implementationBlocks: {},
     eraBlocks: {}, classPolicyBlocks: {}, missingFields: Object.create(null), unsupportedAbilities: Object.create(null),
     invalidCards: [], nonpositivePv: 0, nativeMatches: 0, weightedMatches: 0, ambiguousWeightedMatches: 0,
+    history: {nativeEraRecords: 0, weightedEraRecords: 0, preIntroductionNative: [], preIntroductionWeighted: [], listingGaps: [],
+        unknownEraKeys: {}, missingFactionStarts: [], missingFactionPeriods: 0,
+        nativeListingsOutsideFactionLifespan: [], unknownWeightedFactionIds: {},
+        noExtinctionOrReintroductionDates: units.length},
     sourceLoadIssues: 0, duplicateVariantIds: 0, duplicateCatalogueNameGroups: 0,
     duplicateWeightedNameGroups: [...weightsByName.values()].filter(matches => matches.length > 1).length,
     weightedNamesWithoutCatalogueMatch: [...weightsByName.keys()].filter(name => !nameCounts[name]).length
 };
 const expectedMetadataFields = new Set(originalRows.flatMap(row => Object.keys(row).filter(key => key !== 'as' && key !== 'uuid')));
+const factionHistory = read('factions-lite');
+const historyFactions = Object.entries(factionHistory).map(([id, row]) => {
+    assert.equal(id, row.id, 'Faction history key and ID disagree');
+    assert(typeof row.name === 'string' && Array.isArray(row.mulId) && row.mulId.every(integer));
+    assert(Array.isArray(row.yearsActive), id + ' yearsActive');
+    if (!row.yearsActive.length) audit.history.missingFactionPeriods++;
+    for (const period of row.yearsActive) {
+        if (period.start == null) audit.history.missingFactionStarts.push(id);
+        if (period.start != null) assert(integer(period.start), id + ' faction start');
+        if (period.end != null) assert(integer(period.end), id + ' faction end');
+        assert(period.start == null || period.end == null || period.start <= period.end, id + ' reversed faction period');
+    }
+    return { id, name: row.name, mulIds: row.mulId, periods: row.yearsActive };
+});
+const canonicalFactions = new Map();
+for (const faction of native.factions) {
+    const matches = historyFactions.filter(row => row.mulIds.includes(faction.id) &&
+        row.name.toLowerCase() === faction.name.toLowerCase());
+    if (matches.length === 1) canonicalFactions.set(faction.id, matches[0]);
+}
+audit.history.canonicalFactionMatches = canonicalFactions.size;
 const mulIds = Object.create(null);
 const designations = Object.create(null);
 
@@ -192,11 +220,12 @@ for (const unit of units) {
     const modelReferenceId = chassisId + ':model';
     chassis.set(chassisId, { id: chassisId, name: chassisLabel, unitClass: className, modelReferenceId });
     modelReferences.set(modelReferenceId, { id: modelReferenceId, assetKey: null });
-    const supportBlock = implementationBlock(unit, className, problems);
+    const unverified = unverifiedAbilities(card?.specials?.filter?.(code => typeof code === 'string') ?? [], className);
+    const supportBlock = implementationBlock(unit, className, problems) ??
+        (unverified.length ? 'Unverified or partially supported SUA' : null);
     const eraBlock = !integer(unit.year) || unit.year === 0 ? 'Missing or invalid introduction year' :
         unit.year > policy.latestIntroductionYear ? 'Past configured introduction year' : null;
     const classPolicyBlock = !policy.allowedUnitClasses.includes(className) ? 'Unit class disabled by policy' : null;
-    const unverified = unverifiedAbilities(card?.specials?.filter?.(code => typeof code === 'string') ?? []);
     const movement = problems.includes('as') || problems.includes('MV') ? [] : Object.entries(card.MVm)
         .map(([mode, inches]) => ({ mode, inches, primary: mode === card.MVp }));
     const simulationAbilities = problems.includes('as') || problems.includes('specials') ? [] : card.specials.map(artilleryCode);
@@ -206,7 +235,38 @@ for (const unit of units) {
     assert.deepEqual({ uuid: id, ...metadata, as: card }, original, id + ' summary round trip');
     const weighted = weightsByName.get(unit.name);
     const ambiguous = weighted && (weighted.length > 1 || nameCounts[unit.name] > 1);
-    availability.push({ variantId: id, nativeFactionIdsByEra: eras, weightedByEra: weighted && !ambiguous ? weighted[0] : null,
+    const eraRows = Object.entries(eras ?? {}).map(([era, factionIds]) => ({ era, factionIds }));
+    audit.history.nativeEraRecords += eraRows.length;
+    const listed = [];
+    for (const row of eraRows) {
+        const era = eraIndex.get(row.era);
+        if (!era) { count(audit.history.unknownEraKeys, row.era); continue; }
+        assert.equal(row.factionIds.length, new Set(row.factionIds).size, id + ' duplicate era faction');
+        if (unit.year > era.end) audit.history.preIntroductionNative.push({ id, era: row.era });
+        else if (row.factionIds.length) listed.push(era.index);
+        for (const factionId of row.factionIds) {
+            const periods = canonicalFactions.get(factionId)?.periods;
+            if (periods?.length && periods.every(p => (p.end != null && p.end < era.start) ||
+                (p.start != null && p.start > era.end)))
+                audit.history.nativeListingsOutsideFactionLifespan.push({ id, era: row.era, factionId });
+        }
+    }
+    listed.sort((a, b) => a - b);
+    if (listed.some((index, position) => position > 0 && listed[position - 1] + 1 < index)) audit.history.listingGaps.push(id);
+
+    const weights = weighted && !ambiguous ? weighted[0] : null;
+    for (const [key, rows] of Object.entries(weights ?? {})) {
+        audit.history.weightedEraRecords++;
+        const era = eraIndex.get(key);
+        if (!era) count(audit.history.unknownEraKeys, key);
+        else if (unit.year > era.end) audit.history.preIntroductionWeighted.push({ id, era: key });
+        for (const [faction, entry] of Object.entries(rows)) {
+            assert(/^\d+$/.test(faction) && Array.isArray(entry) && entry.length === 2 && entry.every(integer),
+                id + ' malformed weighted entry');
+            if (!factionIndex.has(Number(faction))) count(audit.history.unknownWeightedFactionIds, faction);
+        }
+    }
+    availability.push({ variantId: id, nativeFactionIdsByEra: eras, weightedByEra: weights, nativeKnown: eras !== null, eraRows,
         weightedMatch: !weighted ? 'missing' : ambiguous ? 'ambiguous' : 'exact' });
 
     const totals = audit.byUnitClass[className] ??= { total: 0, unlocked: 0, locked: 0 };
@@ -244,8 +304,8 @@ availability.sort((a, b) => a.variantId < b.variantId ? -1 : 1);
 
 const database = { schemaVersion, source,
     chassis: sortedRows(chassis.values()), variants, availability, modelReferences: sortedRows(modelReferences.values()),
-    nativeAvailability: native, weightedAvailability: weightedRows,
-    factionHistory: read('factions-lite'), sourcebooks: read('sourcebooks') };
+    nativeAvailability: native, weightedAvailability: weightedRows, historyFactions, calendar,
+    factionHistory, sourcebooks: read('sourcebooks') };
 audit.chassis = chassis.size;
 audit.variants = variants.length;
 audit.unlocked = Object.values(audit.byUnitClass).reduce((total, row) => total + row.unlocked, 0);
