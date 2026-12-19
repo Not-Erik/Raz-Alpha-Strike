@@ -1,0 +1,277 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+
+namespace AlphaStrike.Battlefield
+{
+    public sealed class MechCelPreview : MonoBehaviour
+    {
+        public const string ResourceRoot = "MechPaintingPilot";
+        public const string ShaderResource = "BattleMechCel";
+        public static IReadOnlyList<(string Chassis, string Model)> Pilot { get; } = Array.AsReadOnly(new[]
+        {
+            ("Locust", "lct-1E"), ("Hunchback", "hbk-4g-10"), ("Timber Wolf", "twf-prime-5"),
+            ("Atlas", "as7-d4"), ("King Crab", "kgc-010-4")
+        });
+
+        [SerializeField] private Camera previewCamera;
+        private const float PanelWidth = 278;
+        private readonly List<(LODGroup Group, Material Material, Vector3 Center)> models = new();
+        private readonly List<MeshRenderer> silhouettes = new();
+        private readonly List<(Slider Slider, float Default)> sliders = new();
+        private Material outlineMaterial;
+        private Canvas canvas;
+        private Image swatch;
+        private HudText outlineCaption;
+        private HudText lodCaption;
+        private float yaw;
+        private float pitch;
+        private float zoom;
+        private float red;
+        private float green;
+        private float blue;
+        private float ao;
+        private float low;
+        private float high;
+        private float width;
+        private bool outline;
+        private bool orbiting;
+        private int focus;
+        private int lod;
+
+        public int ModelCount => models.Count;
+        public int SelectedLod => lod;
+        public Camera PreviewCamera => previewCamera;
+
+        public void Initialize(Camera camera) => previewCamera = camera;
+
+        private void Start()
+        {
+            var shader = Resources.Load<Shader>(ShaderResource);
+            // The transparent queue lets the expanded silhouette use the completed opaque depth
+            // buffer without being forced through URP's depth-primed opaque pass.
+            outlineMaterial = new Material(shader)
+            {
+                name = "Shared cel outline",
+                renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent
+            };
+            outlineMaterial.SetShaderPassEnabled("UniversalForwardOnly", false);
+            outlineMaterial.SetShaderPassEnabled("ShadowCaster", false);
+            outlineMaterial.SetShaderPassEnabled("DepthOnly", false);
+            outlineMaterial.SetShaderPassEnabled("DepthNormalsOnly", false);
+            for (int index = 0; index < Pilot.Count; index++)
+            {
+                var (chassis, model) = Pilot[index];
+                string path = $"{ResourceRoot}/{chassis}";
+                var prefab = Resources.Load<GameObject>($"{path}/{model}");
+                if (prefab == null || !prefab.TryGetComponent<LODGroup>(out _)) continue;
+
+                var instance = Instantiate(prefab, transform);
+                instance.name = chassis;
+                instance.transform.localPosition = new Vector3((index - 2) * .056f, 0, 0);
+                var group = instance.GetComponent<LODGroup>();
+                var material = new Material(shader) { name = $"{chassis} cel preview" };
+                material.SetTexture("_AOMap", Resources.Load<Texture2D>($"{path}/AO"));
+                material.SetTexture("_PaintMap", Resources.Load<Texture2D>($"{path}/Paint"));
+                material.SetFloat("_PaintStrength", 1);
+                material.SetTexture("_RegionIdMap", Resources.Load<Texture2D>($"{path}/Region_ID"));
+                material.SetShaderPassEnabled("SRPDefaultUnlit", false);
+                var levels = group.GetLODs();
+                for (int i = 0; i < levels.Length; i++)
+                {
+                    var source = levels[i].renderers[0];
+                    source.sharedMaterial = material;
+                    var child = new GameObject("Outline", typeof(MeshFilter), typeof(MeshRenderer));
+                    child.transform.SetParent(source.transform, false);
+                    child.GetComponent<MeshFilter>().sharedMesh = source.GetComponent<MeshFilter>().sharedMesh;
+                    var silhouette = child.GetComponent<MeshRenderer>();
+                    silhouette.sharedMaterial = outlineMaterial;
+                    silhouette.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    silhouette.receiveShadows = false;
+                    silhouettes.Add(silhouette);
+                    levels[i].renderers = new[] { source, silhouette };
+                }
+                group.SetLODs(levels);
+
+                models.Add((group, material, instance.transform.TransformPoint(group.localReferencePoint)));
+            }
+
+            BuildControls();
+            ResetPreview();
+        }
+
+        public void SelectLod(int level)
+        {
+            lod = Mathf.Clamp(level, -1, 2);
+            foreach (var model in models) model.Group.ForceLOD(lod);
+            if (lodCaption != null) lodCaption.text = lod < 0 ? "Automatic LOD" : $"LOD {lod}";
+        }
+
+        public void SetOutline(bool enabled)
+        {
+            outline = enabled;
+            if (outlineCaption != null) outlineCaption.text = enabled ? "Outline on" : "Outline off";
+            ApplySurface();
+        }
+
+        public void ResetPreview()
+        {
+            (yaw, pitch, zoom) = (-17, 19, 1);
+            (red, green, blue) = (.49f, .56f, .57f);
+            (ao, low, high, width) = (.55f, .26f, .68f, 1);
+            foreach (var (slider, value) in sliders) slider.SetValueWithoutNotify(value);
+            SelectFocus(-1);
+            SelectLod(-1);
+            SetOutline(false);
+        }
+
+        private void SelectFocus(int index)
+        {
+            focus = index;
+            zoom = 1;
+            for (int i = 0; i < models.Count; i++)
+                models[i].Group.gameObject.SetActive(index < 0 || i == index);
+            ApplyCamera();
+        }
+
+        private void ApplySurface()
+        {
+            Color color = new(red, green, blue);
+            if (swatch != null) swatch.color = color;
+            foreach (var (_, material, _) in models)
+            {
+                material.SetColor("_BaseColor", color);
+                material.SetFloat("_AOStrength", ao);
+                material.SetFloat("_ShadowThreshold", low);
+                material.SetFloat("_LightThreshold", high);
+            }
+            bool drawOutline = outline && width > 0;
+            outlineMaterial.SetFloat("_OutlineWidth", width);
+            outlineMaterial.SetFloat("_OutlineEnabled", drawOutline ? 1 : 0);
+            foreach (var silhouette in silhouettes) silhouette.forceRenderingOff = !drawOutline;
+        }
+
+        private void ApplyCamera()
+        {
+            float offset = Mathf.Min(.38f, PanelWidth * canvas.scaleFactor / Mathf.Max(1, Screen.width));
+            previewCamera.rect = new Rect(offset, 0, 1 - offset, 1);
+            float aspect = previewCamera.pixelWidth / (float)Mathf.Max(1, previewCamera.pixelHeight);
+            float fit = focus >= 0 ? .035f : Mathf.Max(.046f, .142f / aspect);
+            previewCamera.orthographicSize = fit * zoom;
+            Vector3 target = focus >= 0 ? models[focus].Center : new Vector3(0, .024f, 0);
+            var rotation = Quaternion.Euler(pitch, yaw, 0);
+            previewCamera.transform.SetPositionAndRotation(target - rotation * Vector3.forward * .65f, rotation);
+        }
+
+        private void Update()
+        {
+            var mouse = Mouse.current;
+            if (mouse != null)
+            {
+                if (mouse.rightButton.wasPressedThisFrame)
+                    orbiting = mouse.position.ReadValue().x >= previewCamera.pixelRect.xMin;
+                if (!mouse.rightButton.isPressed) orbiting = false;
+                if (orbiting)
+                {
+                    Vector2 delta = mouse.delta.ReadValue();
+                    yaw = Mathf.Repeat(yaw + delta.x * .28f, 360);
+                    pitch = Mathf.Clamp(pitch - delta.y * .22f, -12, 75);
+                }
+
+                if (mouse.position.ReadValue().x >= previewCamera.pixelRect.xMin)
+                    zoom = Mathf.Clamp(zoom * Mathf.Exp(-mouse.scroll.ReadValue().y * .0012f), .35f, 2.2f);
+                if (Keyboard.current?.rKey.wasPressedThisFrame == true) ResetPreview();
+            }
+            ApplyCamera();
+        }
+
+        private void BuildControls()
+        {
+            var inputs = new GameObject("Preview input", typeof(EventSystem), typeof(InputSystemUIInputModule));
+            inputs.transform.SetParent(transform, false);
+            var root = new GameObject("Preview controls", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            root.transform.SetParent(transform, false);
+            canvas = root.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = root.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280, 720);
+            scaler.matchWidthOrHeight = 1;
+
+            var panel = HudWidgets.Rect(root.transform, "Controls panel");
+            panel.anchorMin = Vector2.zero;
+            panel.anchorMax = new Vector2(0, 1);
+            panel.sizeDelta = new Vector2(PanelWidth, 0);
+            HudWidgets.Surface(panel, HudWidgets.Graphite);
+            Label("BattleMech preview", 15, 22);
+            Label("Right-drag to orbit  /  Scroll to zoom", 47, 14);
+
+            var all = HudWidgets.Button(panel, "All chassis", "All chassis", () => SelectFocus(-1));
+            HudWidgets.Place((RectTransform)all.transform, 14, 83, 250, 29);
+            for (int i = 0; i < models.Count; i++)
+            {
+                int index = i;
+                string name = models[i].Group.name;
+                var button = HudWidgets.Button(panel, name, name, () => SelectFocus(index));
+                HudWidgets.Place((RectTransform)button.transform, 14 + (i % 2) * 126, 118 + i / 2 * 31, 122, 27);
+            }
+            if (models.Count != Pilot.Count) Label("Import the local painting pilot via Tools.", 180, 13);
+
+            var lodButton = HudWidgets.Button(panel, "Cycle LOD", "", () => SelectLod(lod == 2 ? -1 : lod + 1));
+            HudWidgets.Place((RectTransform)lodButton.transform, 14, 218, 250, 31);
+            lodCaption = lodButton.GetComponentInChildren<HudText>();
+            Label("Base color", 263, 16);
+            var colorRect = HudWidgets.Rect(panel, "Base color swatch");
+            HudWidgets.Place(colorRect, 217, 267, 47, 19);
+            swatch = HudWidgets.Surface(colorRect, Color.white);
+            AddSlider("Red", 293, 1, .49f, v => red = v);
+            AddSlider("Green", 325, 1, .56f, v => green = v);
+            AddSlider("Blue", 357, 1, .57f, v => blue = v);
+            AddSlider("Baked AO", 398, 1, .55f, v => ao = v);
+            AddSlider("Shadow threshold", 430, 1, .26f, v => low = v);
+            AddSlider("Light threshold", 462, 1, .68f, v => high = v);
+            AddSlider("Outline width", 506, 3, 1, v => width = v);
+            var outlineButton = HudWidgets.Button(panel, "Toggle outline", "", () => SetOutline(!outline));
+            HudWidgets.Place((RectTransform)outlineButton.transform, 14, 550, 250, 32);
+            outlineCaption = outlineButton.GetComponentInChildren<HudText>();
+            var reset = HudWidgets.Button(panel, "Reset preview", "Reset defaults (R)", ResetPreview, HudWidgets.Amber);
+            HudWidgets.Place((RectTransform)reset.transform, 14, 598, 250, 32);
+
+            void Label(string value, float y, int size)
+            {
+                var label = HudWidgets.Label(panel, value, value, size);
+                HudWidgets.Place(label.rectTransform, 14, y, 250, 27);
+            }
+
+            void AddSlider(string title, float y, float max, float value, Action<float> changed)
+            {
+                Label(title, y, 13);
+                var rect = HudWidgets.Rect(panel, title + " slider");
+                HudWidgets.Place(rect, 128, y + 5, 135, 17);
+                HudWidgets.Surface(rect, HudWidgets.Background);
+                var handleArea = HudWidgets.Rect(rect, "Handle area");
+                HudWidgets.Fill(handleArea, 7);
+                var handle = HudWidgets.Rect(handleArea, "Handle");
+                handle.sizeDelta = new Vector2(13, 13);
+                var handleImage = HudWidgets.Surface(handle, HudWidgets.Amber);
+                var slider = rect.gameObject.AddComponent<Slider>();
+                slider.maxValue = max;
+                slider.handleRect = handle;
+                slider.targetGraphic = handleImage;
+                slider.value = value;
+                slider.onValueChanged.AddListener(v => { changed(v); ApplySurface(); });
+                sliders.Add((slider, value));
+            }
+        }
+
+        private void OnDestroy()
+        {
+            foreach (var model in models) Destroy(model.Material);
+            if (outlineMaterial != null) Destroy(outlineMaterial);
+        }
+    }
+}
