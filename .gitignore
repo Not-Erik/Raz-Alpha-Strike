@@ -8,7 +8,7 @@
 /.vs/
 *.csproj
 *.sln
-*.pdf
+*.[Pp][Dd][Ff]
 /.env
 
 *.slnx
@@ -42,3 +42,7 @@ mekbay-v[0-9]-*.json
 /Assets/RazgrizParallaxTerrain.meta
 /Assets/Battlefield/Presentation/Resources/ParallaxTerrain/
 /Assets/Battlefield/Presentation/Resources/ParallaxTerrain.meta
+
+# Private modular portrait collection
+/Assets/Battlefield/Presentation/Resources/AlphaStrikePortraitCollection/
+/Assets/Battlefield/Presentation/Resources/AlphaStrikePortraitCollection.meta
