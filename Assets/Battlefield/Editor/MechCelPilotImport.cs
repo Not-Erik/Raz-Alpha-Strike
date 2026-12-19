@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -74,6 +75,15 @@ namespace AlphaStrike.Battlefield
             foreach (var (chassis, model) in MechCelPreview.Pilot)
             {
                 string path = $"{ImportRoot}{chassis}/{model}.fbx";
+                string manifest = $"{ImportRoot}{chassis}/PaintAssetId.txt";
+                using (var sha = SHA256.Create())
+                using (var stream = File.OpenRead(path))
+                {
+                    string digest = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+                    File.WriteAllText(manifest, $"painting-pilot/{model.ToLowerInvariant()}:{digest}");
+                }
+                AssetDatabase.ImportAsset(manifest, ImportAssetOptions.ForceSynchronousImport);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 if (prefab == null || !prefab.TryGetComponent<LODGroup>(out var lod) || lod.lodCount != 3)
                     throw new InvalidDataException($"Expected three native Unity LODs in {path}.");
@@ -95,6 +105,7 @@ namespace AlphaStrike.Battlefield
             importer.importNormals = ModelImporterNormals.Import;
             importer.importTangents = ModelImporterTangents.None;
             importer.meshCompression = ModelImporterMeshCompression.Off;
+            importer.isReadable = true;
             importer.materialImportMode = ModelImporterMaterialImportMode.None;
             importer.importAnimation = false;
         }

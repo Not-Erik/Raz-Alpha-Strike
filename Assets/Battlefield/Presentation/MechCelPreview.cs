@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -21,7 +22,7 @@ namespace AlphaStrike.Battlefield
         [SerializeField] private Camera previewCamera;
         private const float PanelWidth = 278;
         private const float CleanAoStrength = .30f;
-        private readonly List<(LODGroup Group, Material Material, Vector3 Center)> models = new();
+        private readonly List<(LODGroup Group, Material Material, Vector3 Center, string AssetFolder)> models = new();
         private readonly List<MeshRenderer> silhouettes = new();
         private readonly List<(Slider Slider, float Default)> sliders = new();
         private Material outlineMaterial;
@@ -29,6 +30,11 @@ namespace AlphaStrike.Battlefield
         private Image swatch;
         private HudText outlineCaption;
         private HudText lodCaption;
+        private Button lodButton;
+        private HudText paintCaption;
+        private HudText paintError;
+        private RectTransform visualControls;
+        private MechPaintingPanel painting;
         private float yaw;
         private float pitch;
         private float zoom;
@@ -43,10 +49,12 @@ namespace AlphaStrike.Battlefield
         private bool orbiting;
         private int focus;
         private int lod;
+        private int previousLod;
 
         public int ModelCount => models.Count;
         public int SelectedLod => lod;
         public Camera PreviewCamera => previewCamera;
+        internal MechPaintingPanel Painting => painting;
 
         public void Initialize(Camera camera) => previewCamera = camera;
 
@@ -98,7 +106,7 @@ namespace AlphaStrike.Battlefield
                 }
                 group.SetLODs(levels);
 
-                models.Add((group, material, instance.transform.TransformPoint(group.localReferencePoint)));
+                models.Add((group, material, instance.transform.TransformPoint(group.localReferencePoint), path));
             }
 
             BuildControls();
@@ -107,9 +115,14 @@ namespace AlphaStrike.Battlefield
 
         public void SelectLod(int level)
         {
-            lod = Mathf.Clamp(level, -1, 2);
+            bool paintMode = painting?.Active == true;
+            lod = paintMode ? 0 : Mathf.Clamp(level, -1, 2);
             foreach (var model in models) model.Group.ForceLOD(lod);
-            if (lodCaption != null) lodCaption.text = lod < 0 ? "Automatic LOD" : $"LOD {lod}";
+            if (lodCaption != null)
+            {
+                lodCaption.text = paintMode ? "LOD 0  ·  Painting" : lod < 0 ? "Automatic LOD" : $"LOD {lod}";
+                lodButton.interactable = !paintMode;
+            }
         }
 
         public void SetOutline(bool enabled)
@@ -121,6 +134,7 @@ namespace AlphaStrike.Battlefield
 
         public void ResetPreview()
         {
+            if (painting.Active) SetPainting(false);
             (yaw, pitch, zoom) = (-17, 19, 1);
             (red, green, blue) = (.49f, .56f, .57f);
             (ao, low, high, width) = (CleanAoStrength, .26f, .68f, 1);
@@ -130,20 +144,48 @@ namespace AlphaStrike.Battlefield
             SetOutline(false);
         }
 
-        private void SelectFocus(int index)
+        internal void SelectFocus(int index)
         {
+            bool paintMode = painting?.Active == true;
+            if (paintMode && index < 0) SetPainting(false);
             focus = index;
             zoom = 1;
             for (int i = 0; i < models.Count; i++)
                 models[i].Group.gameObject.SetActive(index < 0 || i == index);
+            if (paintMode && index >= 0) SetPainting(true);
             ApplyCamera();
+        }
+
+        internal void SetPainting(bool enable)
+        {
+            bool wasPainting = painting.Active;
+            paintError.text = "";
+            if (enable && models.Count > 0)
+            {
+                if (focus < 0) SelectFocus(0);
+                if (!wasPainting) previousLod = lod;
+                var model = models[focus];
+                try
+                {
+                    painting.Show(model.Group, model.AssetFolder);
+                }
+                catch (InvalidOperationException error)
+                {
+                    painting.Hide();
+                    paintError.text = error.Message;
+                }
+            }
+            else painting.Hide();
+            visualControls.gameObject.SetActive(!painting.Active);
+            paintCaption.text = painting.Active ? "Finish painting" : "Paint miniature";
+            SelectLod(painting.Active ? 0 : wasPainting ? previousLod : lod);
         }
 
         private void ApplySurface()
         {
             Color color = new(red, green, blue);
             if (swatch != null) swatch.color = color;
-            foreach (var (_, material, _) in models)
+            foreach (var (_, material, _, _) in models)
             {
                 material.SetColor("_BaseColor", color);
                 material.SetFloat("_AOStrength", ao);
@@ -184,8 +226,14 @@ namespace AlphaStrike.Battlefield
                 }
 
                 if (mouse.position.ReadValue().x >= previewCamera.pixelRect.xMin)
+                {
                     zoom = Mathf.Clamp(zoom * Mathf.Exp(-mouse.scroll.ReadValue().y * .0012f), .35f, 2.2f);
-                if (Keyboard.current?.rKey.wasPressedThisFrame == true) ResetPreview();
+                    if (painting.Active && !orbiting && mouse.leftButton.wasPressedThisFrame &&
+                        previewCamera.pixelRect.Contains(mouse.position.ReadValue()))
+                        painting.Pick(previewCamera.ScreenPointToRay(mouse.position.ReadValue()));
+                }
+                var focused = EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>();
+                if (focused?.isFocused != true && Keyboard.current?.rKey.wasPressedThisFrame == true) ResetPreview();
             }
             ApplyCamera();
         }
@@ -222,11 +270,23 @@ namespace AlphaStrike.Battlefield
             }
             if (models.Count != Pilot.Count) Label("Import the local painting pilot via Tools.", 180, 13);
 
-            var lodButton = HudWidgets.Button(panel, "Cycle LOD", "", () => SelectLod(lod == 2 ? -1 : lod + 1));
+            lodButton = HudWidgets.Button(panel, "Cycle LOD", "", () => SelectLod(lod == 2 ? -1 : lod + 1));
             HudWidgets.Place((RectTransform)lodButton.transform, 14, 218, 250, 31);
             lodCaption = lodButton.GetComponentInChildren<HudText>();
-            Label("Base color", 263, 16);
-            var colorRect = HudWidgets.Rect(panel, "Base color swatch");
+            var paintButton = HudWidgets.Button(panel, "Paint mode", "", () => SetPainting(!painting.Active), HudWidgets.Amber);
+            HudWidgets.Place((RectTransform)paintButton.transform, 14, 255, 250, 31);
+            paintButton.interactable = models.Count > 0;
+            paintCaption = paintButton.GetComponentInChildren<HudText>();
+            paintCaption.text = "Paint miniature";
+            paintError = HudWidgets.Label(panel, "Paint error", "", 12, HudWidgets.Damage);
+            HudWidgets.Place(paintError.rectTransform, 14, 283, 250, 23);
+
+            painting = new MechPaintingPanel(panel);
+            visualControls = HudWidgets.Rect(panel, "Appearance controls");
+            HudWidgets.Place(visualControls, 0, 39, 278, 681);
+            var baseLabel = HudWidgets.Label(visualControls, "Base color", "Base color", 16);
+            HudWidgets.Place(baseLabel.rectTransform, 14, 263, 250, 27);
+            var colorRect = HudWidgets.Rect(visualControls, "Base color swatch");
             HudWidgets.Place(colorRect, 217, 267, 47, 19);
             swatch = HudWidgets.Surface(colorRect, Color.white);
             AddSlider("Red", 293, 1, .49f, v => red = v);
@@ -236,10 +296,10 @@ namespace AlphaStrike.Battlefield
             AddSlider("Shadow threshold", 430, 1, .26f, v => low = v);
             AddSlider("Light threshold", 462, 1, .68f, v => high = v);
             AddSlider("Outline width", 506, 3, 1, v => width = v);
-            var outlineButton = HudWidgets.Button(panel, "Toggle outline", "", () => SetOutline(!outline));
+            var outlineButton = HudWidgets.Button(visualControls, "Toggle outline", "", () => SetOutline(!outline));
             HudWidgets.Place((RectTransform)outlineButton.transform, 14, 550, 250, 32);
             outlineCaption = outlineButton.GetComponentInChildren<HudText>();
-            var reset = HudWidgets.Button(panel, "Reset preview", "Reset defaults (R)", ResetPreview, HudWidgets.Amber);
+            var reset = HudWidgets.Button(visualControls, "Reset preview", "Reset defaults (R)", ResetPreview, HudWidgets.Amber);
             HudWidgets.Place((RectTransform)reset.transform, 14, 598, 250, 32);
 
             void Label(string value, float y, int size)
@@ -250,8 +310,9 @@ namespace AlphaStrike.Battlefield
 
             void AddSlider(string title, float y, float max, float value, Action<float> changed)
             {
-                Label(title, y, 13);
-                var rect = HudWidgets.Rect(panel, title + " slider");
+                var label = HudWidgets.Label(visualControls, title, title, 13);
+                HudWidgets.Place(label.rectTransform, 14, y, 250, 27);
+                var rect = HudWidgets.Rect(visualControls, title + " slider");
                 HudWidgets.Place(rect, 128, y + 5, 135, 17);
                 HudWidgets.Surface(rect, HudWidgets.Background);
                 var handleArea = HudWidgets.Rect(rect, "Handle area");
@@ -271,6 +332,7 @@ namespace AlphaStrike.Battlefield
 
         private void OnDestroy()
         {
+            painting?.Dispose();
             foreach (var model in models) Destroy(model.Material);
             if (outlineMaterial != null) Destroy(outlineMaterial);
         }
