@@ -41,6 +41,8 @@ namespace AlphaStrike.Battlefield
         private readonly HashSet<UnitState> switchedStealth = new();
         private readonly List<AttackDeclaration> attacks = new();
         private readonly int[] quota = new int[2];
+        private readonly bool[] passedMovement = new bool[2];
+        private bool resolvingMovementPasses;
 
         public AttackMethod Method { get; }
         public IReadOnlyList<AttackResult> CombatResults { get; }
@@ -146,6 +148,7 @@ namespace AlphaStrike.Battlefield
             StartEnvironmentTurn();
             if (Conclusion != BattleConclusion.Ongoing) return true;
             movers.Clear();
+            Array.Clear(passedMovement, 0, passedMovement.Length);
             foreach (var unit in roster.Units)
             {
                 if (unit.CanMove && (eligible?.Invoke(unit) ?? true)) movers.Add(unit);
@@ -181,6 +184,44 @@ namespace AlphaStrike.Battlefield
             FinishTerrainMovement();
             Log($"{unit.Team} {unit.Definition.DisplayName} held at {unit.Position.ToOffset()}.");
             return true;
+        }
+
+        public bool CanPassMovementSide => Phase == TurnPhase.Movement && Conclusion == BattleConclusion.Ongoing &&
+            ActiveTeam is { } side && Remaining > 0 && !passedMovement[(int)side];
+
+        public bool PassMovementSide(Team side)
+        {
+            if (ActiveTeam != side || !CanPassMovementSide) return false;
+            passedMovement[(int)side] = true;
+            Log($"{side} passes remaining optional movement this phase.");
+            AdvancePassedMovement();
+            return true;
+        }
+
+        private bool AdvancePassedMovement()
+        {
+            if (resolvingMovementPasses) return false;
+            resolvingMovementPasses = true;
+            bool changed = false;
+            try
+            {
+                // A pass carries across initiative pairs. Each hold still consumes only the current side's quota.
+                while (Phase == TurnPhase.Movement && Conclusion == BattleConclusion.Ongoing &&
+                    ActiveTeam is { } side && passedMovement[(int)side] && HoldNextPassedMovement())
+                    changed = true;
+                return changed;
+            }
+            finally { resolvingMovementPasses = false; }
+        }
+
+        private bool HoldNextPassedMovement()
+        {
+            if (FollowingDismount is { } passenger) return Hold(passenger);
+            if (DismountCarrier != null) return FinishUnloading();
+            foreach (var unit in roster.Units)
+                if (Hold(unit)) return true;
+            // Required withdrawal with a legal route still needs a real movement order.
+            return false;
         }
 
         public bool CanEmbark(MovementPlan plan, UnitState carrier, TransportBay bay)
@@ -663,7 +704,8 @@ namespace AlphaStrike.Battlefield
 
         public bool AdvanceWithoutInput()
         {
-            bool changed = AdvanceExhaustedCombat();
+            bool changed = AdvancePassedMovement();
+            changed |= AdvanceExhaustedCombat();
             while (Phase == TurnPhase.End && Conclusion == BattleConclusion.Ongoing)
             {
                 if (End == EndStep.Finish && !CanFinishEndAutomatically()) break;

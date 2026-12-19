@@ -85,9 +85,13 @@ namespace AlphaStrike.Battlefield
         private const int TerrainLayer = 0;
 
         private OptionalBattleRules nextOptionalRules = OptionalBattleRules.All;
+        private static bool AcceptsPlayerInput => Application.isEditor || Application.isFocused;
 
         private void Awake()
         {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if (Application.isFocused) RememberPlayerWindow();
+#endif
             parallaxLibrary = Resources.Load<ParallaxTerrainLibrary>(ParallaxTerrainLibrary.ResourceKey);
             mesh = HexGeometry.CreateMesh();
             terrainMesh = StaticTerrainInstalled ? HexGeometry.CreateMesh(separateWalls: true) : mesh;
@@ -353,6 +357,7 @@ namespace AlphaStrike.Battlefield
             {
                 rightCaptured = false;
                 if (facingPointer != null) AbortFacingGesture();
+                if (!AcceptsPlayerInput) return;
                 bool back = Keyboard.current?.escapeKey.wasPressedThisFrame == true;
                 if (hud.HasOpenArmyBuilder) hud.UpdateArmyBuilder(back);
                 else hud.UpdateUnitBrowser(back);
@@ -372,6 +377,7 @@ namespace AlphaStrike.Battlefield
             }
             if (selectionPending) EnsureActingSelection();
             if (RunEnemyMovement() || RunEnemyCombat()) return;
+            if (!AcceptsPlayerInput) return;
             Vector2 pan = Vector2.zero;
             float orbit = 0, pitch = 0, scroll = 0;
             var keys = Keyboard.current;
@@ -587,24 +593,25 @@ namespace AlphaStrike.Battlefield
 
         private void AdvanceTurnControl()
         {
-            if (animation.Busy || EnemyMovementPending || EnemyCombatPending || movement.IsAiming || movement.ContactPending || aimBsp) return;
+            if (!AcceptsPlayerInput || animation.Busy || EnemyMovementPending || EnemyCombatPending ||
+                movement.IsAiming || movement.ContactPending || aimBsp) return;
             var turn = units.Turn;
-            var state = units.Selected != null ? units.Selected.State : null;
-            if (turn.DismountCarrier != null && turn.FollowingDismount == null)
-            {
-                if (turn.FinishUnloading()) CompleteTransportChoice();
-                return;
-            }
             ResetTransportChoice();
             bool accepted = turn.Phase switch
             {
                 TurnPhase.Initiative => turn.RollInitiative(),
-                TurnPhase.Movement => turn.Hold(state),
+                TurnPhase.Movement => turn.ActiveTeam.HasValue && turn.PassMovementSide(turn.ActiveTeam.Value),
                 TurnPhase.Combat => turn.ActiveTeam.HasValue && turn.FinishCombatSide(turn.ActiveTeam.Value),
                 TurnPhase.End => turn.AdvanceEnd(),
                 _ => false
             };
             if (!accepted) return;
+            RefreshAfterTurnControl();
+        }
+
+        private void RefreshAfterTurnControl()
+        {
+            var turn = units.Turn;
             if (turn.Phase == TurnPhase.Initiative) turn.RollInitiative();
             ClearShot();
             movement.Cancel();
@@ -688,7 +695,20 @@ namespace AlphaStrike.Battlefield
 
         private void OnApplicationFocus(bool focused)
         {
-            if (!focused) ResetPointerGestures();
+            if (focused)
+            {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+                RememberPlayerWindow();
+#endif
+                return;
+            }
+            ResetPointerGestures();
+            hud?.CancelArmyDrag();
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            ReleaseTopmostWindow();
+#endif
         }
 
         private void OnDisable() => ResetPointerGestures();
@@ -696,6 +716,8 @@ namespace AlphaStrike.Battlefield
         private void ResetPointerGestures()
         {
             rightCaptured = false;
+            middleStartedOverUi = true;
+            lastUnitClick = float.NegativeInfinity;
             AbortFacingGesture();
         }
 
@@ -877,9 +899,11 @@ namespace AlphaStrike.Battlefield
                 return skip && ExecuteAction(BattleAction.FinishTransport);
             if (skip && turn.Phase == TurnPhase.Movement && turn.CanMove(selected.State))
             {
-                var actor = selected.State;
-                AdvanceTurnControl();
-                return actor.HasActed || actor.Withdrawn || !turn.CanMove(actor);
+                if (EnemyMovementPending) return false;
+                ResetTransportChoice();
+                if (!turn.Hold(selected.State)) return false;
+                RefreshAfterTurnControl();
+                return true;
             }
             if (turn.Phase == TurnPhase.Movement)
             {

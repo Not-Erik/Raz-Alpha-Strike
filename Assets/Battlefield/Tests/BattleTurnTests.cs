@@ -53,6 +53,43 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
+        public void SidePassRespectsUnequalQuotasAndOnlySpendsThatSidesRemainingActions()
+        {
+            var roster = NewRoster();
+            var blue = Place(roster, Team.Allied, 5);
+            var red = Place(roster, Team.Enemy, 2);
+            var turn = new BattleTurn(roster, Rolls(1, 1, 6, 6, 1, 1, 6, 6));
+            turn.RollInitiative();
+            Assert.That(turn.PassMovementSide(Team.Enemy), Is.False);
+            Assert.That(turn.Hold(blue[0]), Is.True);
+            Assert.That(turn.PassMovementSide(Team.Allied), Is.True);
+            Assert.That(blue[0].Movement, Is.EqualTo(MovementMode.Standstill));
+            Assert.That(blue[1].HasActed, Is.True);
+            Assert.That(blue[2].HasActed || red[0].HasActed || red[1].HasActed, Is.False);
+            Assert.That(turn.ActiveTeam, Is.EqualTo(Team.Enemy));
+
+            Assert.That(turn.Hold(red[0]), Is.True);
+            Assert.That(turn.ActiveTeam, Is.EqualTo(Team.Allied));
+            Assert.That(turn.Remaining, Is.EqualTo(3));
+            Assert.That(turn.AdvanceWithoutInput(), Is.True);
+            for (int i = 2; i < blue.Length; i++) Assert.That(blue[i].HasActed, Is.True);
+            Assert.That(red[1].HasActed, Is.False);
+            Assert.That(turn.ActiveTeam, Is.EqualTo(Team.Enemy));
+            Assert.That(turn.PassMovementSide(Team.Enemy), Is.True);
+            Assert.That(turn.Phase, Is.EqualTo(TurnPhase.Combat));
+            Assert.That(turn.ActiveTeam, Is.EqualTo(Team.Allied));
+            Assert.That(turn.PassMovementSide(Team.Allied), Is.False);
+
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Enemy), Is.True);
+            for (int i = 0; i < 3; i++) Assert.That(turn.AdvanceEnd(), Is.True);
+            Assert.That(turn.RollInitiative(), Is.True);
+            Assert.That(turn.CanPassMovementSide, Is.True);
+            Assert.That(turn.CanMove(blue[0]), Is.True);
+            Assert.That(turn.AdvanceWithoutInput(), Is.False);
+        }
+
+        [Test]
         public void CombatResolvesBySideAndEffectsWaitForEndThenNextTurnResets()
         {
             var roster = NewRoster();

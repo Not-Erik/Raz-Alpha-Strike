@@ -100,8 +100,9 @@ namespace AlphaStrike.Battlefield.Tests
             Assert.That(dice, Is.Empty);
         }
 
-        [Test]
-        public void ForcedRetreatPreviewsDetourAndRemovesSurvivorOnHomeEdge()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ForcedRetreatPreviewsDetourAndRemovesSurvivorOnHomeEdge(bool phasePass)
         {
             var origin = Hex.FromOffset(5, 3);
             var obstacle = origin.Neighbor(HexDirection.South);
@@ -110,6 +111,13 @@ namespace AlphaStrike.Battlefield.Tests
             Assert.That(turn.RollInitiative(), Is.True);
             Assert.That(unit.Withdrawing, Is.True);
             Assert.That(turn.Hold(unit), Is.False);
+            if (phasePass)
+            {
+                Assert.That(turn.PassMovementSide(unit.Team), Is.True);
+                Assert.That(turn.AdvanceWithoutInput(), Is.False);
+                Assert.That(turn.CanMove(unit), Is.True);
+                Assert.That(unit.Position, Is.EqualTo(origin));
+            }
             var plan = roster.BeginMovement(unit);
             Assert.That(plan, Is.Not.Null);
             Assert.That(plan.Destination.ToOffset().Row, Is.Zero);

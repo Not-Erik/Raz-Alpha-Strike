@@ -172,7 +172,7 @@ namespace AlphaStrike.Battlefield
             Select((Team)destination, slot);
         }
 
-        private void CancelDrag(bool waitForRelease = false)
+        internal void CancelDrag(bool waitForRelease = false)
         {
             // Keep the shield through a cancelled gesture's release so the pointer cannot activate another control.
             if (!waitForRelease) dragShield.gameObject.SetActive(false);

@@ -131,10 +131,13 @@ namespace AlphaStrike.Battlefield
             Assert.That(piece.State.Position, Is.EqualTo(start));
 
             Assert.That(movement.Press(next, Vector2.zero, 1, false), Is.True);
-            movement.AbortHold();
+            view.ReadRightGesture(Vector2.zero, Vector2.zero, true, true, false, false, true, 1, out _);
+            view.SendMessage("OnApplicationFocus", false);
+            Assert.That(view.ReadRightGesture(Vector2.zero, Vector2.zero, false, false, true, false, true, 1.1f, out _), Is.False);
             movement.Release(1, false);
             Assert.That(piece.State.Position, Is.EqualTo(start));
             Assert.That(piece.State.HasActed, Is.False);
+            view.SendMessage("OnApplicationFocus", true);
             Assert.That(movement.Press(next, Vector2.zero, 1, false), Is.True);
             movement.Release(1, false);
             Assert.That(piece.State.Position, Is.EqualTo(next));

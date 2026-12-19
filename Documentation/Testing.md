@@ -33,6 +33,10 @@ Use the Phase 1D development guide commands for the full Edit and Play Mode suit
 
 The battlefield suite checks initiative ties, seeded replay, changing unequal quotas, skipped activations, out-of-phase and wrong-side actions, stale plans, combat side order and deferred End effects. The scene test drives both teams through the turn controls and rolls the next turn. Movement and HUD scene regressions first roll initiative.
 
+The phase icon passes the acting side’s remaining optional Movement or Combat actions. In Movement, pass one side and let the opposing side complete an individual activation. When initiative returns to the passed side, its holds continue in quota order. Verify the other side’s units still have their actions, completed moves are retained, and a mandatory withdrawal with a legal route still needs an order. Shift+Space remains an individual skip.
+
+For Windows focus testing, use the normal shortcut with a second application open. Switch away with Alt+Tab, confirm the other app is visible and the pointer can leave the game, then switch back and use the HUD. Test during a captured drag or facing gesture to check that a stale release does not commit an action. Window activation and screenshot helpers should leave the player’s Z order under Windows control. [Windows Z-order behavior](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowpos)
+
 ## Phase 2B regressions
 
 The battlefield suite checks clear and obstructed LOS, border choice, directional cover and woods, water, building targets, arc and range edges, committed movement modifiers, illegal phases and targets, and exact 2d6 odds. The scene regression selects a target through the board and checks the preview and line without mutating damage state.

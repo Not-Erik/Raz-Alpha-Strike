@@ -61,5 +61,6 @@ namespace AlphaStrike.Battlefield
         }
 
         internal void UpdateArmyBuilder(bool back) => armyBuilder.Tick(back);
+        internal void CancelArmyDrag() => armyBuilder?.CancelDrag();
     }
 }

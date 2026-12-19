@@ -215,7 +215,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(phase.text, Does.Contain("End"));
             var phaseAction = Object.FindObjectsByType<Button>(FindObjectsInactive.Include)
                 .Single(button => button.name == "Phase action");
-            for (int step = 0; step < 3; step++) phaseAction.onClick.Invoke();
+            for (int step = 0; step < 3 && phase.text.Contains("/ End"); step++) phaseAction.onClick.Invoke();
             Assert.That(phase.text, Does.Contain($"Turn {turn} / Movement"));
             if (!phase.text.Split('\n')[0].Contains("Allied")) Assert.That(view.CombatShortcut(true), Is.True);
         }

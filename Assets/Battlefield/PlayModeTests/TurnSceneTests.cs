@@ -17,22 +17,23 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             var allied = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
+            var alliedWing = GameObject.Find("Allied Atlas 2").GetComponent<UnitPiece>();
             var enemy = GameObject.Find("Enemy Atlas").GetComponent<UnitPiece>();
+            var enemyWing = GameObject.Find("Enemy Atlas 5").GetComponent<UnitPiece>();
             var button = Object.FindObjectsByType<Button>(FindObjectsInactive.Include).Single(b => b.name == "Phase action");
             view.SelectUnit(enemy, 1);
             Assert.That(view.Movement.Active, Is.False);
             Assert.That(button.gameObject.activeSelf, Is.True);
-            Assert.That(button.interactable, Is.False);
-            int time = 2;
-            foreach (string name in new[] { "Allied Atlas", "Enemy Atlas", "Allied Atlas 2", "Enemy Atlas 5" })
-            {
-                var unit = GameObject.Find(name).GetComponent<UnitPiece>();
-                view.SelectUnit(unit, time++);
-                Assert.That(view.Movement.Active, Is.True);
-                Assert.That(button.interactable, Is.True);
-                button.onClick.Invoke();
-                Assert.That(unit.State.HasActed, Is.True);
-            }
+            Assert.That(button.interactable, Is.True);
+            button.onClick.Invoke();
+            Assert.That(allied.State.HasActed, Is.True);
+            Assert.That(alliedWing.State.HasActed || enemy.State.HasActed || enemyWing.State.HasActed, Is.False);
+            view.SelectUnit(enemy, 2);
+            Assert.That(view.CombatShortcut(true), Is.True);
+            Assert.That(enemy.State.HasActed && alliedWing.State.HasActed, Is.True);
+            Assert.That(enemyWing.State.HasActed, Is.False);
+            button.onClick.Invoke();
+            Assert.That(enemyWing.State.HasActed, Is.True);
             Assert.That(GameObject.Find("Turn and phase").GetComponent<TMP_Text>().text, Does.Contain("Combat"));
             for (int i = 0; i < 4; i++) Assert.That(view.CombatShortcut(true), Is.True);
             Assert.That(GameObject.Find("Turn and phase").GetComponent<TMP_Text>().text, Does.Contain("Turn 1 / End"));

@@ -394,3 +394,7 @@ Reorganized the existing pilot editor into a live summary and five tabs with com
 ## 2026-12-19 - Phase 4C AI heat and risk
 
 Added legal overheat evaluation and next-turn heat risk to enemy combat, cooling and escape evaluation to movement, configurable personality scaling, heat decision diagnostics and two playable fixtures.
+
+## 2026-12-19 - Phase passing and Windows focus
+
+The phase icon passes the acting side's remaining optional actions in quota order. Unit skipping and mandatory effects still use the existing rules. Windows builds release a promoted topmost window and cancel held input gestures when focus changes.

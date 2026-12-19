@@ -399,12 +399,12 @@ namespace AlphaStrike.Battlefield
             };
             phaseAction.interactable = turn.Conclusion == BattleConclusion.Ongoing && turn.PendingCombatReaction == null && turn.PendingCommandChoice == null &&
                 !turn.SupportSetupTeam.HasValue && !turn.SupportDefender.HasValue &&
-                (turn.Phase != TurnPhase.Movement || turn.CanMove(card.State) || turn.DismountCarrier != null);
+                (turn.Phase != TurnPhase.Movement || turn.CanPassMovementSide);
             phaseIcon.color = phaseAction.interactable ? Amber : new Color(1, 1, 1, 0.38f);
             passHint.Explanation = turn.Phase switch
             {
                 TurnPhase.Initiative => "Roll initiative",
-                TurnPhase.Movement => "Hold or finish unloading",
+                TurnPhase.Movement => "Pass remaining movement for this side",
                 TurnPhase.Combat => "Pass side",
                 _ => turn.End switch { EndStep.CombatEffects => "Apply combat effects", EndStep.Heat => "Resolve heat", _ => "Next turn" }
             };
