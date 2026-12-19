@@ -15,7 +15,8 @@ namespace AlphaStrike.Battlefield
         public bool PreviewBuildingMelee(UnitState attacker, Hex hex, out PhysicalAttackPreview preview)
         {
             preview = default;
-            if (!IsCombatAttacker(attacker) || !roster.Map.Contains(hex) || !roster.Map.HasStructureAt(hex)) return false;
+            if (!IsCombatAttacker(attacker) || Mission?.AllowsPhysical(attacker) == false ||
+                !roster.Map.Contains(hex) || !roster.Map.HasStructureAt(hex)) return false;
             var map = roster.Map;
             var profile = attacker.Definition.Profile;
             var kind = profile.HasAbility("MEL") ? PhysicalAttackIntent.Mel : PhysicalAttackIntent.Standard;
@@ -130,6 +131,7 @@ namespace AlphaStrike.Battlefield
         private void DamageBuilding(BattlefieldBuilding building, int points, string source, UnitState traveler = null,
             bool travelerInside = false, bool immediate = false)
         {
+            if (building != null && Mission?.ProtectStructure(building) == true) return;
             if (!ReduceConstruction(building, points, source)) return;
             if (building.Collapsed)
             {

@@ -509,13 +509,22 @@ namespace AlphaStrike.Battlefield
         internal ArmyBattleForce Force(Team side) => forces[(int)side];
         internal int LargestForce => Math.Max(forces[0].Units.Count, forces[1].Units.Count);
         internal MapSize BoardSize { get; }
+        internal MissionDefinition Mission { get; }
 
-        internal ArmyBattleSetup(ArmyDraft allied, ArmyDraft enemy)
+        internal ArmyBattleSetup(ArmyDraft allied, ArmyDraft enemy, MissionDefinition mission = null)
         {
             forces = new[] { allied.Snapshot(), enemy.Snapshot() };
+            Mission = mission;
             BoardSize = allied.MapOverride ?? ForceScaleDefinition.For(allied.Scale)?.DefaultMap ??
                 (LargestForce <= 16 * ArmyDraft.DeploymentRows ? MapSize.Small :
                     LargestForce <= 32 * ArmyDraft.DeploymentRows ? MapSize.Standard : MapSize.Large);
+        }
+
+        internal ArmyBattleSetup(ArmyBattleForce allied, ArmyBattleForce enemy, MissionDefinition mission, MapSize size)
+        {
+            forces = new[] { allied, enemy };
+            Mission = mission;
+            BoardSize = size;
         }
 
         internal static Hex DeploymentHex(BattlefieldMap map, Team side, int slot, int count)

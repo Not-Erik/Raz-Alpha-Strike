@@ -58,6 +58,18 @@ namespace AlphaStrike.Battlefield
         internal bool HasCommand(Team side, CommandAbility ability) => commands[(int)side] is { } command &&
             command.Abilities.Contains(ability) && command.Officers.Any(IsPresent);
 
+        internal void ConfigureMissionCommand(Team side, UnitState commander, IEnumerable<UnitState> deputies,
+            IReadOnlyList<CommandAbility> abilities, int totalSkill, int forceCount)
+        {
+            if (Mission == null || commander != Mission.Commander(side)) return;
+            var officers = deputies.Prepend(commander).Take(OfficerSlots(forceCount)).ToArray();
+            if (commands[(int)side] is { } existing) { existing.Officers = officers; return; }
+            var valid = roster.Map.HasRule(OptionalBattleRules.SpecialCommand)
+                ? abilities.Take(CommandSlots(totalSkill, forceCount, abilities.Count == 1 ? abilities[0] : null))
+                : Enumerable.Empty<CommandAbility>();
+            commands[(int)side] = new ForceCommand { Commander = commander, Officers = officers, Abilities = new HashSet<CommandAbility>(valid) };
+        }
+
         private bool IsPresent(UnitState unit) => unit != null && !unit.IsDestroyed && !unit.Withdrawn && roster.AllUnits.Contains(unit);
 
         internal bool IsBerserk(Team side) => HasCommand(side, CommandAbility.Berserkers) && commands[(int)side].Berserk;
@@ -130,7 +142,9 @@ namespace AlphaStrike.Battlefield
         {
             int bonus = 0, penalty = 0;
             var terms = new List<string>();
-            if (commands[(int)side] is { } command && !IsPresent(command.Commander))
+            bool commanderLost = Mission != null ? Mission.Commander(side)?.IsDestroyed == true :
+                commands[(int)side] is { } command && !IsPresent(command.Commander);
+            if (commanderLost)
             {
                 penalty -= 2;
                 terms.Add("senior commander lost −2");

@@ -107,6 +107,7 @@ namespace AlphaStrike.Battlefield
                 level => ShowMap(currentSize, 0, level), AdvanceTurnControl, skip => CombatShortcut(skip), CancelTarget,
                 ChangeOverheat, CycleWeaponMode, () => CycleDesignation(true), () => CycleDesignation(false), TogglePilotChoice);
             hud.ConfigureArmyBuilder(CurrentArmyRules, StartArmyBattle);
+            hud.ConfigureMissions(ShowMissionFixture);
             ConfigureSupport();
             hud.ConfigureReactions(RespondToReaction, () => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.Reactions));
             hud.ConfigureSplitFire(FocusSplitTarget, EditSplitPoints, RemoveSplitTarget,
@@ -196,6 +197,7 @@ namespace AlphaStrike.Battlefield
             if (animation.Busy) return;
             movement.Cancel();
             ResetTransportChoice();
+            missionScanAim = false;
             ClearShot();
             previousHover = previousTerrainSelection = null;
             DetachMapVisualEvents();
@@ -261,8 +263,12 @@ namespace AlphaStrike.Battlefield
                 BattlefieldFixture.UrbanOverpass => UrbanFixture(false, overpass: true),
                 _ => BattlefieldMap.CreateGroundFixture(normal)
             };
-            var army = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle : null;
-            var settings = army != null ? constructedRules : (nextAttackMethod, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, nextOptionalRules);
+            var army = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle :
+                scenario == BattlefieldFixture.Mission ? missionFixture : null;
+            IReadOnlyList<MissionSite> missionSites = null;
+            if (army?.Mission is { } mission) map = MissionBoard.Create(size, mission, normal, out missionSites);
+            var settings = scenario == BattlefieldFixture.ConstructedArmy ? constructedRules :
+                (nextAttackMethod, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, nextOptionalRules);
             var optionalRules = settings.Item5;
             if (scenario is BattlefieldFixture.AiCombatPriority or BattlefieldFixture.AiCombatMixed or BattlefieldFixture.AiHeatFinishing)
                 optionalRules &= ~(OptionalBattleRules.ForcedWithdrawal | OptionalBattleRules.Morale);
@@ -270,7 +276,7 @@ namespace AlphaStrike.Battlefield
                 scenario == BattlefieldFixture.SplitFire ? AttackMethod.MultipleAttackRolls : settings.Item1,
                 boardFixture, settings.Item2, settings.Item3, settings.Item4, bspBudgets[bspTier], optionalRules,
                 scenario == BattlefieldFixture.CatalogHistorical ? historicalLineup :
-                scenario == BattlefieldFixture.CatalogUnrestricted ? unrestrictedLineup : null, army);
+                scenario == BattlefieldFixture.CatalogUnrestricted ? unrestrictedLineup : null, army, missionSites);
             selected = null;
             selectedRenderer = null;
             hud.Inspect(null, null);
@@ -318,6 +324,8 @@ namespace AlphaStrike.Battlefield
             units.Turn.SupportMinefieldsChanged += DrawBspMines;
             DrawBspMines();
             hud.SetRoster(units.Visuals);
+            if (units.Turn.Mission is { } objectiveBattle)
+                objectiveBattle.Arrived += _ => { hud.SetRoster(units.Visuals); Physics.SyncTransforms(); };
             units.Turn.DetailedHistoryLogged += hud.RecordBattleEvent;
             combatFeedback.Clear();
             units.SetHeatPlayback(animation.Speed);
@@ -488,6 +496,11 @@ namespace AlphaStrike.Battlefield
             if (animation.Busy || EnemyMovementPending || EnemyCombatPending || hud.Contains(position) || units.Turn.PendingCombatReaction != null) return false;
             var piece = PickUnit(position);
             var hex = Pick(position, out var renderer);
+            if (missionScanAim)
+            {
+                PickMissionScan(piece?.State, piece?.State.Position ?? hex);
+                return false;
+            }
             if (ReadBspBoard(piece?.State.Position ?? hex, piece?.State)) return false;
             if (supportAim != SupportAim.None)
             {
@@ -675,6 +688,7 @@ namespace AlphaStrike.Battlefield
 
         internal void CancelInput()
         {
+            if (CancelMissionScan()) return;
             if (hud.CloseOpenDrawer() || CancelBsp() || CancelSupport()) return;
             if (splitFire) CancelTarget();
             else ClearSelection();
@@ -682,6 +696,7 @@ namespace AlphaStrike.Battlefield
 
         private void NavigateBack()
         {
+            if (CancelMissionScan()) return;
             if (hud.CloseOpenDrawer() || CancelBsp() || CancelSupport() || movement.ContactPending) return;
             if (loadingBay.HasValue || unloadingPassenger != null)
             {
@@ -732,7 +747,8 @@ namespace AlphaStrike.Battlefield
         internal PrototypeHud Hud => hud;
 
         private bool Eligible(UnitPiece piece) => piece != null && !EnemyMovementPending && !EnemyCombatPending &&
-            (units.Turn.CanMove(piece.State) || units.Turn.IsCombatAttacker(piece.State) || units.Turn.HasSupportAction(piece.State) || units.Turn.CanGuideHoming(piece.State) ||
+            (units.Turn.CanMove(piece.State) || units.Turn.IsCombatAttacker(piece.State) || units.Turn.HasSupportAction(piece.State) ||
+                units.Turn.Mission?.AnyScan(piece.State) == true || units.Turn.CanGuideHoming(piece.State) ||
                 units.Turn.CanDeliberatelyOverheat(piece.State) || units.Turn.CanToggleStealth(piece.State));
 
         private void EnsureActingSelection()
@@ -1028,7 +1044,10 @@ namespace AlphaStrike.Battlefield
             var turn = units.Turn;
             if (turn.PendingCombatReaction != null) return "Resolve the combat reaction first.";
             if (aimBsp || turn.SupportDefender.HasValue) return "Finish or cancel the battlefield support choice first.";
-            if (action == BattleAction.Withdraw) return turn.CanWithdrawVoluntarily(units.Selected?.State) ? null : "No Fast Withdrawal exit here.";
+            if (action == BattleAction.Withdraw) return turn.CanMissionMove(movement.Plan, MissionMove.Extract) ||
+                turn.CanWithdrawVoluntarily(units.Selected?.State) ? null : "Reach a legal exit with at least 2 inches remaining.";
+            if (action == BattleAction.MissionScan) return turn.Mission?.AnyScan(units.Selected?.State) == true ? null : "No legal scan target.";
+            if (action == BattleAction.MissionCapture) return turn.CanMissionMove(movement.Plan, MissionMove.Capture) ? null : "No eligible unit to capture.";
             if (action == BattleAction.HullDown) return movement.Plan?.HullDownAvailable > 0 && loadingBay == null
                 ? null : "Hull down requires standard ground movement and enough remaining allowance.";
             if (action is BattleAction.HitTheDeck or BattleAction.DigIn)
@@ -1040,10 +1059,12 @@ namespace AlphaStrike.Battlefield
             if (action == BattleAction.Elevation) return movement.CanCycleElevation && !hud.HasOpenDrawer &&
                 loadingBay == null && unloadingPassenger == null && supportAim == SupportAim.None
                 ? null : "Choose a destination with more than one legal elevation.";
-            if (action == BattleAction.Load) return movement.Plan?.BuildingEntry == true || CanLoadTransport() ||
+            if (action == BattleAction.Load) return turn.CanMissionMove(movement.Plan, MissionMove.Load) ||
+                movement.Plan?.BuildingEntry == true || CanLoadTransport() ||
                 movement.Plan?.CanChooseBuildingEntry(true) == true
                 ? null : "No reachable building interior or compatible carrier in contact.";
-            if (action == BattleAction.Unload) return turn.DismountCarrier != null && turn.FollowingDismount == null ||
+            if (action == BattleAction.Unload) return turn.CanMissionMove(movement.Plan, MissionMove.Unload) ||
+                turn.DismountCarrier != null && turn.FollowingDismount == null ||
                 movement.Plan?.CanChooseBuildingEntry(false) == true ? null : "Select a unit inside a building or a carrier that just moved.";
             if (action == BattleAction.FinishTransport) return turn.DismountCarrier != null
                 ? null : "No unloading is in progress.";
@@ -1089,8 +1110,11 @@ namespace AlphaStrike.Battlefield
         internal bool ExecuteAction(BattleAction action)
         {
             if (ActionReason(action) != null) return false;
+            if (action == BattleAction.MissionScan) return BeginMissionScan();
+            if (action == BattleAction.MissionCapture) return ExecuteMissionMove(MissionMove.Capture);
             if (action == BattleAction.Withdraw)
             {
+                if (units.Turn.CanMissionMove(movement.Plan, MissionMove.Extract)) return ExecuteMissionMove(MissionMove.Extract);
                 if (!units.Turn.WithdrawVoluntarily(units.Selected?.State)) return false;
                 movement.Cancel();
                 hud.ShowTurn(units.Turn);
@@ -1116,6 +1140,7 @@ namespace AlphaStrike.Battlefield
             }
             if (action == BattleAction.Load)
             {
+                if (units.Turn.CanMissionMove(movement.Plan, MissionMove.Load)) return ExecuteMissionMove(MissionMove.Load);
                 var plan = movement.Plan;
                 if (plan?.BuildingEntry == true)
                 {
@@ -1128,8 +1153,11 @@ namespace AlphaStrike.Battlefield
                 return ChooseBuildingMove(true);
             }
             if (action == BattleAction.Unload)
+            {
+                if (units.Turn.CanMissionMove(movement.Plan, MissionMove.Unload)) return ExecuteMissionMove(MissionMove.Unload);
                 return units.Turn.DismountCarrier != null && units.Turn.FollowingDismount == null ? ChooseUnloadPassenger() :
                     ChooseBuildingMove(movement.Plan.BuildingEntry == false ? null : false);
+            }
 
             if (action == BattleAction.FinishTransport)
             {
@@ -1255,6 +1283,7 @@ namespace AlphaStrike.Battlefield
             BattleAction.Hold => movement.VerticalOnly,
             BattleAction.HullDown => movement.Plan?.HullDownAttempts > 0,
             BattleAction.Load => loadingBay.HasValue || movement.Plan?.BuildingEntry == true,
+            BattleAction.MissionScan => missionScanAim,
             BattleAction.Unload => unloadingPassenger != null || movement.Plan?.BuildingEntry == false,
             BattleAction.Ground or BattleAction.Sprint or BattleAction.Jump or BattleAction.Swim => !movement.VerticalOnly && movement.Mode == ModeFor(action),
             BattleAction.Charge => movement.AttackIntent == PhysicalAttackIntent.Charge,
@@ -1617,6 +1646,7 @@ namespace AlphaStrike.Battlefield
 
         private void ClearSelection()
         {
+            CancelMissionScan();
             if (movement.ContactPending) return;
             if (units.Turn.DismountCarrier != null)
             {

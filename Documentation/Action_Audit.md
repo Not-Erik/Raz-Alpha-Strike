@@ -388,3 +388,15 @@ AI uses the existing gameplay implementations. The thresholds and candidate limi
 | Passive equipment and protections | AS:CE pp. 76–91 and replacement tables | Included where exposed by movement, stat, attack and damage previews. |
 
 Building attacks, support purchase/use, reaction spending, digging in, sensor scan UI, deliberate overheating and manual split-fire remain player-directed. The AI forecasts foreseeable blast exposure and damage using current visible units. It does not predict future locations, transport destruction or critical effect chains. Formation and multi-unit tactical planning stay in Phase 4E.
+
+## Phase 4E.1 mission actions
+
+| Action | Timing and authority |
+| --- | --- |
+| Scan | Combat declaration, next End resolution, eligible scanner and target, probe/ECM and attack restrictions from Draconis Reach pp. 167–168. |
+| Extract | Movement, after locking a legal edge destination with 2″ left; records mission departure separately. Pushback use is limited to turns 6–8. |
+| Cargo Load/Unload | Legal Movement destination, SZ/CT capacity and −2″ ground MV per Draconis Reach p. 171. Cargo falls onto the battlefield on carrier destruction. |
+| Capture | Asset Capture variant only. Dismounted infantry or BA captures an adjacent crippled unit within one elevation level. |
+| Commander and reserves | Track setup and mission entry timing. The original commander's destruction incurs −2 initiative. |
+
+Objective scoring remains independent of AI. See [Mission Framework](Mission_Framework.md) for template coverage, adaptations and deferred rules.

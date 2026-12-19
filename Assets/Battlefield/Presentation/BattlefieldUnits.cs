@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted, ConstructedArmy, StaticTerrainShowcase, AiOpen, AiUrban, AiMixed, AiBridges, AiCombatPriority, AiCombatMixed, AiHeatCooling, AiHeatFinishing, AiCombinedArms, AiAirlift }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted, ConstructedArmy, StaticTerrainShowcase, AiOpen, AiUrban, AiMixed, AiBridges, AiCombatPriority, AiCombatMixed, AiHeatCooling, AiHeatFinishing, AiCombinedArms, AiAirlift, Mission }
 
     internal sealed class BattlefieldUnits
     {
@@ -57,7 +57,8 @@ namespace AlphaStrike.Battlefield
         internal void Reset(Transform parent, BattlefieldMap map, float elevationStep, int benchmarkCount, int pickingLayer, int elevationTestStart,
             AttackMethod method = AttackMethod.Standard, BattlefieldFixture fixture = BattlefieldFixture.Regular,
             bool alternateAmmunition = true, bool pilotAbilities = true, bool battlefieldSupport = true, int bspBudget = 0, OptionalBattleRules optionalRules = OptionalBattleRules.All,
-            IReadOnlyList<UnitDefinition> catalogLineup = null, ArmyBattleSetup army = null)
+            IReadOnlyList<UnitDefinition> catalogLineup = null, ArmyBattleSetup army = null,
+            IReadOnlyList<MissionSite> sites = null)
         {
             if (root != null)
             {
@@ -79,9 +80,14 @@ namespace AlphaStrike.Battlefield
 
             if (army != null)
             {
-                DeployArmy(army, Team.Allied, map, elevationStep);
-                DeployArmy(army, Team.Enemy, map, elevationStep);
-                if (!Turn.TryPreallocateSupport(army.Force(Team.Allied).Support, army.Force(Team.Enemy).Support))
+                if (army.Mission == null)
+                {
+                    DeployArmy(army, Team.Allied, map, elevationStep);
+                    DeployArmy(army, Team.Enemy, map, elevationStep);
+                }
+                else DeployMission(army, map, elevationStep, sites);
+                if (fixture != BattlefieldFixture.Mission &&
+                    !Turn.TryPreallocateSupport(army.Force(Team.Allied).Support, army.Force(Team.Enemy).Support))
                     throw new System.InvalidOperationException("The battle rejected the reserved support plan.");
                 return;
             }
@@ -568,6 +574,53 @@ namespace AlphaStrike.Battlefield
                 throw new System.InvalidOperationException("The battle rejected the force command assignment.");
         }
 
+        private void DeployMission(ArmyBattleSetup army, BattlefieldMap map, float step, IReadOnlyList<MissionSite> sites)
+        {
+            var mission = Turn.ConfigureMission(army.Mission, sites);
+            mission.Arrived += unit => CreatePiece(unit, 2000 + visuals.Count, map, step);
+            foreach (var side in new[] { Team.Allied, Team.Enemy })
+            {
+                var force = army.Force(side);
+                int commander = force.Commander;
+                if (commander < 0)
+                {
+                    commander = 0;
+                    for (int i = 1; i < force.Units.Count; i++)
+                        if (force.Units[i].Profile.Skill < force.Units[commander].Profile.Skill) commander = i;
+                }
+                int ordinal = 0;
+                var slots = new UnitState[force.Units.Count];
+                for (int slot = 0; slot < force.Units.Count; slot++)
+                {
+                    var plan = army.Mission.Deployment(side, slot == commander ? -1 : ordinal++, force.Units.Count);
+                    var facing = plan.Edge switch
+                    {
+                        HomeEdge.LowColumn => HexDirection.NorthEast, HomeEdge.HighColumn => HexDirection.SouthWest,
+                        HomeEdge.LowRow => HexDirection.North, _ => HexDirection.South
+                    };
+                    if (plan.Turn > 0)
+                    {
+                        int arrivingSlot = slot;
+                        mission.Queue(force.Units[slot], side, facing, force.Pilots[slot], plan, slot == commander,
+                            unit => slots[arrivingSlot] = unit);
+                        continue;
+                    }
+                    foreach (var hex in MissionBattle.DeploymentCells(map, plan))
+                    {
+                        if (!roster.TryPlace(force.Units[slot], side, hex, facing, out var unit, pilot: force.Pilots[slot])) continue;
+                        slots[slot] = unit;
+                        mission.RegisterStarting(unit, slot == commander);
+                        CreatePiece(unit, 1000 + slot * 2 + (int)side, map, step);
+                        break;
+                    }
+                    if (slots[slot] == null) throw new System.InvalidOperationException("No legal mission deployment space.");
+                }
+                mission.SetCommandAssignment(side, slots, commander, force.Deputies, force.Commands,
+                    System.Linq.Enumerable.Sum(force.Units, unit => unit.Profile.Skill));
+
+            }
+        }
+
         private UnitState Place(int column, int row, int index, BattlefieldMap map, float elevationStep, HexDirection? facing = null,
             UnitDefinition definition = null, int? altitude = null, HeatStage heat = HeatStage.Cool, string pilotName = null, (int Armor, int Structure)? initialReadout = null,
             BattlePilot battlePilot = null)
@@ -585,6 +638,15 @@ namespace AlphaStrike.Battlefield
                 out var state, pilotName: definition.Profile.IsInfantry ? null : pilotName ?? pilot, overheatOverride: definition == atlas ? fixtureOverheat : null,
                 durabilityOverride: definition == atlas ? (4, 4) : null, altitude: altitude, snapshot: snapshot, pilot: battlePilot))
                 throw new System.InvalidOperationException($"Could not place test unit at {column},{row}.");
+            CreatePiece(state, index, map, elevationStep);
+            return state;
+        }
+
+        private void CreatePiece(UnitState state, int index, BattlefieldMap map, float elevationStep)
+        {
+            var definition = state.Definition;
+            var hex = state.Position;
+            var team = state.Team;
             var piece = new GameObject(index == 0 || index == 3 ? $"{team} Atlas" : $"{team} {definition.DisplayName} {index}").AddComponent<UnitPiece>();
             piece.gameObject.layer = pickingLayerForUnits;
             piece.transform.SetParent(root.transform, false);
@@ -592,9 +654,8 @@ namespace AlphaStrike.Battlefield
             piece.transform.localPosition = new Vector3((float)x,
                 (definition.Profile.IsVtol ? map[hex].Elevation : state.LevelOn(map[hex])) * elevationStep, (float)z);
             piece.Initialize(state, definition == atlas ? atlasMeshes : null, baseMesh, team == Team.Allied ? allied : enemy, body, front, selection, proxyBox: proxyBox);
-            if (definition.Profile.IsVtol) piece.SetFlightHeight((altitude ?? GroundMovement.Level(map[hex], definition.Profile)) * elevationStep);
+            if (definition.Profile.IsVtol) piece.SetFlightHeight((state.Altitude ?? GroundMovement.Level(map[hex], definition.Profile)) * elevationStep);
             visuals.Add(piece);
-            return state;
         }
 
         internal void ShowVtolCrash(UnitState state, BattlefieldMap map, PlaybackSpeed speed, bool duringMovement)

@@ -162,7 +162,8 @@ namespace AlphaStrike.Battlefield
                 {
                     var profile = SupportRules.Profile((BattlefieldSupport)i);
                     if (plan[i] < 0 || plan[i] > 0 && (supportSetupDone[(int)side] ||
-                        supportInventory[(int)side, i] != 0 || profile.Target == SupportTarget.Minefield &&
+                        supportInventory[(int)side, i] != 0 || Mission?.Definition.AllowsSupport(side, (BattlefieldSupport)i) == false ||
+                        profile.Target == SupportTarget.Minefield &&
                         !roster.Map.HasRule(OptionalBattleRules.Minefields))) return false;
                     price += (long)plan[i] * profile.HalfPoints;
                 }
@@ -188,6 +189,7 @@ namespace AlphaStrike.Battlefield
         {
             var profile = SupportRules.Profile(kind);
             return SupportSetupTeam == side && profile.Name != null && profile.HalfPoints <= supportUnallocated[(int)side] &&
+                Mission?.Definition.AllowsSupport(side, kind) != false &&
                 (profile.Target != SupportTarget.Minefield || roster.Map.HasRule(OptionalBattleRules.Minefields));
         }
 

@@ -272,12 +272,12 @@ namespace AlphaStrike.Battlefield
         private bool Commit(HexDirection finalFacing) => CommitPlan(plan, finalFacing, map);
 
         internal bool CommitPlan(MovementPlan committed, HexDirection finalFacing, BattlefieldMap board,
-            UnitState contact = null, Hex approach = default)
+            UnitState contact = null, Hex approach = default, MissionMove? mission = null)
         {
             Hex from = committed.Unit.Position;
             var piece = units.Find(committed.Unit);
-            if (piece == null || !(contact == null ? committed.Confirm(finalFacing) :
-                committed.CommitAttackApproach(approach, contact))) return false;
+            if (piece == null || !(mission.HasValue ? units.Turn.CommitMissionMove(committed, mission.Value, finalFacing) :
+                contact == null ? committed.Confirm(finalFacing) : committed.CommitAttackApproach(approach, contact))) return false;
             int edges = committed.Mode == MovementMode.Jump ? from.Distance(committed.Destination) : committed.LockedPath.Count - 1;
             if (committed.IsFlight)
             {

@@ -154,7 +154,8 @@ namespace AlphaStrike.Battlefield
             return move + (move > 0 && (HasSpa(PilotAbility.SpeedDemon) || HasSpa(PilotAbility.FootCavalry)) ? 2 : 0);
         }
         private int EffectiveGroundMoveAt(HeatStage heat) =>
-            Math.Max(0, PermanentGroundMove - 2 * (int)heat - TransportMovePenalty + TsmMoveBonus(heat));
+            Math.Max(0, PermanentGroundMove - 2 * (int)heat - TransportMovePenalty + TsmMoveBonus(heat) -
+                (EnvironmentMap?.CommandBattle?.Mission?.CargoOn(this) > 0 ? 2 : 0));
         internal int SprintAllowance => SprintMove(GroundMove, Environment?.AdjustMove(this, EffectiveGroundMove, false) ?? EffectiveGroundMove);
         internal int MovementWithoutGravity(MovementMode mode)
         {
@@ -646,7 +647,8 @@ namespace AlphaStrike.Battlefield
             turn?.ResolveHullDown(plan);
             if (plan.CrashLanding) turn?.CrashDuringMovement(unit);
             turn?.FinishTerrainMovement();
-            turn?.Moved(unit);
+            turn?.Mission?.RecordMovement(plan);
+            if (turn?.ResolveMissionMove(plan) != true) turn?.Moved(unit);
             turn?.LogRouteDetails(plan);
             if (plan.AttackTarget != null) turn.RecordMovementAttack(unit, plan.AttackTarget);
             return true;

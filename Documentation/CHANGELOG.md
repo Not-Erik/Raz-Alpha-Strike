@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-19 - Phase 4E.1 mission and objective framework
+
+Added eleven original tactical tracks and seven variants, procedural deployment sites, mission setup and scoring, scanning, extraction, cargo, casualty records, and playable scenarios.
+
 ## 2026-12-19 - Phase 4D combined-arms AI
 
 Added AI support for spotting and designation, indirect fire, artillery and homing, electronic warfare, infantry and battle armor transport, physical approaches, and special weapon effects. Added combined-arms and airlift scenarios and bounded decision benchmarks.

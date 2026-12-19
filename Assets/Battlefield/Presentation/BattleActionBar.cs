@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot, Charge, Dfa, Physical, Load, Unload, FinishTransport, Menu, EndPhase, Elevation, HitTheDeck, DigIn, HullDown, Swim, Withdraw }
+    internal enum BattleAction { Ground, Sprint, Jump, Hold, Attack, Next, Skip, Pilot, Charge, Dfa, Physical, Load, Unload, FinishTransport, Menu, EndPhase, Elevation, HitTheDeck, DigIn, HullDown, Swim, Withdraw, MissionScan, MissionCapture }
 
     internal sealed class BattleActionBar
     {
@@ -33,12 +33,14 @@ namespace AlphaStrike.Battlefield
             new(BattleAction.HullDown, TurnPhase.Movement, 0, "Reserve a hull down attempt. Repeat to add retries or clear the order. Confirm movement normally."),
             new(BattleAction.HitTheDeck, TurnPhase.Movement, 0, "Hit the deck. Stay in this hex for +1 incoming attack TN."),
             new(BattleAction.DigIn, TurnPhase.Movement, 0, "Dig in. Spend this turn creating fieldworks."),
-            new(BattleAction.Withdraw, TurnPhase.Movement, 0, "Fast Withdrawal: exit the battlefield from this edge."),
+            new(BattleAction.Withdraw, TurnPhase.Movement, 0, "Exit the battlefield from this edge. Mission extraction costs 2 inches."),
+            new(BattleAction.MissionCapture, TurnPhase.Movement, 0, "Capture an adjacent crippled enemy."),
             new(BattleAction.Elevation, TurnPhase.Movement, 0, "Cycle destination elevation. Keyboard: the key immediately left of 1."),
             new(BattleAction.Attack, TurnPhase.Combat, 1, "Attack — declare the selected legal attack (also Space)."),
             new(BattleAction.Next, TurnPhase.Combat, 2, "Next Target — cycle enemies (also Ctrl+Tab)."),
             new(BattleAction.Physical, TurnPhase.Combat, 3, "Melee (V) — select an enemy in physical range and arc."),
-            new(BattleAction.Skip, TurnPhase.Combat, 4, "Skip — pass this unit's attack (also Shift+Space).")
+            new(BattleAction.Skip, TurnPhase.Combat, 4, "Skip — pass this unit's attack (also Shift+Space)."),
+            new(BattleAction.MissionScan, TurnPhase.Combat, 0, "Scan a unit or site. Results arrive at End of the next turn.")
         };
         private readonly Button[] buttons;
         private readonly Graphic[] glyphs;
@@ -147,7 +149,7 @@ namespace AlphaStrike.Battlefield
             root.gameObject.SetActive(count > 0);
         }
 
-        private bool withdrawVisible;
+        private bool withdrawVisible, scanVisible, captureVisible;
 
         internal void Refresh(TurnPhase value, bool canJump, bool canMelee, bool show,
             bool ground, bool charge, bool dfa, bool antiMech)
@@ -160,13 +162,17 @@ namespace AlphaStrike.Battlefield
             bool dig = value == TurnPhase.Movement && reason(BattleAction.DigIn) == null;
             bool hull = value == TurnPhase.Movement && reason(BattleAction.HullDown) == null;
             bool withdraw = value == TurnPhase.Movement && reason(BattleAction.Withdraw) == null;
+            bool scan = value == TurnPhase.Combat && reason(BattleAction.MissionScan) == null;
+            bool capture = value == TurnPhase.Movement && reason(BattleAction.MissionCapture) == null;
             bool swim = value == TurnPhase.Movement && reason(BattleAction.Swim) == null;
-            if (withdrawVisible != withdraw || swimVisible != swim || hullVisible != hull || deckVisible != deck || digVisible != dig || elevationVisible != elevation || loadVisible != load || unloadVisible != unload || finishVisible != finish || phase != value || jumpVisible != canJump || physicalVisible != canMelee || actingUnitSelected != show ||
+            if (scanVisible != scan || captureVisible != capture || withdrawVisible != withdraw || swimVisible != swim || hullVisible != hull || deckVisible != deck || digVisible != dig || elevationVisible != elevation || loadVisible != load || unloadVisible != unload || finishVisible != finish || phase != value || jumpVisible != canJump || physicalVisible != canMelee || actingUnitSelected != show ||
                 groundVisible != ground || chargeVisible != charge || dfaVisible != dfa)
             {
                 phase = value;
                 swimVisible = swim;
                 withdrawVisible = withdraw;
+                scanVisible = scan;
+                captureVisible = capture;
                 loadVisible = load;
                 unloadVisible = unload;
                 finishVisible = finish;
@@ -207,6 +213,8 @@ namespace AlphaStrike.Battlefield
             (item.Id switch
             {
                 BattleAction.Withdraw => withdrawVisible,
+                BattleAction.MissionScan => scanVisible,
+                BattleAction.MissionCapture => captureVisible,
                 BattleAction.Jump => jumpVisible,
                 BattleAction.Swim => swimVisible,
                 BattleAction.Ground or BattleAction.Sprint => groundVisible,

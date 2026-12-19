@@ -328,6 +328,7 @@ namespace AlphaStrike.Battlefield
             turn = value;
             if (card.State != null && !card.State.IsDestroyed) card.Bind(card.State);
             UpdatePhaseControl();
+            UpdateMissionPanel();
             if (open == Drawer.Roster || open == Drawer.Information) DrawDrawer();
         }
 
@@ -379,7 +380,8 @@ namespace AlphaStrike.Battlefield
             if (turn != null) actions?.Refresh(turn.Phase, jump,
                 unit != null && !unit.Airborne && !unit.UsedVtolMovement &&
                 (antiMech || profile?.AllowsPhysical(PhysicalAttackIntent.Standard) == true || profile?.AllowsPhysical(PhysicalAttackIntent.Mel) == true),
-                turn.CanMove(unit) || turn.IsCombatAttacker(unit) || turn.DismountCarrier == unit && unit != null || HasSpecialActions, ground,
+                turn.CanMove(unit) || turn.IsCombatAttacker(unit) || turn.Mission?.AnyScan(unit) == true ||
+                    turn.DismountCarrier == unit && unit != null || HasSpecialActions, ground,
                 profile?.AllowsPhysical(PhysicalAttackIntent.Charge) == true, jump && profile?.AllowsPhysical(PhysicalAttackIntent.Dfa) == true, antiMech);
             PositionActions();
         }
@@ -1054,7 +1056,7 @@ namespace AlphaStrike.Battlefield
                     }
                     break;
                 case Drawer.Objectives:
-                    Paragraph("No objectives assigned to this prototype battlefield.");
+                    DrawMissionObjectives();
                     break;
                 case Drawer.Menu:
                     AddButton("Unit Browser", "Unit Browser", OpenUnitBrowser);
@@ -1129,6 +1131,7 @@ namespace AlphaStrike.Battlefield
                     break;
                 case Drawer.Scenarios:
                     AddMovementAiScenarios();
+                    if (openMissionFixture != null) DrawMissionFixtures();
                     if (showStaticTerrain != null) AddScenario("Static terrain showcase", showStaticTerrain);
                     if (showStreetShowcase != null)
                     {

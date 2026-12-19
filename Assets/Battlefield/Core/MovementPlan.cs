@@ -824,6 +824,7 @@ namespace AlphaStrike.Battlefield
         }
 
         public PhysicalAttackIntent AttackIntent { get; private set; }
+        internal MissionMove? MissionAction { get; set; }
         internal PhysicalAttackIntent CommittedIntent => CommittedMode == Mode && !Destination.Equals(Unit.Position)
             ? AttackIntent : PhysicalAttackIntent.None;
 

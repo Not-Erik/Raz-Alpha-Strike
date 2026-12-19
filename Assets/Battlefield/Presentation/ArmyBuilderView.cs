@@ -78,6 +78,8 @@ namespace AlphaStrike.Battlefield
             capacity = Field("Force capacity", "Capacity", ReadCapacity);
             scaleButton = Setting("Battle scale", "Scale · Custom", PickScale);
             mapButton = Setting("Battle map size", "Map · Auto", PickMap);
+            missionButton = Setting("Mission template", "Skirmish", PickMission);
+            missionSideButton = Setting("Mission roles", "Allied attacks", PickMissionSide);
             mode = Setting("Selection mode", "Historical", () => { battle.Historical = !battle.Historical; Changed(); });
             budgetPolicy = Setting("Sandbox PV limit", "PV enforced", () =>
             {
@@ -155,11 +157,11 @@ namespace AlphaStrike.Battlefield
             float row = Mathf.Clamp(touch - 6, 28, 34);
             float half = (leftWidth - 3 * Gap) * .5f;
             var settings = new Component[] { year.transform.parent, budget.transform.parent, mode, budgetPolicy,
-                scaleButton, mapButton, capacity.transform.parent, optional };
+                scaleButton, mapButton, capacity.transform.parent, optional, missionButton, missionSideButton };
             for (int i = 0; i < settings.Length; i++)
                 HudWidgets.Place((RectTransform)settings[i].transform, Gap + (i % 2) * (half + Gap),
                     Gap + (i / 2) * (row + 3), half, row);
-            float browserTop = Gap + 4 * (row + 3);
+            float browserTop = Gap + 5 * (row + 3);
             browser.PlaceCompact(0, browserTop, leftWidth, body - browserTop, touch, w, h);
             for (int i = 0; i < columns.Length; i++)
                 columns[i].Layout(Gutter + leftWidth + Gap + i * (forceWidth + Gap), top, forceWidth, body, touch);
@@ -591,7 +593,22 @@ namespace AlphaStrike.Battlefield
                 Changed("Resolve the force validation issues before starting.");
                 return;
             }
-            if (!start(new ArmyBattleSetup(drafts[0], drafts[1])))
+            var mission = SelectedMission();
+            var setup = new ArmyBattleSetup(drafts[0], drafts[1], mission);
+            if (mission != null)
+            {
+                var field = MissionBoard.Create(setup.BoardSize, mission, null, out _);
+                string error = MissionBoard.ValidateForces(mission, field, setup.Force(Team.Allied).Units, setup.Force(Team.Enemy).Units);
+                if (error != null) { Notify(error); return; }
+                foreach (var side in new[] { Team.Allied, Team.Enemy })
+                for (int i = 0; i < setup.Force(side).Support.Count; i++)
+                    if (setup.Force(side).Support[i] > 0 && !mission.AllowsSupport(side, (BattlefieldSupport)i))
+                    {
+                        Notify($"{side} must remove {SupportRules.Profile((BattlefieldSupport)i).Name} for {mission.Title}.");
+                        return;
+                    }
+            }
+            if (!start(setup))
             {
                 Changed("Wait for the current battle animation to finish.");
                 return;

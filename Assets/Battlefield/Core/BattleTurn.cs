@@ -147,6 +147,7 @@ namespace AlphaStrike.Battlefield
             StartTerrainTurn();
             StartEnvironmentTurn();
             if (Conclusion != BattleConclusion.Ongoing) return true;
+            Mission?.Deploy(false);
             movers.Clear();
             Array.Clear(passedMovement, 0, passedMovement.Length);
             foreach (var unit in roster.Units)
@@ -340,6 +341,7 @@ namespace AlphaStrike.Battlefield
             Team loser = Opposite(Winner.Value);
             if (allied == 0 && enemy == 0)
             {
+                Mission?.Deploy(true);
                 ResolveRapids();
                 ResolveExtremeDepth();
                 Phase = TurnPhase.Combat;
@@ -353,7 +355,7 @@ namespace AlphaStrike.Battlefield
         }
 
         internal bool CanTargetWithMovement(UnitState attacker, UnitState target) =>
-            CanMove(attacker) && target != null && target.Team != attacker.Team && !movers.Contains(target) &&
+            CanMove(attacker) && Mission?.AllowsPhysical(attacker) != false && target != null && target.Team != attacker.Team && !movers.Contains(target) &&
             roster.Owns(target) && !target.IsDestroyed && !attacks.Exists(entry =>
                 entry.Target == target && entry.Physical.HasValue);
 
@@ -379,7 +381,7 @@ namespace AlphaStrike.Battlefield
         public bool PreviewMelee(UnitState attacker, UnitState target, out PhysicalAttackPreview preview, bool swordsmanCritical = false)
         {
             preview = default;
-            if (!IsCombatAttacker(attacker) || target == null || !roster.Owns(target) || attacker.Definition.Profile == null)
+            if (!IsCombatAttacker(attacker) || Mission?.AllowsPhysical(attacker) == false || target == null || !roster.Owns(target) || attacker.Definition.Profile == null)
                 return false;
             var profile = attacker.Definition.Profile;
             var kind = profile.IsInfantry ? PhysicalAttackIntent.AntiMech :
@@ -396,7 +398,7 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
-        public AttackPreview PreviewBuilding(UnitState attacker, Hex target) => IsCombatAttacker(attacker)
+        public AttackPreview PreviewBuilding(UnitState attacker, Hex target) => IsCombatAttacker(attacker) && Mission?.AllowsWeapons(attacker) != false
             ? CombatGeometry.PreviewBuilding(roster.Map, attacker, target)
             : AttackPreview.Unavailable("Attacker is outside its combat activation.");
 
@@ -411,7 +413,7 @@ namespace AlphaStrike.Battlefield
         private AttackPreview WeaponPreview(UnitState attacker, UnitState target,
             WeaponMode mode = WeaponMode.Direct, UnitState spotter = null)
         {
-            if (!IsCombatAttacker(attacker) || target == null || !roster.Owns(target))
+            if (!IsCombatAttacker(attacker) || Mission?.AllowsWeapons(attacker) == false || target == null || !roster.Owns(target))
                 return AttackPreview.Unavailable("Attacker is outside its combat activation.");
             if (AlternateAmmunition.Type(mode) != SpecialMunitions.None && !AlternateAmmunitionEnabled)
                 return AttackPreview.Unavailable("Alternate ammunition is off for this battle.");
@@ -689,10 +691,10 @@ namespace AlphaStrike.Battlefield
                 {
                     if (!IsCombatAttacker(unit))
                     {
-                        available |= HasSupportAction(unit);
+                        available |= HasSupportAction(unit) || Mission?.AnyScan(unit) == true;
                         continue;
                     }
-                    if (HasSupportAction(unit) || CanClearWoods(unit) || HasLegalCombatAction(unit)) available = true;
+                    if (HasSupportAction(unit) || CanClearWoods(unit) || HasLegalCombatAction(unit) || Mission?.AnyScan(unit) == true) available = true;
                     else SkipAttack(unit);
                 }
                 if (available || combatWork != null || SupportDefender.HasValue || HasBspAttack(ActiveTeam.Value)) break;
@@ -861,6 +863,15 @@ namespace AlphaStrike.Battlefield
                     if (Conclusion != BattleConclusion.Ongoing) return true;
                     FinishFieldworks();
                     roster.Map.ExpireIllumination(Number);
+                    if (Mission != null)
+                    {
+                        Conclusion = Mission.FinishRound();
+                        if (Conclusion != BattleConclusion.Ongoing)
+                        {
+                            Log($"Mission ended: {Conclusion}. Allied {Mission.Score(Team.Allied)} VP / Enemy {Mission.Score(Team.Enemy)} VP.");
+                            return true;
+                        }
+                    }
                     EndTurn?.Invoke();
                     Number++;
                     Phase = TurnPhase.Initiative;
@@ -996,6 +1007,7 @@ namespace AlphaStrike.Battlefield
 
         private void CheckConclusion(bool loss = false)
         {
+            if (Mission != null) return;
             foreach (var result in results)
                 if (result.Declaration.Attacker.IsDestroyed || result.Declaration.Target?.IsDestroyed == true) loss = true;
             if (!loss) return;

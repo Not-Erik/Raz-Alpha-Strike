@@ -52,7 +52,8 @@ namespace AlphaStrike.Battlefield
 
         private bool HasTag(UnitState unit) => unit.Definition.Profile?.HasAnyAbility("TAG", "LTAG") == true;
 
-        public bool CanTag(UnitState unit) => CanUseSupplemental(unit) && HasTag(unit) && !designations.ContainsKey(unit);
+        public bool CanTag(UnitState unit) => CanUseSupplemental(unit) && Mission?.AllowsWeapons(unit) != false &&
+            HasTag(unit) && !designations.ContainsKey(unit);
 
         public AttackPreview PreviewTag(UnitState unit, UnitState target)
         {
@@ -102,7 +103,7 @@ namespace AlphaStrike.Battlefield
             return null;
         }
 
-        public bool CanNarc(UnitState unit) => CanUseSupplemental(unit) && AvailableBeacon(unit, 0) != null;
+        public bool CanNarc(UnitState unit) => CanUseSupplemental(unit) && Mission?.AllowsWeapons(unit) != false && AvailableBeacon(unit, 0) != null;
 
         public AttackPreview PreviewNarc(UnitState unit, UnitState target)
         {
@@ -150,7 +151,7 @@ namespace AlphaStrike.Battlefield
 
         public int ArtilleryRemaining(UnitState unit, int index)
         {
-            if (!CanUseSupplemental(unit) || unit.HullDown && unit.Definition.Profile.IsVehicle ||
+            if (!CanUseSupplemental(unit) || Mission?.AllowsWeapons(unit) == false || unit.HullDown && unit.Definition.Profile.IsVehicle ||
                 (uint)index >= unit.Definition.Artillery.Count) return 0;
             var key = (unit, index);
             var profile = unit.Definition.Artillery[index];

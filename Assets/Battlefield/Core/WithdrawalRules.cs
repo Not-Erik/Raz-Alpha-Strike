@@ -64,13 +64,13 @@ namespace AlphaStrike.Battlefield
         public bool WithdrawVoluntarily(UnitState unit)
         {
             if (!CanWithdrawVoluntarily(unit)) return false;
-            WithdrawUnit(unit);
+            WithdrawUnit(unit, MissionDeparture.Withdrawn);
             CompleteMovementSlot(unit);
             CheckConclusion(true);
             return true;
         }
 
-        private void WithdrawUnit(UnitState unit)
+        private void WithdrawUnit(UnitState unit, MissionDeparture departure = MissionDeparture.ForcedWithdrawal)
         {
             var passengers = new List<UnitState>(unit.Passengers);
             foreach (var passenger in passengers) Remove(passenger);
@@ -78,6 +78,7 @@ namespace AlphaStrike.Battlefield
 
             void Remove(UnitState leaving)
             {
+                Mission?.RecordDeparture(leaving, departure);
                 if (!roster.RemoveWithdrawn(leaving)) return;
                 withdrawn.Add(leaving);
                 Log($"{BattleDamage.Name(leaving)} withdraws at {unit.Position.ToOffset()}.",

@@ -26,7 +26,8 @@ namespace AlphaStrike.Battlefield
             return System.Math.Max(0, rating - terrainDamage.GetValueOrDefault(point));
         }
 
-        public bool CanClearWoods(UnitState unit) => IsCombatAttacker(unit) && !unit.Airborne && !unit.OnBridgeDeck &&
+        public bool CanClearWoods(UnitState unit) => IsCombatAttacker(unit) && Mission?.AllowsWeapons(unit) != false &&
+            !unit.Airborne && !unit.OnBridgeDeck &&
             unit.Definition.Profile.HasAnyAbility("SAW", "ENG") && TerrainFactorAt(unit.Position) > 0 &&
             roster.Map[unit.Position].TerrainId is ("woods" or "light-woods" or "heavy-woods" or "ultra-woods");
 

@@ -44,6 +44,12 @@ namespace AlphaStrike.Battlefield
                 case BattleAction.Attack:
                     Ring(mesh, 7, 0); Line(mesh, -11, 0, -4, 0); Line(mesh, 4, 0, 11, 0);
                     Line(mesh, 0, -11, 0, -4); Line(mesh, 0, 4, 0, 11); break;
+                case BattleAction.MissionScan:
+                    Ring(mesh, 8, 0); Ring(mesh, 4, 0); Line(mesh, 0, 0, 8, 6); break;
+                case BattleAction.MissionCapture:
+                    Line(mesh, -8, -8, -8, 8); Line(mesh, 8, -8, 8, 8);
+                    Line(mesh, -8, 8, 8, 8); Line(mesh, -8, -8, 8, -8);
+                    Line(mesh, -2, -6, -2, 6); Line(mesh, 3, -6, 3, 6); break;
                 case BattleAction.Next:
                     Arrow(mesh, 4, 0); Arrow(mesh, 11, 0); break;
                 case BattleAction.Pilot:
