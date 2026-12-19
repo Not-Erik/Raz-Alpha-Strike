@@ -1,19 +1,37 @@
-# Phase 5B map editor
+# Map Editor
 
-Open Menu → **Map Editor** to edit a copy of the current battlefield. **New** opens a blank Small, Standard or Large map, or the River Crossing, Stacked District and Mountain Pass examples. **Generate** opens a new seeded map by size and biome. **Load** opens a map from the local library. Returning to the previous scenario reloads that scenario.
+Open Menu → **Map Editor** to edit a copy of the current battlefield. The full-height sidebar keeps the header, tools, context, asset tabs, families, variants and current selection visible. The hamburger contains New, Generate, Load, Save, Duplicate, Validate, Playtest and Return. Rename the draft in the header. The dot marks unsaved edits. Click the validation icon to check the map again after changes.
 
-## Tools
+**New** opens a blank Small, Standard or Large board or the River Crossing, Stacked District and Mountain Pass examples. **Generate** opens a seeded map by size and biome. **Load** opens the local map library. Returning reloads the previous scenario.
 
-- Choose a terrain swatch and click or drag across the board. The minus and plus buttons set the brush radius in hexes. Fill replaces a connected region of the clicked terrain with the selected swatch. Sample reads the clicked terrain, level and water depth.
-- Elevation applies an absolute level. On water it moves the connected surface and preserves physical depth. Depth changes the bed without changing the surface. A water component always has one surface.
-- Road painting connects level adjacent road hexes. For a bridge, select two straight dry banks. The existing ramp renderer handles one-level approach differences. To adjust an existing bridge, select its deck with the deck-level tool. Invalid edits leave the previous layout available. The optional rooftop connection uses the existing bridge and building geometry rules.
-- Choose a building profile and height, or use Fortify for a wall or infantry fieldworks. Assets lists installed ground prefabs and trenches. Rotate with **R** before placing. Click Stack and the base to choose a compatible upper storey. Multi-hex placement checks the full rotated footprint. Erase removes the whole selected feature and its associated fieldworks, or an individual road or fieldwork hex.
-- Overlay toggles land elevations and water depths. Camera panning, wheel zoom, right-drag rotation and **F** to frame the map are available. Use **Ctrl+Z** and **Ctrl+Y** to undo/redo, with a whole pointer stroke as one undo operation.
+## Tools and shortcuts
+
+| Key | Tool | How it works |
+| --- | --- | --- |
+| B | Draw / Place | Paint Terrain or place the selected Object. Drag a brush to group a stroke. |
+| E | Erase | Clear objects, infrastructure or both. Multi-hex features are removed as a whole. |
+| F | Fill | Replace the contiguous region under the pointer with the last selected terrain. |
+| I | Sample | Read a terrain or installed object from the board, including water depth and elevation for terrain. |
+| H | Elevation | Set a land level, move a connected water surface, or adjust its depth. |
+| R | Rotate | Rotate the pending asset in 60-degree steps during Draw. Use the Rotate tool and click a placed object to rotate it in place. |
+| V | Select / Move | Click an existing building or scenery object, then its new anchor. |
+| Ctrl+Z / Ctrl+Y | Undo / Redo | Reverse a whole stroke or placement. |
+| Ctrl+S | Save | Open the local save dialog. |
+
+Shortcuts pause while a text input is active. Wheel zoom and painting stay outside the sidebar. Short right-click or Escape cancels the in-progress operation. Right drag orbits, middle drag pans, and Home frames the board. The System tab also offers a framing command.
+
+## Asset browser and placement
+
+Terrain and Objects have independently scrollable family and variant browsers. Search matches names, families and footprint or damage descriptions. Each tab remembers its family, and each family remembers its selected variant. Changing assets leaves the current tool active. Terrain has representative previews. Installed models use thumbnails rendered once per editor session.
+
+The amber outline shows the affected hexes. Invalid placements display red. Translucent building and object ghosts follow their rotated footprint and target elevation. Select a compatible upper storey or roof accessory in the variant browser to preview and attach it to its base. System contains map dimensions, checks, elevation/depth labels, framing and the brush default.
+
+Level adjacent road tiles connect automatically. Road variants restrict which ports can connect at the chosen rotation. Bridges use two straight banks and the existing ramp renderer for one-level differences. Use the bridge variant's Context controls for rooftop connections or deck adjustments. A bridge can be removed and rebuilt through Erase and Draw. Water components retain uniform surface elevations with independent bed depths. Placing logical structures and fieldworks uses the existing gameplay rules. Local catalog data, models and LODs remain separate from saves.
 
 ## Saving and playtesting
 
-**Save** and **Duplicate** create versioned, readable JSON in the Maps folder under the game's persistent data path. Existing names require explicit confirmation. Save writes atomically and refuses a changed destination. Loading, replacing or leaving a dirty map prompts before discarding. Saved data contains hexes, road connections, fieldworks, structures, bridge entrances and stable prefab IDs. Local private packages remain separate. A missing catalog leaves logical structures and usable native proxies. The editor can report missing or mismatched installed visuals.
+Save and Duplicate create versioned, readable JSON in the Maps folder under the game's persistent data path. Existing names require explicit confirmation. Atomic writes check that the destination is still the version you confirmed. Loading, replacing or leaving a dirty map prompts before discarding. Saves include terrain, road connections, fieldworks, structures, bridge entrances and stable prefab IDs. Missing local assets retain their logical buildings and native proxies.
 
-Use **Validate** for terrain legality, structures, connectivity and installed footprint checks. **Playtest** opens Army Builder with the edited map fixed as the board. Set both forces and battle options normally. Launch rechecks the actual roster, deployment sites and route availability. A mission requires its existing canonical site cells to fit. The editor contains no mission scripting or objective placement tools. Return from Army Builder to keep editing, or open Map Editor once more after the playtest to resume the in-memory draft. Saved maps do not include battle progress.
+Use Validate for terrain legality, structures, connectivity and installed footprints. Playtest opens Army Builder with the edited board. Launch rechecks the drafted forces, deployment sites and routes for the chosen mission. Return from Army Builder to keep editing, or reopen Map Editor after the playtest to resume the in-memory draft. Saved maps exclude battle progress. Scenario scripting and objective placement remain separate.
 
-For seeded terrain alone see [Procedural Maps](Procedural_Maps.md). Map package import/export and scenario authoring remain separate milestones.
+For map generation see [Procedural Maps](Procedural_Maps.md).

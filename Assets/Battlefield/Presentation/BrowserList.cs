@@ -12,7 +12,7 @@ namespace AlphaStrike.Battlefield
         private const float RowHeight = 42;
         private readonly ScrollRect scroll;
         private readonly RectTransform content;
-        private readonly List<(Button Button, HudText Text, HudHint Hint)> pool = new();
+        private readonly List<(Button Button, HudText Text, HudHint Hint, RawImage Image)> pool = new();
         private readonly Func<int, (string Text, Color Ink, bool Selected)> describe;
         private readonly Action<int> choose;
         private int count;
@@ -21,6 +21,7 @@ namespace AlphaStrike.Battlefield
         private Func<int, string> describeHint;
         private Action<string> showHint;
         private int previousStart = -1;
+        private readonly Func<int, Texture> preview;
 
         internal RectTransform Root => (RectTransform)scroll.transform;
         internal int PoolCount => pool.Count;
@@ -38,10 +39,11 @@ namespace AlphaStrike.Battlefield
         }
 
         internal BrowserList(RectTransform parent, string name,
-            Func<int, (string Text, Color Ink, bool Selected)> describe, Action<int> choose)
+            Func<int, (string Text, Color Ink, bool Selected)> describe, Action<int> choose, Func<int, Texture> preview = null)
         {
             this.describe = describe;
             this.choose = choose;
+            this.preview = preview;
             scroll = CreateScroll(parent, name, out content);
             scroll.onValueChanged.AddListener(_ => Bind());
         }
@@ -120,10 +122,26 @@ namespace AlphaStrike.Battlefield
                     hint = button.gameObject.AddComponent<HudHint>();
                     hint.Show = showHint;
                 }
-                pool.Add((button, label, hint));
+                RawImage image = null;
+                if (preview != null)
+                {
+                    image = HudWidgets.Rect(rect, "Thumbnail").gameObject.AddComponent<RawImage>();
+                    image.raycastTarget = false;
+                    HudWidgets.Place(image.rectTransform, 5, 4, 34, 34);
+                    label.rectTransform.offsetMin = new Vector2(47, 2);
+                    label.fontSize = 15;
+                }
+                pool.Add((button, label, hint, image));
             }
             previousStart = -1;
             Bind();
+        }
+
+        internal void RefreshPreviews()
+        {
+            if (preview == null || previousStart < 0) return;
+            for (int i = 0; i < pool.Count && previousStart + i < count; i++)
+                pool[i].Image.texture = preview(previousStart + i);
         }
 
         private void Bind()
@@ -141,6 +159,7 @@ namespace AlphaStrike.Battlefield
                 var state = describe(index);
                 row.Text.text = state.Text;
                 row.Text.color = state.Ink;
+                if (row.Image != null) row.Image.texture = preview(index);
                 if (row.Hint != null) row.Hint.Explanation = describeHint(index);
                 row.Button.targetGraphic.color = state.Selected ? HudWidgets.Title : HudWidgets.Background;
             }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-19 - Phase 5B.1 map editor sidebar
+
+Replaced floating editor tools with a fixed sidebar, searchable asset families and variants, cached thumbnails, contextual tools and exact hover previews. Added placement ghosts, object move/rotation, and shortcut and save/load coverage. See [Map Editor](Map_Editor.md).
+
 ## 2026-12-19 - Phase 5B map editor
 
 Added a tactical map editor with brush tools, elevation and depth, roads, bridges, ramps, modular terrain assets, undo/redo, versioned map saves and Army Builder playtesting. See [Map Editor](Map_Editor.md).

@@ -8,14 +8,14 @@ namespace AlphaStrike.Battlefield
     public struct MapCell
     {
         public string terrain;
-        public int elevation, waterSurface, iceDepth, rapids, roadPorts;
+        public int elevation, waterSurface, iceDepth, rapids, roadPorts, roadStencil;
         public bool road, fieldwork;
 
         public MapCell(Tile tile)
         {
             terrain = tile.TerrainId; elevation = tile.Elevation; waterSurface = tile.WaterSurface;
             iceDepth = tile.IceDepth; rapids = tile.RapidsFlow.HasValue ? (int)tile.RapidsFlow.Value : -1;
-            roadPorts = 0; road = false; fieldwork = false;
+            roadPorts = roadStencil = 0; road = false; fieldwork = false;
         }
 
         public Tile Tile => new(terrain, elevation, waterSurface: waterSurface,
@@ -111,7 +111,7 @@ namespace AlphaStrike.Battlefield
             if (version != Version || width is not (16 or 32 or 48) || cells == null || cells.Length != width * 17 || features == null)
                 throw new ArgumentException("Unsupported or incomplete map document.");
             foreach (var cell in cells)
-                if (string.IsNullOrWhiteSpace(cell.terrain) || cell.roadPorts is < 0 or > 63 || cell.rapids is < -1 or > 5 ||
+                if (string.IsNullOrWhiteSpace(cell.terrain) || cell.roadPorts is < 0 or > 63 || cell.roadStencil is < 0 or > 63 || cell.rapids is < -1 or > 5 ||
                     cell.elevation is < -4096 or > 4096 || cell.waterSurface is < -4096 or > 4096)
                     throw new ArgumentException("Invalid terrain record.");
             foreach (var feature in features)

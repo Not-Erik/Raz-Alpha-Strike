@@ -17,13 +17,16 @@ namespace AlphaStrike.Battlefield
         private ArmyBattleSetup editorReturnArmy, editorReturnMission;
         private (AttackMethod, bool, bool, bool, OptionalBattleRules) editorReturnRules;
         private bool allowEditorQuit;
-        private MapEditorCommand editorTool = MapEditorCommand.Terrain;
+        private MapEditorCommand editorTool = MapEditorCommand.Draw;
+        private MapEditorAssets editorCatalog;
+        private MapEditorAsset editorAsset;
+        private MapEraseLayer eraseLayer;
+        private int bridgeMode;
+        private int movingFeature = -1;
+        private bool editDepth;
         private string editorTerrain = "clear";
         private int brushRadius, editorHeight = 1, editorDepth = 2, assetFacing, buildingHeight = 1;
-        private BuildingKind buildingKind;
-        private bool wall, fieldworks, editorRooftop, adjustDeck;
         private Hex? bridgeStart;
-        private RazgrizTerrainCatalog.Entry editorAsset;
 
         private void OpenMapEditor()
         {
@@ -40,10 +43,15 @@ namespace AlphaStrike.Battlefield
                 editorReturnMission = missionFixture;
                 editorReturnRules = constructedRules;
             }
-            mapEditor ??= hud.CreateMapEditor(terrains.Select(item => (item.Key, item.Value.label,
-                new Color(item.Value.color[0], item.Value.color[1], item.Value.color[2]))), ChooseMapEditorCommand,
-                terrain => { editorTerrain = terrain; SelectEditorTool(MapEditorCommand.Terrain); },
-                delta => { brushRadius = Mathf.Clamp(brushRadius + delta, 0, 5); SyncMapEditor(); });
+            proceduralCatalog ??= Resources.Load<RazgrizTerrainCatalog>(RazgrizTerrainCatalog.ResourcePath);
+            if (mapEditor == null)
+            {
+                editorCatalog = new MapEditorAssets(terrains.Select(item => (item.Key, item.Value.label,
+                    new Color(item.Value.color[0], item.Value.color[1], item.Value.color[2]))), proceduralCatalog);
+                editorAsset = editorCatalog.Find("clear");
+                mapEditor = hud.CreateMapEditor(editorCatalog, ChooseMapEditorCommand,
+                    SelectMapAsset, EditMapName, SyncMapEditor);
+            }
             mapLibrary ??= new MapLibrary(Path.Combine(Application.persistentDataPath, "Maps"), terrains.Keys);
             mapEditorSuspended = false;
             hud.SetMapEditor(mapEditor, true);
@@ -64,6 +72,9 @@ namespace AlphaStrike.Battlefield
 
         private void RebuildMapEditor(bool keepCamera = true)
         {
+            ResetEditorPreview();
+            mapEditor.Validation(null);
+            movingFeature = -1;
             var before = focus;
             float oldZoom = zoom;
             ShowMap(editorHistory.Document.Size, 0, editPreview: editorHistory.Document);
@@ -77,12 +88,41 @@ namespace AlphaStrike.Battlefield
             SyncMapEditor();
         }
 
-        private void SyncMapEditor() => mapEditor.Refresh(editorHistory, editorTerrain, editorTool, brushRadius, assetFacing);
+        private void SyncMapEditor()
+        {
+            ResetEditorPreview();
+            var active = mapEditor.Current?.Name ?? "No asset";
+            string caption = editorTool == MapEditorCommand.Draw ? "Draw / Place" :
+                editorTool == MapEditorCommand.Select ? "Select / Move" : editorTool.ToString();
+            var context = EditorContext();
+            var summary = string.Join(" · ", context.Take(2).Select(option => option.Label + " " + option.Value));
+            mapEditor.Refresh(editorHistory, editorTool, $"{caption} · {mapEditor.Current?.Detail ?? active}\n{summary}", context);
+        }
+
+        private void SelectMapAsset(MapEditorAsset asset)
+        {
+            if (asset.Tab == EditorAssetTab.System) return;
+            editorAsset = asset;
+            if (asset.Kind == EditorAssetKind.Ground) editorTerrain = asset.Id;
+            bridgeStart = null;
+        }
+
+        private void EditMapName(string name)
+        {
+            try
+            {
+                if (editorHistory != null && editorHistory.RenameDraft(ArmyFile.CheckedSaveName(name)))
+                    mapEditor.Validation(null);
+            }
+            catch (Exception issue) when (issue is IOException or InvalidDataException) { mapEditor.Status(issue.Message); }
+            if (editorHistory != null) SyncMapEditor();
+        }
 
         private void SelectEditorTool(MapEditorCommand tool)
         {
             editorTool = tool;
             bridgeStart = null;
+            movingFeature = -1;
             SyncMapEditor();
         }
 
@@ -119,14 +159,10 @@ namespace AlphaStrike.Battlefield
                     NameMap(command == MapEditorCommand.Duplicate, null);
                     return;
                 case MapEditorCommand.Validate:
-                    ReportMapError(() =>
-                    {
-                        string issue = ProceduralMapGenerator.ValidateEditedMap(
-                            editorHistory.Document.Create(null, null, out var sites), null, sites);
-                        mapEditor.Status(issue ?? CheckEditorAssets() ?? "Map and all four edge approaches are valid.");
-                    });
+                    ValidateEditorMap();
                     return;
                 case MapEditorCommand.Playtest:
+                    HideEditorPreview();
                     mapEditorSuspended = true;
                     hud.SetMapEditor(mapEditor, false);
                     hud.OpenEditedMapArmyBuilder(editorHistory.Document.Copy(), ReturnFromMapArmyBuilder);
@@ -134,6 +170,7 @@ namespace AlphaStrike.Battlefield
                 case MapEditorCommand.Return:
                     BeforeReplacing(() =>
                     {
+                        HideEditorPreview();
                         editorHistory = null;
                         hud.SetMapEditor(mapEditor, false);
                         constructedBattle = editorReturnArmy;
@@ -146,64 +183,9 @@ namespace AlphaStrike.Battlefield
                 case MapEditorCommand.Redo:
                     if (command == MapEditorCommand.Undo ? editorHistory.Undo() : editorHistory.Redo()) RebuildMapEditor();
                     return;
-                case MapEditorCommand.Raise:
-                    ReadMapNumber("Elevation / water surface", editorHeight, -128, 128, value =>
-                    { editorHeight = value; SelectEditorTool(command); mapEditor.Status($"Paint elevation {value}."); });
-                    return;
-                case MapEditorCommand.Depth:
-                    ReadMapNumber("Water depth in inches", editorDepth, 0, 256, value =>
-                    { editorDepth = value; SelectEditorTool(command); mapEditor.Status($"Paint depth {value}″ on water."); });
-                    return;
-                case MapEditorCommand.Bridge:
-                    mapEditor.Choose("Bridge approaches", new[] { ("ground", "Dry ground"), ("roof", "Allow rooftop connection"), ("level", "Adjust a bridge deck and its ramp levels") }, key =>
-                    {
-                        editorRooftop = key == "roof";
-                        adjustDeck = key == "level";
-                        SelectEditorTool(command);
-                        mapEditor.Status(adjustDeck ? "Click the bridge deck to edit its level." : "Pick a bank, then the opposite bank.");
-                    });
-                    return;
-                case MapEditorCommand.Buildings:
-                    mapEditor.Choose("Building profile", Enum.GetNames(typeof(BuildingKind)).Select(kind => (kind, kind)), key =>
-                        ReadMapNumber("Building height in levels", buildingHeight, 1, 12, height =>
-                        {
-                            wall = false; buildingKind = Enum.Parse<BuildingKind>(key); buildingHeight = height;
-                            SelectEditorTool(command);
-                            mapEditor.Status("Click dry terrain to place the building.");
-                        }));
-                    return;
-                case MapEditorCommand.Fortify:
-                    mapEditor.Choose("Fortifications", new[] { ("field", "Infantry fieldworks"), ("wall", "Fortified wall segment") }, key =>
-                    {
-                        fieldworks = key == "field";
-                        wall = !fieldworks;
-                        buildingHeight = 1;
-                        buildingKind = BuildingKind.Hardened;
-                        SelectEditorTool(command);
-                    });
-                    return;
-                case MapEditorCommand.Assets:
-                    proceduralCatalog ??= Resources.Load<RazgrizTerrainCatalog>(RazgrizTerrainCatalog.ResourcePath);
-                    var models = proceduralCatalog?.assets?.Where(entry => entry.prefab != null &&
-                        entry.role is "ground" or "trench").Select(entry => (entry.id, entry.name)).ToArray();
-                    if (models == null || models.Length == 0) { mapEditor.Status("Install the private terrain catalog to place prefab assets."); return; }
-                    mapEditor.Choose("Installed terrain asset", models.OrderBy(entry => entry.name), key =>
-                    {
-                        editorAsset = proceduralCatalog.Find(key);
-                        SelectEditorTool(command);
-                        mapEditor.Status(editorAsset.name + "  ·  R rotates");
-                    });
-                    return;
-                case MapEditorCommand.Stack:
-                    SelectEditorTool(command);
-                    mapEditor.Status("Click a modular building to see compatible upper storeys.");
-                    return;
                 case MapEditorCommand.Rotate:
                     assetFacing = (assetFacing + 1) % 6;
-                    SyncMapEditor();
-                    return;
-                case MapEditorCommand.Overlay:
-                    editorLevels = !editorLevels;
+                    SelectEditorTool(MapEditorCommand.Rotate);
                     return;
                 default:
                     SelectEditorTool(command);
@@ -300,14 +282,6 @@ namespace AlphaStrike.Battlefield
             { mapEditor.Status(issue.Message); }
         }
 
-        private void ReadMapNumber(string label, int current, int min, int max, Action<int> changed) =>
-            mapEditor.Ask(label, current.ToString(), text =>
-            {
-                if (!int.TryParse(text, out int value) || value < min || value > max)
-                    throw new FormatException($"Enter a whole number from {min} to {max}.");
-                changed(value);
-            });
-
         private void ReturnFromMapArmyBuilder()
         {
             mapEditorSuspended = false;
@@ -321,10 +295,10 @@ namespace AlphaStrike.Battlefield
         private MapEditorView mapEditorView;
         internal void ConfigureMapEditor(Action open) => openMapEditor = open;
 
-        internal MapEditorView CreateMapEditor(System.Collections.Generic.IEnumerable<(string, string, Color)> terrains,
-            Action<MapEditorCommand> command, Action<string> terrain, Action<int> radius)
+        internal MapEditorView CreateMapEditor(MapEditorAssets assets,
+            Action<MapEditorCommand> command, Action<MapEditorAsset> selected, Action<string> rename, Action sync)
         {
-            mapEditorView = new MapEditorView(canvasRect, terrains, command, terrain, radius, ShowHint);
+            mapEditorView = new MapEditorView(canvasRect, assets, command, selected, rename, sync, ShowHint);
             mapEditorView.Layout(width, height, touch);
             return mapEditorView;
         }

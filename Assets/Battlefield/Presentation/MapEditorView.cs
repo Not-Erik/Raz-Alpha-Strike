@@ -1,250 +1,352 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum MapEditorCommand { New, Generate, Load, Save, Duplicate, Playtest, Validate, Return, Undo, Redo, Terrain,
-        Raise, Depth, Roads, Bridge, Buildings, Fortify, Assets, Stack, Erase, Fill, Sample, Rotate, Overlay }
+    internal enum MapEditorCommand { New, Generate, Load, Save, Duplicate, Playtest, Validate, Return, Draw, Erase, Fill,
+        Sample, Elevation, Rotate, Select, Undo, Redo }
 
-    internal sealed class MapEditorView
+    internal readonly struct EditorOption
     {
-        private readonly RectTransform parent, root, file, tools, palette;
-        private readonly HudText title, status, settings, hover;
-        private readonly Button[] files, buttons;
-        private readonly Dictionary<string, Button> swatches = new();
-        private readonly Dictionary<MapEditorCommand, Button> toolButtons = new();
-        private readonly Button minus, plus;
-        private RectTransform modal;
-        private float width, height, touch;
+        internal readonly string Label, Value;
+        internal readonly Func<string, bool> Set;
+        internal readonly Action<int> Adjust;
+        internal EditorOption(string label, string value, Func<string, bool> set, Action<int> adjust)
+        { Label = label; Value = value; Set = set; Adjust = adjust; }
+    }
+
+    internal sealed partial class MapEditorView
+    {
+        private readonly RectTransform parent, root, sidebar, levels, header, tools, context, tabs, familyPanel, variantPanel, selection, menu;
+        private readonly HudText title, status, hover, currentName, parameters, dirty;
+        private readonly TMP_InputField mapName, search;
+        private readonly Button menuButton, validation, undo, redo;
+        private readonly HudIconGraphic validationIcon;
+        private readonly RawImage currentImage;
+        private readonly Button[] fileButtons, toolsButtons, tabButtons;
+        private readonly (HudText Label, TMP_InputField Value, Button Minus, Button Plus)[] options =
+            new (HudText, TMP_InputField, Button, Button)[4];
+        private readonly EditorOption[] bound = new EditorOption[4];
+        private readonly MapEditorAssets catalog;
+        private readonly MapEditorThumbs thumbs;
+        private readonly BrowserList families, variants;
+        private readonly List<(string Name, MapEditorAsset Representative)> familyRows = new();
+        private readonly List<MapEditorAsset> variantRows = new();
+        private readonly Action<MapEditorAsset> selected;
+        private readonly Action refreshContext;
+        private readonly Action<string> hint;
         private readonly HudText[] labels = new HudText[816];
         private int visibleLabels;
+        private RectTransform modal;
+        private float width, height, touch, column;
+        private EditorAssetTab tab;
+        private MapEditorAsset current;
+        private string family;
         internal bool Modal => modal != null;
+        internal bool MenuOpen => menu.gameObject.activeSelf;
+        internal MapEditorAsset Current => current;
+        internal EditorAssetTab Tab => tab;
 
-        internal MapEditorView(RectTransform canvas, IEnumerable<(string Id, string Label, Color Color)> terrains,
-            Action<MapEditorCommand> command, Action<string> terrain, Action<int> radius, Action<string> hint)
+        internal MapEditorView(RectTransform canvas, MapEditorAssets catalog, Action<MapEditorCommand> command,
+            Action<MapEditorAsset> selected, Action<string> rename, Action refreshContext, Action<string> hint)
         {
+            this.catalog = catalog;
+            this.selected = selected;
+            this.refreshContext = refreshContext;
+            this.hint = hint;
             parent = canvas;
             root = HudWidgets.Rect(parent, "Map Editor HUD");
             HudWidgets.Fill(root);
-            file = Box(root, "Map Editor file controls", HudWidgets.Title);
-            tools = Box(root, "Map Editor tools", HudWidgets.Graphite);
-            palette = Box(root, "Map Editor terrain palette", HudWidgets.Graphite);
-            title = HudWidgets.Label(file, "Map editor title", "Map Editor", 20);
-            settings = HudWidgets.Label(tools, "Map brush settings", "", 15);
-            hover = HudWidgets.Label(palette, "Map editor hex info", "", 15);
-            status = HudWidgets.Label(tools, "Map editor status", "", 15);
-            status.textWrappingMode = TextWrappingModes.Normal;
-            files = new[] { Make(file, "New", "Blank maps and examples", MapEditorCommand.New),
-                Make(file, "Generate", "Open a generated map; choose size, biome and seed", MapEditorCommand.Generate),
-                Make(file, "Load", "Open a saved map", MapEditorCommand.Load),
-                Make(file, "Save", "Save a named map", MapEditorCommand.Save),
-                Make(file, "Duplicate", "Save this map under a new name", MapEditorCommand.Duplicate),
-                Make(file, "Validate", "Check structure legality and ground connectivity", MapEditorCommand.Validate),
-                Make(file, "Playtest", "Open Army Builder using this map", MapEditorCommand.Playtest),
-                Make(file, "Return", "Leave the map editor", MapEditorCommand.Return) };
-            buttons = new[] { Make(tools, "Terrain", "Paint the selected terrain", MapEditorCommand.Terrain, HudIcon.Woods),
-                Make(tools, "Elevation", "Set a land elevation or connected water surface", MapEditorCommand.Raise, HudIcon.Altitude),
-                Make(tools, "Depth", "Set water depth without moving its surface", MapEditorCommand.Depth, HudIcon.Water),
-                Make(tools, "Road", "Paint roads and connect level neighbors", MapEditorCommand.Roads, HudIcon.Range),
-                Make(tools, "Bridge", "Select two straight bridge approaches", MapEditorCommand.Bridge, HudIcon.Movement),
-                Make(tools, "Building", "Choose the existing building profile and height", MapEditorCommand.Buildings, HudIcon.Structure),
-                Make(tools, "Fortify", "Place fieldworks or a wall segment", MapEditorCommand.Fortify, HudIcon.Armor),
-                Make(tools, "Assets", "Choose an installed terrain prefab", MapEditorCommand.Assets, HudIcon.Size),
-                Make(tools, "Stack", "Select a compatible modular upper storey", MapEditorCommand.Stack, HudIcon.Split),
-                Make(tools, "Erase", "Remove an asset, bridge, road or fieldwork", MapEditorCommand.Erase, HudIcon.Miss),
-                Make(tools, "Fill", "Fill a contiguous region of the selected hex terrain", MapEditorCommand.Fill, HudIcon.Split),
-                Make(tools, "Sample", "Pick terrain, elevation and depth from a hex", MapEditorCommand.Sample, HudIcon.Target),
-                Make(tools, "Rotate", "Rotate the current asset sixty degrees (R)", MapEditorCommand.Rotate, HudIcon.Tmm),
-                Make(tools, "Overlay", "Toggle elevation and water-depth labels", MapEditorCommand.Overlay, HudIcon.Probe),
-                Make(tools, "Undo", "Undo last brush stroke or placement (Ctrl+Z)", MapEditorCommand.Undo),
-                Make(tools, "Redo", "Redo undone work (Ctrl+Y)", MapEditorCommand.Redo) };
-            minus = HudWidgets.Button(tools, "Smaller brush", "−", () => radius(-1));
-            plus = HudWidgets.Button(tools, "Larger brush", "+", () => radius(1));
-            foreach (var (id, label, color) in terrains)
+            levels = HudWidgets.Rect(root, "Level overlays");
+            HudWidgets.Fill(levels);
+            sidebar = Box(root, "Map Editor Sidebar", new Color32(0x22, 0x23, 0x27, 255));
+            header = Box(sidebar, "Map Editor header", HudWidgets.Title);
+            tools = Box(sidebar, "Map Editor tools", HudWidgets.Graphite);
+            context = Box(sidebar, "Map Editor context", HudWidgets.Graphite);
+            tabs = Box(sidebar, "Map Editor tabs", HudWidgets.Graphite);
+            familyPanel = Box(sidebar, "Asset families panel", HudWidgets.Graphite);
+            variantPanel = Box(sidebar, "Asset variants panel", HudWidgets.Graphite);
+            selection = Box(sidebar, "Current selection panel", HudWidgets.Graphite);
+            title = HudWidgets.Label(header, "Map editor title", "Map Editor", 17);
+            mapName = HudWidgets.Input(header, "Map name", "Map name");
+            mapName.characterLimit = 60;
+            CompactInput(mapName);
+            mapName.onEndEdit.AddListener(value => rename(value));
+            dirty = HudWidgets.Label(header, "Unsaved indicator", "", 19, HudWidgets.Amber);
+            menuButton = HudWidgets.Button(header, "Map editor Menu", "☰", () => menu.gameObject.SetActive(!MenuOpen));
+            Tip(menuButton, "Map commands");
+            validation = HudWidgets.Button(header, "Map editor Validate", "", () => command(MapEditorCommand.Validate), label: false);
+            validationIcon = HudIconGraphic.Create(validation.transform, HudIcon.Minus, 21);
+            Tip(validation, "Unvalidated · click to validate terrain and connectivity");
+            toolsButtons = new[] {
+                Tool("Draw", "Draw / Place (B)", MapEditorCommand.Draw, HudIcon.Woods),
+                Tool("Erase", "Erase (E)", MapEditorCommand.Erase, HudIcon.Miss),
+                Tool("Fill", "Fill connected terrain (F)", MapEditorCommand.Fill, HudIcon.Split),
+                Tool("Sample", "Sample terrain or a placed object (I)", MapEditorCommand.Sample, HudIcon.Target),
+                Tool("Elevate", "Elevation or water depth (H)", MapEditorCommand.Elevation, HudIcon.Altitude),
+                Tool("Rotate", "Rotate the asset in 60° steps (R)", MapEditorCommand.Rotate, HudIcon.Tmm),
+                Tool("Move", "Select / Move facilities and scenery (V)", MapEditorCommand.Select, HudIcon.Movement),
+                Tool("Undo", "Undo (Ctrl+Z)", MapEditorCommand.Undo, HudIcon.Guide),
+                Tool("Redo", "Redo (Ctrl+Y)", MapEditorCommand.Redo, HudIcon.Skip)
+            };
+            undo = toolsButtons[7]; redo = toolsButtons[8];
+            HudWidgets.Label(context, "Context heading", "Context", 15);
+            for (int i = 0; i < options.Length; i++)
             {
-                var button = HudWidgets.Button(palette, "Terrain " + id, "", () => terrain(id), label: false);
-                var swatch = HudWidgets.Rect(button.transform, "Terrain swatch");
-                HudWidgets.Fill(swatch, 4);
-                var tint = HudWidgets.Surface(swatch, color);
-                tint.raycastTarget = false;
-                var icon = id == "water" || id.Contains("ice") ? HudIcon.Water :
-                    id.Contains("woods") || id.Contains("jungle") || id == "planted-fields" ? HudIcon.Woods :
-                    id.Contains("magma") ? HudIcon.Heat : id is "paved" or "rails" ? HudIcon.Range :
-                    id is "clear" or "sand" or "tundra" ? HudIcon.Hold : HudIcon.Cover;
-                HudIconGraphic.Create(button.transform, icon, 20).color = Color.white;
-                Tip(button, label);
-                swatches.Add(id, button);
+                int row = i;
+                var label = HudWidgets.Label(context, "Option label", "", 14);
+                var value = HudWidgets.Input(context, "Parameter " + i, "");
+                CompactInput(value);
+                value.onEndEdit.AddListener(text =>
+                {
+                    if (bound[row].Set?.Invoke(text) != true) value.SetTextWithoutNotify(bound[row].Value ?? "");
+                });
+                var minus = HudWidgets.Button(context, "Previous parameter " + i, "−", () => bound[row].Adjust?.Invoke(-1));
+                var plus = HudWidgets.Button(context, "Next parameter " + i, "+", () => bound[row].Adjust?.Invoke(1));
+                options[i] = (label, value, minus, plus);
             }
+            tabButtons = Enum.GetValues(typeof(EditorAssetTab)).Cast<EditorAssetTab>().Select(item =>
+                HudWidgets.Button(tabs, "Map tab " + item, item.ToString(), () => SelectTab(item))).ToArray();
+            HudWidgets.Label(familyPanel, "Family heading", "Asset families", 15);
+            search = HudWidgets.Input(familyPanel, "Map asset search", "Search names or categories",
+                _ => Rebind(true));
+            HudWidgets.Label(variantPanel, "Variant heading", "Asset variants", 15);
+            thumbs = root.gameObject.AddComponent<MapEditorThumbs>();
+            families = new BrowserList(familyPanel, "Map families", i => (familyRows[i].Name, HudWidgets.Ink, familyRows[i].Name == family),
+                i => SelectFamily(familyRows[i].Name), i => thumbs.Get(familyRows[i].Representative));
+            variants = new BrowserList(variantPanel, "Map variants", i =>
+                (variantRows[i].Name, HudWidgets.Ink, current?.Id == variantRows[i].Id),
+                i => SelectVariant(variantRows[i]), i => thumbs.Get(variantRows[i]));
+            families.EnableHints(i => familyRows[i].Name, hint);
+            variants.EnableHints(i => $"{variantRows[i].Name} · {variantRows[i].Detail}", hint);
+            thumbs.Changed = UpdateThumbs;
+            HudWidgets.Label(selection, "Selection heading", "Current selection", 15);
+            currentName = HudWidgets.Label(selection, "Selected asset name", "", 16);
+            currentName.textWrappingMode = TextWrappingModes.Normal;
+            currentName.overflowMode = TextOverflowModes.Ellipsis;
+            parameters = HudWidgets.Label(selection, "Selected asset parameters", "", 13, HudWidgets.Secondary);
+            parameters.textWrappingMode = TextWrappingModes.Normal;
+            hover = HudWidgets.Label(selection, "Map editor hex info", "", 13, HudWidgets.Secondary);
+            status = HudWidgets.Label(selection, "Map editor status", "", 13);
+            status.textWrappingMode = TextWrappingModes.Normal;
+            status.overflowMode = TextOverflowModes.Ellipsis;
+            currentImage = HudWidgets.Rect(selection, "Current asset thumbnail").gameObject.AddComponent<RawImage>();
+            currentImage.raycastTarget = false;
+
+            menu = Box(sidebar, "Map editor commands", HudWidgets.Title);
+            fileButtons = new[] { MapEditorCommand.New, MapEditorCommand.Generate, MapEditorCommand.Load, MapEditorCommand.Save,
+                MapEditorCommand.Duplicate, MapEditorCommand.Validate, MapEditorCommand.Playtest, MapEditorCommand.Return }
+                .Select(item => HudWidgets.Button(menu, "Map editor " + item, item.ToString(), () =>
+                { CloseMenu(); command(item); })).ToArray();
+            CloseMenu();
+            family = catalog.FamilyFor(tab);
+            current = catalog.SelectFamily(tab, family);
+            Rebind(true);
             root.gameObject.SetActive(false);
 
-            Button Make(RectTransform group, string caption, string tip, MapEditorCommand id, HudIcon? icon = null)
+            Button Tool(string label, string tip, MapEditorCommand action, HudIcon icon)
             {
-                var button = HudWidgets.Button(group, "Map editor " + caption, caption, () => command(id), label: !icon.HasValue);
-                if (icon.HasValue) HudIconGraphic.Create(button.transform, icon.Value, 21);
-                toolButtons.Add(id, button);
+                var button = HudWidgets.Button(tools, "Map editor " + label, "", () => command(action), label: false);
+                var mark = HudIconGraphic.Create(button.transform, icon, 17);
+                mark.rectTransform.anchoredPosition = new Vector2(0, 7);
+                var caption = HudWidgets.Label(button.transform, "Tool label", label, 12);
+                caption.alignment = TextAlignmentOptions.Midline;
+                HudWidgets.Fill(caption.rectTransform);
+                caption.rectTransform.offsetMax = new Vector2(0, -20);
                 Tip(button, tip);
                 return button;
             }
-
-            void Tip(Button button, string tip)
-            {
-                var tooltip = button.gameObject.AddComponent<HudHint>();
-                tooltip.Explanation = tip;
-                tooltip.Show = hint;
-            }
         }
+
+        internal void SelectAsset(string id)
+        {
+            var asset = catalog.Find(id);
+            if (asset == null) return;
+            tab = asset.Tab;
+            search.SetTextWithoutNotify("");
+            family = asset.Family;
+            SelectVariant(asset);
+        }
+
+        private void SelectTab(EditorAssetTab value)
+        {
+            tab = value;
+            search.SetTextWithoutNotify("");
+            family = catalog.FamilyFor(tab);
+            if (!catalog.For(tab).Any(asset => asset.Family == family)) family = catalog.For(tab).FirstOrDefault()?.Family;
+            current = catalog.SelectFamily(tab, family);
+            if (current != null) selected(current);
+            Rebind(true);
+            refreshContext();
+        }
+
+        private void SelectFamily(string value)
+        {
+            family = value;
+            current = catalog.SelectFamily(tab, value);
+            if (current != null) selected(current);
+            Rebind(true);
+            refreshContext();
+        }
+
+        private void SelectVariant(MapEditorAsset asset)
+        {
+            current = asset;
+            catalog.Remember(asset);
+            selected(asset);
+            Rebind(false);
+            refreshContext();
+        }
+
+        private void Rebind(bool reset)
+        {
+            string query = search.text.Trim();
+            familyRows.Clear();
+            familyRows.AddRange(catalog.For(tab).Where(asset => asset.Matches(query)).GroupBy(asset => asset.Family)
+                .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(group => (group.Key, group.First())));
+            if (!familyRows.Any(item => item.Name == family) && familyRows.Count > 0) family = familyRows[0].Name;
+            variantRows.Clear();
+            variantRows.AddRange(catalog.For(tab).Where(asset => asset.Family == family && asset.Matches(query)));
+            families.SetCount(familyRows.Count, reset);
+            variants.SetCount(variantRows.Count, reset);
+            for (int i = 0; i < tabButtons.Length; i++)
+                tabButtons[i].targetGraphic.color = i == (int)tab ? HudWidgets.Title : HudWidgets.Background;
+            currentName.text = current?.Name ?? "No asset selected";
+            UpdateThumbs();
+        }
+
+        private void UpdateThumbs()
+        {
+            families.RefreshPreviews();
+            variants.RefreshPreviews();
+            currentImage.texture = thumbs.Get(current);
+        }
+
+        private void Tip(Button button, string explanation)
+        {
+            var help = button.gameObject.AddComponent<HudHint>();
+            help.Explanation = explanation; help.Show = hint;
+        }
+
+        internal void CloseMenu() => menu.gameObject.SetActive(false);
 
         internal void Visible(bool value)
         {
             root.gameObject.SetActive(value);
-            if (value) root.SetAsLastSibling(); else Dismiss();
+            if (value) root.SetAsLastSibling();
+            else { CloseMenu(); Dismiss(); }
         }
 
         internal void Layout(float w, float h, float t)
         {
-            width = w; height = h; touch = Mathf.Clamp(t, 32, 42);
-            float col = Mathf.Clamp(w * .20f, 232, 315);
-            HudWidgets.Place(file, 8, 8, w - 16, 44);
-            float actionWidth = Mathf.Clamp((w - 160) / files.Length, 47, 100);
-            HudWidgets.Place(title.rectTransform, 8, 0, w - 24 - files.Length * actionWidth, 44);
-            for (int i = 0; i < files.Length; i++)
-                HudWidgets.Place((RectTransform)files[i].transform, w - 20 - actionWidth * (files.Length - i), 5, actionWidth - 4, 34);
-            float block = (col - 14) / 7;
-            float paletteHeight = Mathf.Ceil(swatches.Count / 7f) * block + 36;
-            HudWidgets.Place(palette, 8, 58, col, paletteHeight);
-            int item = 0;
-            foreach (var button in swatches.Values)
+            width = w; height = h; touch = Mathf.Clamp(t, 31, 42);
+            column = Mathf.Clamp(w * .255f, 302, 430);
+            HudWidgets.Place(sidebar, 0, 0, column, h);
+            float inner = column - 12;
+            float toolHeight = 83, contextHeight = 111, selectHeight = 126;
+            float listHeight = Mathf.Max(104, h - 58 - toolHeight - contextHeight - selectHeight - 39 - 6 * 6);
+            float familyHeight = Mathf.Floor(listHeight * .49f);
+            float y = 0;
+            HudWidgets.Place(header, 0, y, column, 58); y += 64;
+            HudWidgets.Place(tools, 6, y, inner, toolHeight); y += toolHeight + 6;
+            HudWidgets.Place(context, 6, y, inner, contextHeight); y += contextHeight + 6;
+            HudWidgets.Place(tabs, 6, y, inner, 39); y += 45;
+            HudWidgets.Place(familyPanel, 6, y, inner, familyHeight); y += familyHeight + 6;
+            float variantHeight = Mathf.Max(36, h - y - selectHeight - 12);
+            HudWidgets.Place(variantPanel, 6, y, inner, variantHeight);
+            HudWidgets.Place(selection, 6, h - selectHeight - 6, inner, selectHeight);
+            Place(title.rectTransform, 53, 2, inner - 116, 20);
+            Put(menuButton, 7, 12, 38, 34);
+            Place((RectTransform)mapName.transform, 53, 24, column - 143, 27);
+            Place(dirty.rectTransform, column - 85, 21, 23, 30);
+            Put(validation, column - 48, 12, 39, 34);
+            for (int i = 0; i < toolsButtons.Length; i++)
             {
-                HudWidgets.Place((RectTransform)button.transform, 7 + item % 7 * block, 7 + item / 7 * block, block - 2, block - 2);
-                item++;
+                float step = (inner - 10) / 5;
+                Put(toolsButtons[i], 5 + step * (i % 5), 4 + (i / 5) * 39, step - 3, 36);
             }
-            HudWidgets.Place(hover.rectTransform, 8, paletteHeight - 28, col - 16, 25);
-            HudWidgets.Place(tools, 8, 64 + paletteHeight, col, 228);
-            for (int i = 0; i < buttons.Length; i++)
-                HudWidgets.Place((RectTransform)buttons[i].transform, 8 + i % 6 * ((col - 14) / 6), 8 + i / 6 * 36, (col - 14) / 6 - 3, 33);
-            HudWidgets.Place((RectTransform)minus.transform, 8, 118, 35, 34);
-            HudWidgets.Place((RectTransform)plus.transform, col - 43, 118, 35, 34);
-            HudWidgets.Place(settings.rectTransform, 51, 118, col - 102, 34);
-            HudWidgets.Place(status.rectTransform, 8, 155, col - 16, 66);
-        }
-
-        internal bool Contains(Vector2 position) => Modal ||
-            RectTransformUtility.RectangleContainsScreenPoint(file, position) ||
-            RectTransformUtility.RectangleContainsScreenPoint(tools, position) ||
-            RectTransformUtility.RectangleContainsScreenPoint(palette, position);
-
-        internal void Refresh(MapEditHistory history, string terrain, MapEditorCommand tool, int radius, int rotation)
-        {
-            title.text = "Map Editor  ·  " + history.Document.name + (history.Dirty ? " *" : "");
-            settings.text = tool is MapEditorCommand.Assets or MapEditorCommand.Stack ? $"Facing {rotation * 60}°" : $"Radius {radius}";
-            toolButtons[MapEditorCommand.Undo].interactable = history.CanUndo;
-            toolButtons[MapEditorCommand.Redo].interactable = history.CanRedo;
-            foreach (var pair in swatches) pair.Value.targetGraphic.color = pair.Key == terrain ? HudWidgets.Amber : HudWidgets.Background;
-            foreach (var pair in toolButtons) pair.Value.targetGraphic.color = pair.Key == tool ? HudWidgets.Title : HudWidgets.Background;
-        }
-
-        internal void Status(string value) => status.text = value;
-        internal void Hover(string value) => hover.text = value;
-        internal void Dismiss()
-        {
-            if (modal == null) return;
-            modal.gameObject.SetActive(false);
-            UnityEngine.Object.Destroy(modal.gameObject);
-            modal = null;
-        }
-
-        internal void Choose(string heading, IEnumerable<(string Key, string Label)> items, Action<string> pick)
-        {
-            Dismiss();
-            modal = HudChoicePopup.Open(root, width, height, touch, heading, items, null, (key, _) =>
-            { Dismiss(); pick(key); }, Dismiss);
-        }
-
-        internal void Ask(string heading, string initial, Action<string> accept)
-        {
-            var panel = Dialog(heading);
-            var input = HudWidgets.Input(panel, "Map editor value", heading);
-            input.SetTextWithoutNotify(initial);
-            HudWidgets.Place((RectTransform)input.transform, 10, 38, panel.sizeDelta.x - 20, 40);
-            var message = HudWidgets.Label(panel, "Map editor input error", "", 14, HudWidgets.Damage);
-            HudWidgets.Place(message.rectTransform, 10, 80, panel.sizeDelta.x - 20, 26);
-            Controls(panel, "Apply", () =>
+            Place(context.Find("Context heading") as RectTransform, 8, 0, inner - 16, 22);
+            for (int i = 0; i < options.Length; i++)
             {
-                var prior = modal;
-                try { accept(input.text); if (modal == prior) Dismiss(); }
-                catch (Exception problem) when (problem is ArgumentException or FormatException or System.IO.IOException or UnauthorizedAccessException)
-                { message.text = problem.Message; }
-            }, Dismiss);
+                int row = i / 2;
+                float cx = 7 + (i % 2) * (inner - 9) / 2;
+                float span = (inner - 21) / 2;
+                float cy = 21 + 43 * row;
+                var option = options[i];
+                Place(option.Label.rectTransform, cx, cy, span, 15);
+                Put(option.Minus, cx, cy + 16, 23, 24);
+                Put(option.Plus, cx + span - 23, cy + 16, 23, 24);
+                Place((RectTransform)option.Value.transform, cx + 25, cy + 16, span - 50, 24);
+            }
+            for (int i = 0; i < tabButtons.Length; i++) Put(tabButtons[i], 4 + i * (inner - 6) / 3, 4, (inner - 12) / 3, 31);
+            Place(familyPanel.Find("Family heading") as RectTransform, 8, 0, inner - 16, 22);
+            Place((RectTransform)search.transform, 6, 22, inner - 12, 27);
+            Place(families.Root, 5, 53, inner - 10, Mathf.Max(3, familyHeight - 59));
+            Place(variantPanel.Find("Variant heading") as RectTransform, 8, 0, inner - 16, 22);
+            Place(variants.Root, 5, 23, inner - 10, Mathf.Max(3, variantHeight - 28));
+            Place(selection.Find("Selection heading") as RectTransform, 8, 0, inner - 16, 22);
+            Place(currentImage.rectTransform, 7, 23, 66, 66);
+            Place(currentName.rectTransform, 82, 20, inner - 89, 41);
+            Place(parameters.rectTransform, 82, 61, inner - 89, 31);
+            Place(hover.rectTransform, 7, 88, inner - 14, 17);
+            Place(status.rectTransform, 7, 105, inner - 14, 20);
+            Place(menu, 6, 57, inner, fileButtons.Length * 31 + 6);
+            for (int i = 0; i < fileButtons.Length; i++) Put(fileButtons[i], 5, 3 + i * 31, inner - 10, 29);
+            families.Refresh();
+            variants.Refresh();
         }
 
-        internal void Confirm(string heading, string detail, string action, Action accept, Action cancel = null)
+        private static void CompactInput(TMP_InputField input)
         {
-            var panel = Dialog(heading);
-            var message = HudWidgets.Label(panel, "Map editor confirmation", detail, 16);
-            message.textWrappingMode = TextWrappingModes.Normal;
-            HudWidgets.Place(message.rectTransform, 10, 42, panel.sizeDelta.x - 20, 62);
-            Controls(panel, action, () => { Dismiss(); accept(); }, () => { Dismiss(); cancel?.Invoke(); });
+            input.textViewport.offsetMin = new Vector2(7, 2);
+            input.textViewport.offsetMax = new Vector2(-7, -2);
         }
 
-        private RectTransform Dialog(string heading)
+        private static void Place(RectTransform rect, float x, float y, float w, float h) => HudWidgets.Place(rect, x, y, w, h);
+        private static void Put(Button b, float x, float y, float w, float h) => Place((RectTransform)b.transform, x, y, w, h);
+
+        internal bool Contains(Vector2 position) => Modal || RectTransformUtility.RectangleContainsScreenPoint(sidebar, position);
+
+        internal void Refresh(MapEditHistory history, MapEditorCommand tool, string optionSummary, EditorOption[] values)
         {
-            Dismiss();
-            modal = Box(root, "Map Editor modal", new Color(0, 0, 0, .62f));
-            HudWidgets.Fill(modal);
-            var panel = Box(modal, heading, HudWidgets.Graphite);
-            float w = Mathf.Min(420, width - 30);
-            HudWidgets.Place(panel, (width - w) / 2, (height - 153) / 2, w, 153);
-            var title = HudWidgets.Label(panel, "Map editor dialog title", heading, 20);
-            HudWidgets.Place(title.rectTransform, 10, 0, w - 20, 37);
-            return panel;
+            if (!mapName.isFocused && mapName.text != history.Document.name) mapName.SetTextWithoutNotify(history.Document.name);
+            dirty.text = history.Dirty ? "●" : "";
+            undo.interactable = history.CanUndo;
+            redo.interactable = history.CanRedo;
+            for (int i = 0; i < toolsButtons.Length; i++)
+                toolsButtons[i].targetGraphic.color = i == (int)tool - (int)MapEditorCommand.Draw ? HudWidgets.Title : HudWidgets.Background;
+            for (int i = 0; i < options.Length; i++)
+            {
+                bool visible = i < values.Length;
+                var row = options[i];
+                row.Label.gameObject.SetActive(visible);
+                row.Value.gameObject.SetActive(visible);
+                row.Minus.gameObject.SetActive(visible);
+                row.Plus.gameObject.SetActive(visible);
+                var currentOption = visible ? values[i] : default;
+                bound[i] = currentOption;
+                if (!visible) continue;
+                row.Label.text = currentOption.Label;
+                row.Value.interactable = currentOption.Set != null;
+                row.Minus.interactable = row.Plus.interactable = currentOption.Adjust != null;
+                if (!row.Value.isFocused) row.Value.SetTextWithoutNotify(currentOption.Value);
+            }
+            parameters.text = string.IsNullOrEmpty(optionSummary) ? current?.Detail ?? "" : optionSummary;
         }
 
-        private static void Controls(RectTransform panel, string label, Action accept, Action cancel)
+        internal void Validation(bool? valid, string message = null)
         {
-            var ok = HudWidgets.Button(panel, "Map editor " + label, label, accept, HudWidgets.Amber);
-            var no = HudWidgets.Button(panel, "Map editor Cancel", "Cancel", cancel);
-            HudWidgets.Place((RectTransform)ok.transform, panel.sizeDelta.x - 110, 113, 100, 32);
-            HudWidgets.Place((RectTransform)no.transform, panel.sizeDelta.x - 220, 113, 100, 32);
+            validationIcon.Icon = valid == true ? HudIcon.Confirm : valid == false ? HudIcon.Miss : HudIcon.Minus;
+            validationIcon.color = valid == true ? new Color(.55f, .82f, .57f) : valid == false ? HudWidgets.Damage : HudWidgets.Secondary;
+            validation.GetComponent<HudHint>().Explanation = message ?? "Unvalidated · click to validate";
         }
 
-        internal void Levels(MapDocument map, Camera camera, Transform board, float elevationStep, bool enabled)
-        {
-            int used = 0;
-            if (enabled)
-                for (int i = 0; i < map.cells.Length; i++)
-                {
-                    var cell = map.cells[i];
-                    var (x, z) = map.HexAt(i).ToPlane();
-                    var tile = cell.Tile;
-                    var screen = camera.WorldToScreenPoint(board.TransformPoint(new Vector3((float)x, tile.SurfaceElevation * elevationStep + .06f, (float)z)));
-                    if (screen.z < 0 || screen.x < 12 || screen.y < 12 || screen.x > Screen.width - 12 || screen.y > Screen.height - 12) continue;
-                    var text = labels[used] ??= HudWidgets.Label(root, "Map level overlay", "", 13);
-                    text.alignment = TextAlignmentOptions.Center;
-                    var point = new Vector2(screen.x, screen.y);
-                    RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, point, null, out var local);
-                    HudWidgets.Place(text.rectTransform, local.x - parent.rect.xMin - 19, parent.rect.yMax - local.y - 10, 38, 20);
-                    string value = tile.TerrainId == "water" ? $"{tile.WaterDepth}″" : tile.Elevation.ToString();
-                    if (text.text != value) text.text = value;
-                    text.color = tile.TerrainId == "water" ? new Color(.66f, .90f, 1) : HudWidgets.Ink;
-                    text.gameObject.SetActive(!Contains(point));
-                    used++;
-                }
-            for (int i = used; i < visibleLabels; i++) labels[i].gameObject.SetActive(false);
-            visibleLabels = used;
-            file.SetAsLastSibling();
-            palette.SetAsLastSibling();
-            tools.SetAsLastSibling();
-            modal?.SetAsLastSibling();
-        }
-
-        private static RectTransform Box(Transform parent, string name, Color color)
-        {
-            var rect = HudWidgets.Rect(parent, name);
-            HudWidgets.Surface(rect, color);
-            return rect;
-        }
+        internal void Status(string value) => status.text = value ?? "";
+        internal void Hover(string value) => hover.text = value;
     }
 }

@@ -59,7 +59,9 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Map Editor HUD"), Is.Not.Null);
             Assert.That(Object.FindObjectsByType<UnitPiece>(), Is.Empty);
             var at = Hex.FromOffset(10, 7);
-            Click("Terrain water");
+            var sidebar = (MapEditorView)typeof(BattlefieldView).GetField("mapEditor",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(battlefield);
+            sidebar.SelectAsset("water");
             battlefield.PressEditorHex(at, 1);
             battlefield.FinishEditorStroke();
             yield return null;
@@ -70,10 +72,12 @@ namespace AlphaStrike.Battlefield
             Click("Map editor Redo");
             yield return null;
             Assert.That(GameObject.Find("Water surface (10, 7)"), Is.Not.Null);
+            Click("Map editor Menu");
             Click("Map editor Playtest");
             Assert.That(GameObject.Find("Army Builder view"), Is.Not.Null);
             Click("Close Army Builder");
             Assert.That(GameObject.Find("Map Editor HUD"), Is.Not.Null);
+            Click("Map editor Menu");
             Click("Map editor Return");
             Assert.That(GameObject.Find("Unsaved map"), Is.Not.Null);
             Click("Map editor Cancel");

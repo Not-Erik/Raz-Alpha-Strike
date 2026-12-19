@@ -5,6 +5,7 @@ using System.Linq;
 namespace AlphaStrike.Battlefield
 {
     public enum MapBrush { Terrain, Elevation, WaterDepth, Road, Fieldwork, Erase }
+    public enum MapEraseLayer { All, Objects, Infrastructure }
 
     public sealed class MapEditHistory
     {
@@ -24,6 +25,15 @@ namespace AlphaStrike.Battlefield
         {
             history.Add(document.Copy());
             if (clean) saved = Document;
+        }
+
+        public bool RenameDraft(string name)
+        {
+            if (name == Document.name) return false;
+            Begin();
+            Document.name = name;
+            changed = true;
+            return Finish(out _);
         }
 
         public void RenameSaved(string name)
@@ -71,7 +81,8 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        public void Line(Hex from, Hex to, int radius, MapBrush brush, string terrain, int value)
+        public void Line(Hex from, Hex to, int radius, MapBrush brush, string terrain, int value,
+            MapEraseLayer erase = MapEraseLayer.All)
         {
             Begin();
             int steps = Math.Max(1, from.Distance(to));
@@ -80,7 +91,7 @@ namespace AlphaStrike.Battlefield
             for (int i = 0; i <= steps; i++)
             {
                 var point = Hex.FromPlane(x + (endX - x) * i / steps, z + (endZ - z) * i / steps);
-                foreach (var hex in BrushCells(point, radius)) Paint(hex, brush, terrain, value);
+                foreach (var hex in BrushCells(point, radius)) Paint(hex, brush, terrain, value, erase);
             }
             if (changed && brush is MapBrush.Road or MapBrush.Erase or MapBrush.Elevation or MapBrush.Terrain)
                 ConnectRoads();
@@ -91,7 +102,7 @@ namespace AlphaStrike.Battlefield
             if (!Document.Contains(start) || string.IsNullOrEmpty(terrain)) return;
             Begin();
             var region = Region(start, cell => cell.terrain == Document.cells[Document.Index(start)].terrain);
-            foreach (var point in region) Paint(point, MapBrush.Terrain, terrain, waterDepth);
+            foreach (var point in region) Paint(point, MapBrush.Terrain, terrain, waterDepth, MapEraseLayer.All);
             if (changed) ConnectRoads();
         }
 
@@ -115,6 +126,18 @@ namespace AlphaStrike.Battlefield
             changed = true;
             ConnectRoads();
             return Finish(out error);
+        }
+
+        public bool TransformFeature(int index, MapFeature replacement, out string error)
+        {
+            Begin();
+            if ((uint)index >= (uint)Document.features.Length || Document.features[index].bridge)
+            { Cancel(); error = "Select a movable building or scenery object."; return false; }
+            var original = Document.features[index];
+            if (original.fieldwork)
+                foreach (int cell in original.cells) Document.cells[cell].fieldwork = false;
+            Document.features = Document.features.Where((_, item) => item != index).ToArray();
+            return Place(replacement, out error, original.fieldwork);
         }
 
         public bool Stack(Hex anchor, string asset, int addedHeight, out string error)
@@ -181,7 +204,7 @@ namespace AlphaStrike.Battlefield
             return Finish(out error);
         }
 
-        private void Paint(Hex point, MapBrush brush, string terrain, int value)
+        private void Paint(Hex point, MapBrush brush, string terrain, int value, MapEraseLayer erase)
         {
             int index = Document.Index(point);
             var cell = Document.cells[index];
@@ -224,21 +247,28 @@ namespace AlphaStrike.Battlefield
                     break;
                 case MapBrush.Road:
                     if (wet || Document.features.Any(feature => !feature.bridge && feature.cells.Contains(index))) return;
-                    cell.terrain = "paved"; cell.road = true;
+                    cell.terrain = "paved"; cell.road = true; cell.roadStencil = value & 63;
                     break;
                 case MapBrush.Fieldwork:
                     if (wet) return;
                     cell.fieldwork = true;
                     break;
                 case MapBrush.Erase:
-                    bool Removed(MapFeature feature) => feature.cells.Contains(index) || feature.bridge && feature.approaches.Contains(index);
+                    bool Removed(MapFeature feature) =>
+                        (feature.bridge ? erase != MapEraseLayer.Objects : erase != MapEraseLayer.Infrastructure) &&
+                        (feature.cells.Contains(index) || feature.bridge && feature.approaches.Contains(index));
                     int before = Document.features.Length;
                     foreach (var removed in Document.features.Where(feature => feature.fieldwork && Removed(feature)))
                         foreach (int footprint in removed.cells) Document.cells[footprint].fieldwork = false;
                     Document.features = Document.features.Where(feature => !Removed(feature)).ToArray();
                     changed |= before != Document.features.Length;
-                    cell.road = false; cell.roadPorts = 0; cell.fieldwork = false;
-                    if (original.road && cell.terrain == "paved") cell.terrain = "clear";
+                    if (erase != MapEraseLayer.Objects)
+                    {
+                        cell.road = false; cell.roadPorts = cell.roadStencil = 0;
+                        if (original.road && cell.terrain == "paved") cell.terrain = "clear";
+                    }
+                    if (erase != MapEraseLayer.Infrastructure || Document.cells[index].fieldwork != original.fieldwork)
+                        cell.fieldwork = false;
                     break;
             }
             if (cell.Equals(original)) return;
@@ -298,7 +328,10 @@ namespace AlphaStrike.Battlefield
                     if (!Document.Contains(other)) continue;
                     int otherIndex = Document.Index(other);
                     var cell = Document.cells[otherIndex];
+                    int fromMask = Document.cells[i].roadStencil;
                     if (cell.road && cell.elevation == Document.cells[i].elevation &&
+                        (fromMask == 0 || (fromMask & (1 << side)) != 0) &&
+                        (cell.roadStencil == 0 || (cell.roadStencil & (1 << ((side + 3) % 6))) != 0) &&
                         (!bankPorts.TryGetValue(i, out int start) || (start & (1 << side)) != 0) &&
                         (!bankPorts.TryGetValue(otherIndex, out int end) || (end & (1 << ((side + 3) % 6))) != 0))
                         Document.cells[i].roadPorts |= 1 << side;

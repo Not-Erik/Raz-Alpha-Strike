@@ -96,7 +96,8 @@ namespace AlphaStrike.Battlefield
                 var upper = proceduralCatalog.Find(feature.upper);
                 if (upper?.prefab != null && RazgrizTerrainCatalog.CanStack(entry, upper))
                 {
-                    var extension = PlaceMapPrefab(upper, pivot + Vector3.up * entry.stackStepUnits * proceduralCatalog.VerticalScale,
+                    var extension = PlaceMapPrefab(upper, pivot + Vector3.up * (upper.role == "roof_accessory" ? entry.actualHeightUnits : entry.stackStepUnits) *
+                        proceduralCatalog.VerticalScale,
                         feature.rotation, terrainRoot.transform, "Edited: ");
                     extension.transform.SetParent(intact.transform, true);
                 }

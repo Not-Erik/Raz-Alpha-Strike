@@ -35,6 +35,7 @@ namespace AlphaStrike.Battlefield
 
         public string PreprocessText(string value)
         {
+            if (string.IsNullOrEmpty(value)) return string.Empty;
             int first = value.IndexOfAny(InlineSymbols);
             if (first < 0) return value;
             var markup = new StringBuilder(value.Length + 32);
