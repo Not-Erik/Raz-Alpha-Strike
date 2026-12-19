@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted, ConstructedArmy, StaticTerrainShowcase, AiOpen, AiUrban, AiMixed, AiBridges }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted, ConstructedArmy, StaticTerrainShowcase, AiOpen, AiUrban, AiMixed, AiBridges, AiCombatPriority, AiCombatMixed }
 
     internal sealed class BattlefieldUnits
     {
@@ -100,6 +100,26 @@ namespace AlphaStrike.Battlefield
                 Place(8, 7, 2, map, elevationStep, HexDirection.North, PrototypeUnitData.Load("PrototypeTracked"));
                 Place(5, 12, 1, map, elevationStep, HexDirection.South);
                 Place(8, 13, 3, map, elevationStep, HexDirection.South, PrototypeUnitData.Load("PrototypeHover"));
+                return;
+            }
+
+            if (fixture is BattlefieldFixture.AiCombatPriority or BattlefieldFixture.AiCombatMixed)
+            {
+                Place(5, 6, 10, map, elevationStep, HexDirection.North,
+                    PrototypeUnitData.Load("PrototypeTracked"), initialReadout: (0, 1));
+                Place(7, 6, 12, map, elevationStep, HexDirection.North);
+                var meleeFixture = fixture == BattlefieldFixture.AiCombatMixed;
+                var brawler = meleeFixture ? new UnitDefinition("ai-melee-test", "AI Melee Test", 10,
+                    new UnitProfile("AI-MEL", UnitKind.BattleMech, true, 0, 2, 3, 2, "0", "0", "0", 0, 6, 3)) : null;
+                Place(5, 10, 11, map, elevationStep, HexDirection.South, brawler);
+                Place(7, 10, 13, map, elevationStep, HexDirection.South, PrototypeUnitData.Load("PrototypeTracked"));
+                if (meleeFixture)
+                {
+                    Place(5, 9, 14, map, elevationStep, HexDirection.North, PrototypeUnitData.Load("PrototypeHover"));
+                    Place(8, 6, 16, map, elevationStep, HexDirection.North, PrototypeUnitData.Load("PrototypeBattleArmor"));
+                    Place(9, 11, 15, map, elevationStep, HexDirection.South, PrototypeUnitData.Load("PrototypeVtol"), altitude: 3);
+                    Place(8, 10, 17, map, elevationStep, HexDirection.South, PrototypeUnitData.Load("PrototypeInfantry"));
+                }
                 return;
             }
 

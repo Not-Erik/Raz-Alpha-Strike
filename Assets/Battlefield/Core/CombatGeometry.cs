@@ -777,7 +777,7 @@ namespace AlphaStrike.Battlefield
             return false;
         }
 
-        private static string WeaponCode(WeaponMode mode) => mode switch
+        internal static string WeaponCode(WeaponMode mode) => mode switch
         {
             WeaponMode.Indirect or WeaponMode.SemiGuidedIndirect => "IF",
             WeaponMode.Autocannon or WeaponMode.Precision or WeaponMode.ArmorPiercing or WeaponMode.AcFlak or WeaponMode.AcFlechette or WeaponMode.AcTracer => "AC",

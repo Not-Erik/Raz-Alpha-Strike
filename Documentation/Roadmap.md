@@ -93,4 +93,8 @@ The [Army Builder](Army_Builder.md) creates two validated forces and starts a ba
 
 ## Phase 4A movement AI
 
-[Utility movement AI](Movement_AI.md) handles enemy movement in constructed battles and four test scenarios. Phase 4B owns intelligent attack selection.
+[Utility movement AI](Movement_AI.md) handles enemy movement in constructed battles and four test scenarios.
+
+## Phase 4B combat AI
+
+[Utility combat AI](Combat_AI.md) selects enemy unit targets, weapon modes, legal melee attacks and passes. Phase 4C covers heat and overheat strategy. Special attacks and coordination follow in 4D and 4E.

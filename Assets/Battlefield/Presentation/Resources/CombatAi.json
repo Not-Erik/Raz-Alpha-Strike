@@ -1,0 +1,4 @@
+{
+  "hit": 0.28, "damage": 1.2, "destruction": 2.8, "critical": 0.55,
+  "threat": 0.8, "role": 0.24, "excess": 0.25, "selfDamage": 1.25, "passThreshold": 0.11
+}

@@ -378,3 +378,7 @@ Replaced the roster list with responsive cards, isolated interactive miniature p
 ## 2026-12-19 - Phase 4A utility movement AI
 
 Added deterministic enemy movement, configurable role and personality scoring, decision logging and four movement scenarios. Combat declarations remain manual.
+
+## 2026-12-19 - Phase 4B utility combat AI
+
+Added automatic enemy unit targeting, weapon mode and melee selection, and passes in constructed battles. Damage forecasts discount queued attacks across all three resolution methods. Added independent manual combat control, decision logs and two combat test scenarios.

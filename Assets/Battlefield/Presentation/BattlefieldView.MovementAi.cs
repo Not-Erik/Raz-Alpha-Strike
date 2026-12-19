@@ -77,6 +77,16 @@ namespace AlphaStrike.Battlefield
                     PlayerPrefs.SetInt(AiLogPref, logMovementAi ? 1 : 0);
                     PlayerPrefs.Save();
                 });
+            ConfigureCombatAi();
+        }
+
+        private MovementPersonality PersonalityFor(UnitState unit)
+        {
+            if (unit.Pilot != null && movementAiSettings.pilots != null)
+                foreach (var entry in movementAiSettings.pilots)
+                    if (entry != null && Guid.TryParse(entry.pilotId, out var id) && id == unit.Pilot.Id &&
+                        Enum.IsDefined(typeof(MovementPersonality), entry.personality)) return entry.personality;
+            return enemyPersonality;
         }
 
         internal bool RunEnemyMovement()
@@ -95,14 +105,7 @@ namespace AlphaStrike.Battlefield
 
             if (unit != null)
             {
-                var personality = enemyPersonality;
-                if (unit.Pilot != null && movementAiSettings.pilots != null)
-                    foreach (var entry in movementAiSettings.pilots)
-                        if (entry != null && Guid.TryParse(entry.pilotId, out var id) && id == unit.Pilot.Id &&
-                            Enum.IsDefined(typeof(MovementPersonality), entry.personality))
-                        { personality = entry.personality; break; }
-
-                var order = movementAi.Choose(units.Roster, unit, personality, logMovementAi, out var decision);
+                var order = movementAi.Choose(units.Roster, unit, PersonalityFor(unit), logMovementAi, out var decision);
                 if (decision != null) hud.RecordBattleEvent($"AI movement · {unit.Definition.DisplayName}", null, decision);
                 if (order.Plan != null && movement.CommitPlan(order.Plan, order.Facing, map)) return true;
                 if (turn.Hold(unit))

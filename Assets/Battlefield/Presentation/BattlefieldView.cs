@@ -207,6 +207,13 @@ namespace AlphaStrike.Battlefield
             map = boardFixture switch
             {
                 BattlefieldFixture.AiOpen => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
+                BattlefieldFixture.AiCombatPriority => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
+                BattlefieldFixture.AiCombatMixed => BattlefieldMap.Create(size, hex => hex.ToOffset() switch
+                {
+                    (8, 8) => new Tile("woods", 0),
+                    (9, 8) or (9, 9) => new Tile("clear", 2),
+                    _ => new Tile("clear", 0)
+                }, normal),
                 BattlefieldFixture.StaticTerrainShowcase => StaticTerrainFixture(normal),
                 BattlefieldFixture.Regular => BattlefieldMap.CreateFixture(size, normal),
                 BattlefieldFixture.Compliance => CreateComplianceMap(size, normal),
@@ -238,9 +245,12 @@ namespace AlphaStrike.Battlefield
             };
             var army = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle : null;
             var settings = army != null ? constructedRules : (nextAttackMethod, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, nextOptionalRules);
+            var optionalRules = settings.Item5;
+            if (scenario is BattlefieldFixture.AiCombatPriority or BattlefieldFixture.AiCombatMixed)
+                optionalRules &= ~(OptionalBattleRules.ForcedWithdrawal | OptionalBattleRules.Morale);
             units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart,
                 scenario == BattlefieldFixture.SplitFire ? AttackMethod.MultipleAttackRolls : settings.Item1,
-                boardFixture, settings.Item2, settings.Item3, settings.Item4, bspBudgets[bspTier], settings.Item5,
+                boardFixture, settings.Item2, settings.Item3, settings.Item4, bspBudgets[bspTier], optionalRules,
                 scenario == BattlefieldFixture.CatalogHistorical ? historicalLineup :
                 scenario == BattlefieldFixture.CatalogUnrestricted ? unrestrictedLineup : null, army);
             selected = null;
@@ -354,7 +364,7 @@ namespace AlphaStrike.Battlefield
                 return;
             }
             if (selectionPending) EnsureActingSelection();
-            if (RunEnemyMovement()) return;
+            if (RunEnemyMovement() || RunEnemyCombat()) return;
             Vector2 pan = Vector2.zero;
             float orbit = 0, pitch = 0, scroll = 0;
             var keys = Keyboard.current;
@@ -455,7 +465,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool PressBoard(Vector2 position, int pointerId, float time, bool inspect = false)
         {
-            if (animation.Busy || EnemyMovementPending || hud.Contains(position) || units.Turn.PendingCombatReaction != null) return false;
+            if (animation.Busy || EnemyMovementPending || EnemyCombatPending || hud.Contains(position) || units.Turn.PendingCombatReaction != null) return false;
             var piece = PickUnit(position);
             var hex = Pick(position, out var renderer);
             if (ReadBspBoard(piece?.State.Position ?? hex, piece?.State)) return false;
@@ -570,7 +580,7 @@ namespace AlphaStrike.Battlefield
 
         private void AdvanceTurnControl()
         {
-            if (animation.Busy || EnemyMovementPending || movement.IsAiming || movement.ContactPending || aimBsp) return;
+            if (animation.Busy || EnemyMovementPending || EnemyCombatPending || movement.IsAiming || movement.ContactPending || aimBsp) return;
             var turn = units.Turn;
             var state = units.Selected != null ? units.Selected.State : null;
             if (turn.DismountCarrier != null && turn.FollowingDismount == null)
@@ -685,7 +695,7 @@ namespace AlphaStrike.Battlefield
         internal MovementInteraction Movement => movement;
         internal PrototypeHud Hud => hud;
 
-        private bool Eligible(UnitPiece piece) => piece != null && !EnemyMovementPending &&
+        private bool Eligible(UnitPiece piece) => piece != null && !EnemyMovementPending && !EnemyCombatPending &&
             (units.Turn.CanMove(piece.State) || units.Turn.IsCombatAttacker(piece.State) || units.Turn.HasSupportAction(piece.State) || units.Turn.CanGuideHoming(piece.State) ||
                 units.Turn.CanDeliberatelyOverheat(piece.State) || units.Turn.CanToggleStealth(piece.State));
 
@@ -699,7 +709,7 @@ namespace AlphaStrike.Battlefield
                 hud.ShowBattleEnd(units.Turn.Conclusion);
                 return;
             }
-            if (units.Turn.AdvanceWithoutInput())
+            if (!EnemyCombatPending && units.Turn.AdvanceWithoutInput())
             {
                 ClearShot();
                 hud.ShowTurn(units.Turn);
@@ -718,7 +728,7 @@ namespace AlphaStrike.Battlefield
                 hud.ShowBattleEnd(turn.Conclusion);
                 return;
             }
-            if (EnemyMovementPending)
+            if (EnemyMovementPending || EnemyCombatPending)
             {
                 movement.Cancel();
                 units.Select(null);
@@ -770,7 +780,8 @@ namespace AlphaStrike.Battlefield
 
         internal void SelectUnit(UnitPiece piece, float clickTime)
         {
-            if (animation.Busy || EnemyMovementPending || movement.ContactPending || units.Turn.DismountCarrier != null || piece.State.Carrier != null) return;
+            if (animation.Busy || EnemyMovementPending || EnemyCombatPending || movement.ContactPending ||
+                units.Turn.DismountCarrier != null || piece.State.Carrier != null) return;
             ResetTransportChoice();
             if (piece == units.Selected && clickTime - lastUnitClick <= 0.35f) FocusUnit(piece);
             ClearShot();
@@ -848,6 +859,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool CombatShortcut(bool skip)
         {
+            if (EnemyCombatPending) return false;
             if (aimBsp) return !skip && ConfirmBsp();
             if (units.Turn.SupportDefender.HasValue || units.Turn.PendingCombatReaction != null) return false;
             if (animation.Busy || movement.ContactPending || (skip && movement.IsAiming)) return false;

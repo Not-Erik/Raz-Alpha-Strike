@@ -5,7 +5,7 @@ namespace AlphaStrike.Battlefield
 {
     internal static class WeaponOdds
     {
-        internal static AttackOdds Calculate(AttackPreview preview, AttackMethod method)
+        internal static AttackOdds Calculate(AttackPreview preview, AttackMethod method, Span<double> damageBins = default)
         {
             var distribution = new Dictionary<(int Damage, int Flak, int Heat), double>();
             double hit = preview.PointHitChance;
@@ -41,6 +41,7 @@ namespace AlphaStrike.Battlefield
             foreach (var entry in distribution)
             {
                 var (damage, heat) = preview.Defense.Resolve(entry.Key.Damage, entry.Key.Flak, entry.Key.Heat);
+                if (!damageBins.IsEmpty) damageBins[Math.Min(damageBins.Length - 1, damage)] += entry.Value;
                 if (damage > 0) chance += entry.Value;
                 expected += entry.Value * damage;
                 minimum = Math.Min(minimum, damage);

@@ -44,6 +44,8 @@ namespace AlphaStrike.Battlefield
 
         public AttackMethod Method { get; }
         public IReadOnlyList<AttackResult> CombatResults { get; }
+        internal UnitRoster Roster => roster;
+        internal IReadOnlyList<AttackDeclaration> PendingAttacks => attacks;
 
         public bool SprintingEnabled { get; }
         public int Number { get; private set; } = 1;
@@ -360,6 +362,8 @@ namespace AlphaStrike.Battlefield
         public bool IsCombatAttacker(UnitState unit) => combatWork == null && Conclusion == BattleConclusion.Ongoing && Phase == TurnPhase.Combat && unit != null &&
             unit.Team == ActiveTeam && !unit.IsDestroyed && roster.Owns(unit) && !declared.Contains(unit) &&
             unit.CanAttack && !unit.DiggingIn && unit.Movement != MovementMode.Sprint && Environment?.CanAttack(unit) != false;
+
+        public bool AwaitsHomingTarget => Phase == TurnPhase.Combat && ActiveTeam is { } side && HasUnguidedChoice(side);
 
         public AttackPreview PreviewAttack(UnitState attacker, UnitState target) => PreviewAttack(attacker, target, 0);
 

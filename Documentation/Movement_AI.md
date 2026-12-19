@@ -1,6 +1,6 @@
 # Phase 4A movement AI
 
-Enemy movement is automatic in Army Builder battles by default. Menu → Enemy movement switches those battles between AI and manual control. Menu → Scenarios contains four AI movement fixtures. Existing rule fixtures retain manual control. Combat, reactions, optional End commands and support decisions retain their existing controls.
+Enemy movement is automatic in Army Builder battles by default. Menu → Enemy movement switches those battles between AI and manual control. Menu → Scenarios contains four AI movement fixtures with manual combat. [Phase 4B combat AI](Combat_AI.md) has its own toggle. Existing rule fixtures retain manual control.
 
 ## Decision and timing
 
@@ -21,7 +21,7 @@ The scorer projects position, stance, depth, altitude and facing for previews. I
 
 Roles use printed damage, movement and SUAs. Preferred distances in hexes are Brawler 3, Sniper 14, Scout 5, Support 10, Transport 8 and Generalist 6. The balanced profile uses the table directly. Aggressive scales attack/range ×1.35 and defensive terms ×0.75. Defensive scales attack/range ×0.80 and defensive terms ×1.35. These are configurable prototype heuristics. The shipped weights and optional per-pilot GUID overrides are in `Assets/Battlefield/Presentation/Resources/MovementAi.json`. The Menu personality controls the default for pilots without an override. JSON personality values are 0 aggressive, 1 balanced and 2 defensive.
 
-The planner caches nearest opponents and range utility per hex for one decision. It ranks feasible destinations cheaply before doing detailed scoring on up to eight per plan and three threats per position by default. The configurable limits are 20 destinations and six threats. Six facings are compared for units that use facing. VTOL sampling includes landing, low clearance, current altitude and one-level adjustments. One activation is processed after movement playback, at most once per update. Runtime timings are diagnostic and never alter selection. The shortlist and direct-fire estimates are tactical approximations. Coordinated objectives, optional action choices and intelligent attack declarations are future work.
+The planner caches nearest opponents and range utility per hex for one decision. It ranks feasible destinations cheaply before doing detailed scoring on up to eight per plan and three threats per position by default. The configurable limits are 20 destinations and six threats. Six facings are compared for units that use facing. VTOL sampling includes landing, low clearance, current altitude and one-level adjustments. One activation is processed after movement playback, at most once per update. Runtime timings are diagnostic and never alter selection. The shortlist and direct-fire estimates are tactical approximations.
 
 ## Manual checks
 

@@ -6,6 +6,14 @@ namespace AlphaStrike.Battlefield
     {
         private Action aiOpen, aiUrban, aiMixed, aiBridges;
         private (Func<string> Label, Action Change) aiControl, aiPersonality, aiLog;
+        private (Func<string> Label, Action Change) aiCombatControl;
+        private Action aiCombatPriority, aiCombatMixed;
+
+        internal void ConfigureAiCombat(Action priority, Action mixed, Func<string> label, Action change)
+        {
+            (aiCombatPriority, aiCombatMixed) = (priority, mixed);
+            aiCombatControl = (label, change);
+        }
 
         internal void ConfigureAiMovement(Action open, Action urban, Action mixed, Action bridges,
             Func<string> control, Action changeControl, Func<string> personality, Action changePersonality,
@@ -24,12 +32,18 @@ namespace AlphaStrike.Battlefield
             AddScenario("AI movement · Urban", aiUrban);
             AddScenario("AI movement · Mixed units", aiMixed);
             AddScenario("AI movement · Bridges", aiBridges);
+            if (aiCombatPriority != null)
+            {
+                AddScenario("AI combat · Target priority", aiCombatPriority);
+                AddScenario("AI combat · Mixed and melee", aiCombatMixed);
+            }
         }
 
         private void AddMovementAiSettings()
         {
             if (aiControl.Label == null) return;
             AddSetting(aiControl);
+            if (aiCombatControl.Label != null) AddSetting(aiCombatControl);
             AddSetting(aiPersonality);
             AddSetting(aiLog);
 
