@@ -1,0 +1,5 @@
+{
+  "externalHeat": 0.55, "disruption": 0.5, "friendlyFire": 3.0, "artilleryReserve": 0.5,
+  "physicalRisk": 1.5, "physicalMargin": 0.35, "electronics": 0.3, "transport": 0.55,
+  "supportThreshold": 0.22, "artilleryPoints": 8, "physicalApproaches": 12
+}

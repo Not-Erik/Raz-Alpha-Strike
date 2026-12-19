@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted, ConstructedArmy, StaticTerrainShowcase, AiOpen, AiUrban, AiMixed, AiBridges, AiCombatPriority, AiCombatMixed, AiHeatCooling, AiHeatFinishing }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted, ConstructedArmy, StaticTerrainShowcase, AiOpen, AiUrban, AiMixed, AiBridges, AiCombatPriority, AiCombatMixed, AiHeatCooling, AiHeatFinishing, AiCombinedArms, AiAirlift }
 
     internal sealed class BattlefieldUnits
     {
@@ -150,6 +150,41 @@ namespace AlphaStrike.Battlefield
                     Place(9, 11, 15, map, elevationStep, HexDirection.South, PrototypeUnitData.Load("PrototypeVtol"), altitude: 3);
                     Place(8, 10, 17, map, elevationStep, HexDirection.South, PrototypeUnitData.Load("PrototypeInfantry"));
                 }
+                return;
+            }
+
+            if (fixture == BattlefieldFixture.AiAirlift)
+            {
+                Place(8, 7, 0, map, elevationStep, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeTracked"));
+                Place(7, 9, 2, map, elevationStep, HexDirection.NorthEast);
+                Place(9, 11, 4, map, elevationStep, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeBattleArmor"));
+                Place(19, 8, 1, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeVtolTransport"));
+                Place(19, 9, 3, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeVtolPassenger"));
+                Place(20, 8, 5, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeVtolBattleArmor"));
+                Place(17, 6, 7, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeOmni"));
+                Place(18, 11, 9, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeVtolSupport"), altitude: 3);
+                return;
+            }
+
+            if (fixture == BattlefieldFixture.AiCombinedArms)
+            {
+                Place(2, 5, 0, map, elevationStep, HexDirection.NorthEast);
+                Place(4, 9, 2, map, elevationStep, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeTracked"));
+                Place(7, 13, 4, map, elevationStep, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeInfantry"));
+                Place(6, 13, 6, map, elevationStep, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeBattleArmor"));
+                Place(7, 8, 8, map, elevationStep, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeVtol"), altitude: 3);
+                Place(10, 10, 10, map, elevationStep, HexDirection.NorthEast);
+                Place(29, 6, 11, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeArrowIv"));
+                Place(28, 8, 13, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeLongTom"));
+                Place(12, 8, 15, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeArtilleryObserver"));
+                var missile = new UnitProfile("AI-IF", UnitKind.CombatVehicle, true, 0, 3, 2, 1, "2", "3", "3", 0, 6, 4,
+                    new[] { new AbilityTag("IF3", ""), new AbilityTag("LRM2/3/3", ""), new AbilityTag("ECM", "") }, motive: GroundMotive.Tracked);
+                Place(15, 6, 17, map, elevationStep, HexDirection.SouthWest, new UnitDefinition("ai-if", "AI Missile and ECM Support", 8,
+                    missile, munitions: SpecialMunitions.SemiGuided));
+                Place(19, 13, 19, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeVtolTransport"));
+                Place(19, 14, 21, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeVtolPassenger"));
+                Place(20, 13, 23, map, elevationStep, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeVtolBattleArmor"));
+                Place(12, 11, 25, map, elevationStep, HexDirection.SouthWest);
                 return;
             }
 

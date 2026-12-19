@@ -702,23 +702,24 @@ namespace AlphaStrike.Battlefield
             return changed;
         }
 
-        public bool AdvanceWithoutInput()
+        public bool AdvanceWithoutInput(Team? automatedEndSide = null)
         {
             bool changed = AdvancePassedMovement();
             changed |= AdvanceExhaustedCombat();
             while (Phase == TurnPhase.End && Conclusion == BattleConclusion.Ongoing)
             {
-                if (End == EndStep.Finish && !CanFinishEndAutomatically()) break;
+                if (End == EndStep.Finish && !CanFinishEndAutomatically(automatedEndSide)) break;
                 if (!AdvanceEnd()) break;
                 changed = true;
             }
             return Phase == TurnPhase.Initiative ? RollInitiative() : changed;
         }
 
-        private bool CanFinishEndAutomatically()
+        private bool CanFinishEndAutomatically(Team? automatedSide)
         {
             foreach (var unit in roster.Units)
-                if (CanSwitchEcm(unit) || CanSwitchSearchlight(unit) || CanToggleStealth(unit) || CanDeliberatelyOverheat(unit)) return false;
+                if (unit.Team != automatedSide &&
+                    (CanSwitchEcm(unit) || CanSwitchSearchlight(unit) || CanToggleStealth(unit) || CanDeliberatelyOverheat(unit))) return false;
             return true;
         }
 

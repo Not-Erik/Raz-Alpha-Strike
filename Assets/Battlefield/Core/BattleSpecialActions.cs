@@ -61,9 +61,15 @@ namespace AlphaStrike.Battlefield
             if (spotted.TryGetValue(unit, out var prior) && prior != target ||
                 artillerySpots.TryGetValue(unit, out var point) && !point.Equals(target.Position))
                 return AttackPreview.Unavailable("Unit already spots another target.");
-            var preview = CombatGeometry.Preview(roster.Map, unit, target, targetingOnly: true);
-            int limit = unit.Definition.Profile.HasAbility("TAG") ? 12 : 3;
-            return preview.Distance <= limit ? preview : AttackPreview.Unavailable("Target is beyond TAG range.");
+            return PreviewTagGeometry(unit, target);
+        }
+
+        internal AttackPreview PreviewTagGeometry(UnitState unit, UnitState target)
+        {
+            int limit = unit.Definition.Profile.HasAbility("TAG") ? 12 : unit.Definition.Profile.HasAbility("LTAG") ? 3 : 0;
+            return limit > 0 && unit.Position.Distance(target.Position) <= limit
+                ? CombatGeometry.Preview(roster.Map, unit, target, targetingOnly: true)
+                : AttackPreview.Unavailable("Target is beyond TAG range.");
         }
 
         public bool DeclareTag(UnitState unit, UnitState target)
@@ -425,6 +431,26 @@ namespace AlphaStrike.Battlefield
                 if (entry.Attacker.Team == side && entry.Shot.Homing && entry.Arrival == Number &&
                     entry.GuidedTarget == null && roster.Units.Count(target => EligiblePaint(entry, target)) > 1) return true;
             return false;
+        }
+
+        internal bool HasAiHomingAim(Team side, UnitState target) => artillery.Exists(order =>
+            order.Attacker.Team == side && order.Shot.Homing && order.Arrival == Number && order.GuidedTarget == null &&
+            (!order.AirborneLaunch || !target.Airborne) && order.Shot.Point.Distance(target.Position) <= 21);
+
+        internal bool HasAiArtilleryLaunch(UnitState unit, int weapon) =>
+            artillery.Exists(order => order.Attacker == unit && order.Weapon == weapon && order.Fired == Number);
+
+        internal double ForecastHomingDamage(Team team, UnitState target, bool alreadyGuided)
+        {
+            double expected = 0;
+            foreach (var order in artillery)
+            {
+                if (order.Attacker.Team != team || !order.Shot.Homing || order.Arrival != Number) continue;
+                if (alreadyGuided ? order.GuidedTarget != target : order.GuidedTarget != null || !EligiblePaint(order, target)) continue;
+                expected += order.Shot.Inner.Points * order.Shot.HitChance;
+                if (!alreadyGuided) break; // GuideHoming assigns the first eligible order.
+            }
+            return expected;
         }
 
         private void ResolveArtillery(Team side)

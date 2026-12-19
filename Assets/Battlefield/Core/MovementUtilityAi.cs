@@ -25,7 +25,12 @@ namespace AlphaStrike.Battlefield
         {
             public readonly MovementPlan Plan;
             public readonly HexDirection Facing;
-            internal Order(MovementPlan plan, HexDirection facing) { Plan = plan; Facing = facing; }
+            public readonly UnitState Contact, Carrier;
+            public readonly Hex Approach;
+            public readonly TransportBay Bay;
+            internal Order(MovementPlan plan, HexDirection facing, UnitState contact = null, Hex approach = default,
+                UnitState carrier = null, TransportBay bay = default)
+            { Plan = plan; Facing = facing; Contact = contact; Approach = approach; Carrier = carrier; Bay = bay; }
         }
 
         private readonly struct Destination
@@ -55,10 +60,13 @@ namespace AlphaStrike.Battlefield
 
         private readonly MovementAiWeights weights;
         private readonly HeatRiskWeights heatWeights;
-        public MovementUtilityAi(MovementAiWeights weights = null, HeatRiskWeights heatWeights = null)
+        private readonly CombinedArmsWeights special;
+        public MovementUtilityAi(MovementAiWeights weights = null, HeatRiskWeights heatWeights = null,
+            CombinedArmsWeights special = null)
         {
             this.weights = weights ?? new MovementAiWeights();
             this.heatWeights = heatWeights ?? new HeatRiskWeights();
+            this.special = special ?? new CombinedArmsWeights();
         }
 
         public static TacticalRole InferRole(UnitDefinition definition)
@@ -66,7 +74,8 @@ namespace AlphaStrike.Battlefield
             var profile = definition.Profile;
             if (definition.Transport.Infantry > 0 || definition.Transport.Mechs > 0)
                 return TacticalRole.Transport;
-            if (definition.Artillery.Count > 0 || profile?.HasAnyAbility("IF", "C3M", "TAG", "ECM", "AECM") == true)
+            if (definition.Artillery.Count > 0 || profile?.HasRatedAbility("IF") == true ||
+                profile?.HasAnyAbility("C3M", "TAG", "LTAG", "ECM", "AECM") == true)
                 return TacticalRole.Support;
             var shortDamage = definition.PrintedWeaponDamage(WeaponRange.Short);
             var medium = definition.PrintedWeaponDamage(WeaponRange.Medium);
@@ -81,10 +90,26 @@ namespace AlphaStrike.Battlefield
 
         public static UnitState NextMover(UnitRoster roster, Team team)
         {
+            UnitState first = null;
             foreach (var unit in roster.AllUnits)
-                if (unit.Team == team && roster.Turn?.CanMove(unit) == true) return unit;
-            return null;
+            {
+                if (unit.Team != team || roster.Turn?.CanMove(unit) != true) continue;
+                first ??= unit;
+                if (unit.Withdrawing || unit.Definition.Profile?.IsInfantry != true) continue;
+                foreach (var carrier in roster.Units)
+                    if (carrier.Team == team && !carrier.HasActed && carrier.GroundMove >= PassengerSpeed(unit) + 2 &&
+                        CanCarry(carrier, unit) && unit.Position.Distance(carrier.Position) * 2 <= PassengerSpeed(unit))
+                        return unit;
+            }
+            return first;
         }
+
+        private static bool CanCarry(UnitState carrier, UnitState passenger) =>
+            TransportRules.Fits(carrier, passenger, TransportBay.Infantry) ||
+            TransportRules.Fits(carrier, passenger, TransportBay.Mech) ||
+            carrier.Definition.Profile?.IsVtol == false && TransportRules.Fits(carrier, passenger, TransportBay.External);
+
+        private static int PassengerSpeed(UnitState unit) => Math.Max(unit.GroundMove, unit.JumpMove);
 
         public Order Choose(UnitRoster roster, UnitState unit, MovementPersonality personality, bool log,
             out string decision, Func<UnitState, bool> visible = null)
@@ -108,9 +133,19 @@ namespace AlphaStrike.Battlefield
                 TacticalRole.Support => 10, TacticalRole.Transport => 8, _ => 6
             };
             var enemies = new List<UnitState>();
+            var allies = new List<UnitState>();
             foreach (var other in roster.AllUnits)
-                if (other.Team != unit.Team && other.Carrier == null && !other.IsDestroyed && !other.Withdrawn &&
-                    (visible == null || visible(other))) enemies.Add(other);
+            {
+                if (other == unit || other.Carrier != null || other.IsDestroyed || other.Withdrawn) continue;
+                if (other.Team == unit.Team) allies.Add(other);
+                else if (visible == null || visible(other)) enemies.Add(other);
+            }
+            bool supportPosition = ElectronicRules.CoverageRadius(unit) > 0 || ElectronicRules.ProbeRadius(unit) > 0;
+            var electronicPosition = supportPosition ? new Dictionary<(Hex, MovementMode), double>() : null;
+            int tagRange = unit.Definition.Profile?.HasAbility("TAG") == true ? 12 :
+                unit.Definition.Profile?.HasAbility("LTAG") == true ? 3 : 0;
+            bool canSupportFire = tagRange > 0 && allies.Exists(ally => ally.CanAttack &&
+                (ally.Definition.Profile?.HasRatedAbility("IF") == true || ally.Definition.Artillery.Count > 0));
             int threatLimit = Math.Clamp(weights.threats, 1, 6);
             int destinationLimit = Math.Clamp(weights.destinationsPerMode, 1, 20);
             var positionCache = new Dictionary<Hex, (UnitState[] Threats, double Range)>();
@@ -127,6 +162,8 @@ namespace AlphaStrike.Battlefield
             MovementPlan bestPlan = null;
             Destination bestDestination = default;
             HexDirection bestFacing = unit.Facing;
+            UnitState bestContact = null, bestCarrier = null;
+            TransportBay bestBay = default;
             int evaluated = 0;
             if (double.IsFinite(bestRank)) Remember(bestKey, bestLabel, bestScore, bestRank);
 
@@ -143,7 +180,13 @@ namespace AlphaStrike.Battlefield
                 roster.BeginMovement(unit, MovementMode.Ground, verticalOnly: true) is { } vertical)
                 EvaluatePlan(vertical);
 
-            if (bestPlan != null && !(bestPlan.RetreatGoal.HasValue
+            if (!unit.Withdrawing && turn.FollowingDismount != unit)
+            {
+                EvaluatePhysical(MovementMode.Ground, PhysicalAttackIntent.Charge, unit.GroundMove);
+                EvaluatePhysical(MovementMode.Jump, PhysicalAttackIntent.Dfa, unit.JumpMove);
+                EvaluateBoarding();
+            }
+            if (bestPlan != null && bestContact == null && bestCarrier == null && !(bestPlan.RetreatGoal.HasValue
                 ? bestPlan.LockDestination() && bestPlan.CanCommit(bestPlan.Destination)
                 : Lock(bestPlan, bestDestination))) bestPlan = null;
             timer.Stop();
@@ -155,7 +198,72 @@ namespace AlphaStrike.Battlefield
                     $"AI {unit.Definition.DisplayName} [{role}, {personality}]: {bestLabel} · {bestScore}; {evaluated} evaluations in {timer.Elapsed.TotalMilliseconds:F2} ms.") +
                     (alternatives.Length > 0 ? $" Alternatives: {alternatives}." : "") + modeNotes;
             }
-            return new Order(bestPlan, bestFacing);
+            return new Order(bestPlan, bestFacing, bestContact, bestDestination.Hex, bestCarrier, bestBay);
+
+            void EvaluatePhysical(MovementMode mode, PhysicalAttackIntent intent, int allowance)
+            {
+                if (unit.Definition.Profile?.AllowsPhysical(intent) != true || allowance < 2 ||
+                    !enemies.Exists(target => turn.CanTargetWithMovement(unit, target) &&
+                        unit.Position.Distance(target.Position) <= allowance / 2 + 2)) return;
+                var plan = roster.BeginMovement(unit, mode);
+                if (plan == null || !plan.SetAttackIntent(intent)) return;
+                int count = 0;
+                foreach (var target in enemies)
+                {
+                    if (!turn.CanTargetWithMovement(unit, target) ||
+                        unit.Position.Distance(target.Position) > allowance / 2 + 2) continue;
+                    for (int side = 0; side < 6 && count < Math.Clamp(special.physicalApproaches, 1, 24); side++)
+                    {
+                        var hex = target.Position.Neighbor((HexDirection)side);
+                        if (!plan.PreviewAttack(target, hex, out var attack) || attack.Hits == 0 || !plan.LockFinalWaypoint(hex)) continue;
+                        count++;
+                        double hit = attack.Hits / 36.0;
+                        double damage = hit * Math.Min((long)target.Readout.Armor + target.Readout.Structure,
+                            (attack.MinimumDamageOnHit + attack.TargetDamage) / 2.0);
+                        double self = attack.SelfOnHit * hit + attack.SelfOnMiss * (1 - hit);
+                        double fragility = 1 + self / Math.Max(1L, (long)unit.Readout.Armor + unit.Readout.Structure);
+                        var score = ScoreAt(unit.ProjectMovement(plan, attack.Facing), RouteRisk(plan), attack.Cost, damage);
+                        double rank = score.Total - self * fragility * special.physicalRisk * safetyBias - special.physicalMargin;
+                        string label = log ? $"{intent} {target.Definition.DisplayName} via {hex.ToOffset()} TN {attack.Number}, self {self:F2}" : null;
+                        Remember(label, label, score, rank);
+                        Reset(plan);
+                        if (rank <= bestRank) continue;
+                        bestRank = rank; bestScore = score; bestPlan = plan; bestContact = target; bestFacing = attack.Facing;
+                        bestDestination = new Destination(hex, null, 0); bestKey = bestLabel = label;
+                    }
+                }
+                modeNotes?.Append($" {intent}: {count} legal approaches.");
+            }
+
+            void EvaluateBoarding()
+            {
+                if (enemies.Count == 0 || unit.Definition.Profile?.IsInfantry != true ||
+                    Info(unit.Position).Threats[0].Position.Distance(unit.Position) < 6) return;
+                var carriers = allies.FindAll(carrier => !carrier.HasActed && carrier.GroundMove >= PassengerSpeed(unit) + 2 &&
+                    unit.Position.Distance(carrier.Position) * 2 <= PassengerSpeed(unit) && CanCarry(carrier, unit));
+                if (carriers.Count == 0) return;
+                foreach (var mode in Modes)
+                {
+                    if (mode is not (MovementMode.Ground or MovementMode.Jump) || roster.BeginMovement(unit, mode) is not { } plan) continue;
+                    foreach (var candidate in carriers)
+                    for (int side = 0; side < 6; side++)
+                    {
+                        var hex = candidate.Position.Neighbor((HexDirection)side);
+                        if (!map.Contains(hex) || !CombinedArmsAi.FindBoarding(turn, plan, hex, carriers, out var carrier, out var bay)) continue;
+                        double delivery = Math.Min(6, (carrier.GroundMove - PassengerSpeed(unit)) / 2.0);
+                        double rank = delivery * special.transport - RouteRisk(plan) * weights.hazards -
+                            plan.LockedCost * weights.cost - (bay == TransportBay.External ? 0.4 : 0);
+                        string label = log ? $"Board {carrier.Definition.DisplayName} ({bay}) at {hex.ToOffset()}, transport utility {rank:F2}" : null;
+                        int? level = plan.DestinationBridgeLevel;
+                        Reset(plan);
+                        if (rank <= bestRank) continue;
+                        bestRank = rank; bestScore = default; bestPlan = plan; bestCarrier = carrier; bestBay = bay; bestContact = null;
+                        bestDestination = new Destination(hex, level, 0); bestKey = bestLabel = label;
+                    }
+                }
+                if (bestCarrier != null && !CombinedArmsAi.FindBoarding(turn, bestPlan, bestDestination.Hex, carriers, out _, out _))
+                    bestPlan = null;
+            }
 
             void EvaluatePlan(MovementPlan plan)
             {
@@ -278,26 +386,35 @@ namespace AlphaStrike.Battlefield
                         break;
                     }
                 }
-                double range = nearest.Length == 0 ? 0 : -Math.Abs(hex.Distance(nearest[0].Position) - preferredRange) * weights.range;
+                int desired = unit.Passengers.Count > 0 && !unit.LoadedThisTurn ? 4 : preferredRange;
+                double range = nearest.Length == 0 ? 0 : -Math.Abs(hex.Distance(nearest[0].Position) - desired) * weights.range;
                 return positionCache[hex] = (nearest, range);
             }
 
-            Score ScoreAt(UnitState projected, double risk, int cost)
+            Score ScoreAt(UnitState projected, double risk, int cost, double? physical = null)
             {
-                double fire = 0, exposure = 0, cover = 0;
+                double fire = 0, exposure = 0, cover = 0, designation = 0;
                 var incomingHeat = new HeatRiskAi.Incoming();
                 var (targets, range) = Info(projected.Position);
                 foreach (var enemy in targets)
                 {
-                    var outgoing = CombatGeometry.Preview(map, projected, enemy);
-                    fire = Math.Max(fire, outgoing.Outcome(turn.Method).ExpectedDamage);
+                    if (!physical.HasValue)
+                    {
+                        var outgoing = CombatGeometry.Preview(map, projected, enemy);
+                        fire = Math.Max(fire, outgoing.Outcome(turn.Method).ExpectedDamage);
+                        if (canSupportFire && projected.Movement != MovementMode.Sprint && projected.Position.Distance(enemy.Position) <= tagRange)
+                        {
+                            var tag = CombatGeometry.Preview(map, projected, enemy, targetingOnly: true);
+                            if (tag.Legal) designation = Math.Max(designation, tag.PointHitChance);
+                        }
+                    }
                     var incoming = CombatGeometry.Preview(map, enemy, projected);
                     if (projected.TracksHeat) incomingHeat.Add(incoming, turn.Method);
                     else exposure += incoming.Outcome(turn.Method).ExpectedDamage;
                     cover += incoming.Cover + incoming.Woods + incoming.Water;
                 }
                 double height = projected.LevelOn(map[projected.Position]) - unit.LevelOn(map[unit.Position]);
-                double fireUtility = fire * weights.offense * attackBias, heatCost = 0;
+                double fireUtility = (physical ?? fire) * weights.offense * attackBias, heatCost = 0;
                 HeatRiskAi.Forecast? fireHeat = null, coolHeat = null;
                 if (projected.TracksHeat)
                 {
@@ -308,7 +425,7 @@ namespace AlphaStrike.Battlefield
                         exits.Add(key, escape = HeatRiskAi.NearbyExits(roster, projected));
                     var context = new HeatRiskAi.PositionRisk(projected, heatWeights, personality, role, incomingHeat, escape);
                     coolHeat = context.Evaluate(turn, false);
-                    if (fireUtility > 0)
+                    if (fireUtility > 0 && !physical.HasValue)
                     {
                         fireHeat = context.Evaluate(turn, true);
                         heatCost = Math.Min(fireHeat.Value.Cost * heatWeights.movementHorizon,
@@ -317,9 +434,54 @@ namespace AlphaStrike.Battlefield
                     else heatCost = coolHeat.Value.Cost * heatWeights.movementHorizon;
                 }
                 return new Score(fireUtility, exposure * weights.exposure * safetyBias,
-                    range * attackBias, CombatGeometry.TargetModifier(projected) * weights.mobility * safetyBias,
+                    range * attackBias + Electronics(projected) + DropOpportunity(projected) + designation * special.electronics,
+                    CombatGeometry.TargetModifier(projected) * weights.mobility * safetyBias,
                     cover * weights.cover * safetyBias, Math.Clamp(height, -3, 3) * weights.elevation,
                     risk * weights.hazards * safetyBias, cost * weights.cost, heatCost, fireHeat, coolHeat);
+            }
+
+            double DropOpportunity(UnitState carrier)
+            {
+                if (carrier.Passengers.Count == 0 || carrier.LoadedThisTurn || carrier.Movement == MovementMode.Sprint ||
+                    Info(carrier.Position).Threats.Length == 0 || carrier.Position.Distance(Info(carrier.Position).Threats[0].Position) > 7) return 0;
+                foreach (var passenger in carrier.Passengers)
+                {
+                    if (carrier.Airborne && !TransportRules.CanDropFromAir(passenger)) continue;
+                    for (int side = 0; side < 6; side++)
+                    {
+                        var hex = carrier.Position.Neighbor((HexDirection)side);
+                        if (!map.Contains(hex) || roster.TryGet(hex, out _) || map.BuildingAt(hex) is { Collapsed: false } ||
+                            !TransportRules.Contact(map, carrier, passenger, hex)) continue;
+                        if (CombinedArmsAi.TerrainRisk(map, hex) == 0) return special.transport * 2;
+                    }
+                }
+                return 0;
+            }
+
+            double Electronics(UnitState projected)
+            {
+                if (electronicPosition == null) return 0;
+                var key = (projected.Position, projected.Movement);
+                if (electronicPosition.TryGetValue(key, out double cached)) return cached;
+                double value = 0;
+                foreach (var enemy in Info(projected.Position).Threats)
+                {
+                    if (ElectronicRules.CanScan(roster, projected, enemy)) value += 0.5;
+                    if (projected.ElectronicMode != ElectronicMode.Eccm && ElectronicRules.Covers(projected, enemy.Position) &&
+                        (!string.IsNullOrEmpty(enemy.Definition.Network) || ElectronicRules.SuiteCount(enemy) > 0 ||
+                        ElectronicRules.ProbeRadius(enemy) > 0)) value++;
+                }
+                if (projected.ElectronicMode != ElectronicMode.Ecm)
+                {
+                    int covered = 0;
+                    foreach (var ally in allies)
+                        if (covered < 3 && !string.IsNullOrEmpty(ally.Definition.Network) && ElectronicRules.Covers(projected, ally.Position) &&
+                            ElectronicRules.Jamming(roster, projected.Team, ally.Position, false) > 0) covered++;
+                    value += covered;
+                }
+                value *= special.electronics;
+                electronicPosition.Add(key, value);
+                return value;
             }
 
             double RouteRisk(MovementPlan plan)

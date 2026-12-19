@@ -908,6 +908,16 @@ namespace AlphaStrike.Battlefield
             return false;
         }
 
+        public bool CommitAttackApproach(Hex endpoint, UnitState target)
+        {
+            if (!PreviewAttack(target, endpoint, out _) || !StageAttackApproach(endpoint)) return false;
+            if (CompleteAttack(target)) return true;
+            roster.ReleaseApproach(this);
+            ApproachStaged = false;
+            Cancel();
+            return false;
+        }
+
         internal bool TryLockedAttack(HexDirection facing, out PhysicalAttackPreview preview)
         {
             preview = default;

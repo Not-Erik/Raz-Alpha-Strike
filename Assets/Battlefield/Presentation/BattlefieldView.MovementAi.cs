@@ -24,6 +24,7 @@ namespace AlphaStrike.Battlefield
         private const string AiLogPref = "AlphaStrike.MovementAiLog";
         private MovementUtilityAi movementAi;
         private HeatRiskWeights heatRiskWeights;
+        private CombinedArmsWeights combinedArmsWeights;
         private MovementAiSettings movementAiSettings;
         private bool enableEnemyMovement, logMovementAi;
         private MovementPersonality enemyPersonality;
@@ -41,7 +42,7 @@ namespace AlphaStrike.Battlefield
         private bool EnemyMovementPending => units?.Turn is { Phase: TurnPhase.Movement, ActiveTeam: Team.Enemy, Conclusion: BattleConclusion.Ongoing } turn &&
             (turn != aiPausedBattle || turn.Number != aiPausedTurn) &&
             (fixture is BattlefieldFixture.AiOpen or BattlefieldFixture.AiUrban or BattlefieldFixture.AiMixed or BattlefieldFixture.AiBridges ||
-             fixture == BattlefieldFixture.AiHeatCooling ||
+             fixture is BattlefieldFixture.AiHeatCooling or BattlefieldFixture.AiCombinedArms or BattlefieldFixture.AiAirlift ||
              fixture == BattlefieldFixture.ConstructedArmy && enableEnemyMovement);
 
         private void ConfigureMovementAi()
@@ -50,7 +51,10 @@ namespace AlphaStrike.Battlefield
             movementAiSettings = (asset != null ? JsonUtility.FromJson<MovementAiSettings>(asset.text) : null) ?? new MovementAiSettings();
             var heatAsset = Resources.Load<TextAsset>("HeatRiskAi");
             heatRiskWeights = (heatAsset == null ? null : JsonUtility.FromJson<HeatRiskWeights>(heatAsset.text)) ?? new HeatRiskWeights();
-            movementAi = new MovementUtilityAi(movementAiSettings.weights, heatRiskWeights);
+            var combinedAsset = Resources.Load<TextAsset>("CombinedArmsAi");
+            combinedArmsWeights = (combinedAsset == null ? null : JsonUtility.FromJson<CombinedArmsWeights>(combinedAsset.text)) ?? new CombinedArmsWeights();
+            combinedArmsAi = new CombinedArmsAi(combinedArmsWeights);
+            movementAi = new MovementUtilityAi(movementAiSettings.weights, heatRiskWeights, combinedArmsWeights);
             enableEnemyMovement = PlayerPrefs.GetInt(EnemyAiPref, 1) != 0;
             logMovementAi = PlayerPrefs.GetInt(AiLogPref, 0) != 0;
             enemyPersonality = (MovementPersonality)Mathf.Clamp(PlayerPrefs.GetInt(AiPersonalityPref, 1), 0, 2);
@@ -99,7 +103,11 @@ namespace AlphaStrike.Battlefield
             var turn = units.Turn;
             if (turn.DismountCarrier != null && turn.FollowingDismount == null)
             {
-                turn.FinishUnloading();
+                if (combinedArmsAi.TryDisembark(turn, out var unload))
+                {
+                    if (logMovementAi) hud.RecordBattleEvent("AI transport", null, unload);
+                }
+                else turn.FinishUnloading();
                 CompleteEnemyMovement();
                 return true;
             }
@@ -111,7 +119,15 @@ namespace AlphaStrike.Battlefield
             {
                 var order = movementAi.Choose(units.Roster, unit, PersonalityFor(unit), logMovementAi, out var decision);
                 if (decision != null) hud.RecordBattleEvent($"AI movement · {unit.Definition.DisplayName}", null, decision);
-                if (order.Plan != null && movement.CommitPlan(order.Plan, order.Facing, map)) return true;
+                if (order.Plan != null && order.Carrier != null)
+                {
+                    if (turn.Embark(order.Plan, order.Carrier, order.Bay))
+                    {
+                        CompleteEnemyMovement();
+                        return true;
+                    }
+                }
+                else if (order.Plan != null && movement.CommitPlan(order.Plan, order.Facing, map, order.Contact, order.Approach)) return true;
                 if (turn.Hold(unit))
                 {
                     CompleteEnemyMovement();

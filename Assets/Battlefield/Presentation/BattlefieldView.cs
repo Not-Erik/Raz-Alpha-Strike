@@ -212,6 +212,13 @@ namespace AlphaStrike.Battlefield
             {
                 BattlefieldFixture.AiOpen => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.AiCombatPriority => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
+                BattlefieldFixture.AiCombinedArms => BattlefieldMap.Create(size, hex => hex.ToOffset() switch
+                {
+                    (9, 7) or (9, 8) or (10, 8) or (11, 7) => new Tile("clear", 3),
+                    (8, 9) or (9, 9) or (10, 11) or (12, 12) => new Tile("woods", 0),
+                    (15, 12) or (16, 12) or (16, 13) => new Tile("water", -1),
+                    _ => new Tile("clear", 0)
+                }, normal),
                 BattlefieldFixture.AiHeatFinishing => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.AiHeatCooling => BattlefieldMap.Create(size, hex => hex.ToOffset() switch
                 {
@@ -247,7 +254,7 @@ namespace AlphaStrike.Battlefield
                 BattlefieldFixture.SplitFire => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.Storm or BattlefieldFixture.LowGravity => EnvironmentalFixture(scenario),
                 BattlefieldFixture.Urban or BattlefieldFixture.UrbanFire => UrbanFixture(scenario == BattlefieldFixture.UrbanFire),
-                BattlefieldFixture.RiverBridges => BridgeFixture(),
+                BattlefieldFixture.RiverBridges or BattlefieldFixture.AiAirlift => BridgeFixture(),
                 BattlefieldFixture.Streets or BattlefieldFixture.StreetShowcase => StreetFixture(normal),
                 BattlefieldFixture.WaterBridgeShowcase => WaterBridgeShowcase(normal),
                 BattlefieldFixture.UrbanBridgeShowcase => UrbanFixture(false, overpass: true, showcase: true),
@@ -376,7 +383,7 @@ namespace AlphaStrike.Battlefield
                 return;
             }
             if (selectionPending) EnsureActingSelection();
-            if (RunEnemyMovement() || RunEnemyCombat()) return;
+            if (RunEnemyMovement() || RunEnemyCombat() || RunEnemyEnd()) return;
             if (!AcceptsPlayerInput) return;
             Vector2 pan = Vector2.zero;
             float orbit = 0, pitch = 0, scroll = 0;

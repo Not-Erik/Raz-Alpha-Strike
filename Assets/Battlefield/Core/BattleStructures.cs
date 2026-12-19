@@ -253,12 +253,20 @@ namespace AlphaStrike.Battlefield
         {
             int horizontalHexes = impact.Distance(target.Position);
             if (horizontalHexes > radius) return horizontalHexes;
-            // Preserve the two-inch hex footprint and add the vertical separation in inches (AS:CE p. 48).
             long verticalInches = Math.Abs((long)target.LevelOn(roster.Map[target.Position]) - impactLevel);
-            int ring = (int)Math.Min(int.MaxValue, horizontalHexes + (verticalInches + 1) / 2);
+            int ring = BlastRing(roster.Map, impact, impactLevel, target, radius);
             Log(null, detail: $"{BattleDamage.Name(target)} blast distance: {2 * horizontalHexes} horizontal + " +
                 $"{verticalInches} vertical inches → ring {ring} of {radius}.");
             return ring;
+        }
+
+        internal static int BlastRing(BattlefieldMap map, Hex point, int level, UnitState target, int radius)
+        {
+            int horizontal = point.Distance(target.Position);
+            if (horizontal > radius) return horizontal;
+            // A hex is two horizontal inches; logical elevation levels are one vertical inch.
+            long vertical = Math.Abs((long)target.LevelOn(map[target.Position]) - level);
+            return (int)Math.Min(int.MaxValue, horizontal + (vertical + 1) / 2);
         }
 
         private void DamageBuildingsInBlast(Hex impact, int radius, Func<int, int> pointsAt, string source)

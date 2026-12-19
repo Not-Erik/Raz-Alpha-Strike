@@ -271,9 +271,13 @@ namespace AlphaStrike.Battlefield
 
         private bool Commit(HexDirection finalFacing) => CommitPlan(plan, finalFacing, map);
 
-        internal bool CommitPlan(MovementPlan committed, HexDirection finalFacing, BattlefieldMap board)
+        internal bool CommitPlan(MovementPlan committed, HexDirection finalFacing, BattlefieldMap board,
+            UnitState contact = null, Hex approach = default)
         {
             Hex from = committed.Unit.Position;
+            var piece = units.Find(committed.Unit);
+            if (piece == null || !(contact == null ? committed.Confirm(finalFacing) :
+                committed.CommitAttackApproach(approach, contact))) return false;
             int edges = committed.Mode == MovementMode.Jump ? from.Distance(committed.Destination) : committed.LockedPath.Count - 1;
             if (committed.IsFlight)
             {
@@ -281,10 +285,6 @@ namespace AlphaStrike.Battlefield
                 for (int i = 1; i < committed.LockedPath.Count; i++)
                     if (!committed.LockedPath[i].Equals(committed.LockedPath[i - 1])) edges++;
             }
-            var piece = units.Find(committed.Unit);
-            if (piece == null || !committed.Confirm(finalFacing)) return false;
-            if (committed.TerrainInterrupted)
-                edges = committed.Mode == MovementMode.Jump ? from.Distance(committed.Destination) : committed.LockedPath.Count - 1;
             if (!committed.Unit.IsDestroyed && !committed.Unit.Withdrawn && committed.Unit.Position.Equals(committed.Destination))
                 animation.Start(piece, committed.LockedPath, board, elevationStep, committed.Unit.Movement,
                     flight: committed.IsFlight ? committed.LockedFlight : null, initialFloor: committed.StartingBuildingLevel,

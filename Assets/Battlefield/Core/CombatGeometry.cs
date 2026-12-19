@@ -50,13 +50,17 @@ namespace AlphaStrike.Battlefield
         public int SwarmTargets { get; private set; }
         public int SwarmFriendlyTargets { get; private set; }
         public double SwarmHitChanceOnMiss { get; private set; }
+        internal double SwarmFriendlyHitPerPoint { get; private set; }
+        internal double SwarmEnemyHitPerPoint { get; private set; }
 
-        internal AttackPreview WithSwarmReadout(int targets, int friendly, double chance)
+        internal AttackPreview WithSwarmReadout(int targets, int friendly, double chance, double friendlyPoint, double enemyPoint)
         {
             var copy = this;
             copy.SwarmTargets = targets;
             copy.SwarmFriendlyTargets = friendly;
             copy.SwarmHitChanceOnMiss = chance;
+            copy.SwarmFriendlyHitPerPoint = friendlyPoint;
+            copy.SwarmEnemyHitPerPoint = enemyPoint;
             return copy;
         }
 

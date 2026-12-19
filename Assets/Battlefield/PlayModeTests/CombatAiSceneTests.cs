@@ -42,6 +42,36 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
+        public IEnumerator CombinedArmsFixturesLoadAndAdvanceThroughEnemyActivation()
+        {
+            foreach (string name in new[] { "AI combat · Combined arms", "AI movement · Airlift and bridges" })
+            {
+                yield return SceneManager.LoadSceneAsync("Battlefield");
+                Click("Menu");
+                Click("Scenarios");
+                Click(name);
+                yield return null;
+                var view = Object.FindAnyObjectByType<BattlefieldView>();
+                view.Animation.Speed = PlaybackSpeed.Instant;
+                var phase = GameObject.Find("Turn and phase").GetComponent<TMP_Text>();
+                Assert.That(Object.FindObjectsByType<UnitPiece>().Any(piece =>
+                    piece.State.Team == Team.Enemy && piece.State.Definition.Profile.IsVtol && piece.State.Definition.Transport.Infantry > 0), Is.True, name);
+                for (int frame = 0; frame < 120 && phase.text.Contains("/ Movement"); frame++)
+                {
+                    if (phase.text.Contains("Allied")) view.CombatShortcut(true);
+                    yield return null;
+                }
+                Assert.That(phase.text, Does.Contain("/ Combat"), name);
+                for (int frame = 0; frame < 120 && phase.text.Contains("/ Combat"); frame++)
+                {
+                    if (phase.text.Contains("Allied")) Click("Phase action");
+                    yield return null;
+                }
+                Assert.That(phase.text, Does.Not.Contain("/ Combat"), name);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator HeatFixturesExerciseCoolingAndFinishingThroughTheNormalPhaseControls()
         {
             foreach (bool cooling in new[] { true, false })

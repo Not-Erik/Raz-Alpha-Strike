@@ -71,7 +71,7 @@ namespace AlphaStrike.Battlefield
             if (!preview.UsesSwarm || !preview.Legal || target == null) return preview;
             var candidates = SwarmAlternates(attacker, target, preview.Mode);
             int friendly = candidates.Count(candidate => candidate.Unit.Team == attacker.Team);
-            double successes = 0, eligibleMisses = 0;
+            double successes = 0, friendlySuccesses = 0, eligibleMisses = 0;
             int retryMargin = preview.CoverBuilding.HasValue || Method == AttackMethod.Standard && preview.FlakAvailable ? 3 : 1;
             if (Method == AttackMethod.DualFactor)
             {
@@ -80,20 +80,26 @@ namespace AlphaStrike.Battlefield
                 {
                     int eligible = Math.Clamp(preview.Number - retryMargin - pilot, 0, 6);
                     eligibleMisses += eligible;
-                    if (eligible > 0) successes += eligible * RedirectChance(candidates, pilot);
+                    if (eligible <= 0) continue;
+                    var chance = RedirectChance(candidates, pilot, attacker.Team);
+                    successes += eligible * chance.Total;
+                    friendlySuccesses += eligible * chance.Friendly;
                 }
             }
             else
             {
                 eligibleMisses = 36 - CombatGeometry.SuccessfulRolls(preview.Number - retryMargin + 1);
-                successes = eligibleMisses * RedirectChance(candidates, null);
+                var chance = RedirectChance(candidates, null, attacker.Team);
+                successes = eligibleMisses * chance.Total;
+                friendlySuccesses = eligibleMisses * chance.Friendly;
             }
-            return preview.WithSwarmReadout(candidates.Count, friendly, eligibleMisses > 0 ? successes / eligibleMisses : 0);
+            return preview.WithSwarmReadout(candidates.Count, friendly, eligibleMisses > 0 ? successes / eligibleMisses : 0,
+                friendlySuccesses / 36, (successes - friendlySuccesses) / 36);
         }
 
-        private static double RedirectChance(List<SwarmTarget> candidates, int? pilot)
+        private static (double Total, double Friendly) RedirectChance(List<SwarmTarget> candidates, int? pilot, Team side)
         {
-            if (candidates.Count == 0) return 0;
+            if (candidates.Count == 0) return default;
             double Chance(int targetNumber) => pilot.HasValue
                 ? Math.Clamp(7 + pilot.Value - targetNumber, 0, 6) / 6.0
                 : CombatGeometry.SuccessfulRolls(targetNumber) / 36.0;
@@ -110,7 +116,7 @@ namespace AlphaStrike.Battlefield
             // Assigning each candidate a uniform arrival time generates the same random order as the resolver.
             // Integrate the probability that candidate i hits before every other terminal attempt.
             var polynomial = new double[candidates.Count];
-            double total = 0;
+            double total = 0, friendly = 0;
             for (int i = 0; i < candidates.Count; i++)
             {
                 Array.Clear(polynomial, 0, polynomial.Length);
@@ -125,8 +131,9 @@ namespace AlphaStrike.Battlefield
                 double first = 0;
                 for (int k = 0; k <= degree; k++) first += polynomial[k] / (k + 1);
                 total += hit[i] * first;
+                if (candidates[i].Unit.Team == side) friendly += hit[i] * first;
             }
-            return Math.Clamp(total, 0, 1);
+            return (Math.Clamp(total, 0, 1), Math.Clamp(friendly, 0, 1));
         }
 
         private SwarmWork StartSwarm(AttackDeclaration source, AttackDice[] dice)

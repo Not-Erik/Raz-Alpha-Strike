@@ -7,12 +7,15 @@ namespace AlphaStrike.Battlefield
         private Action aiOpen, aiUrban, aiMixed, aiBridges;
         private (Func<string> Label, Action Change) aiControl, aiPersonality, aiLog;
         private (Func<string> Label, Action Change) aiCombatControl;
-        private Action aiCombatPriority, aiCombatMixed, aiHeatCooling, aiHeatFinishing;
+        private Action aiCombatPriority, aiCombatMixed, aiHeatCooling, aiHeatFinishing, aiCombinedArms, aiAirlift;
 
-        internal void ConfigureAiCombat(Action priority, Action mixed, Action cooling, Action finishing, Func<string> label, Action change)
+        internal void ConfigureAiCombat(Action priority, Action mixed, Action cooling, Action finishing, Action combined,
+            Action airlift, Func<string> label, Action change)
         {
             (aiCombatPriority, aiCombatMixed) = (priority, mixed);
             (aiHeatCooling, aiHeatFinishing) = (cooling, finishing);
+            aiCombinedArms = combined;
+            aiAirlift = airlift;
             aiCombatControl = (label, change);
         }
 
@@ -39,6 +42,8 @@ namespace AlphaStrike.Battlefield
                 AddScenario("AI combat · Mixed and melee", aiCombatMixed);
                 AddScenario("AI heat · Cooling and withdrawal", aiHeatCooling);
                 AddScenario("AI heat · Finishing and risk", aiHeatFinishing);
+                AddScenario("AI combat · Combined arms", aiCombinedArms);
+                AddScenario("AI movement · Airlift and bridges", aiAirlift);
             }
         }
 

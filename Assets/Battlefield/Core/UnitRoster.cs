@@ -614,6 +614,11 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
+        internal void ReleaseApproach(MovementPlan plan)
+        {
+            if (stagedApproach == plan) stagedApproach = null;
+        }
+
         internal bool Commit(MovementPlan plan, Hex destination, HexDirection facing)
         {
             var unit = plan.Unit;

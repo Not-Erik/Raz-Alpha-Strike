@@ -46,3 +46,24 @@ Decision diagnostics show the initial stage, no-weapon cooling, risk context, OV
 - Use AI combat · Mixed and melee to compare vehicle, BattleMech, airborne, infantry and battle armor interactions around LOS obstacles and close contact. Move the Allied hover vehicle away to change available physical targets.
 - Cycle the next battle's resolution method and restart either fixture. Inspect Standard, MAR and Dual-Factor logs.
 - Start an Army Builder battle. Toggle Enemy combat to Manual and verify the usual enemy controls return. Enemy movement has its own toggle.
+
+## Phase 4D combined arms
+
+The movement and combat policies share `Resources/CombinedArmsAi.json`. Ground and jump approaches compare contact damage with normal positioning and account for expected self-damage, remaining durability and personality. Charge and DFA use the normal approach reservation, movement budget and final facing. They commit during Movement and resolve in the existing combat batch. Movement also values probe contact, TAG positions, ECM/ECCM coverage and viable passenger drop positions.
+
+On the AI Combat side, spotters prioritize legal arrival-turn TAG/LTAG opportunities and support ready IF or semi-guided shooters. Ordinary IF still uses the existing spotter ranking and reserves its chosen spotter on declaration. Eligible Narc shots weigh future missile support. The artillery policy compares Standard and fitted alternate rounds, including homing. It estimates area effects from all 2D6 totals and scatter directions, using the authoritative vertical blast distance. It penalizes friendly collateral, discounts delayed hits and conserves ammunition. Homing estimates designation opportunity at launch and uses successful TAG results on arrival. TAG, Narc and artillery retain their supplemental declaration timing.
+
+Weapon scoring includes heat-only shots, competing FLK/HT designations, Magnetic Pulse and Swarm/Swarm-I. Swarm odds reuse the preview calculation, including the shared Dual-Factor pilot die. Infantry and transport decisions use carrier speed, reach, bay capacity and safe dismount opportunities. Movement uses the existing transport and physical commands. The AI selects ECM, ECCM, Split and active STL in End based on nearby threats and jammed links. Allied End options still wait for input.
+
+| Scoring term | Default |
+| --- | ---: |
+| Enemy heat / disruption | 0.55 / 0.50 |
+| Friendly collateral | 3.00 per expected point before personality |
+| Artillery reserve | 0.50 divided by the square root of available launches |
+| Physical self-damage / approach margin | 1.50 / 0.35 before personality and durability |
+| Electronics / transport | 0.30 / 0.55 |
+| Supplemental threshold | 0.22 |
+
+Artillery uses up to eight occupied aim points and forecasts the current board. TAG considers up to eight targets and four shooter previews per target. The movement policy scores up to 12 legal contact approaches per mode. AI decisions log scores, the best supplemental alternative, legal physical approach counts, transport choices and electronic state changes. Exposure, future homing readiness and transport delivery are heuristic estimates.
+
+Use **Menu → Scenarios → AI combat · Combined arms** for artillery, TAG/LTAG, IF and ECM positioning. Use **AI movement · Airlift and bridges** for internal VTOL transport, BA deployment and ground approaches across the river. Turn on **AI decisions** and **Detailed combat log**. Independent Enemy movement and Enemy combat settings still govern Army Builder opponents. See [Action Audit](Action_Audit.md#phase-4d-ai-coverage) for sources and manual actions.

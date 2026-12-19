@@ -1,4 +1,9 @@
 # Changelog
+
+## 2026-12-19 - Phase 4D combined-arms AI
+
+Added AI support for spotting and designation, indirect fire, artillery and homing, electronic warfare, infantry and battle armor transport, physical approaches, and special weapon effects. Added combined-arms and airlift scenarios and bounded decision benchmarks.
+
 ## 2026-12-19 - Army card layout
 
 Moved pilot headshots above the shared-width health tracks, tightened stat spacing, and combined gold SUAs and blue SPAs in a wider three-line scroll area. Headshot crops adapt to visible hair and equipment.

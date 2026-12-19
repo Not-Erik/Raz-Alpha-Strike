@@ -372,3 +372,19 @@ The detailed panel separates primary damage from the conditional chance of an al
 The owner approved routing through a legal detour and using as much of the selected allowance as the route permits. Skidding stops at the last legal hex if collision or the map edge prevents another step. Hazard checks occur at the hex where the relevant segment resolves. A blocked rapid drift holds the last occupied hex. A two-inch hazard footprint uses the containing hex. Per-turn morale combines each distinct ordnance modifier once and applies the infantry BattleMech-attacker modifier when a BattleMech contributes qualifying damage.
 
 Deliberate weapon targeting of terrain awaits the owner’s ruling on the direct-fire TN convention. Remaining limitations include full scenario scoring and captured crews, formation-based, off-map, deployment and hidden-unit SCAs, unimplemented specialization variants, initiative banking, destructive weather, heavy-industrial hazards, rail vehicles, armed buildings, and firefighting. The existing ammunition and SPA exclusions remain except where this section supersedes them. No Phase 3 or campaign changes.
+
+## Phase 4D AI coverage
+
+AI uses the existing gameplay implementations. The thresholds and candidate limits are AI policy.
+
+| Ability / action | Local authority | AI coverage |
+| --- | --- | --- |
+| IF, TAG/LTAG, Narc and semi-guided missiles | AS:CE pp. 41, 77–90, 150. v7.02 TAG replacement p. 19 and semi-guided replacement p. 24 | Eligible spotters and designation; compatible missile fire and separate Narc launch value. |
+| ART and Arrow IV | AS:CE pp. 47, 48, 151–153 and 209. v7.02 pp. 22–24 | Point and direct previews, area/scatter and friendly-fire risk, fitted ammunition, delayed rounds and arrival-turn guidance. Illumination remains player-directed. |
+| ECM/AECM/ECCM, probe, C3 and STL | AS:CE pp. 76–79, 161–163. v7.02 ECM/AECM revisions and replacement attack table p. 200 | Projected coverage/contact, active mode selection, actual targeting modifiers and STL. The information-only Probe scan remains manual. |
+| IT/CT/CAR, MT, MEC/XMEC and OMNI | AS:CE pp. 38–39, 48–49, 78, 86. v7.02 pp. 4–6 | Passengers use legal boarding/dismount windows, including internal lift and compatible external BA. Mech bay rules remain available, with no dedicated mech airlift AI. |
+| Charge, DFA, Standard, MEL and AM | AS:CE pp. 45–46, 68, 76–79. v7.02 pp. 8–9, 15 | Contact paths, firing arc, movement reservation, target value and expected self-damage. Ground Charge and Jump DFA are distinct candidates. |
+| AC/LRM/SRM, REAR/TUR, HT, FLK, TOR and alternate ammunition | AS:CE pp. 76–91, 143–150, 175. v7.02 pp. 22–27, including point-designation corrections | Legal firing profiles and point options. Standard, MAR and Dual-Factor use existing preview and resolution rules. Swarm estimates hostile and friendly retargeting separately. |
+| Passive equipment and protections | AS:CE pp. 76–91 and replacement tables | Included where exposed by movement, stat, attack and damage previews. |
+
+Building attacks, support purchase/use, reaction spending, digging in, sensor scan UI, deliberate overheating and manual split-fire remain player-directed. The AI forecasts foreseeable blast exposure and damage using current visible units. It does not predict future locations, transport destruction or critical effect chains. Formation and multi-unit tactical planning stay in Phase 4E.

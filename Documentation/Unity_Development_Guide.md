@@ -4,11 +4,11 @@ Reviewed 2026-12-15. Use the installed Editor for unattended work. For interacti
 
 Local checks confirmed Unity.exe product version 6000.7.0f1_ea2b73bb28cf, the WindowsStandaloneSupport directory and Git on PATH. This PowerShell session could not resolve codex, unity or unity-cli. A different terminal may have its own PATH. The commands below were checked against official documentation. No Editor, project, license, MCP connection, tests or build were exercised.
 
-## Private GitHub workflow
+## GitHub publication workflow
 
 Publish validated project commits to `origin/main` at `https://github.com/Not-Erik/Raz-Alpha-Strike` unless the owner directs a local-only workflow. Retain milestone gates and existing Pipeline validation. Stage only the validated scope and preserve unrelated changes.
 
-Fetch `origin/main` before publishing and verify authentication, the target and its private visibility. Review the staged paths and every outgoing commit. Exclude all PDFs, installed private portraits and models, private terrain and catalogs, restricted source archives, Unity caches and player builds, and credentials. The shared `.gitignore` protects known paths. Inspect content and blob sizes as well, since renamed files and historical blobs can bypass path rules. Use the documented local importers to restore private assets. Keep builds that include those assets local.
+Fetch `origin/main` before publishing and verify authentication, the target and its owner-approved public visibility. Review the staged paths and every outgoing commit. Exclude all PDFs, installed private portraits and models, private terrain and catalogs, restricted source archives, Unity caches and player builds, and credentials. The shared `.gitignore` protects known paths. Inspect content and blob sizes as well, since renamed files and historical blobs can bypass path rules. Use the documented local importers to restore private assets. Keep builds that include those assets local.
 
 Use a normal fast-forward push and confirm the remote `main` SHA matches local `main`. If the audit fails or the remote diverges, preserve both histories and resolve only safe conflicts before verifying again. A force push or history rewrite is outside this workflow.
 
