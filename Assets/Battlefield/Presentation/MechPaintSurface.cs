@@ -16,6 +16,8 @@ namespace AlphaStrike.Battlefield
         private readonly Vector3[] normals;
         private readonly int[] neighbors;
         private readonly int[] islands;
+        private readonly int[] visits;
+        private int visit;
         internal readonly int[] Owners = new int[PixelCount];
         internal readonly int[] Padding = new int[PixelCount];
 
@@ -31,6 +33,7 @@ namespace AlphaStrike.Battlefield
             normals = new Vector3[TriangleCount];
             neighbors = new int[triangles.Length];
             islands = new int[TriangleCount];
+            visits = new int[TriangleCount];
             BuildTopology();
             BuildAtlas();
         }
@@ -138,9 +141,41 @@ namespace AlphaStrike.Battlefield
 
         internal List<int> Connected(int seed, float tolerance)
         {
-            var result = new List<int> { seed };
-            var visited = new bool[TriangleCount];
-            visited[seed] = true;
+            var result = new List<int>();
+            CollectConnected(seed, tolerance, result);
+            return result;
+        }
+
+        internal MechSurfaceBrush CreateBrush() => new(vertices, triangles);
+
+        internal HashSet<int> ConnectedUnion(List<int> seeds, float tolerance)
+        {
+            var result = new HashSet<int>();
+            var sameNormal = new Dictionary<Vector3, HashSet<int>>();
+            foreach (int seed in seeds)
+            {
+                Vector3 normal = normals[seed];
+                if (!sameNormal.TryAdd(normal, null) && sameNormal[normal] == null)
+                    sameNormal[normal] = new HashSet<int>();
+            }
+            var connected = new List<int>();
+            foreach (int seed in seeds)
+            {
+                var found = sameNormal[normals[seed]];
+                if (found?.Contains(seed) == true) continue;
+                CollectConnected(seed, tolerance, connected);
+                found?.UnionWith(connected);
+                result.UnionWith(connected);
+            }
+            return result;
+        }
+
+        private void CollectConnected(int seed, float tolerance, List<int> result)
+        {
+            result.Clear();
+            result.Add(seed);
+            int mark = ++visit;
+            visits[seed] = mark;
             float limit = Mathf.Cos(Mathf.Clamp(tolerance, 0, 90) * Mathf.Deg2Rad) - 1e-6f;
             for (int pending = 0; pending < result.Count; pending++)
             {
@@ -148,13 +183,12 @@ namespace AlphaStrike.Battlefield
                 for (int slot = face * 3; slot < face * 3 + 3; slot++)
                 {
                     int other = neighbors[slot];
-                    if (other < 0 || visited[other] || Vector3.Dot(normals[face], normals[other]) < limit ||
+                    if (other < 0 || visits[other] == mark || Vector3.Dot(normals[face], normals[other]) < limit ||
                         Vector3.Dot(normals[seed], normals[other]) < limit) continue;
-                    visited[other] = true;
+                    visits[other] = mark;
                     result.Add(other);
                 }
             }
-            return result;
         }
 
         internal void OutlineVertices(int face, List<Vector3> destination)

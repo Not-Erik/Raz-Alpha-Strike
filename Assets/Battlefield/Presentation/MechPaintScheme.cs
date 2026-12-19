@@ -24,6 +24,9 @@ namespace AlphaStrike.Battlefield
         private readonly Stack<PixelChange[]> redo = new();
         private readonly Color32[] paint = new Color32[MechPaintSurface.PixelCount];
         private readonly Color32[] display = new Color32[MechPaintSurface.PixelCount];
+        private readonly List<PixelChange> stroke = new();
+        private readonly HashSet<int> strokeFaces = new();
+        private Color32 strokeColor;
         internal MechPaintSurface Surface { get; }
         internal Texture2D Texture { get; } = NewTexture();
         internal bool CanUndo => undo.Count > 0;
@@ -53,10 +56,36 @@ namespace AlphaStrike.Battlefield
             }
             else
             {
-                foreach (int face in faces)
-                    foreach (int pixel in Surface.Texels(face)) Set(pixel, color, changes);
+                foreach (int face in faces) PaintFace(face, color, changes);
             }
             return Commit(changes);
+        }
+
+        internal void BeginStroke(Color32 color)
+        {
+            EndStroke();
+            strokeColor = color;
+        }
+
+        internal void PaintStroke(IEnumerable<int> faces)
+        {
+            int before = stroke.Count;
+            foreach (int face in faces)
+                if (strokeFaces.Add(face)) PaintFace(face, strokeColor, stroke);
+            if (before != stroke.Count) Upload();
+        }
+
+        internal bool EndStroke()
+        {
+            bool changed = Commit(stroke, false);
+            stroke.Clear();
+            strokeFaces.Clear();
+            return changed;
+        }
+
+        private void PaintFace(int face, Color32 color, List<PixelChange> changes)
+        {
+            foreach (int pixel in Surface.Texels(face)) Set(pixel, color, changes);
         }
 
         internal bool Replace(Color32[] colors)
@@ -100,13 +129,13 @@ namespace AlphaStrike.Battlefield
             paint[i] = color;
         }
 
-        private bool Commit(List<PixelChange> changes)
+        private bool Commit(List<PixelChange> changes, bool upload = true)
         {
             if (changes.Count == 0) return false;
             if (undo.Count == HistoryLimit) undo.RemoveAt(0);
             undo.Add(changes.ToArray());
             redo.Clear();
-            Upload();
+            if (upload) Upload();
             return true;
         }
 

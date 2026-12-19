@@ -111,6 +111,11 @@ namespace AlphaStrike.Battlefield
 
             BuildControls();
             ResetPreview();
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-miniature-painting") >= 0)
+            {
+                SetPainting(true);
+                if (painting.Active) Debug.Log($"Miniature painting opened for {models[focus].Group.name} at LOD {lod}.");
+            }
         }
 
         public void SelectLod(int level)
@@ -226,16 +231,26 @@ namespace AlphaStrike.Battlefield
                 }
 
                 if (mouse.position.ReadValue().x >= previewCamera.pixelRect.xMin)
-                {
                     zoom = Mathf.Clamp(zoom * Mathf.Exp(-mouse.scroll.ReadValue().y * .0012f), .35f, 2.2f);
-                    if (painting.Active && !orbiting && mouse.leftButton.wasPressedThisFrame &&
-                        previewCamera.pixelRect.Contains(mouse.position.ReadValue()))
-                        painting.Pick(previewCamera.ScreenPointToRay(mouse.position.ReadValue()));
-                }
                 var focused = EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>();
                 if (focused?.isFocused != true && Keyboard.current?.rKey.wasPressedThisFrame == true) ResetPreview();
             }
             ApplyCamera();
+            if (painting.Active && mouse != null)
+            {
+                Vector2 pointer = mouse.position.ReadValue();
+                bool inViewport = !orbiting && previewCamera.pixelRect.Contains(pointer);
+                if (painting.SurfaceMode)
+                    painting.UpdateBrush(previewCamera, pointer, inViewport, mouse.leftButton.wasPressedThisFrame,
+                        mouse.leftButton.isPressed);
+                else if (inViewport && mouse.leftButton.wasPressedThisFrame)
+                    painting.Pick(previewCamera.ScreenPointToRay(pointer));
+            }
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused) painting?.EndBrushStroke();
         }
 
         private void BuildControls()

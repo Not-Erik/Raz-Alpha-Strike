@@ -19,6 +19,7 @@ namespace AlphaStrike.Battlefield
         private readonly Image[] chips = new Image[6];
         private readonly HudText status;
         private readonly HudText toleranceLabel;
+        private readonly HudText brushLabel;
         private readonly HudText selected;
         private readonly TMP_InputField hex;
         private readonly TMP_InputField scheme;
@@ -27,6 +28,9 @@ namespace AlphaStrike.Battlefield
         private readonly Button redo;
         private readonly Button[] tools = new Button[3];
         private readonly Slider angle;
+        private readonly Slider brushSize;
+        private readonly MechBrushCursor brushCursor;
+        private readonly Canvas canvas;
         private readonly Material highlightMaterial;
         private readonly Mesh highlightMesh = new() { name = "Paint selection", indexFormat = IndexFormat.UInt32 };
         private readonly GameObject highlight;
@@ -38,9 +42,16 @@ namespace AlphaStrike.Battlefield
         private float tolerance = 25;
         private int seed = -1;
         private bool entire;
+        private MechSurfaceBrush brush;
+        private readonly List<int> brushSeeds = new();
+        private float radius;
+        private bool stroking;
+        private Vector2? hoverPoint;
+        private Vector2? previousSample;
         private IReadOnlyList<int> faces = NoFaces;
 
         internal bool Active => panel.gameObject.activeSelf;
+        internal bool SurfaceMode => tool == Tool.Connected;
         internal MechPaintDocument Document => document;
         internal int SelectionCount => entire ? document.Surface.TriangleCount : faces.Count;
         internal bool HighlightVisible => highlight.activeSelf;
@@ -49,6 +60,13 @@ namespace AlphaStrike.Battlefield
         {
             panel = HudWidgets.Rect(parent, "Painting controls");
             HudWidgets.Place(panel, 0, 301, 278, 410);
+            canvas = parent.GetComponentInParent<Canvas>();
+            var cursor = HudWidgets.Rect(canvas.transform, "Surface brush cursor");
+            HudWidgets.Anchor(cursor, .5f, .5f);
+            cursor.SetAsFirstSibling();
+            brushCursor = cursor.gameObject.AddComponent<MechBrushCursor>();
+            brushCursor.raycastTarget = false;
+            brushCursor.color = HudWidgets.Amber;
             highlightMaterial = new Material(Resources.Load<Shader>("MechPaintSelection"));
             highlight = new GameObject("Paint highlight", typeof(MeshFilter), typeof(MeshRenderer));
             highlight.GetComponent<MeshFilter>().sharedMesh = highlightMesh;
@@ -66,19 +84,27 @@ namespace AlphaStrike.Battlefield
             {
                 tolerance = value;
                 toleranceLabel.text = $"Angle  {value:0}°";
+                hoverPoint = null;
                 if (seed >= 0) SelectTriangle(seed, true, tolerance);
             });
             angle.SetValueWithoutNotify(tolerance);
+            brushLabel = Label("Brush Size", 14, 48, 89);
+            brushSize = Slider("Brush Size", 104, 51, 160, 64, true, value =>
+            {
+                radius = value;
+                brushLabel.text = value > 0 ? $"Brush  {value:0}px" : "Brush Size";
+                hoverPoint = null;
+            });
             for (int i = 0; i < rgb.Length; i++)
             {
                 int channel = i;
-                Label(new[] { "R", "G", "B" }[i], 14, 49 + i * 20, 20);
-                rgb[i] = Slider("Paint " + "RGB"[i], 35, 53 + i * 20, 229, 255, true, _ =>
+                Label("RGB"[i].ToString(), 14, 71 + i * 20, 20);
+                rgb[i] = Slider("Paint " + "RGB"[i], 35, 75 + i * 20, 229, 255, true, _ =>
                     SetColor(new Color32((byte)rgb[0].value, (byte)rgb[1].value, (byte)rgb[2].value, 255)));
             }
             hex = HudWidgets.Input(panel, "Paint hex", "#RRGGBB");
             hex.characterLimit = 7;
-            HudWidgets.Place(hex.GetComponent<RectTransform>(), 14, 113, 98, 23);
+            HudWidgets.Place(hex.GetComponent<RectTransform>(), 14, 135, 98, 23);
             hex.onEndEdit.AddListener(value =>
             {
                 string text = value.StartsWith("#", StringComparison.Ordinal) ? value : "#" + value;
@@ -92,33 +118,34 @@ namespace AlphaStrike.Battlefield
             for (int i = 0; i < chips.Length; i++)
             {
                 int index = i;
-                var chip = Button("Recent " + (i + 1), 120 + i * 24, 113, 21, () => SetColor(recent[index]), false);
+                var chip = Button("Recent " + (i + 1), 120 + i * 24, 135, 21, () => SetColor(recent[index]), false);
                 chips[i] = (Image)chip.targetGraphic;
             }
-            selected = Label("", 14, 141, 250);
-            apply = Button("Apply paint", 14, 164, 122, Apply);
-            Button("Reset paint", 142, 164, 122, () => Edit(() => document.Replace(null), "Paint reset."));
-            undo = Button("Undo", 14, 191, 122, () => Edit(document.Undo, "Undone."));
-            redo = Button("Redo", 142, 191, 122, () => Edit(document.Redo, "Redone."));
+            selected = Label("", 14, 163, 250);
+            apply = Button("Apply paint", 14, 186, 122, Apply);
+            Button("Reset paint", 142, 186, 122, () => Edit(() => document.Replace(null), "Paint reset."));
+            undo = Button("Undo", 14, 213, 122, () => Edit(document.Undo, "Undone."));
+            redo = Button("Redo", 142, 213, 122, () => Edit(document.Redo, "Redone."));
 
             scheme = HudWidgets.Input(panel, "Scheme name", "Scheme name");
             scheme.characterLimit = 40;
             scheme.SetTextWithoutNotify("Scheme 1");
-            HudWidgets.Place(scheme.GetComponent<RectTransform>(), 14, 225, 174, 26);
-            Button("Saved ›", 194, 225, 70, Browse);
-            Button("Save / export", 14, 255, 122, () => FileAction(() =>
+            HudWidgets.Place(scheme.GetComponent<RectTransform>(), 14, 247, 174, 26);
+            Button("Saved ›", 194, 247, 70, Browse);
+            Button("Save / export", 14, 277, 122, () => FileAction(() =>
             {
+                EndBrushStroke();
                 schemes.Save(scheme.text, document);
                 status.text = "Saved PNG + JSON.";
             }));
-            Button("Load", 142, 255, 122, () => FileAction(() => Edit(() =>
+            Button("Load", 142, 277, 122, () => FileAction(() => Edit(() =>
                 document.Replace(schemes.Load(scheme.text)), "Scheme loaded.")));
-            Button("Open saved files", 14, 282, 250, () => FileAction(() =>
+            Button("Open saved files", 14, 304, 250, () => FileAction(() =>
             {
                 Directory.CreateDirectory(schemes.Folder);
                 Application.OpenURL(new Uri(schemes.Folder).AbsoluteUri);
             }));
-            status = Label("", 14, 311, 250, 50);
+            status = Label("", 14, 333, 250, 50);
             status.textWrappingMode = TextWrappingModes.Normal;
             SetColor(color);
             RefreshRecent();
@@ -127,6 +154,7 @@ namespace AlphaStrike.Battlefield
 
         internal void Show(LODGroup group, string assetFolder)
         {
+            EndBrushStroke();
             ClearSelection();
             if (!sessions.TryGetValue(group, out var session))
             {
@@ -143,6 +171,7 @@ namespace AlphaStrike.Battlefield
                 sessions.Add(group, session);
             }
             (target, document, schemes) = session;
+            brush = null;
             highlight.transform.SetParent(target.transform, false);
             panel.gameObject.SetActive(true);
             status.text = "";
@@ -151,16 +180,22 @@ namespace AlphaStrike.Battlefield
 
         internal void Hide()
         {
+            EndBrushStroke();
             ClearSelection();
             panel.gameObject.SetActive(false);
         }
 
         internal void Pick(Ray ray)
         {
-            var local = target.transform.worldToLocalMatrix;
-            int hit = document.Surface.Pick(local.MultiplyPoint3x4(ray.origin), local.MultiplyVector(ray.direction));
+            int hit = PickFace(ray);
             if (hit < 0) ClearSelection();
             else SelectTriangle(hit, tool == Tool.Connected, tolerance);
+        }
+
+        private int PickFace(Ray ray)
+        {
+            var local = target.transform.worldToLocalMatrix;
+            return document.Surface.Pick(local.MultiplyPoint3x4(ray.origin), local.MultiplyVector(ray.direction));
         }
 
         internal void SelectTriangle(int face, bool connected, float degrees)
@@ -168,6 +203,17 @@ namespace AlphaStrike.Battlefield
             seed = face;
             entire = false;
             faces = connected ? document.Surface.Connected(face, degrees) : new[] { face };
+            DrawSelection();
+        }
+
+        private void DrawSelection()
+        {
+            if (faces.Count == 0)
+            {
+                highlight.SetActive(false);
+                Refresh();
+                return;
+            }
             var vertices = new List<Vector3>(faces.Count * 3);
             foreach (int f in faces) document.Surface.OutlineVertices(f, vertices);
             var indices = new int[vertices.Count];
@@ -177,6 +223,75 @@ namespace AlphaStrike.Battlefield
             highlightMesh.SetTriangles(indices, 0);
             highlight.GetComponent<MeshFilter>().sharedMesh = highlightMesh;
             highlight.SetActive(true);
+            Refresh();
+        }
+
+        internal void UpdateBrush(Camera camera, Vector2 pointer, bool inViewport, bool pressed, bool held)
+        {
+            if (!inViewport)
+            {
+                brushCursor.gameObject.SetActive(false);
+                highlight.SetActive(false);
+                hoverPoint = previousSample = null;
+                if (!held) EndBrushStroke();
+                return;
+            }
+
+            brushCursor.Show(canvas, pointer, radius);
+            brush ??= document.Surface.CreateBrush();
+            bool projected = brush.Update(camera, target.localToWorldMatrix);
+            if (projected) previousSample = null;
+            if (projected || !hoverPoint.HasValue || !hoverPoint.Value.Equals(pointer))
+            {
+                hoverPoint = pointer;
+                if (radius == 0)
+                {
+                    int hit = PickFace(camera.ScreenPointToRay(pointer));
+                    if (hit >= 0) SelectTriangle(hit, true, tolerance);
+                    else
+                    {
+                        seed = -1;
+                        faces = NoFaces;
+                        DrawSelection();
+                    }
+                }
+                else
+                {
+                    seed = -1;
+                    entire = false;
+                    brush.Intersect(pointer, pointer, radius, brushSeeds);
+                    faces = new List<int>(document.Surface.ConnectedUnion(brushSeeds, tolerance));
+                    DrawSelection();
+                }
+            }
+            if (pressed)
+            {
+                document.BeginStroke(color);
+                stroking = true;
+                previousSample = null;
+            }
+            if (!stroking) return;
+            if (previousSample is Vector2 previous && !previous.Equals(pointer))
+            {
+                brush.Update(camera, target.localToWorldMatrix);
+                brush.Intersect(previous, pointer, radius, brushSeeds);
+                document.PaintStroke(document.Surface.ConnectedUnion(brushSeeds, tolerance));
+            }
+            else document.PaintStroke(faces);
+            previousSample = pointer;
+            if (!held) EndBrushStroke();
+        }
+
+        internal void EndBrushStroke()
+        {
+            if (!stroking) return;
+            stroking = false;
+            previousSample = null;
+            if (document.EndStroke())
+            {
+                RememberColor();
+                status.text = "Stroke painted.";
+            }
             Refresh();
         }
 
@@ -202,32 +317,42 @@ namespace AlphaStrike.Battlefield
 
         internal void Apply()
         {
+            EndBrushStroke();
             if (!document.Apply(faces, entire, color))
             {
                 status.text = "No new texels to paint here.";
                 return;
             }
-            recent.Remove(color);
-            recent.Insert(0, color);
-            if (recent.Count > chips.Length) recent.RemoveAt(chips.Length);
-            RefreshRecent();
+            RememberColor();
             ClearSelection();
             status.text = "Paint applied.";
         }
 
+        private void RememberColor()
+        {
+            recent.Remove(color);
+            recent.Insert(0, color);
+            if (recent.Count > chips.Length) recent.RemoveAt(chips.Length);
+            RefreshRecent();
+        }
+
         private void ChangeTool(Tool next)
         {
+            EndBrushStroke();
             tool = next;
             for (int i = 0; i < tools.Length; i++)
                 tools[i].GetComponentInChildren<HudText>().color = i == (int)tool ? HudWidgets.Amber : HudWidgets.Ink;
             angle.interactable = tool == Tool.Connected;
+            brushSize.interactable = tool == Tool.Connected;
             if (tool == Tool.Entire) SelectEntire();
             else ClearSelection();
         }
 
         private void ClearSelection()
         {
+            brushCursor.gameObject.SetActive(false);
             highlight.SetActive(false);
+            hoverPoint = null;
             entire = false;
             seed = -1;
             faces = NoFaces;
@@ -236,6 +361,7 @@ namespace AlphaStrike.Battlefield
 
         private void Edit(Func<bool> edit, string message)
         {
+            EndBrushStroke();
             if (!edit())
             {
                 status.text = "Paint is unchanged.";
@@ -271,7 +397,7 @@ namespace AlphaStrike.Battlefield
         private void Refresh()
         {
             selected.text = entire ? "Whole miniature selected" : faces.Count > 0
-                ? $"{faces.Count:N0} triangles selected" : "Click a surface to select it";
+                ? $"{faces.Count:N0} triangles selected" : SurfaceMode ? "Hover to select  /  Drag to paint" : "Click a surface to select it";
             apply.interactable = entire || faces.Count > 0;
             undo.interactable = document?.CanUndo == true;
             redo.interactable = document?.CanRedo == true;
@@ -324,6 +450,38 @@ namespace AlphaStrike.Battlefield
             UnityEngine.Object.Destroy(highlight);
             UnityEngine.Object.Destroy(highlightMesh);
             UnityEngine.Object.Destroy(highlightMaterial);
+        }
+    }
+
+    internal sealed class MechBrushCursor : MaskableGraphic
+    {
+        internal void Show(Canvas canvas, Vector2 screen, float pixels)
+        {
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)canvas.transform, screen, null, out var local))
+                return;
+            float size = 2 * Mathf.Max(3, pixels) / canvas.scaleFactor;
+            rectTransform.anchoredPosition = local;
+            if (!rectTransform.sizeDelta.x.Equals(size)) rectTransform.sizeDelta = Vector2.one * size;
+            gameObject.SetActive(true);
+        }
+
+        protected override void OnPopulateMesh(VertexHelper mesh)
+        {
+            mesh.Clear();
+            float radius = rectTransform.rect.width * .5f;
+            float inner = Mathf.Max(0, radius - 1.4f / canvas.scaleFactor);
+            const int segments = 48;
+            for (int i = 0; i <= segments; i++)
+            {
+                float angle = i * (2 * Mathf.PI / segments);
+                var unit = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                mesh.AddVert(unit * radius, color, Vector2.zero);
+                mesh.AddVert(unit * inner, color, Vector2.zero);
+                if (i == segments) continue;
+                int index = i * 2;
+                mesh.AddTriangle(index, index + 1, index + 2);
+                mesh.AddTriangle(index + 1, index + 3, index + 2);
+            }
         }
     }
 }

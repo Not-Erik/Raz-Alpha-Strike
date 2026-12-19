@@ -9,12 +9,49 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 namespace AlphaStrike.Battlefield
 {
     public sealed class MechPaintingTests
     {
+        [Test]
+        public void AreaBrushIncludesPartialAndSubpixelFacesAndRejectsOccludedGeometry()
+        {
+            var points = new[]
+            {
+                new Vector3(20, 20, 1), new Vector3(20, 28, 1), new Vector3(44, 20, 1),
+                new Vector3(24.2f, 24.4f, 2), new Vector3(24.2f, 24.8f, 2), new Vector3(24.6f, 24.4f, 2),
+                new Vector3(23, 23, 2), new Vector3(23, 30, 2), new Vector3(32, 23, 2),
+                new Vector3(26.1f, 25.3f, .6f), new Vector3(26.1f, 25.34f, .6f), new Vector3(26.15f, 25.3f, .6f),
+                new Vector3(26.9f, 26.9f, .5f), new Vector3(26.9f, 27, .5f), new Vector3(27, 26.9f, .5f),
+                new Vector3(36.1f, 25.1f, .5f), new Vector3(36.1f, 25.15f, .5f), new Vector3(36.2f, 25.1f, .5f)
+            };
+            var result = new List<int>();
+            var brush = new MechSurfaceBrush(points, Enumerable.Range(0, points.Length).ToArray());
+            brush.Index(points, new Rect(0, 0, 60, 60), .01f, 5);
+            brush.Intersect(new Vector2(25, 25), new Vector2(25, 25), 2, result);
+            Assert.That(result, Is.EquivalentTo(new[] { 0, 2, 3 }));
+            brush.Intersect(new Vector2(25, 25), new Vector2(25, 25), .25f, result);
+            Assert.That(result, Is.EquivalentTo(new[] { 0 }), "The back face is visible only outside this circle.");
+            brush.Intersect(new Vector2(25, 25), new Vector2(42, 25), .3f, result);
+            CollectionAssert.Contains(result, 5, "A tiny face between drag events must be hit.");
+            CollectionAssert.DoesNotContain(result, 1);
+
+            var crossing = new[]
+            {
+                new Vector3(0,0,1), new Vector3(0,10,1), new Vector3(10,0,1),
+                new Vector3(0,0,.5f), new Vector3(0,10,.5f), new Vector3(10,0,1.5f)
+            };
+            brush = new MechSurfaceBrush(crossing, Enumerable.Range(0, crossing.Length).ToArray());
+            brush.Index(crossing, new Rect(0, 0, 10, 10), .01f, 5);
+            brush.Intersect(new Vector2(5, 2), new Vector2(5, 2), 1, result);
+            Assert.That(result, Is.EquivalentTo(new[] { 0, 1 }));
+            brush.Intersect(new Vector2(3, 2), new Vector2(3, 2), .5f, result);
+            Assert.That(result, Is.EquivalentTo(new[] { 1 }));
+        }
+
         [Test]
         public void SeamsJoinGeometricallyAndKeepSeparatePaintGutters()
         {
@@ -59,10 +96,65 @@ namespace AlphaStrike.Battlefield
                 Assert.That(document.Texture.GetPixels32().All(c => c.a == 0), Is.True);
                 Assert.That(document.Redo(), Is.True);
                 Assert.That(document.Texture.GetPixels32(), Is.EqualTo(pixels));
+                Assert.That(document.Undo(), Is.True);
+                var stroke = new Color32(0, 145, 255, 255);
+                document.BeginStroke(stroke);
+                document.PaintStroke(new[] { 0 });
+                document.PaintStroke(new[] { 0, 1 });
+                Assert.That(document.EndStroke(), Is.True);
+                var painted = document.Texture.GetPixels32();
+                Assert.That(surface.Texels(0).Concat(surface.Texels(1)).All(p => painted[p].Equals(stroke)), Is.True);
+                Assert.That(document.Undo(), Is.True);
+                Assert.That(document.CanUndo, Is.False);
+                Assert.That(document.Texture.GetPixels32().All(c => c.a == 0), Is.True);
+                Assert.That(document.Redo(), Is.True);
+                Assert.That(document.Texture.GetPixels32(), Is.EqualTo(painted));
             }
             finally
             {
                 Object.DestroyImmediate(mesh);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator SurfaceBrushPreviewsAndPaintsOneStrokeOnEveryPilot()
+        {
+            var (first, model) = MechCelPreview.Pilot[0];
+            if (Resources.Load<GameObject>($"{MechCelPreview.ResourceRoot}/{first}/{model}") == null)
+                Assert.Ignore("Import the local painting pilot through the AlphaStrike Tools menu.");
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/MechCelPreview.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null;
+            var preview = Object.FindAnyObjectByType<MechCelPreview>();
+            var camera = preview.PreviewCamera;
+            for (int i = 0; i < MechCelPreview.Pilot.Count; i++)
+            {
+                preview.SelectFocus(i);
+                preview.SetPainting(true);
+                var panel = preview.Painting;
+                preview.GetComponentsInChildren<Button>().Single(button => button.name == "Surface").onClick.Invoke();
+                var size = preview.GetComponentsInChildren<Slider>().Single(slider => slider.name == "Brush Size");
+                Assert.That(size.interactable, Is.True);
+                size.value = 12;
+                var aim = Vector2.zero;
+                for (int y = 1; y <= 4 && panel.SelectionCount == 0; y++)
+                    for (int x = 1; x <= 4 && panel.SelectionCount == 0; x++)
+                    {
+                        aim = camera.ViewportToScreenPoint(new Vector3(x / 5f, y / 5f, 0));
+                        panel.UpdateBrush(camera, aim, true, false, false);
+                    }
+                Assert.That(panel.SelectionCount, Is.GreaterThan(0), MechCelPreview.Pilot[i].Chassis);
+                Assert.That(panel.HighlightVisible, Is.True);
+                Assert.That(panel.Document.Texture.GetPixels32().All(pixel => pixel.a == 0), Is.True);
+                panel.UpdateBrush(camera, aim, true, true, true);
+                panel.UpdateBrush(camera, aim + Vector2.right * 20, true, false, true);
+                panel.UpdateBrush(camera, aim + Vector2.right * 25, true, false, false);
+                Assert.That(panel.Document.Texture.GetPixels32().Any(pixel => pixel.a > 0), Is.True);
+                Assert.That(panel.Document.Undo(), Is.True);
+                Assert.That(panel.Document.CanUndo, Is.False);
+                Assert.That(panel.Document.Texture.GetPixels32().All(pixel => pixel.a == 0), Is.True);
+                preview.SetPainting(false);
+                yield return null;
             }
         }
 
