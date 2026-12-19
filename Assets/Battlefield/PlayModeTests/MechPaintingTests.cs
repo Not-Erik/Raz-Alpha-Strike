@@ -173,7 +173,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(preview.SelectedLod, Is.Zero);
             var buttons = preview.GetComponentsInChildren<Button>();
             Assert.That(buttons.Select(button => button.name), Has.None.EqualTo("Cycle LOD"));
-            Assert.That(buttons.Count(button => button.name.StartsWith("Palette ", StringComparison.Ordinal)), Is.EqualTo(80));
+            Assert.That(buttons.Count(button => button.name.StartsWith("Palette ", StringComparison.Ordinal)), Is.EqualTo(128));
             var hex = Find<TMP_InputField>("Paint hex");
             var swatch = Find<Image>("Color preview");
             var red = Find<Slider>("Paint R");
@@ -240,6 +240,12 @@ namespace AlphaStrike.Battlefield
                 Assert.That(preview.Painting.PaletteOpen, Is.True);
                 Assert.That(Find<Button>(compact, "Triangle").IsInteractable(), Is.False);
                 Assert.That(expandedHex.text, Is.EqualTo(compactHex.text));
+                foreach (var (index, hex) in new[] { (80, "#808080"), (88, "#00FFFF"), (96, "#BFBFBF"),
+                             (104, "#80FFFF"), (112, "#404040"), (120, "#008080") })
+                {
+                    Find<Button>(expanded, "Palette " + index).onClick.Invoke();
+                    Assert.That(expandedHex.text, Is.EqualTo(hex));
+                }
                 var camera = preview.PreviewCamera;
                 var rotation = camera.transform.rotation;
                 float zoom = camera.orthographicSize;

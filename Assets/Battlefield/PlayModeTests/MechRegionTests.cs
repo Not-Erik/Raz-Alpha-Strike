@@ -1,0 +1,292 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using TMPro;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace AlphaStrike.Battlefield
+{
+    public sealed class MechRegionTests
+    {
+        [UnityTest]
+        public IEnumerator RegionMasksAndPaintSchemesRoundTripOnEveryPilot()
+        {
+            RequirePilot();
+            yield return Open();
+            yield return null;
+            var preview = Object.FindAnyObjectByType<MechCelPreview>();
+            string root = Path.Combine(Path.GetTempPath(), "AlphaStrikeRegions-" + Guid.NewGuid().ToString("N"));
+            var custom = new Color32(22, 92, 155, 255);
+            var manual = new Color32(226, 52, 168, 255);
+            using var renderer = new Capture(preview.PreviewCamera);
+            try
+            {
+                foreach (var (chassis, _) in MechCelPreview.Pilot)
+                {
+                    preview.SelectChassis(chassis);
+                    preview.SetPainting(true);
+                    var panel = preview.Painting;
+                    var regions = panel.Regions;
+                    var mask = regions.Mask;
+                    var paint = panel.Document;
+                    var surface = mask.Surface;
+                    var levels = preview.SelectedModel.GetLODs();
+                    var material = levels[0].renderers[0].sharedMaterial;
+                    Color32[] blankPaint = paint.Texture.GetPixels32();
+                    Color32[] initialMask = mask.Texture.GetPixels32();
+
+                    panel.SetMode(MechPaintingPanel.Mode.Regions);
+                    panel.ChooseRegion(1);
+                    panel.SelectEntire();
+                    panel.Apply();
+                    Assert.That(mask.Texture.GetPixels32().Any(pixel => pixel.r == 1), Is.True, chassis);
+                    Assert.That(paint.Texture.GetPixels32(), Is.EqualTo(blankPaint), chassis);
+                    int face = Enumerable.Range(0, surface.TriangleCount).First(i => surface.Texels(i).Any());
+                    int point = surface.Texels(face).First();
+                    panel.ChooseRegion(2);
+                    panel.SelectTriangle(face, false, 25);
+                    panel.Apply();
+                    var assigned = mask.Texture.GetPixels32();
+                    Assert.That(assigned[point].r, Is.EqualTo(2), chassis);
+                    Assert.That(assigned.Any(pixel => pixel.r == 1), Is.True, chassis);
+                    panel.History(false);
+                    Assert.That(mask.Texture.GetPixels32()[point].r, Is.EqualTo(1), chassis);
+                    panel.History(true);
+                    Assert.That(mask.Texture.GetPixels32(), Is.EqualTo(assigned), chassis);
+
+                    string id = chassis.ToLowerInvariant().Replace(' ', '-');
+                    string assetId = Resources.Load<TextAsset>($"{MechCelPreview.ResourceRoot}/{chassis}/PaintAssetId").text.Trim();
+                    var scheme = new MechPaintSchemes(root, id, assetId);
+                    var templates = new MechRegionTemplates(scheme.Folder, id, assetId);
+                    templates.Save("Combat test", mask);
+                    templates.Save(MechRegionTemplates.DefaultName, mask);
+                    Assert.That(templates.HasDefault, Is.True);
+                    using (var restored = new MechPaintDocument(surface, categorical: true))
+                    {
+                        restored.Replace(new MechRegionTemplates(scheme.Folder, id, assetId).Load("Combat test"));
+                        Assert.That(restored.Texture.GetPixels32(), Is.EqualTo(assigned), chassis);
+                        Assert.That(templates.Load(MechRegionTemplates.DefaultName), Is.EqualTo(assigned), chassis);
+                    }
+                    Assert.Throws<InvalidDataException>(() => new MechRegionTemplates(scheme.Folder, id, "other").Load("Combat test"));
+                    Assert.That(mask.Texture.isDataSRGB, Is.False);
+                    Assert.That(mask.Texture.filterMode, Is.EqualTo(FilterMode.Point));
+                    Assert.That(mask.Texture.mipmapCount, Is.EqualTo(1));
+
+                    panel.SetMode(MechPaintingPanel.Mode.Recolor);
+                    panel.ChooseRegion(1);
+                    var before = renderer.Pixels();
+                    panel.SetColor(custom);
+                    panel.Apply();
+                    Assert.That(regions.Colors[1], Is.EqualTo(custom));
+                    Assert.That(regions.Colors[2].a, Is.Zero);
+                    Assert.That(mask.Texture.GetPixels32(), Is.EqualTo(assigned), chassis);
+                    Assert.That(paint.Texture.GetPixels32(), Is.EqualTo(blankPaint), chassis);
+                    if (renderer.Available) Assert.That(Difference(before, renderer.Pixels()), Is.GreaterThan(100), chassis);
+                    panel.History(false);
+                    Assert.That(regions.Colors[1].a, Is.Zero);
+                    panel.History(true);
+                    Assert.That(regions.Colors[1], Is.EqualTo(custom));
+
+                    panel.SetMode(MechPaintingPanel.Mode.Paint);
+                    panel.SetColor(manual);
+                    panel.SelectEntire();
+                    panel.Apply();
+                    var painted = paint.Texture.GetPixels32();
+                    scheme.Save("Region test", paint, regions.Colors);
+                    using (var restored = new MechPaintDocument(surface))
+                    {
+                        restored.Replace(new MechPaintSchemes(root, id, assetId).Load("Region test", out var colors));
+                        Assert.That(restored.Texture.GetPixels32(), Is.EqualTo(painted), chassis);
+                        Assert.That(colors, Is.EqualTo(regions.Colors), chassis);
+                    }
+                    if (renderer.Available)
+                    {
+                        var withManualPaint = renderer.Pixels();
+                        regions.SetColor(1, new Color32(68, 221, 42, 255));
+                        Assert.That(Difference(withManualPaint, renderer.Pixels()), Is.LessThan(50), chassis);
+                    }
+
+                    preview.SetPainting(false);
+                    regions.SetView(true, false);
+                    for (int level = 0; level < levels.Length; level++)
+                    {
+                        preview.SelectLod(level);
+                        var lodMaterial = levels[level].renderers[0].sharedMaterial;
+                        Assert.That(lodMaterial, Is.SameAs(material));
+                        Assert.That(lodMaterial.GetTexture("_RegionIdMap"), Is.SameAs(mask.Texture));
+                        Assert.That(lodMaterial.GetTexture("_RegionPalette"), Is.SameAs(regions.Palette));
+                        Assert.That(lodMaterial.GetTexture("_PaintMap"), Is.SameAs(paint.Texture));
+                        if (renderer.Available)
+                        {
+                            yield return null;
+                            var diagnostic = renderer.Pixels();
+                            Assert.That(diagnostic.Count(pixel => pixel.r > 240 && pixel.g < 12 && pixel.b < 12),
+                                Is.GreaterThan(50), $"{chassis} LOD{level} region render");
+                        }
+                    }
+                    regions.SetView(false, false);
+                    mask.Replace(initialMask);
+                    yield return null;
+                }
+            }
+            finally
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator RegionBrushAndKeyboardUseOneUndoAndRespectTextFocus()
+        {
+            RequirePilot();
+            yield return Open();
+            yield return null;
+            var background = InputSystem.settings.backgroundBehavior;
+            var routing = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                var preview = Object.FindAnyObjectByType<MechCelPreview>();
+                preview.SetPainting(true);
+                preview.GetComponentsInChildren<Button>().Single(button => button.name == "Dev Regions").onClick.Invoke();
+                var panel = preview.Painting;
+                var mask = panel.Regions.Mask;
+                var camera = preview.PreviewCamera;
+                var material = preview.SelectedModel.GetLODs()[0].renderers[0].sharedMaterial;
+                preview.GetComponentsInChildren<Button>().Single(button => button.name == "Unassigned off").onClick.Invoke();
+                Assert.That(material.GetFloat("_RegionView"), Is.EqualTo(3));
+                preview.GetComponentsInChildren<Button>().Single(button => button.name == "Regions on").onClick.Invoke();
+                Assert.That(material.GetFloat("_RegionView"), Is.EqualTo(2));
+
+                panel.ChooseRegion(6);
+                Vector2 point = default;
+                for (int y = 1; y <= 4 && panel.SelectionCount == 0; y++)
+                    for (int x = 1; x <= 4 && panel.SelectionCount == 0; x++)
+                    {
+                        point = camera.ViewportToScreenPoint(new Vector3(x / 5f, y / 5f, 0));
+                        panel.UpdateBrush(camera, point, true, false, false);
+                    }
+                Assert.That(panel.SelectionCount, Is.GreaterThan(0));
+                Assert.That(panel.HighlightVisible, Is.True);
+                var before = mask.Texture.GetPixels32();
+                panel.UpdateBrush(camera, point, true, true, true);
+                panel.UpdateBrush(camera, point + Vector2.right * 12, true, false, true);
+                panel.UpdateBrush(camera, point + Vector2.right * 24, true, false, false);
+                var after = mask.Texture.GetPixels32();
+                Assert.That(after.Any(pixel => pixel.r == 6), Is.True);
+
+                var input = preview.GetComponentsInChildren<TMP_InputField>().Single(field => field.name == "Template name");
+                input.ActivateInputField();
+                yield return null;
+                Assert.That(input.isFocused, Is.True);
+                yield return Press(Key.Z);
+                Assert.That(mask.Texture.GetPixels32(), Is.EqualTo(after));
+                input.DeactivateInputField();
+                EventSystem.current.SetSelectedGameObject(null);
+                yield return Press(Key.Z);
+                Assert.That(mask.Texture.GetPixels32(), Is.EqualTo(before));
+                yield return Press(Key.Y);
+                Assert.That(mask.Texture.GetPixels32(), Is.EqualTo(after));
+
+                panel.SetMode(MechPaintingPanel.Mode.Paint);
+                panel.SelectEntire();
+                panel.Apply();
+                Assert.That(panel.Document.Texture.GetPixels32().Any(pixel => pixel.a != 0), Is.True);
+                yield return Press(Key.Z);
+                Assert.That(panel.Document.Texture.GetPixels32().All(pixel => pixel.a == 0), Is.True);
+                yield return Press(Key.Y);
+                Assert.That(panel.Document.Texture.GetPixels32().Any(pixel => pixel.a != 0), Is.True);
+                Assert.That(mask.Texture.GetPixels32(), Is.EqualTo(after));
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
+                InputSystem.settings.backgroundBehavior = background;
+                InputSystem.settings.editorInputBehaviorInPlayMode = routing;
+            }
+
+            IEnumerator Press(Key key)
+            {
+                keyboard.MakeCurrent();
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftCtrl, key));
+                yield return null;
+                Assert.That(keyboard[key].isPressed, Is.True);
+                Assert.That(keyboard.leftCtrlKey.isPressed, Is.True);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+            }
+        }
+
+        private static int Difference(Color32[] a, Color32[] b) => Enumerable.Range(0, a.Length).Count(i =>
+            Math.Abs(a[i].r - b[i].r) + Math.Abs(a[i].g - b[i].g) + Math.Abs(a[i].b - b[i].b) > 25);
+
+        private static void RequirePilot()
+        {
+            var (chassis, model) = MechCelPreview.Pilot[0];
+            if (Resources.Load<GameObject>($"{MechCelPreview.ResourceRoot}/{chassis}/{model}") == null)
+                Assert.Ignore("Import the local painting pilot through the AlphaStrike Tools menu.");
+        }
+
+        private static AsyncOperation Open() => EditorSceneManager.LoadSceneAsyncInPlayMode(
+            "Assets/Scenes/MechCelPreview.unity", new LoadSceneParameters(LoadSceneMode.Single));
+
+        private sealed class Capture : IDisposable
+        {
+            private readonly Camera camera;
+            private readonly RenderTexture target;
+            private readonly Texture2D capture;
+            internal bool Available => target != null;
+
+            internal Capture(Camera camera)
+            {
+                this.camera = camera;
+                if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
+                target = new RenderTexture(256, 256, 24);
+                capture = new Texture2D(256, 256, TextureFormat.RGB24, false);
+            }
+
+            internal Color32[] Pixels()
+            {
+                if (!Available) return Array.Empty<Color32>();
+                var oldTarget = RenderTexture.active;
+                var oldRect = camera.rect;
+                camera.targetTexture = target;
+                camera.rect = new Rect(0, 0, 1, 1);
+                try
+                {
+                    camera.Render();
+                    RenderTexture.active = target;
+                    capture.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0, false);
+                    return capture.GetPixels32();
+                }
+                finally
+                {
+                    camera.targetTexture = null;
+                    camera.rect = oldRect;
+                    RenderTexture.active = oldTarget;
+                }
+            }
+
+            public void Dispose()
+            {
+                if (target != null) Object.Destroy(target);
+                if (capture != null) Object.Destroy(capture);
+            }
+        }
+    }
+}
+#endif

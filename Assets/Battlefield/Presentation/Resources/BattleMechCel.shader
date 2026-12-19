@@ -8,7 +8,10 @@ Shader "AlphaStrike/BattleMech Cel"
         _PaintStrength ("Paint strength", Range(0, 1)) = 0
         [NoScaleOffset] _AOMap ("Baked AO (linear)", 2D) = "white" {}
         _AOStrength ("AO strength", Range(0, 1)) = 0.30
-        [NoScaleOffset] _RegionIdMap ("Region IDs (reserved, linear)", 2D) = "black" {}
+        [NoScaleOffset] _RegionIdMap ("Region IDs (linear point)", 2D) = "black" {}
+        [HideInInspector] _RegionPalette ("Region colors (sRGB)", 2D) = "black" {}
+        [HideInInspector] _RegionsEnabled ("Region layers enabled", Float) = 0
+        [HideInInspector] _RegionView ("Region visualization", Float) = 0
         _ShadowThreshold ("Shadow threshold", Range(0, 1)) = 0.26
         _LightThreshold ("Light threshold", Range(0, 1)) = 0.68
         [HDR] _EmissionColor ("Heat emission", Color) = (0, 0, 0, 1)
@@ -31,6 +34,8 @@ Shader "AlphaStrike/BattleMech Cel"
             half4 _OutlineColor;
             half _PaintStrength;
             half _AOStrength;
+            half _RegionsEnabled;
+            half _RegionView;
             half _ShadowThreshold;
             half _LightThreshold;
             float _OutlineWidth;
@@ -66,6 +71,8 @@ Shader "AlphaStrike/BattleMech Cel"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_PaintMap); SAMPLER(sampler_PaintMap);
             TEXTURE2D(_AOMap); SAMPLER(sampler_AOMap);
+            TEXTURE2D(_RegionIdMap); SAMPLER(sampler_RegionIdMap);
+            TEXTURE2D(_RegionPalette); SAMPLER(sampler_RegionPalette);
 
             struct Varyings
             {
@@ -141,6 +148,17 @@ Shader "AlphaStrike/BattleMech Cel"
                 #endif
 
                 half3 baseColor = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, TRANSFORM_TEX(input.uv, _BaseMap)).rgb * _BaseColor.rgb;
+                if (_RegionsEnabled > 0.5h)
+                {
+                    float id = min(6.0, round(SAMPLE_TEXTURE2D_LOD(_RegionIdMap, sampler_RegionIdMap, input.uv, 0).r * 255.0));
+                    float column = (id + 0.5) / 7.0;
+                    if (_RegionView >= 2.0h && id == 0)
+                        return half4(1, 0, 1, 1);
+                    if (_RegionView == 1.0h || _RegionView == 3.0h)
+                        return half4(SAMPLE_TEXTURE2D_LOD(_RegionPalette, sampler_RegionPalette, float2(column, 0.75), 0).rgb, 1);
+                    half4 region = SAMPLE_TEXTURE2D_LOD(_RegionPalette, sampler_RegionPalette, float2(column, 0.25), 0);
+                    baseColor = lerp(baseColor, region.rgb, region.a);
+                }
                 half4 paint = SAMPLE_TEXTURE2D(_PaintMap, sampler_PaintMap, input.uv);
                 half3 albedo = lerp(baseColor, paint.rgb, saturate(paint.a * _PaintStrength));
                 half ao = lerp(1.0h, SAMPLE_TEXTURE2D(_AOMap, sampler_AOMap, input.uv).r, _AOStrength);

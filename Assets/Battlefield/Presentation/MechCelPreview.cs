@@ -38,6 +38,7 @@ namespace AlphaStrike.Battlefield
         private HudText chassisCaption;
         private MechChassisPicker picker;
         private HudText paintCaption;
+        private HudText orbitHint;
         private HudText paintError;
         private RectTransform visualControls;
         private MechPaintingPanel painting;
@@ -189,6 +190,7 @@ namespace AlphaStrike.Battlefield
             }
             else painting.Hide();
             visualControls.gameObject.SetActive(!painting.Active);
+            orbitHint.gameObject.SetActive(!painting.Active);
             paintCaption.text = painting.Active ? "Finish painting" : "Paint miniature";
             SelectLod(0);
         }
@@ -252,11 +254,21 @@ namespace AlphaStrike.Battlefield
 
                 if (mouse.position.ReadValue().x >= previewCamera.pixelRect.xMin)
                     zoom = Mathf.Clamp(zoom * Mathf.Exp(-mouse.scroll.ReadValue().y * .0012f), .35f, 2.2f);
-                var focused = EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>();
-                if (focused?.isFocused != true && Keyboard.current?.rKey.wasPressedThisFrame == true) ResetPreview();
+            }
+            var keyboard = Keyboard.current;
+            var focused = EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>();
+            if (keyboard != null && focused?.isFocused != true)
+            {
+                bool control = keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed;
+                if (painting.Active && control)
+                {
+                    if (keyboard.zKey.wasPressedThisFrame) painting.History(false);
+                    else if (keyboard.yKey.wasPressedThisFrame) painting.History(true);
+                }
+                if (!control && keyboard.rKey.wasPressedThisFrame) ResetPreview();
             }
             ApplyCamera();
-            if (painting.Active && mouse != null)
+            if (painting.Active && painting.CanPick && mouse != null)
             {
                 Vector2 pointer = mouse.position.ReadValue();
                 bool inViewport = !orbiting && previewCamera.pixelRect.Contains(pointer);
@@ -281,6 +293,7 @@ namespace AlphaStrike.Battlefield
             root.transform.SetParent(transform, false);
             canvas = root.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.vertexColorAlwaysGammaSpace = true;
             var scaler = root.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280, 720);
@@ -292,7 +305,7 @@ namespace AlphaStrike.Battlefield
             panel.sizeDelta = new Vector2(PanelWidth, 0);
             HudWidgets.Surface(panel, HudWidgets.Graphite);
             chassisCaption = Label(models.Count > 0 ? "" : "Import local painting assets via Tools.", 8, 20);
-            Label("Right-drag to orbit  /  Scroll to zoom", 34, 13);
+            orbitHint = Label("Right-drag to orbit  /  Scroll to zoom", 34, 13);
             var change = HudWidgets.Button(panel, "Change BattleMech", "Change BattleMech", () =>
             {
                 painting.EndBrushStroke();

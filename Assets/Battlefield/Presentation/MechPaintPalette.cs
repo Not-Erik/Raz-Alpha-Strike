@@ -11,14 +11,29 @@ namespace AlphaStrike.Battlefield
         internal const string CustomColorsKey = "AlphaStrike.MiniaturePaint.CustomColors";
         private const int Columns = 16;
         private const int CustomSlots = Columns * 2;
-        internal static readonly Color32[] Presets = Array.ConvertAll(
-            ("E5E5E5 F9E1D2 F9EFD2 F4F9D2 E5F9D2 D7F9D2 D2F9DC D2F9EA D2F9F9 D2EAF9 D2DCF9 D7D2F9 E5D2F9 F4D2F9 F9D2EF F9D2E1 " +
-             "B8B8B8 EDAA82 EDD282 E0ED82 B8ED82 8FED82 82ED9D 82EDC5 82EDED 82C5ED 829DED 8F82ED B882ED E082ED ED82D2 ED82AA " +
-             "8A8A8A E27432 E2B632 CCE232 8AE232 48E232 32E25E 32E2A0 32E2E2 32A0E2 325EE2 4832E2 8A32E2 CC32E2 E232B6 E23274 " +
-             "5C5C5C A14B17 A17E17 8FA117 5CA117 28A117 17A139 17A16D 17A1A1 176DA1 1739A1 2817A1 5C17A1 8F17A1 A1177E A1174B " +
-             "2E2E2E 50250B 503F0B 48500B 2E500B 14500B 0B501D 0B5037 0B5050 0B3750 0B1D50 140B50 2E0B50 480B50 500B3F 500B25")
-                .Split(' '), value => new Color32(Convert.ToByte(value[..2], 16), Convert.ToByte(value[2..4], 16),
+        internal static readonly Color32[] Presets = BuildPresets();
+
+        private static Color32[] BuildPresets()
+        {
+            var presets = Array.ConvertAll(
+                ("E5E5E5 F9E1D2 F9EFD2 F4F9D2 E5F9D2 D7F9D2 D2F9DC D2F9EA D2F9F9 D2EAF9 D2DCF9 D7D2F9 E5D2F9 F4D2F9 F9D2EF F9D2E1 " +
+                 "B8B8B8 EDAA82 EDD282 E0ED82 B8ED82 8FED82 82ED9D 82EDC5 82EDED 82C5ED 829DED 8F82ED B882ED E082ED ED82D2 ED82AA " +
+                 "8A8A8A E27432 E2B632 CCE232 8AE232 48E232 32E25E 32E2A0 32E2E2 32A0E2 325EE2 4832E2 8A32E2 CC32E2 E232B6 E23274 " +
+                 "5C5C5C A14B17 A17E17 8FA117 5CA117 28A117 17A139 17A16D 17A1A1 176DA1 1739A1 2817A1 5C17A1 8F17A1 A1177E A1174B " +
+                 "2E2E2E 50250B 503F0B 48500B 2E500B 14500B 0B501D 0B5037 0B5050 0B3750 0B1D50 140B50 2E0B50 480B50 500B3F 500B25")
+                    .Split(' '), value => new Color32(Convert.ToByte(value[..2], 16), Convert.ToByte(value[2..4], 16),
                     Convert.ToByte(value[4..], 16), 255));
+            Array.Resize(ref presets, Columns * 8);
+            // At HSL saturation 100%, L50, L75 and L25 map to these HSV pairs.
+            for (int column = 0; column < Columns; column++)
+            {
+                float hue = column / (float)Columns;
+                presets[80 + column] = column == 0 ? new Color32(128, 128, 128, 255) : Color.HSVToRGB(hue, 1f, 1f);
+                presets[96 + column] = column == 0 ? new Color32(191, 191, 191, 255) : Color.HSVToRGB(hue, .5f, 1f);
+                presets[112 + column] = column == 0 ? new Color32(64, 64, 64, 255) : Color.HSVToRGB(hue, 1f, .5f);
+            }
+            return presets;
+        }
 
         private readonly RectTransform overlay;
         private readonly CanvasGroup sidebar;
@@ -29,25 +44,25 @@ namespace AlphaStrike.Battlefield
         internal Color32 Selected { get; private set; } = new(113, 162, 184, 255);
         internal bool IsOpen => overlay.gameObject.activeSelf;
 
-        internal MechPaintPalette(RectTransform panel, Transform canvas, Action onOpen)
+        internal MechPaintPalette(RectTransform panel, CanvasGroup sidebar, Transform canvas, Action onOpen)
         {
             string[] saved = PlayerPrefs.GetString(CustomColorsKey, "").Split(',');
             for (int i = 0; i < slots.Length && i < saved.Length; i++)
                 if (TryHex(saved[i], out var color)) slots[i] = color;
 
-            sidebar = panel.parent.gameObject.AddComponent<CanvasGroup>();
+            this.sidebar = sidebar;
             overlay = HudWidgets.Rect(canvas, "Expanded palette");
             HudWidgets.Fill(overlay);
             HudWidgets.Surface(overlay, new Color(0, 0, 0, .58f));
             var window = HudWidgets.Rect(overlay, "Palette window");
             HudWidgets.Anchor(window, .5f, .5f);
-            window.sizeDelta = new Vector2(640, 531);
+            window.sizeDelta = new Vector2(640, 602);
             HudWidgets.Surface(window, HudWidgets.Graphite);
             Label(window, "Paint palette", 16, 12, 280, 32, 22);
             Button(window, "Close palette", "Close", 536, 13, 88, 28, Close);
             compact = new View(this, panel, false);
             expanded = new View(this, window, true);
-            Button(panel, "Expand Palette", "Expand Palette", 14, 316, 122, 24, () =>
+            Button(panel, "Expand Palette", "Expand Palette", 14, 334, 122, 24, () =>
             {
                 onOpen();
                 compact.CancelSlotEdit();
@@ -127,10 +142,10 @@ namespace AlphaStrike.Battlefield
             internal View(MechPaintPalette palette, RectTransform root, bool large)
             {
                 this.palette = palette;
-                pitch = large ? 38 : 15;
-                int x = large ? 16 : 19;
+                pitch = large ? 34 : 13;
+                int x = large ? 16 : 35;
                 int y = large ? 50 : 176;
-                var grid = Grid("Preset colors", x, y, 5);
+                var grid = Grid("Preset colors", x, y, 8);
                 for (int i = 0; i < Presets.Length; i++)
                 {
                     Color32 color = Presets[i];
@@ -138,7 +153,7 @@ namespace AlphaStrike.Battlefield
                 }
                 presetMarker = Marker(grid);
 
-                int customY = large ? 267 : 275;
+                int customY = large ? 347 : 304;
                 Label(root, "Custom colors", x, customY - 24, 165, 22);
                 grid = Grid("Custom slots", x, customY, 2);
                 for (int i = 0; i < custom.Length; i++)
@@ -164,7 +179,7 @@ namespace AlphaStrike.Battlefield
                 }
                 customMarker = Marker(grid);
 
-                int controlY = large ? 360 : 71;
+                int controlY = large ? 428 : 71;
                 for (int i = 0; i < channels.Length; i++)
                 {
                     Label(root, "RGB"[i].ToString(), 14, controlY + i * 22, 20, 22);
@@ -205,11 +220,11 @@ namespace AlphaStrike.Battlefield
                     }
                 });
 
-                Button(root, "Save Color", "Save Color", large ? 433 : 142, large ? 364 : 316, large ? 191 : 122,
+                Button(root, "Save Color", "Save Color", large ? 433 : 142, large ? 432 : 334, large ? 191 : 122,
                     large ? 32 : 24, palette.Save);
-                Help = Label(root, "", 14, large ? 468 : 341, large ? 610 : 252, 22, 12);
+                Help = Label(root, "", 14, large ? 541 : 359, large ? 610 : 252, 22, 12);
                 slotActions = HudWidgets.Rect(root, "Custom color actions");
-                HudWidgets.Place(slotActions, 14, large ? 492 : 366, 250, 25);
+                HudWidgets.Place(slotActions, 14, large ? 565 : 380, 250, 25);
                 Button(slotActions, "Replace custom color", "Use selected", 0, 0, 92, 23,
                     () => palette.Store(editSlot, palette.Selected));
                 delete = Button(slotActions, "Delete custom color", "Delete", 96, 0, 72, 23,

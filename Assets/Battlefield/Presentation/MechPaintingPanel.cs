@@ -11,9 +11,25 @@ namespace AlphaStrike.Battlefield
     internal sealed class MechPaintingPanel : IDisposable
     {
         private enum Tool { Triangle, Connected, Entire }
+        internal enum Mode { Paint, Regions, Recolor }
         private static readonly IReadOnlyList<int> NoFaces = Array.Empty<int>();
         private readonly RectTransform panel;
-        private readonly Dictionary<LODGroup, (Renderer Renderer, MechPaintDocument Document, MechPaintSchemes Schemes)> sessions = new();
+        private readonly Dictionary<LODGroup, (Renderer Renderer, MechPaintDocument Paint, MechPaintSchemes Schemes,
+            MechRegionDocument Regions, MechRegionTemplates Templates)> sessions = new();
+        private readonly RectTransform modeTabs;
+        private readonly RectTransform paletteControls;
+        private readonly RectTransform toolControls;
+        private readonly RectTransform categories;
+        private readonly RectTransform regionControls;
+        private readonly RectTransform manualControls;
+        private readonly Button[] modeButtons = new Button[3];
+        private readonly Button[] categoryButtons = new Button[MechRegionDocument.Definitions.Length];
+        private readonly HudText viewLabel;
+        private readonly HudText unassignedLabel;
+        private readonly HudText applyLabel;
+        private readonly Button useBase;
+        private readonly Button resetPaint;
+        private readonly TMP_InputField templateName;
         private readonly List<Color32> recent = new();
         private readonly Image[] chips = new Image[6];
         private readonly MechPaintPalette palette;
@@ -36,6 +52,15 @@ namespace AlphaStrike.Battlefield
         private Renderer target;
         private MechPaintDocument document;
         private MechPaintSchemes schemes;
+        private MechRegionDocument regions;
+        private MechRegionTemplates templates;
+        private Mode mode;
+        private int regionId = 1;
+        private bool visualizeRegions = true;
+        private bool highlightUnassigned;
+        private Color32 manualColor;
+        private MechPaintDocument Layer => mode == Mode.Regions ? regions.Mask : document;
+        private Color32 LayerColor => mode == Mode.Regions ? MechRegionDocument.Encode(regionId) : color;
         private Tool tool;
         private Color32 color => palette.Selected;
         private float tolerance = 25;
@@ -52,7 +77,9 @@ namespace AlphaStrike.Battlefield
         internal bool Active => panel.gameObject.activeSelf;
         internal bool PaletteOpen => palette.IsOpen;
         internal void ClosePalette() => palette.Close();
-        internal bool SurfaceMode => tool == Tool.Connected;
+        internal bool CanPick => mode != Mode.Recolor;
+        internal bool SurfaceMode => CanPick && tool == Tool.Connected;
+        internal MechRegionDocument Regions => regions;
         internal MechPaintDocument Document => document;
         internal int SelectionCount => entire ? document.Surface.TriangleCount : faces.Count;
         internal bool HighlightVisible => highlight.activeSelf;
@@ -62,6 +89,25 @@ namespace AlphaStrike.Battlefield
             panel = HudWidgets.Rect(parent, "Painting controls");
             HudWidgets.Place(panel, 0, 123, 278, 580);
             canvas = parent.GetComponentInParent<Canvas>();
+            var sidebar = parent.gameObject.AddComponent<CanvasGroup>();
+            modeTabs = HudWidgets.Rect(parent, "Painting modes");
+            HudWidgets.Place(modeTabs, 14, 32, 250, 25);
+            tab(Mode.Paint, "Paint", 0, 64);
+            tab(Mode.Regions, "Dev Regions", 68, 90);
+            tab(Mode.Recolor, "Recolor", 162, 88);
+
+            void tab(Mode value, string name, int x, int width) =>
+                modeButtons[(int)value] = Button(name, x, 0, width, () => SetMode(value), root: modeTabs);
+
+            toolControls = HudWidgets.Rect(panel, "Surface tools");
+            HudWidgets.Fill(toolControls);
+            paletteControls = HudWidgets.Rect(panel, "Color controls");
+            HudWidgets.Fill(paletteControls);
+            manualControls = HudWidgets.Rect(panel, "Paint actions");
+            HudWidgets.Fill(manualControls);
+            regionControls = HudWidgets.Rect(panel, "Region template controls");
+            HudWidgets.Fill(regionControls);
+            categories = HudWidgets.Rect(panel, "Region categories");
             var cursor = HudWidgets.Rect(canvas.transform, "Surface brush cursor");
             HudWidgets.Anchor(cursor, .5f, .5f);
             cursor.SetAsFirstSibling();
@@ -76,11 +122,11 @@ namespace AlphaStrike.Battlefield
             renderer.receiveShadows = false;
             highlight.SetActive(false);
 
-            tools[0] = Button("Triangle", 14, 0, 80, () => ChangeTool(Tool.Triangle));
-            tools[1] = Button("Surface", 99, 0, 80, () => ChangeTool(Tool.Connected));
-            tools[2] = Button("Whole", 184, 0, 80, () => ChangeTool(Tool.Entire));
+            tools[0] = Button("Triangle", 14, 0, 80, () => ChangeTool(Tool.Triangle), root: toolControls);
+            tools[1] = Button("Surface", 99, 0, 80, () => ChangeTool(Tool.Connected), root: toolControls);
+            tools[2] = Button("Whole", 184, 0, 80, () => ChangeTool(Tool.Entire), root: toolControls);
             toleranceLabel = Label("Angle  25°", 14, 26, 89);
-            angle = MechPaintPalette.Slider(panel, "Normal angle", 104, 29, 160, 90, value =>
+            angle = MechPaintPalette.Slider(toolControls, "Normal angle", 104, 29, 160, 90, value =>
             {
                 tolerance = value;
                 toleranceLabel.text = $"Angle  {value:0}°";
@@ -88,53 +134,89 @@ namespace AlphaStrike.Battlefield
                 if (seed >= 0) SelectTriangle(seed, true, tolerance);
             });
             angle.SetValueWithoutNotify(tolerance);
-            brushLabel = Label("Brush  15px", 14, 48, 89);
-            brushSize = MechPaintPalette.Slider(panel, "Brush Size", 104, 51, 160, 64, value =>
+            brushLabel = Label("Brush  15px", 14, 48, 89, root: toolControls);
+            brushSize = MechPaintPalette.Slider(toolControls, "Brush Size", 104, 51, 160, 64, value =>
             {
                 radius = value;
                 brushLabel.text = value > 0 ? $"Brush  {value:0}px" : "Brush Size";
                 hoverPoint = null;
             });
             brushSize.SetValueWithoutNotify(radius);
-            palette = new MechPaintPalette(panel, canvas.transform, () =>
+            palette = new MechPaintPalette(paletteControls, sidebar, canvas.transform, () =>
             {
                 EndBrushStroke();
                 brushCursor.gameObject.SetActive(false);
                 hoverPoint = null;
             });
 
-            Label("Recent", 14, 395, 51);
+            string[] shortNames = { "Unassigned", "Primary", "Secondary", "Cockpit", "Weapons", "Mechanical", "Exhausts" };
+            for (int i = 0; i < categoryButtons.Length; i++)
+            {
+                int id = i;
+                var category = Button(shortNames[i], (i % 3) * 84, (i / 3) * 23, 80,
+                    () => ChooseRegion(id), root: categories);
+                category.gameObject.name = MechRegionDocument.Definitions[i].name;
+                var chip = HudWidgets.Rect(category.transform, "Region color");
+                HudWidgets.Place(chip, 3, 8, 7, 7);
+                HudWidgets.Surface(chip, MechRegionDocument.LegendColor(id)).raycastTarget = false;
+                categoryButtons[i] = category;
+            }
+            useBase = Button("Use base", 84, 46, 80,
+                () => Edit(() => regions.SetColor(regionId, default), "Base color restored."), root: categories);
+            viewLabel = Button("Regions on", 14, 169, 122, () =>
+            {
+                visualizeRegions = !visualizeRegions;
+                RefreshRegionView();
+            }, root: regionControls).GetComponentInChildren<HudText>();
+            unassignedLabel = Button("Unassigned off", 142, 169, 122, () =>
+            {
+                highlightUnassigned = !highlightUnassigned;
+                RefreshRegionView();
+            }, root: regionControls).GetComponentInChildren<HudText>();
+
+            templateName = HudWidgets.Input(regionControls, "Template name", "Template name");
+            templateName.characterLimit = 40;
+            templateName.SetTextWithoutNotify("Template 1");
+            HudWidgets.Place((RectTransform)templateName.transform, 14, 209, 250, 28);
+            Button("Export template", 14, 243, 122, () => SaveTemplate(templateName.text), root: regionControls);
+            Button("Import template", 142, 243, 122, () => LoadTemplate(templateName.text), root: regionControls);
+            Button("Save default", 14, 269, 122, () => SaveTemplate(MechRegionTemplates.DefaultName), root: regionControls);
+            Button("Load default", 142, 269, 122, () => LoadTemplate(MechRegionTemplates.DefaultName), root: regionControls);
+            Button("Open template files", 14, 295, 250, () => FileAction(() => OpenFolder(templates.Folder)), root: regionControls);
+
+            Label("Recent", 14, 406, 51, root: paletteControls);
             for (int i = 0; i < chips.Length; i++)
             {
                 int index = i;
-                var chip = Button("Recent " + (i + 1), 66 + i * 33, 395, 29, () => SetColor(recent[index]), false);
+                var chip = Button("Recent " + (i + 1), 66 + i * 33, 406, 29, () => SetColor(recent[index]), false, paletteControls);
                 chips[i] = (Image)chip.targetGraphic;
             }
-            selected = Label("", 14, 420, 250);
-            apply = Button("Apply paint", 14, 443, 122, Apply);
-            Button("Reset paint", 142, 443, 122, () => Edit(() => document.Replace(null), "Paint reset."));
-            undo = Button("Undo", 14, 469, 122, () => Edit(document.Undo, "Undone."));
-            redo = Button("Redo", 142, 469, 122, () => Edit(document.Redo, "Redone."));
+            selected = Label("", 14, 430, 250);
+            apply = Button("Apply paint", 14, 452, 122, Apply);
+            applyLabel = apply.GetComponentInChildren<HudText>();
+            resetPaint = Button("Reset paint", 142, 452, 122, () => Edit(() => document.Replace(null), "Paint reset."));
+            undo = Button("Undo", 14, 478, 122, () => History(false));
+            redo = Button("Redo", 142, 478, 122, () => History(true));
 
-            scheme = HudWidgets.Input(panel, "Scheme name", "Scheme name");
+            scheme = HudWidgets.Input(manualControls, "Scheme name", "Scheme name");
             scheme.characterLimit = 40;
             scheme.SetTextWithoutNotify("Scheme 1");
-            HudWidgets.Place(scheme.GetComponent<RectTransform>(), 14, 497, 174, 28);
-            Button("Saved ›", 194, 499, 70, Browse);
-            Button("Save / export", 14, 529, 99, () => FileAction(() =>
+            HudWidgets.Place(scheme.GetComponent<RectTransform>(), 14, 505, 174, 27);
+            Button("Saved ?", 194, 506, 70, Browse, root: manualControls);
+            Button("Save / export", 14, 535, 99, () => FileAction(() =>
             {
                 EndBrushStroke();
-                schemes.Save(scheme.text, document);
+                schemes.Save(scheme.text, document, regions.Colors);
                 status.text = "Saved PNG + JSON.";
-            }));
-            Button("Load", 117, 529, 58, () => FileAction(() => Edit(() =>
-                document.Replace(schemes.Load(scheme.text)), "Scheme loaded.")));
-            Button("Open files", 179, 529, 85, () => FileAction(() =>
+            }), root: manualControls);
+            Button("Load", 117, 535, 58, () => FileAction(() => Edit(() =>
             {
-                Directory.CreateDirectory(schemes.Folder);
-                Application.OpenURL(new Uri(schemes.Folder).AbsoluteUri);
-            }));
-            status = Label("", 14, 554, 250, 38);
+                var pixels = schemes.Load(scheme.text, out var colors);
+                bool paintChanged = document.Replace(pixels);
+                return regions.SetColors(colors) || paintChanged;
+            }, "Scheme loaded.")), root: manualControls);
+            Button("Open files", 179, 535, 85, () => FileAction(() => OpenFolder(schemes.Folder)), root: manualControls);
+            status = Label("", 14, 559, 250, 38);
             status.textWrappingMode = TextWrappingModes.Normal;
             RefreshRecent();
             Hide();
@@ -144,6 +226,8 @@ namespace AlphaStrike.Battlefield
         {
             EndBrushStroke();
             ClearSelection();
+            regions?.SetView(false, false);
+            status.text = "";
             if (!sessions.TryGetValue(group, out var session))
             {
                 var source = group.GetLODs()[0].renderers[0];
@@ -157,15 +241,22 @@ namespace AlphaStrike.Battlefield
                 sharedMaterial.SetTexture("_PaintMap", paint.Texture);
                 foreach (var level in group.GetLODs())
                     level.renderers[0].sharedMaterial = sharedMaterial;
-                session = (source, paint, store);
+                var regionDocument = new MechRegionDocument(paint.Surface, sharedMaterial);
+                var regionStore = new MechRegionTemplates(store.Folder, chassisId, assetId);
+                session = (source, paint, store, regionDocument, regionStore);
                 sessions.Add(group, session);
+                FileAction(() =>
+                {
+                    if (regionStore.HasDefault) regionDocument.Mask.Replace(regionStore.Load(MechRegionTemplates.DefaultName));
+                });
             }
-            (target, document, schemes) = session;
+            (target, document, schemes, regions, templates) = session;
             brush = null;
             highlight.transform.SetParent(target.transform, false);
             panel.gameObject.SetActive(true);
-            status.text = "";
+            modeTabs.gameObject.SetActive(true);
             ChangeTool(Tool.Connected);
+            RefreshMode();
         }
 
         internal void Hide()
@@ -173,6 +264,8 @@ namespace AlphaStrike.Battlefield
             palette.Close();
             EndBrushStroke();
             ClearSelection();
+            regions?.SetView(false, false);
+            modeTabs.gameObject.SetActive(false);
             panel.gameObject.SetActive(false);
         }
 
@@ -257,7 +350,7 @@ namespace AlphaStrike.Battlefield
             }
             if (pressed)
             {
-                document.BeginStroke(color);
+                Layer.BeginStroke(LayerColor);
                 stroking = true;
                 previousSample = null;
             }
@@ -266,9 +359,9 @@ namespace AlphaStrike.Battlefield
             {
                 brush.Update(camera, target.localToWorldMatrix);
                 brush.Intersect(previous, pointer, radius, brushSeeds);
-                document.PaintStroke(document.Surface.ConnectedUnion(brushSeeds, tolerance));
+                Layer.PaintStroke(document.Surface.ConnectedUnion(brushSeeds, tolerance));
             }
-            else document.PaintStroke(faces);
+            else Layer.PaintStroke(faces);
             previousSample = pointer;
             if (!held) EndBrushStroke();
         }
@@ -278,10 +371,10 @@ namespace AlphaStrike.Battlefield
             if (!stroking) return;
             stroking = false;
             previousSample = null;
-            if (document.EndStroke())
+            if (Layer.EndStroke())
             {
-                RememberColor();
-                status.text = "Stroke painted.";
+                if (mode == Mode.Paint) RememberColor();
+                status.text = mode == Mode.Regions ? "Regions assigned." : "Stroke painted.";
             }
             Refresh();
         }
@@ -301,14 +394,90 @@ namespace AlphaStrike.Battlefield
         internal void Apply()
         {
             EndBrushStroke();
-            if (!document.Apply(faces, entire, color))
+            if (mode == Mode.Recolor)
+            {
+                Edit(() => regions.SetColor(regionId, color), "Region color applied.");
+                return;
+            }
+            if (!Layer.Apply(faces, entire, LayerColor))
             {
                 status.text = "No new texels to paint here.";
                 return;
             }
-            RememberColor();
+            if (mode == Mode.Paint) RememberColor();
             ClearSelection();
-            status.text = "Paint applied.";
+            status.text = mode == Mode.Regions ? "Regions assigned." : "Paint applied.";
+        }
+
+        internal void SetMode(Mode value)
+        {
+            EndBrushStroke();
+            if (mode != Mode.Recolor && value == Mode.Recolor) manualColor = color;
+            if (mode == Mode.Recolor && value != Mode.Recolor) SetColor(manualColor);
+            mode = value;
+            status.text = "";
+            if (CanPick && tool == Tool.Entire) SelectEntire();
+            else ClearSelection();
+            RefreshMode();
+        }
+
+        private void RefreshMode()
+        {
+            paletteControls.gameObject.SetActive(mode != Mode.Regions);
+            toolControls.gameObject.SetActive(CanPick);
+            manualControls.gameObject.SetActive(mode != Mode.Regions);
+            categories.gameObject.SetActive(mode != Mode.Paint);
+            regionControls.gameObject.SetActive(mode == Mode.Regions);
+            useBase.gameObject.SetActive(mode == Mode.Recolor);
+            resetPaint.gameObject.SetActive(mode == Mode.Paint);
+            HudWidgets.Place(categories, 14, mode == Mode.Regions ? 83 : 0, 250, 69);
+            applyLabel.text = mode == Mode.Regions ? "Assign region" : mode == Mode.Recolor ? "Apply color" : "Apply paint";
+            for (int i = 0; i < modeButtons.Length; i++)
+                modeButtons[i].GetComponentInChildren<HudText>().color = i == (int)mode ? HudWidgets.Amber : HudWidgets.Ink;
+            ChooseRegion(regionId);
+            RefreshRegionView();
+        }
+
+        internal void ChooseRegion(int id)
+        {
+            EndBrushStroke();
+            regionId = id;
+            for (int i = 0; i < categoryButtons.Length; i++)
+                categoryButtons[i].GetComponentInChildren<HudText>().color = i == id ? HudWidgets.Amber : HudWidgets.Ink;
+            if (mode == Mode.Recolor)
+                SetColor(regions.Colors[id].a == 0 ? MechRegionDocument.LegendColor(id) : regions.Colors[id]);
+            Refresh();
+        }
+
+        private void RefreshRegionView()
+        {
+            regions.SetView(mode == Mode.Regions && visualizeRegions, mode == Mode.Regions && highlightUnassigned);
+            viewLabel.text = visualizeRegions ? "Regions on" : "Regions off";
+            unassignedLabel.text = highlightUnassigned ? "Unassigned on" : "Unassigned off";
+        }
+
+        internal void History(bool forward)
+        {
+            if (regions == null) return;
+            Edit(mode == Mode.Recolor ? (forward ? regions.RedoColor : regions.UndoColor) :
+                forward ? Layer.Redo : Layer.Undo, forward ? "Redone." : "Undone.");
+            if (mode == Mode.Recolor) ChooseRegion(regionId);
+        }
+
+        private void SaveTemplate(string name) => FileAction(() =>
+        {
+            EndBrushStroke();
+            templates.Save(name, regions.Mask);
+            status.text = "Region template exported.";
+        });
+
+        private void LoadTemplate(string name) => FileAction(() =>
+            Edit(() => regions.Mask.Replace(templates.Load(name)), "Region template imported."));
+
+        private static void OpenFolder(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            Application.OpenURL(new Uri(folder).AbsoluteUri);
         }
 
         private void RememberColor()
@@ -347,7 +516,7 @@ namespace AlphaStrike.Battlefield
             EndBrushStroke();
             if (!edit())
             {
-                status.text = "Paint is unchanged.";
+                status.text = "No changes.";
                 return;
             }
             ClearSelection();
@@ -373,17 +542,19 @@ namespace AlphaStrike.Battlefield
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
             {
                 status.text = error is FileNotFoundException or DirectoryNotFoundException
-                    ? "No saved scheme with that name." : error.Message;
+                    ? "No saved files with that name." : error.Message;
             }
         }
 
         private void Refresh()
         {
-            selected.text = entire ? "Whole miniature selected" : faces.Count > 0
-                ? $"{faces.Count:N0} triangles selected" : SurfaceMode ? "Hover to select  /  Drag to paint" : "Click a surface to select it";
-            apply.interactable = entire || faces.Count > 0;
-            undo.interactable = document?.CanUndo == true;
-            redo.interactable = document?.CanRedo == true;
+            string selection = entire ? "Whole miniature" : faces.Count > 0
+                ? $"{faces.Count:N0} triangles" : SurfaceMode ? "Hover or drag" : "Click to select";
+            string category = MechRegionDocument.Definitions[regionId].name;
+            selected.text = mode == Mode.Paint ? selection : mode == Mode.Regions ? $"{category}  /  {selection}" : category;
+            apply.interactable = mode == Mode.Recolor || entire || faces.Count > 0;
+            undo.interactable = regions != null && (mode == Mode.Recolor ? regions.CanUndoColor : Layer.CanUndo);
+            redo.interactable = regions != null && (mode == Mode.Recolor ? regions.CanRedoColor : Layer.CanRedo);
         }
 
         private void RefreshRecent()
@@ -395,24 +566,28 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        private Button Button(string text, float x, float y, float width, Action action, bool label = true)
+        private Button Button(string text, float x, float y, float width, Action action, bool label = true, Transform root = null)
         {
-            var button = HudWidgets.Button(panel, text, text, action, label: label);
+            var button = HudWidgets.Button(root ?? panel, text, text, action, label: label);
             HudWidgets.Place((RectTransform)button.transform, x, y, width, 24);
             if (label) button.GetComponentInChildren<HudText>().fontSize = 13;
             return button;
         }
 
-        private HudText Label(string text, float x, float y, float width, float height = 22)
+        private HudText Label(string text, float x, float y, float width, float height = 22, Transform root = null)
         {
-            var label = HudWidgets.Label(panel, text, text, 13);
+            var label = HudWidgets.Label(root ?? panel, text, text, 13);
             HudWidgets.Place(label.rectTransform, x, y, width, height);
             return label;
         }
 
         public void Dispose()
         {
-            foreach (var session in sessions.Values) session.Document.Dispose();
+            foreach (var session in sessions.Values)
+            {
+                session.Paint.Dispose();
+                session.Regions.Dispose();
+            }
             UnityEngine.Object.Destroy(highlight);
             UnityEngine.Object.Destroy(highlightMesh);
             UnityEngine.Object.Destroy(highlightMaterial);

@@ -26,23 +26,26 @@ namespace AlphaStrike.Battlefield
         private readonly Color32[] display = new Color32[MechPaintSurface.PixelCount];
         private readonly List<PixelChange> stroke = new();
         private readonly HashSet<int> strokeFaces = new();
+        private readonly bool categorical;
         private Color32 strokeColor;
         internal MechPaintSurface Surface { get; }
-        internal Texture2D Texture { get; } = NewTexture();
+        internal Texture2D Texture { get; }
         internal bool CanUndo => undo.Count > 0;
         internal bool CanRedo => redo.Count > 0;
 
-        internal MechPaintDocument(MechPaintSurface surface)
+        internal MechPaintDocument(MechPaintSurface surface, bool categorical = false)
         {
             Surface = surface;
-            Texture.name = "Runtime miniature paint";
+            this.categorical = categorical;
+            Texture = NewTexture(categorical);
+            Texture.name = categorical ? "Runtime region IDs" : "Runtime miniature paint";
             Upload();
         }
 
-        internal static Texture2D NewTexture() =>
-            new(MechPaintSurface.Size, MechPaintSurface.Size, TextureFormat.RGBA32, false, false)
+        internal static Texture2D NewTexture(bool categorical = false) =>
+            new(MechPaintSurface.Size, MechPaintSurface.Size, TextureFormat.RGBA32, false, categorical)
             {
-                filterMode = FilterMode.Bilinear,
+                filterMode = categorical ? FilterMode.Point : FilterMode.Bilinear,
                 wrapMode = TextureWrapMode.Clamp
             };
 
@@ -142,6 +145,18 @@ namespace AlphaStrike.Battlefield
         private void Upload()
         {
             Array.Copy(paint, display, paint.Length);
+            if (!categorical) DilatePaint();
+            for (int pixel = 0; pixel < paint.Length; pixel++)
+            {
+                int source = Surface.Padding[pixel];
+                if (source >= 0) display[pixel] = display[source];
+            }
+            Texture.SetPixels32(display);
+            Texture.Apply(false);
+        }
+
+        private void DilatePaint()
+        {
             for (int pixel = 0; pixel < paint.Length; pixel++)
             {
                 if (paint[pixel].a == 0) continue;
@@ -157,13 +172,6 @@ namespace AlphaStrike.Battlefield
                             display[other] = transparent;
                     }
             }
-            for (int pixel = 0; pixel < paint.Length; pixel++)
-            {
-                int source = Surface.Padding[pixel];
-                if (source >= 0) display[pixel] = display[source];
-            }
-            Texture.SetPixels32(display);
-            Texture.Apply(false);
         }
 
         public void Dispose() => UnityEngine.Object.Destroy(Texture);
@@ -182,6 +190,7 @@ namespace AlphaStrike.Battlefield
             public int width;
             public int height;
             public string colorSpace;
+            public string[] regionColors;
         }
 
         private static readonly Regex NameRule = new(@"\A[A-Za-z0-9][A-Za-z0-9 _-]{0,39}\z", RegexOptions.CultureInvariant);
@@ -201,22 +210,29 @@ namespace AlphaStrike.Battlefield
                 .Select(name => name.Substring("scheme-".Length)).OrderBy(name => name, StringComparer.Ordinal).ToArray()
             : Array.Empty<string>();
 
-        internal void Save(string input, MechPaintDocument document)
+        internal void Save(string input, MechPaintDocument document, Color32[] regionColors = null)
         {
             string name = input.Trim();
             string destination = SchemeFolder(name);
-            string scratch = Path.Combine(Folder, ".write-" + Guid.NewGuid().ToString("N"));
+            byte[] png = ImageConversion.EncodeToPNG(document.Texture);
+            var meta = new Metadata
+            {
+                version = regionColors == null ? 1 : 2, name = name, chassisId = chassisId, assetId = assetId,
+                pngSha256 = Hash(png), width = MechPaintSurface.Size, height = MechPaintSurface.Size, colorSpace = "sRGB",
+                regionColors = regionColors == null ? null : Array.ConvertAll(regionColors, value => ColorUtility.ToHtmlStringRGBA(value))
+            };
+            WritePair(destination, "paint.png", png, "scheme.json", JsonUtility.ToJson(meta, true));
+        }
+
+        internal static void WritePair(string destination, string pngName, byte[] png, string jsonName, string json)
+        {
+            string scratch = Path.Combine(Path.GetDirectoryName(destination), ".write-" + Guid.NewGuid().ToString("N"));
             string backup = scratch + "-old";
             Directory.CreateDirectory(scratch);
             try
             {
-                byte[] png = ImageConversion.EncodeToPNG(document.Texture);
-                File.WriteAllBytes(Path.Combine(scratch, "paint.png"), png);
-                File.WriteAllText(Path.Combine(scratch, "scheme.json"), JsonUtility.ToJson(new Metadata
-                {
-                    version = 1, name = name, chassisId = chassisId, assetId = assetId,
-                    pngSha256 = Hash(png), width = MechPaintSurface.Size, height = MechPaintSurface.Size, colorSpace = "sRGB"
-                }, true));
+                File.WriteAllBytes(Path.Combine(scratch, pngName), png);
+                File.WriteAllText(Path.Combine(scratch, jsonName), json);
                 if (Directory.Exists(destination)) Directory.Move(destination, backup);
                 try
                 {
@@ -235,18 +251,32 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        internal Color32[] Load(string input)
+        internal Color32[] Load(string input) => Load(input, out _);
+
+        internal Color32[] Load(string input, out Color32[] regionColors)
         {
+            regionColors = null;
             string directory = SchemeFolder(input.Trim());
             string json = Path.Combine(directory, "scheme.json");
             string file = Path.Combine(directory, "paint.png");
             if (new FileInfo(json).Length > 4096 || new FileInfo(file).Length > 4 * 1024 * 1024)
                 throw new InvalidDataException("Scheme files exceed the supported size.");
             var meta = JsonUtility.FromJson<Metadata>(File.ReadAllText(json));
-            if (meta == null || meta.version != 1 || meta.chassisId != chassisId || meta.assetId != assetId ||
+            if (meta == null || (meta.version != 1 && meta.version != 2) || meta.chassisId != chassisId || meta.assetId != assetId ||
                 meta.width != MechPaintSurface.Size || meta.height != MechPaintSurface.Size || meta.colorSpace != "sRGB")
                 throw new InvalidDataException("This scheme does not match this chassis and paint asset.");
 
+            if (meta.version == 2)
+            {
+                if (meta.regionColors == null || meta.regionColors.Length != MechRegionDocument.Definitions.Length)
+                    throw new InvalidDataException("Invalid scheme region palette.");
+                regionColors = Array.ConvertAll(meta.regionColors, value =>
+                {
+                    if (value == null || value.Length != 8 || !ColorUtility.TryParseHtmlString("#" + value, out var color) ||
+                        (color.a != 0 && color.a != 1)) throw new InvalidDataException("Invalid scheme region color.");
+                    return (Color32)color;
+                });
+            }
             byte[] png = File.ReadAllBytes(file);
             if (png.Length < 33 || png[0] != 137 || png[1] != 80 || png[2] != 78 || png[3] != 71 ||
                 BigEndian(16) != MechPaintSurface.Size || BigEndian(20) != MechPaintSurface.Size ||
@@ -266,13 +296,16 @@ namespace AlphaStrike.Battlefield
             int BigEndian(int at) => png[at] << 24 | png[at + 1] << 16 | png[at + 2] << 8 | png[at + 3];
         }
 
-        private string SchemeFolder(string name)
+        private string SchemeFolder(string name) => Path.Combine(Folder, FolderName("scheme-", name));
+
+        internal static string FolderName(string prefix, string input)
         {
+            string name = input.Trim();
             if (!NameRule.IsMatch(name)) throw new ArgumentException("Use 1–40 letters, numbers, spaces, hyphens or underscores.");
-            return Path.Combine(Folder, "scheme-" + name.ToLowerInvariant());
+            return prefix + name.ToLowerInvariant();
         }
 
-        private static string Hash(byte[] bytes)
+        internal static string Hash(byte[] bytes)
         {
             using var sha = SHA256.Create();
             return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
