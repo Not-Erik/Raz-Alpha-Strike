@@ -1,0 +1,6 @@
+{
+  "progress": 1.35, "secure": 2.4, "execute": 12, "preserve": 1.4,
+  "routineFire": 0.42, "focus": 0.65, "congestion": 0.8, "reversal": 2,
+  "urgency": 1.4, "groupFit": 0.35, "continuity": 0.3,
+  "candidatesPerGoal": 6, "detours": 3
+}

@@ -34,7 +34,7 @@ namespace AlphaStrike.Battlefield
         { Id = objective.Id; Label = objective.Name; Side = objective.Side; Progress = progress; Required = required; Score = score; Status = status; }
     }
 
-    public sealed class MissionBattle
+    public sealed partial class MissionBattle
     {
         private sealed class Progress
         {
@@ -216,6 +216,7 @@ namespace AlphaStrike.Battlefield
             if (!units.TryGetValue(unit, out var result) || result.Departure != MissionDeparture.None) return;
             result.Crippled |= BattleTurn.Crippled(unit);
             result.Departure = kind;
+            TacticalChanged();
             foreach (var item in cargo)
             {
                 if (item.Carrier != unit) continue;
@@ -266,21 +267,21 @@ namespace AlphaStrike.Battlefield
         {
             if (!ScanContact(scanner, target, site, out bool probe)) return false;
             scans.Add(new PendingScan { Scanner = scanner, Target = target, Site = site, Start = battle.Number, Probe = probe });
+            TacticalChanged();
             battle.MissionLog($"{scanner.Team} begins a scan; result due at End of turn {battle.Number + 1}.");
             return true;
         }
 
-        private bool ScanContact(UnitState scanner, UnitState target, MissionSite site, out bool probe)
+        private bool ScanContact(UnitState scanner, UnitState target, MissionSite site, out bool probe, bool projected = false)
         {
             probe = false;
-            if (!scanner.CanAttack || !battle.Roster.Owns(scanner) || scanner.Movement == MovementMode.Sprint ||
+            if (!scanner.CanAttack || !projected && !battle.Roster.Owns(scanner) || scanner.Movement == MovementMode.Sprint ||
                 target != null && (target.IsDestroyed || target.Carrier != null || target.Withdrawn || !battle.Roster.Owns(target)) ||
                 site?.Structure is { Collapsed: true }) return false;
             var point = target?.Position ?? site.Hex;
             var profile = scanner.Definition.Profile;
             int distance = scanner.Position.Distance(point);
-            int range = profile.HasAbility("BH") ? 6 : profile.HasAbility("PRB") ? 3 :
-                profile.HasAbility("LPRB") ? 4 : profile.HasAbility("WAT") ? 3 : 0;
+            int range = TrackProbeRange(scanner);
             probe = range > 0 && distance <= range && ElectronicRules.CanExtendSensorRange(map, scanner, point);
             if (profile.IsInfantry && site != null && !scanner.Position.Equals(point)) return false;
             bool light = range == 4;
@@ -349,6 +350,7 @@ namespace AlphaStrike.Battlefield
             if (recipient == null) return false;
             item.Carrier = recipient;
             item.Recovered.Add(unit.Team);
+            TacticalChanged();
             battle.MissionLog($"{unit.Definition.DisplayName} loaded a cargo component onto {recipient.Definition.DisplayName}.");
             return true;
         }
@@ -361,6 +363,7 @@ namespace AlphaStrike.Battlefield
             item.Position = unit.Position;
             bool delivered = sites.Any(site => site.Id == "delivery" && site.Hex.Equals(unit.Position));
             if (delivered) item.Delivered = unit.Team;
+            TacticalChanged();
             battle.MissionLog($"{unit.Definition.DisplayName} {(delivered ? "delivered" : "unloaded")} cargo at {unit.Position.ToOffset()}.");
             return true;
         }
@@ -384,6 +387,7 @@ namespace AlphaStrike.Battlefield
                 var scan = scans[i];
                 if (scan.Start >= battle.Number) continue;
                 scans.RemoveAt(i);
+                TacticalChanged();
                 if (!ScanContact(scan.Scanner, scan.Target, scan.Site, out _))
                 {
                     battle.MissionLog($"{scan.Scanner.Team} scan failed.");
@@ -459,6 +463,7 @@ namespace AlphaStrike.Battlefield
             int earned = (entry.Rule.Repeatable ? entry.Current / entry.Required : 1) - entry.Awards;
             if (earned <= 0) return;
             entry.Awards += earned;
+            TacticalChanged();
             entry.Status = ObjectiveStatus.Complete;
             score[(int)entry.Rule.Side] += earned * entry.Rule.Vp;
             completed[(int)entry.Rule.Side] += earned;

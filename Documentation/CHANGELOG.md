@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-19 - Phase 4E.2 objective-driven AI
+
+Added mission-aware force assignments, activation priorities, objective movement and combat support, with either-side test controls and guidance logs. Existing manual commands and mission rules are unchanged.
+
 ## 2026-12-19 - Phase 4E.1 mission and objective framework
 
 Added eleven original tactical tracks and seven variants, procedural deployment sites, mission setup and scoring, scanning, extraction, cargo, casualty records, and playable scenarios.

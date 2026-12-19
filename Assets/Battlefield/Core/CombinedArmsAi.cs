@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 
 namespace AlphaStrike.Battlefield
 {
@@ -51,7 +52,8 @@ namespace AlphaStrike.Battlefield
         }
 
         public SupportOrder ChooseSupport(BattleTurn turn, UnitState actor, MovementPersonality personality,
-            bool log, out string decision, Func<UnitState, bool> visible = null, bool designationOnly = false)
+            bool log, out string decision, Func<UnitState, bool> visible = null, bool designationOnly = false,
+            Func<Hex, bool> protectedSite = null)
         {
             decision = null;
             if (!turn.CanUseSupplemental(actor)) return default;
@@ -190,7 +192,7 @@ namespace AlphaStrike.Battlefield
                             }
                             expected = opportunity * shot.HitChance;
                         }
-                        else expected = BlastValue(turn, shot, targets, friends, caution);
+                        else expected = BlastValue(turn, shot, targets, friends, caution, protectedSite);
                         double utility = expected / (1 + 0.65 * shot.FlightTurns) - weights.artilleryReserve / Math.Sqrt(remaining);
                         Try(new SupportOrder(SupportKind.Artillery, actor, direct, utility, weapon, shot));
                     }
@@ -211,10 +213,13 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        private double BlastValue(BattleTurn turn, ArtilleryPreview shot, List<UnitState> enemies, List<UnitState> allies, double caution)
+        private double BlastValue(BattleTurn turn, ArtilleryPreview shot, List<UnitState> enemies, List<UnitState> allies, double caution,
+            Func<Hex, bool> protectedSite)
         {
             double total = 0;
             var impacts = new Dictionary<(Hex, int), double>();
+            var protectedBuildings = protectedSite == null ? Array.Empty<BattlefieldBuilding>() :
+                turn.Roster.Map.Buildings.Where(building => !building.Collapsed && building.Footprint.Any(protectedSite)).ToArray();
             for (int roll = 2; roll <= 12; roll++)
             {
                 double odds = (6 - Math.Abs(7 - roll)) / 36.0;
@@ -232,6 +237,12 @@ namespace AlphaStrike.Battlefield
                 if (!impacts.TryGetValue((point, surface), out double value))
                 {
                     value = Points(enemies) - weights.friendlyFire * caution * Points(allies);
+                    foreach (var building in protectedBuildings)
+                    {
+                        int ring = building.Footprint.Min(hex => hex.Distance(point));
+                        var damage = shot.DamageAt(ring);
+                        value -= weights.friendlyFire * caution * Math.Min(building.Cf, damage.Points + (damage.Minimal ? 0.5 : 0));
+                    }
                     impacts.Add((point, surface), value);
                 }
                 return value;

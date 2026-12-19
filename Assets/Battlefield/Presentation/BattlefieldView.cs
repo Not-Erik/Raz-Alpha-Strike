@@ -339,6 +339,7 @@ namespace AlphaStrike.Battlefield
             units.Turn.UnitDestroyed += state => units.RemoveDestroyed(state, animation.Speed, explosionInk);
             units.Turn.PassengerChanged += RefreshBridgeUnitPosition;
             hud.HideBattleEnd();
+            hud.SetMissionViewer(AiSide == Team.Allied ? Team.Enemy : Team.Allied);
             units.Turn.RollInitiative();
             hud.ShowTurn(units.Turn);
             lastUnitClick = float.NegativeInfinity;

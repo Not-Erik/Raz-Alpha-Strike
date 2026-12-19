@@ -52,6 +52,7 @@ namespace AlphaStrike.Battlefield
             if (aiControl.Label == null) return;
             AddSetting(aiControl);
             if (aiCombatControl.Label != null) AddSetting(aiCombatControl);
+            if (showMissionAi?.Invoke() == true) AddSetting(missionAiSetting);
             AddSetting(aiPersonality);
             AddSetting(aiLog);
 

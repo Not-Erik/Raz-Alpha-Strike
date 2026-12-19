@@ -12,6 +12,39 @@ namespace AlphaStrike.Battlefield
     public sealed class MissionSceneTests
     {
         [UnityTest]
+        public IEnumerator MissionFixtureCanAutomateEitherSideAndReturnToManual()
+        {
+            foreach (var aiSide in new[] { Team.Allied, Team.Enemy })
+            {
+                yield return SceneManager.LoadSceneAsync("Battlefield");
+                Click("Menu");
+                Click("Scenarios");
+                Click("Mission · Breakthrough");
+                yield return null;
+                var view = Object.FindAnyObjectByType<BattlefieldView>();
+                view.Animation.Speed = PlaybackSpeed.Instant;
+                var phase = GameObject.Find("Turn and phase").GetComponent<TMP_Text>();
+                var before = Object.FindObjectsByType<UnitPiece>()
+                    .Where(piece => piece.State.Team == aiSide).ToDictionary(piece => piece.State, piece => piece.State.Position);
+                Click("Menu");
+                Click("Mission AI · Manual");
+                if (aiSide == Team.Allied) Click("Mission AI · Enemy");
+                Assert.That(view.Hud.CloseOpenDrawer(), Is.True);
+                for (int frame = 0; frame < 90 && phase.text.Contains("Movement"); frame++)
+                {
+                    if (!phase.text.Contains(aiSide.ToString())) Click("Phase action");
+                    yield return null;
+                }
+                Assert.That(phase.text, Does.Contain("Combat"), aiSide.ToString());
+                Assert.That(before.Any(entry => !entry.Key.Position.Equals(entry.Value)), Is.True, aiSide.ToString());
+                Click("Menu");
+                Click($"Mission AI · {aiSide}");
+                if (aiSide == Team.Enemy) Click("Mission AI · Allied");
+                Assert.That(GameObject.Find("Mission AI · Manual"), Is.Not.Null);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator MissionMenuLoadsEveryTemplateWithObjectiveHudAndPlayableForces()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");

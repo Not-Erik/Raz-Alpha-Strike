@@ -14,10 +14,10 @@ namespace AlphaStrike.Battlefield
         private bool enableEnemyCombat;
         private bool UsesCombatAi => fixture is BattlefieldFixture.AiCombatPriority or BattlefieldFixture.AiCombatMixed
             or BattlefieldFixture.AiHeatCooling or BattlefieldFixture.AiHeatFinishing or BattlefieldFixture.AiCombinedArms or BattlefieldFixture.AiAirlift ||
-            fixture == BattlefieldFixture.ConstructedArmy && enableEnemyCombat;
+            MissionFixtureAutomated || fixture == BattlefieldFixture.ConstructedArmy && enableEnemyCombat;
         private bool EnemyCombatPending => UsesCombatAi && units?.Turn is
-            { Phase: TurnPhase.Combat, ActiveTeam: Team.Enemy, Conclusion: BattleConclusion.Ongoing,
-                PendingCombatReaction: null, SupportDefender: null };
+            { Phase: TurnPhase.Combat, Conclusion: BattleConclusion.Ongoing,
+                PendingCombatReaction: null, SupportDefender: null } turn && turn.ActiveTeam == AiSide;
 
         private void ConfigureCombatAi()
         {
@@ -46,13 +46,24 @@ namespace AlphaStrike.Battlefield
         {
             if (!UsesCombatAi || animation.Busy || hud.HasOpenDrawer) return false;
             var turn = units.Turn;
-            if (turn.PendingCombatReaction?.Unit.Team == Team.Enemy)
+            if (turn.Mission != null && turn.PendingCommandChoice == AiSide)
+            {
+                RespondToReaction(0, 0);
+                return true;
+            }
+            if (turn.PendingCombatReaction?.Unit.Team == AiSide)
             {
                 // The reaction belongs to the AI, but strategy for spending it is deferred.
                 RespondToReaction(0, 0);
                 return true;
             }
             if (!EnemyCombatPending) return false;
+            var coordinator = Coordinator(turn);
+            if (coordinator != null && coordinator.TryScan(out var scanner, out var scan))
+            {
+                if (logMovementAi) hud.RecordBattleEvent($"AI mission · {scanner.Definition.DisplayName}", null, scan);
+                return true;
+            }
             if (supportBattle != turn || supportRound != turn.Number)
             {
                 supportBattle = turn;
@@ -64,26 +75,27 @@ namespace AlphaStrike.Battlefield
             foreach (var piece in units.Visuals)
             {
                 var actor = piece.State;
-                if (actor.Team != Team.Enemy || !turn.CanTag(actor) || !evaluatedTag.Add(actor)) continue;
+                if (actor.Team != AiSide || !turn.CanTag(actor) || !evaluatedTag.Add(actor)) continue;
                 var paint = combinedArmsAi.ChooseSupport(turn, actor, PersonalityFor(actor), logMovementAi,
                     out var notes, designationOnly: true);
                 if (!paint.Commit(turn)) continue;
                 if (notes != null) hud.RecordBattleEvent($"AI support · {actor.Definition.DisplayName}", null, notes);
                 return true;
             }
-            var guidance = combinedArmsAi.ChooseHoming(turn, Team.Enemy);
+            var guidance = combinedArmsAi.ChooseHoming(turn, AiSide);
             if (guidance.Commit(turn))
             {
                 if (logMovementAi) hud.RecordBattleEvent("AI homing", null, guidance.ToString());
                 return true;
             }
-            var attacker = CombatUtilityAi.NextAttacker(turn, Team.Enemy);
+            var attacker = coordinator != null ? coordinator.NextAttacker() : CombatUtilityAi.NextAttacker(turn, AiSide);
             foreach (var piece in units.Visuals)
             {
                 var actor = piece.State;
-                if (actor.Team != Team.Enemy || !turn.CanUseSupplemental(actor) ||
+                if (actor.Team != AiSide || !turn.CanUseSupplemental(actor) ||
                     actor.Definition.Artillery.Count == 0 && !turn.CanNarc(actor) || !evaluatedSupport.Add(actor)) continue;
-                var support = combinedArmsAi.ChooseSupport(turn, actor, PersonalityFor(actor), logMovementAi, out var notes);
+                var support = combinedArmsAi.ChooseSupport(turn, actor, PersonalityFor(actor), logMovementAi, out var notes,
+                    protectedSite: coordinator == null ? null : coordinator.ProtectsSite);
                 if (!support.Commit(turn)) continue;
                 if (support.Shot.Homing && support.Shot.FlightTurns == 0) evaluatedTag.Clear();
                 if (notes != null) hud.RecordBattleEvent($"AI support · {actor.Definition.DisplayName}", null, notes);
@@ -91,12 +103,20 @@ namespace AlphaStrike.Battlefield
             }
             if (attacker == null)
             {
-                if (!turn.FinishCombatSide(Team.Enemy)) return false;
+                if (!turn.FinishCombatSide(AiSide)) return false;
                 hud.ShowTurn(turn);
                 EnsureActingSelection();
                 return true;
             }
-            var order = combatAi.Choose(turn, attacker, PersonalityFor(attacker), logMovementAi, out var decision);
+            var order = combatAi.Choose(turn, attacker, PersonalityFor(attacker), logMovementAi, out var decision,
+                objectivePriority: coordinator == null ? null : target => coordinator.AttackPriority(attacker, target));
+            if (coordinator != null && coordinator.TryStructureAttack(attacker, order.Utility))
+            {
+                if (logMovementAi) hud.RecordBattleEvent($"AI combat · {attacker.Definition.DisplayName}", null,
+                    coordinator.Reason(attacker) + " · structure attack.");
+                return true;
+            }
+            if (decision != null && coordinator != null) decision = coordinator.Reason(attacker) + ". " + decision;
             if (!order.Commit(turn, attacker))
             {
                 if (!turn.SkipAttack(attacker)) return false;
@@ -114,10 +134,10 @@ namespace AlphaStrike.Battlefield
             foreach (var piece in units.Visuals)
             {
                 var unit = piece.State;
-                if (unit.Team != Team.Enemy || !combinedArmsAi.TryElectronicMode(turn, unit, logMovementAi, out var notes)) continue;
+                if (unit.Team != AiSide || !combinedArmsAi.TryElectronicMode(turn, unit, logMovementAi, out var notes)) continue;
                 if (notes != null) hud.RecordBattleEvent($"AI electronics · {unit.Definition.DisplayName}", null, notes);
             }
-            if (!turn.AdvanceWithoutInput(Team.Enemy)) return false;
+            if (!turn.AdvanceWithoutInput(AiSide)) return false;
             hud.ShowTurn(turn);
             EnsureActingSelection();
             return true;

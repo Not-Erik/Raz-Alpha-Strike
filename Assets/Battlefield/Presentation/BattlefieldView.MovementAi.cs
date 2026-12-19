@@ -39,11 +39,12 @@ namespace AlphaStrike.Battlefield
             _ => scenario
         };
 
-        private bool EnemyMovementPending => units?.Turn is { Phase: TurnPhase.Movement, ActiveTeam: Team.Enemy, Conclusion: BattleConclusion.Ongoing } turn &&
+        private bool EnemyMovementPending => units?.Turn is { Phase: TurnPhase.Movement, Conclusion: BattleConclusion.Ongoing } turn &&
+            turn.ActiveTeam == AiSide &&
             (turn != aiPausedBattle || turn.Number != aiPausedTurn) &&
             (fixture is BattlefieldFixture.AiOpen or BattlefieldFixture.AiUrban or BattlefieldFixture.AiMixed or BattlefieldFixture.AiBridges ||
              fixture is BattlefieldFixture.AiHeatCooling or BattlefieldFixture.AiCombinedArms or BattlefieldFixture.AiAirlift ||
-             fixture == BattlefieldFixture.ConstructedArmy && enableEnemyMovement);
+             MissionFixtureAutomated || fixture == BattlefieldFixture.ConstructedArmy && enableEnemyMovement);
 
         private void ConfigureMovementAi()
         {
@@ -86,6 +87,7 @@ namespace AlphaStrike.Battlefield
                     PlayerPrefs.Save();
                 });
             ConfigureCombatAi();
+            ConfigureMissionAi();
         }
 
         private MovementPersonality PersonalityFor(UnitState unit)
@@ -113,23 +115,33 @@ namespace AlphaStrike.Battlefield
             }
 
             // The roster's deployment order breaks activation ties. The turn owns all eligibility and quotas.
-            var unit = MovementUtilityAi.NextMover(units.Roster, Team.Enemy);
+            var coordinator = Coordinator(turn);
+            var unit = coordinator != null ? coordinator.NextMover() : MovementUtilityAi.NextMover(units.Roster, AiSide);
 
             if (unit != null)
             {
-                var order = movementAi.Choose(units.Roster, unit, PersonalityFor(unit), logMovementAi, out var decision);
+                var guide = coordinator?.Guidance(unit);
+                var origin = unit.Position;
+                var order = movementAi.Choose(units.Roster, unit, PersonalityFor(unit), logMovementAi, out var decision, guide: guide);
+                if (decision != null && guide != null) decision = coordinator.Reason(unit) + ". " + decision;
                 if (decision != null) hud.RecordBattleEvent($"AI movement · {unit.Definition.DisplayName}", null, decision);
                 if (order.Plan != null && order.Carrier != null)
                 {
                     if (turn.Embark(order.Plan, order.Carrier, order.Bay))
                     {
+                        coordinator?.RecordMovement(unit, origin, guide);
                         CompleteEnemyMovement();
                         return true;
                     }
                 }
-                else if (order.Plan != null && movement.CommitPlan(order.Plan, order.Facing, map, order.Contact, order.Approach)) return true;
+                else if (order.Plan != null && movement.CommitPlan(order.Plan, order.Facing, map, order.Contact, order.Approach, order.MissionAction))
+                {
+                    coordinator?.RecordMovement(unit, origin, guide);
+                    return true;
+                }
                 if (turn.Hold(unit))
                 {
+                    coordinator?.RecordMovement(unit, origin, guide);
                     CompleteEnemyMovement();
                     return true;
                 }

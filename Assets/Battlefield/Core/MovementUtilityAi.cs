@@ -28,9 +28,13 @@ namespace AlphaStrike.Battlefield
             public readonly UnitState Contact, Carrier;
             public readonly Hex Approach;
             public readonly TransportBay Bay;
+            public readonly MissionMove? MissionAction;
             internal Order(MovementPlan plan, HexDirection facing, UnitState contact = null, Hex approach = default,
-                UnitState carrier = null, TransportBay bay = default)
-            { Plan = plan; Facing = facing; Contact = contact; Approach = approach; Carrier = carrier; Bay = bay; }
+                UnitState carrier = null, TransportBay bay = default, MissionMove? missionAction = null)
+            {
+                Plan = plan; Facing = facing; Contact = contact; Approach = approach; Carrier = carrier; Bay = bay;
+                MissionAction = missionAction;
+            }
         }
 
         private readonly struct Destination
@@ -112,7 +116,7 @@ namespace AlphaStrike.Battlefield
         private static int PassengerSpeed(UnitState unit) => Math.Max(unit.GroundMove, unit.JumpMove);
 
         public Order Choose(UnitRoster roster, UnitState unit, MovementPersonality personality, bool log,
-            out string decision, Func<UnitState, bool> visible = null)
+            out string decision, Func<UnitState, bool> visible = null, MissionCoordinator.MovementGuide guide = null)
         {
             decision = null;
             var turn = roster.Turn;
@@ -127,6 +131,12 @@ namespace AlphaStrike.Battlefield
                 MovementPersonality.Defensive => (0.80, 1.35),
                 _ => (1.0, 1.0)
             };
+            if (unit.Withdrawing) guide = null;
+            if (guide != null)
+            {
+                attackBias *= guide.FireScale;
+                safetyBias *= guide.Safety;
+            }
             int preferredRange = role switch
             {
                 TacticalRole.Brawler => 3, TacticalRole.Sniper => 14, TacticalRole.Scout => 5,
@@ -164,6 +174,7 @@ namespace AlphaStrike.Battlefield
             HexDirection bestFacing = unit.Facing;
             UnitState bestContact = null, bestCarrier = null;
             TransportBay bestBay = default;
+            MissionMove? bestAction = null;
             int evaluated = 0;
             if (double.IsFinite(bestRank)) Remember(bestKey, bestLabel, bestScore, bestRank);
 
@@ -182,9 +193,12 @@ namespace AlphaStrike.Battlefield
 
             if (!unit.Withdrawing && turn.FollowingDismount != unit)
             {
-                EvaluatePhysical(MovementMode.Ground, PhysicalAttackIntent.Charge, unit.GroundMove);
-                EvaluatePhysical(MovementMode.Jump, PhysicalAttackIntent.Dfa, unit.JumpMove);
-                EvaluateBoarding();
+                if (guide?.AllowContact != false)
+                {
+                    EvaluatePhysical(MovementMode.Ground, PhysicalAttackIntent.Charge, unit.GroundMove);
+                    EvaluatePhysical(MovementMode.Jump, PhysicalAttackIntent.Dfa, unit.JumpMove);
+                }
+                if (guide?.AllowBoarding != false) EvaluateBoarding();
             }
             if (bestPlan != null && bestContact == null && bestCarrier == null && !(bestPlan.RetreatGoal.HasValue
                 ? bestPlan.LockDestination() && bestPlan.CanCommit(bestPlan.Destination)
@@ -198,7 +212,7 @@ namespace AlphaStrike.Battlefield
                     $"AI {unit.Definition.DisplayName} [{role}, {personality}]: {bestLabel} · {bestScore}; {evaluated} evaluations in {timer.Elapsed.TotalMilliseconds:F2} ms.") +
                     (alternatives.Length > 0 ? $" Alternatives: {alternatives}." : "") + modeNotes;
             }
-            return new Order(bestPlan, bestFacing, bestContact, bestDestination.Hex, bestCarrier, bestBay);
+            return new Order(bestPlan, bestFacing, bestContact, bestDestination.Hex, bestCarrier, bestBay, bestAction);
 
             void EvaluatePhysical(MovementMode mode, PhysicalAttackIntent intent, int allowance)
             {
@@ -229,6 +243,7 @@ namespace AlphaStrike.Battlefield
                         Reset(plan);
                         if (rank <= bestRank) continue;
                         bestRank = rank; bestScore = score; bestPlan = plan; bestContact = target; bestFacing = attack.Facing;
+                        bestAction = null;
                         bestDestination = new Destination(hex, null, 0); bestKey = bestLabel = label;
                     }
                 }
@@ -258,6 +273,7 @@ namespace AlphaStrike.Battlefield
                         Reset(plan);
                         if (rank <= bestRank) continue;
                         bestRank = rank; bestScore = default; bestPlan = plan; bestCarrier = carrier; bestBay = bay; bestContact = null;
+                        bestAction = null;
                         bestDestination = new Destination(hex, level, 0); bestKey = bestLabel = label;
                     }
                 }
@@ -296,13 +312,15 @@ namespace AlphaStrike.Battlefield
                     }
                     var arrival = plan.ArrivalFacing();
                     double risk = RouteRisk(plan);
-                    string label = log ? $"{plan.Mode}{(plan.VerticalOnly ? " vertical" : "")} {candidate.Hex.ToOffset()} / {candidate.Level?.ToString() ?? "surface"}" : null;
+                    var action = guide?.Action(plan);
+                    string label = log ? $"{plan.Mode}{(plan.VerticalOnly ? " vertical" : "")} {candidate.Hex.ToOffset()} / {candidate.Level?.ToString() ?? "surface"}{(action.HasValue ? $" · {action}" : "")}" : null;
                     int facingCount = unit.Definition.Profile?.HasFacing == false ? 1 : 6;
                     for (int offset = 0; offset < facingCount; offset++)
                     {
                         var facing = (HexDirection)(((int)arrival + offset) % 6);
                         var score = ScoreAt(unit.ProjectMovement(plan, facing), risk, plan.LockedCost);
                         double rank = retreating ? turn.MovementAiRetreatRank(unit, plan, score.Total) : score.Total;
+                        if (action.HasValue) rank += guide.ExecuteBonus;
                         if (!retreating && !candidate.Hex.Equals(unit.Position) && unit.Readout.Heat != HeatStage.Cool)
                             rank -= heatWeights.repositionMargin;
                         evaluated++;
@@ -312,6 +330,7 @@ namespace AlphaStrike.Battlefield
                         bestRank = rank;
                         bestScore = score;
                         bestPlan = plan;
+                        bestAction = action;
                         bestDestination = candidate;
                         bestFacing = facing;
                         bestKey = label;
@@ -358,7 +377,8 @@ namespace AlphaStrike.Battlefield
                 {
                     var tile = map[hex];
                     if (plan.IsFlight && !level.HasValue && plan.IsUnsafeFlightLanding(hex)) return;
-                    double estimate = Info(hex).Range + (level ?? tile.SurfaceElevation) * 0.08 -
+                    double estimate = Info(hex).Range * (guide == null ? 1 : 0.4) + (guide?.Position(hex, plan.Mode) ?? 0) +
+                        (level ?? tile.SurfaceElevation) * 0.08 -
                         unit.Position.Distance(hex) * 0.035;
                     if (!plan.IsFlight || !level.HasValue)
                         estimate += Vegetation(tile) * 0.20 - HexRisk(hex, plan.Mode, level.HasValue && !plan.IsSwimming) * 0.44;
@@ -434,7 +454,8 @@ namespace AlphaStrike.Battlefield
                     else heatCost = coolHeat.Value.Cost * heatWeights.movementHorizon;
                 }
                 return new Score(fireUtility, exposure * weights.exposure * safetyBias,
-                    range * attackBias + Electronics(projected) + DropOpportunity(projected) + designation * special.electronics,
+                    range * attackBias + Electronics(projected) + DropOpportunity(projected) + designation * special.electronics +
+                        (guide?.Position(projected.Position, projected.Movement) ?? 0) + (guide?.ScanPosition(projected) ?? 0),
                     CombatGeometry.TargetModifier(projected) * weights.mobility * safetyBias,
                     cover * weights.cover * safetyBias, Math.Clamp(height, -3, 3) * weights.elevation,
                     risk * weights.hazards * safetyBias, cost * weights.cost, heatCost, fireHeat, coolHeat);

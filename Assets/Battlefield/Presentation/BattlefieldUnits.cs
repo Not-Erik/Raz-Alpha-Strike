@@ -15,6 +15,7 @@ namespace AlphaStrike.Battlefield
         private readonly Material allied, enemy, body, front, selection, targetRim;
         private readonly Material ghostAllied, ghostEnemy, ghostBody, ghostFront;
         private readonly List<UnitPiece> visuals = new();
+        private readonly Dictionary<UnitState, MissionGroup> missionGroups = new();
         private GameObject root;
         private UnitRoster roster;
         private UnitPiece selected;
@@ -53,6 +54,8 @@ namespace AlphaStrike.Battlefield
         internal bool HasModels => atlasMeshes != null;
         internal UnitPiece Selected => selected;
         internal IReadOnlyList<UnitPiece> Visuals => visuals;
+        internal MissionGroup? MissionGroupFor(UnitState unit) =>
+            missionGroups.TryGetValue(unit, out var group) ? group : null;
 
         internal void Reset(Transform parent, BattlefieldMap map, float elevationStep, int benchmarkCount, int pickingLayer, int elevationTestStart,
             AttackMethod method = AttackMethod.Standard, BattlefieldFixture fixture = BattlefieldFixture.Regular,
@@ -75,6 +78,7 @@ namespace AlphaStrike.Battlefield
                 battlefieldSupport: battlefieldSupport, alliedBsp: army?.Force(Team.Allied).SupportBudget ?? bsp,
                 enemyBsp: army?.Force(Team.Enemy).SupportBudget ?? bsp, optionalRules: optionalRules);
             visuals.Clear();
+            missionGroups.Clear();
             selected = null;
             Turn.SetHomeEdges(HomeEdge.LowRow, HomeEdge.HighRow);
 
@@ -602,13 +606,13 @@ namespace AlphaStrike.Battlefield
                     {
                         int arrivingSlot = slot;
                         mission.Queue(force.Units[slot], side, facing, force.Pilots[slot], plan, slot == commander,
-                            unit => slots[arrivingSlot] = unit);
+                            unit => AssignGroup(arrivingSlot, unit));
                         continue;
                     }
                     foreach (var hex in MissionBattle.DeploymentCells(map, plan))
                     {
                         if (!roster.TryPlace(force.Units[slot], side, hex, facing, out var unit, pilot: force.Pilots[slot])) continue;
-                        slots[slot] = unit;
+                        AssignGroup(slot, unit);
                         mission.RegisterStarting(unit, slot == commander);
                         CreatePiece(unit, 1000 + slot * 2 + (int)side, map, step);
                         break;
@@ -617,6 +621,18 @@ namespace AlphaStrike.Battlefield
                 }
                 mission.SetCommandAssignment(side, slots, commander, force.Deputies, force.Commands,
                     System.Linq.Enumerable.Sum(force.Units, unit => unit.Profile.Skill));
+
+                void AssignGroup(int slot, UnitState unit)
+                {
+                    slots[slot] = unit;
+                    if (force.Membership[slot] is not { } id) return;
+                    foreach (var group in force.Groups)
+                    {
+                        if (group.Id != id) continue;
+                        missionGroups[unit] = new MissionGroup(group.Id, group.Role);
+                        break;
+                    }
+                }
 
             }
         }

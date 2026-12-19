@@ -185,9 +185,11 @@ namespace AlphaStrike.Battlefield
                 missionText.fontSize = 14;
             }
             missionPanel.gameObject.SetActive(true);
-            string active = mission.VisibleObjectives(Team.Allied).FirstOrDefault(objective => objective.Status == ObjectiveStatus.Pending).Label;
+            var objectives = mission.VisibleObjectives(missionViewer).ToArray();
+            var active = objectives.FirstOrDefault(objective => objective.Status == ObjectiveStatus.Pending);
             missionText.text = $"{mission.Definition.Title}  ·  {turn.Number}/{mission.Definition.TurnLimit}  ·  {mission.Score(Team.Allied)}–{mission.Score(Team.Enemy)} VP" +
-                (active == null ? "" : $"\n{active}");
+                (active.Label == null ? $"\n{objectives.Count(objective => objective.Status == ObjectiveStatus.Complete)} completed" :
+                    $"\n{active.Progress}/{active.Required} · {active.Label}");
             HudWidgets.Place(missionPanel, 10, 66, Mathf.Min(340, width * .30f), Mathf.Max(44, touch));
         }
 
@@ -197,9 +199,9 @@ namespace AlphaStrike.Battlefield
             if (mission == null) { Paragraph("No objectives assigned to this battlefield."); return; }
             Paragraph($"{mission.Definition.Title} · Turn {turn.Number}/{mission.Definition.TurnLimit}");
             Paragraph($"Allied {mission.Score(Team.Allied)} VP · Enemy {mission.Score(Team.Enemy)} VP");
-            foreach (var objective in mission.VisibleObjectives(Team.Allied))
+            foreach (var objective in mission.VisibleObjectives(missionViewer))
                 Paragraph($"{objective.Label}\n{objective.Progress}/{objective.Required} · {objective.Status} · {objective.Score} VP");
-            foreach (var site in mission.VisibleSites(Team.Allied))
+            foreach (var site in mission.VisibleSites(missionViewer))
                 Paragraph($"{site.Name} · {site.Hex.ToOffset()}");
             foreach (var cargo in mission.GroundCargo())
                 Paragraph($"Recoverable cargo · {cargo.Hex.ToOffset()} · {cargo.Components}");

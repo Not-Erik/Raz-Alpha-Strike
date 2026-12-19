@@ -31,7 +31,7 @@ namespace AlphaStrike.Battlefield
             var unit = plan.Unit;
             return action switch
             {
-                MissionMove.Extract => plan.Remaining >= 2 && !plan.RetreatGoal.HasValue && CanMissionExit(unit, plan.Destination),
+                MissionMove.Extract => plan.Remaining >= 2 && !plan.RetreatGoal.HasValue && Mission.ExitAt(unit.Team, plan.Destination, Number),
                 MissionMove.Load => plan.Mode != MovementMode.Jump && plan.FlightDestination?.Altitude.HasValue != true &&
                     Mission.CanLoad(unit, plan.Destination),
                 MissionMove.Unload => Mission.CargoOn(unit) > 0 && plan.FlightDestination?.Altitude.HasValue != true,
@@ -46,13 +46,6 @@ namespace AlphaStrike.Battlefield
             plan.MissionAction = action;
             if (plan.Confirm(facing)) return true;
             plan.MissionAction = null;
-            return false;
-        }
-
-        private bool CanMissionExit(UnitState unit, Hex destination)
-        {
-            foreach (HomeEdge edge in Enum.GetValues(typeof(HomeEdge)))
-                if (DistanceToEdge(destination, edge) == 0 && Mission.Definition.CanExit(unit.Team, edge, Number)) return true;
             return false;
         }
 
@@ -77,7 +70,7 @@ namespace AlphaStrike.Battlefield
                 !unit.Position.Equals(plan.Destination)) return false;
             switch (plan.MissionAction)
             {
-                case MissionMove.Extract when CanMissionExit(unit, unit.Position):
+                case MissionMove.Extract when Mission.ExitAt(unit.Team, unit.Position, Number):
                     WithdrawUnit(unit, MissionDeparture.Extracted);
                     CompleteMovementSlot(unit);
                     return true;

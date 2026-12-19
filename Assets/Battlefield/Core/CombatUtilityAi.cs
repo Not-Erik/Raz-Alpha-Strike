@@ -36,6 +36,7 @@ namespace AlphaStrike.Battlefield
             public readonly int Overheat;
             public readonly int? FlakRolls, HeatRolls;
             public readonly double ExpectedDamage, UsefulDamage, DestructionGain;
+            public readonly double Utility;
             internal Order(UnitState target, WeaponMode mode, PhysicalAttackIntent physical, int overheat, Value value,
                 int? flakRolls = null, int? heatRolls = null)
             {
@@ -48,6 +49,7 @@ namespace AlphaStrike.Battlefield
                 ExpectedDamage = value.Expected;
                 UsefulDamage = value.Useful;
                 DestructionGain = value.Kill;
+                Utility = value.Utility;
             }
 
             public bool Commit(BattleTurn turn, UnitState attacker) => Target == null ? turn.SkipAttack(attacker) :
@@ -83,7 +85,7 @@ namespace AlphaStrike.Battlefield
         }
 
         public Order Choose(BattleTurn turn, UnitState attacker, MovementPersonality personality, bool log,
-            out string decision, Func<UnitState, bool> visible = null)
+            out string decision, Func<UnitState, bool> visible = null, Func<UnitState, double> objectivePriority = null)
         {
             decision = null;
             if (!turn.IsCombatAttacker(attacker) || attacker.Definition.Profile == null) return default;
@@ -249,9 +251,10 @@ namespace AlphaStrike.Battlefield
                 }
                 double progress = useful / health + kill;
                 double heatCost = Math.Max(0, (forecast?.Cost ?? 0) - (cooling?.Cost ?? 0));
-                double score = useful * weights.damage + hit * Math.Min(1, useful) * weights.hit * caution +
+                double objective = Math.Clamp(objectivePriority?.Invoke(target) ?? 1, 0.25, 3);
+                double score = objective * (useful * weights.damage + hit * Math.Min(1, useful) * weights.hit * caution +
                     kill * weights.destruction * pressure + critical * weights.critical +
-                    progress * threat * weights.threat * pressure + Math.Min(1, useful) * affinity * weights.role -
+                    progress * threat * weights.threat * pressure + Math.Min(1, useful) * affinity * weights.role) -
                     Math.Max(0, expected - useful) * weights.excess * caution - self * weights.selfDamage * caution - heatCost + specialUtility;
                 return new Value(expected, useful, kill, critical, hit, threat, affinity, self, reserved, score, forecast, heatCost, specialUtility);
             }
