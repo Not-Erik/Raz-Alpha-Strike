@@ -1,4 +1,8 @@
 # Changelog
+## 2026-12-19 - Procedural pilot identities
+
+Expanded pilot names and callsigns, added editable faction-of-origin tags, and configured fictional naming and portrait weights. Added Clan mononyms, earned Bloodname checks and protections for indexed canonical identities.
+
 ## 2026-12-19 - Straight bridge approaches and unit placement
 
 Kept bridge decks flat at their authored height and generated painted, straight ramps only for level changes. Unit bases and previews use the ramp crest for resting height without changing simulation elevation.

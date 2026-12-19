@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
@@ -143,6 +144,7 @@ namespace AlphaStrike.Battlefield
                 Click("Randomize pilot");
                 Assert.That(Name().text, Is.Not.Empty);
                 Name().text = "Ari Reyes";
+                root.GetComponentsInChildren<TMP_InputField>().Single(field => field.name == "Pilot origin input").text = "Independent homeworld";
                 root.GetComponentsInChildren<TMP_InputField>().Single(field => field.name == "Callsign input").text = "Kite";
                 Click("Apply pilot");
                 Assert.That(editor.IsOpen, Is.False);
@@ -150,6 +152,7 @@ namespace AlphaStrike.Battlefield
                 Assert.That(slot.Pilot.Id, Is.EqualTo(original.Id));
                 Assert.That(draft.Blocks(Enabled), Is.Empty);
                 Assert.That(slot.Pilot.DisplayName, Is.EqualTo("Ari Reyes · Kite"));
+                Assert.That(slot.Pilot.OriginFaction, Is.EqualTo("Independent homeworld"));
                 Assert.That(slot.Pilot.Portrait.Count, Is.EqualTo(PortraitCatalog.Shared.Layers.Count));
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
@@ -270,6 +273,150 @@ namespace AlphaStrike.Battlefield
                     UnityEngine.Object.DestroyImmediate(pixels);
                 }
             }
+        }
+
+        [Test]
+        public void NameCatalogMeetsUniqueCoverageAndUsesLocalNameOrder()
+        {
+            var catalog = PilotNameCatalog.Shared;
+            int Count(Func<PilotNameCatalog.Culture, IEnumerable<string>> values) =>
+                catalog.Cultures.SelectMany(values).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            Assert.That(catalog.Cultures.Count, Is.GreaterThanOrEqualTo(25));
+            Assert.That(Count(c => c.masculine), Is.GreaterThanOrEqualTo(2000));
+            Assert.That(Count(c => c.feminine), Is.GreaterThanOrEqualTo(2000));
+            Assert.That(Count(c => c.neutral), Is.GreaterThanOrEqualTo(500));
+            Assert.That(Count(c => c.surnames.Concat(c.masculineSurnames).Concat(c.feminineSurnames)), Is.GreaterThanOrEqualTo(4000));
+            Assert.That(catalog.Callsigns.Distinct().Count(), Is.GreaterThanOrEqualTo(1000));
+
+            var japanese = catalog.Cultures.Single(c => c.id == "japanese");
+            var spanish = catalog.Cultures.Single(c => c.id == "spanish");
+            Assert.That(catalog.Name(new FirstDraw(), japanese, "Draconis Combine", 3061),
+                Is.EqualTo($"{japanese.surnames[0]} {japanese.masculine[0]}"));
+            Assert.That(catalog.Name(new FirstDraw(), spanish, "Mercenary", 3061),
+                Is.EqualTo($"{spanish.masculine[0]} {spanish.surnames[0]} {spanish.surnames[1]}"));
+
+            var random = new System.Random(118);
+            var unique = Enumerable.Range(0, 2000).Select(_ =>
+                catalog.Name(random, catalog.Background(random), "Mercenary", 3061)).ToHashSet();
+            Assert.That(unique.Count, Is.GreaterThan(1900));
+        }
+
+        [TestCase("Other",60,30,10)]
+        [TestCase("Mercenary",60,10,30)]
+        [TestCase("Draconis Combine",45,45,10)]
+        [TestCase("Capellan Confederation",45,45,10)]
+        [TestCase("Federated Suns",60,30,10)]
+        [TestCase("Lyran Commonwealth",55,35,10)]
+        [TestCase("Free Worlds League",60,25,15)]
+        [TestCase("Magistracy of Canopus",60,20,20)]
+        [TestCase("Clan Jade Falcon",30,60,10)]
+        public void NamingPoolFrequenciesTrackConfiguredWeights(string faction, int background, int aligned, int unrestricted)
+        {
+            var catalog = PilotNameCatalog.Shared;
+            var profile = catalog.FactionProfile(faction);
+            var prior = catalog.Cultures.Single(c => c.id == "japanese");
+            var random = new System.Random(392);
+            const int trials = 10000;
+            var counts = new int[3];
+            for (int i = 0; i < trials; i++)
+            {
+                var sample = catalog.NamingCulture(random, prior, profile);
+                counts[(int)sample.Pool]++;
+                if (sample.Pool == PilotNameCatalog.Pool.Background && sample.Culture != prior)
+                    Assert.Fail("Background draws must retain the pilot's actual culture.");
+                if (sample.Pool == PilotNameCatalog.Pool.Faction && !profile.cultures.Contains(sample.Culture.id))
+                    Assert.Fail("Faction draws must use its configured cultural pools.");
+            }
+            int[] expected = {background, aligned, unrestricted};
+            for (int i = 0; i < expected.Length; i++)
+                Assert.That(100d * counts[i] / trials, Is.EqualTo(expected[i]).Within(1.5));
+        }
+
+        [Test]
+        public void ProminentSurnamesAreRareAndBloodrightsRequireExplicitEligibility()
+        {
+            var catalog = PilotNameCatalog.Shared;
+            Assert.That(catalog.Reserved("HanSe", "Davion"), Is.True);
+            Assert.That(catalog.Reserved("Sun-Tzu", "Liao"), Is.True);
+            Assert.That(catalog.Reserved("Victor Ian", "Steiner Davion"), Is.True);
+            foreach (var record in catalog.CanonSurnames.Where(record => !record.bloodname))
+                Assert.That(record.weight, Is.LessThan(catalog.OrdinarySurnameWeight / 10));
+
+            var rng = new System.Random(37);
+            int rare = 0;
+            var merc = catalog.Cultures.Single(c => c.id == "anglophone");
+            for (int i = 0; i < 40000; i++)
+            {
+                string name = catalog.Name(rng, merc, "Mercenary", 3061);
+                if (name.EndsWith(" Kell", StringComparison.Ordinal)) rare++;
+                Assert.That(name, Is.Not.EqualTo("Morgan Kell"));
+            }
+            Assert.That(rare, Is.InRange(1, 100));
+
+            var uncrowned = catalog.Name(new FirstDraw(), merc, "Clan Jade Falcon", 3061);
+            Assert.That(uncrowned, Is.EqualTo(merc.masculine[0]));
+            var earned = new PilotNameCatalog.Bloodright("pryde", "mech", true, true);
+            Assert.That(catalog.Name(new FirstDraw(), merc, "Clan Jade Falcon", 3061, earned), Does.EndWith(" Pryde"));
+            Assert.That(catalog.AwardedBloodname("Clan Wolf", 3061, earned), Is.Null);
+            Assert.That(catalog.AwardedBloodname("Clan Jade Falcon", 3000, earned), Is.Null);
+            foreach (var entry in new[] {
+                new PilotNameCatalog.Bloodright("pryde", "mech", true, false),
+                new PilotNameCatalog.Bloodright("pryde", "mech", false, true),
+                new PilotNameCatalog.Bloodright("pryde", "elemental", true, true)})
+                Assert.That(catalog.AwardedBloodname("Clan Jade Falcon", 3061, entry), Is.Null);
+        }
+
+        [Test]
+        public void PilotOriginAndBackgroundSurviveEditingTransferAndSave()
+        {
+            var source = Draft(out _, out var catalog);
+            source.FactionId = "mul:34";
+            Assert.That(source.TryAdd("other", out var slot), Is.Null);
+            var original = slot.Pilot;
+            Assert.That(original.OriginFaction, Is.EqualTo("mul:34"));
+            Assert.That(original.CultureId, Is.Not.Empty);
+            var destination = new ArmyDraft(catalog) { Historical = false, FactionId = "Draconis Combine" };
+            Assert.That(source.TransferTo(destination, slot, 0), Is.Null);
+            Assert.That(destination.TrySetSkill(slot, 3), Is.Null);
+            Assert.That(slot.Pilot.OriginFaction, Is.EqualTo(original.OriginFaction));
+            Assert.That(destination.TryDuplicate(slot, out var copy), Is.Null);
+            Assert.That(copy.Pilot.Id, Is.Not.EqualTo(original.Id));
+            Assert.That(copy.Pilot.CultureId, Is.EqualTo(original.CultureId));
+
+            var root = Path.Combine(Path.GetTempPath(), "AlphaStrike-Origin-" + Guid.NewGuid());
+            try
+            {
+                var library = new ArmyLibrary(root);
+                var entry = library.Save(destination.ToFile(Guid.NewGuid(), "Origins"));
+                var saved = library.Read(entry.Id).File;
+                Assert.That(saved.Units[0].Pilot.OriginFaction, Is.EqualTo("mul:34"));
+                Assert.That(saved.Units[0].Pilot.CultureId, Is.EqualTo(original.CultureId));
+                saved.Units[0].Pilot.OriginFaction = null;
+                saved.Units[0].Pilot.CultureId = null;
+                var legacy = ArmyDraft.FromFile(catalog, saved).Slots[0].Pilot;
+                Assert.That(legacy.Name, Is.EqualTo(original.Name));
+                Assert.That(legacy.OriginFaction, Is.Empty);
+                Assert.That(legacy.CultureId, Is.Empty);
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Test]
+        public void FictionalBackgroundsShareTheEntireSkinPalette()
+        {
+            var catalog = PilotNameCatalog.Shared;
+            var random = new System.Random(721);
+            foreach (var culture in catalog.Cultures)
+            {
+                var tones = Enumerable.Range(0, 600)
+                    .Select(_ => catalog.PortraitColor("tint:skin", null, null, culture, random)).ToHashSet();
+                Assert.That(tones, Is.EquivalentTo(PortraitCollection.SkinPalette), culture.id);
+            }
+        }
+
+        private sealed class FirstDraw : System.Random
+        {
+            public override int Next(int maxValue) => 0;
         }
 
         private static PortraitLayerChoice[] Replace(System.Collections.Generic.IReadOnlyList<PortraitLayerChoice> current,

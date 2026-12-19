@@ -19,6 +19,8 @@ namespace AlphaStrike.Battlefield
         public Guid Id { get; }
         public string Name { get; }
         public string Callsign { get; }
+        public string OriginFaction { get; }
+        public string CultureId { get; }
         public int Skill { get; }
         public IReadOnlyList<AbilityTag> Abilities { get; }
         public IReadOnlyList<PortraitLayerChoice> Portrait { get; }
@@ -26,13 +28,16 @@ namespace AlphaStrike.Battlefield
             string.IsNullOrEmpty(Name) ? Callsign : $"{Name} · {Callsign}";
 
         public BattlePilot(Guid id, string name, string callsign, int skill,
-            IEnumerable<AbilityTag> abilities = null, IEnumerable<PortraitLayerChoice> portrait = null)
+            IEnumerable<AbilityTag> abilities = null, IEnumerable<PortraitLayerChoice> portrait = null,
+            string originFaction = null, string cultureId = null)
         {
             if (id == Guid.Empty) throw new ArgumentException("Pilot ID must be present.", nameof(id));
             if (skill is < 0 or > 7) throw new ArgumentOutOfRangeException(nameof(skill));
             Id = id;
             Name = CheckedText(name, 44, nameof(name));
             Callsign = CheckedText(callsign, 24, nameof(callsign));
+            OriginFaction = CheckedText(originFaction, 80, nameof(originFaction));
+            CultureId = CheckedText(cultureId, 80, nameof(cultureId));
             Skill = skill;
             var training = abilities == null ? new List<AbilityTag>() : new List<AbilityTag>(abilities);
             if (training.Exists(tag => string.IsNullOrWhiteSpace(tag?.Code)))

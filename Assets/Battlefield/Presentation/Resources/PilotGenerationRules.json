@@ -1,0 +1,290 @@
+{
+  "version": 1,
+  "defaultProfile": {
+    "weights": [
+      60,
+      30,
+      10
+    ],
+    "cultures": [
+      "anglophone",
+      "french",
+      "south-asian",
+      "german",
+      "arabic",
+      "japanese",
+      "chinese",
+      "spanish",
+      "ghanaian",
+      "ukrainian",
+      "brazilian"
+    ]
+  },
+  "profiles": [
+    {
+      "aliases": [
+        "Mercenary",
+        "Mercenaries"
+      ],
+      "weights": [
+        60,
+        10,
+        30
+      ],
+      "cultures": [
+        "anglophone",
+        "french",
+        "brazilian",
+        "south-asian",
+        "yoruba",
+        "german"
+      ]
+    },
+    {
+      "aliases": [
+        "Draconis Combine"
+      ],
+      "weights": [
+        45,
+        45,
+        10
+      ],
+      "cultures": [
+        "japanese",
+        "japanese",
+        "japanese",
+        "korean",
+        "chinese",
+        "swedish"
+      ]
+    },
+    {
+      "aliases": [
+        "Capellan Confederation"
+      ],
+      "weights": [
+        45,
+        45,
+        10
+      ],
+      "cultures": [
+        "chinese",
+        "chinese",
+        "chinese",
+        "russian",
+        "vietnamese",
+        "arabic"
+      ]
+    },
+    {
+      "aliases": [
+        "Federated Suns",
+        "Federated Commonwealth"
+      ],
+      "weights": [
+        60,
+        30,
+        10
+      ],
+      "cultures": [
+        "anglophone",
+        "anglophone",
+        "french",
+        "south-asian",
+        "ghanaian",
+        "german"
+      ]
+    },
+    {
+      "aliases": [
+        "Lyran Commonwealth",
+        "Lyran Alliance"
+      ],
+      "weights": [
+        55,
+        35,
+        10
+      ],
+      "cultures": [
+        "german",
+        "german",
+        "german",
+        "dutch",
+        "swedish",
+        "czech",
+        "anglophone"
+      ]
+    },
+    {
+      "aliases": [
+        "Free Worlds League"
+      ],
+      "weights": [
+        60,
+        25,
+        15
+      ],
+      "cultures": [
+        "czech",
+        "slovak",
+        "south-asian",
+        "serbian",
+        "spanish",
+        "french",
+        "german"
+      ]
+    },
+    {
+      "aliases": [
+        "Magistracy of Canopus"
+      ],
+      "weights": [
+        60,
+        20,
+        20
+      ],
+      "cultures": [
+        "french",
+        "spanish",
+        "arabic",
+        "brazilian",
+        "portuguese",
+        "indonesian",
+        "ghanaian"
+      ]
+    },
+    {
+      "aliases": [
+        "Clans",
+        "Clan"
+      ],
+      "prefix": "Clan ",
+      "clan": true,
+      "weights": [
+        30,
+        60,
+        10
+      ],
+      "cultures": [
+        "russian",
+        "ukrainian",
+        "anglophone",
+        "german",
+        "czech",
+        "japanese",
+        "norwegian"
+      ]
+    }
+  ],
+  "givenWeights": [
+    44,
+    44,
+    12
+  ],
+  "ordinarySurnameWeight": 100,
+  "accentMatchWeight": 7,
+  "accentVarietyWeight": 1,
+  "skinPalette": [
+    "pale",
+    "peach",
+    "sand",
+    "copper",
+    "brown",
+    "umber",
+    "ebony"
+  ],
+  "hairPalette": [
+    "dark",
+    "brown",
+    "ash",
+    "gold",
+    "auburn",
+    "silver",
+    "blue",
+    "violet",
+    "umber",
+    "ebony",
+    "copper"
+  ],
+  "portraits": [
+    {
+      "id": "balanced",
+      "skin": [
+        7,
+        12,
+        21,
+        19,
+        18,
+        12,
+        11
+      ]
+    },
+    {
+      "id": "light",
+      "skin": [
+        17,
+        21,
+        23,
+        16,
+        12,
+        7,
+        5
+      ]
+    },
+    {
+      "id": "mid",
+      "skin": [
+        7,
+        13,
+        25,
+        23,
+        19,
+        10,
+        7
+      ]
+    },
+    {
+      "id": "deep",
+      "skin": [
+        5,
+        6,
+        12,
+        19,
+        27,
+        23,
+        21
+      ]
+    }
+  ],
+  "lighterSkins": [
+    "pale",
+    "peach",
+    "sand"
+  ],
+  "lightHair": [
+    14,
+    24,
+    12,
+    14,
+    8,
+    6,
+    1,
+    1,
+    12,
+    12,
+    6
+  ],
+  "deepHair": [
+    29,
+    18,
+    6,
+    4,
+    5,
+    6,
+    1,
+    1,
+    14,
+    24,
+    7
+  ]
+}

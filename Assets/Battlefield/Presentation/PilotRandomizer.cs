@@ -6,19 +6,21 @@ namespace AlphaStrike.Battlefield
 {
     internal static class PilotRandomizer
     {
-        private static readonly string[] Given = { "Ari", "Dara", "Inez", "Kai", "Lin", "Mara", "Noor", "Ren", "Sora", "Tariq" };
-        private static readonly string[] Surnames = { "Arden", "Batra", "Chen", "Duarte", "Okafor", "Park", "Reyes", "Sato", "Vale" };
-        private static readonly string[] Callsigns = { "Anchor", "Beacon", "Bramble", "Cipher", "Flint", "Kite", "Mica", "Rook", "Talon", "Wren" };
-
         internal static Random CreateRandom() => new(Guid.NewGuid().GetHashCode());
-        internal static string Name(Random random) => $"{Given[random.Next(Given.Length)]} {Surnames[random.Next(Surnames.Length)]}";
-        internal static string Callsign(Random random) => Callsigns[random.Next(Callsigns.Length)];
-        internal static PortraitLayerChoice[] Portrait(Random random) => PortraitCatalog.Shared.Normalize(null, random);
+        internal static string Name(Random random, PilotNameCatalog.Culture background, string faction, int year) =>
+            PilotNameCatalog.Shared.Name(random, background, faction, year);
+        internal static string Callsign(Random random) => PilotNameCatalog.Shared.Callsign(random);
+        internal static PortraitLayerChoice[] Portrait(Random random, PilotNameCatalog.Culture background = null) =>
+            PortraitCatalog.Shared.Normalize(null, random, background);
 
-        internal static BattlePilot NewPilot()
+        internal static BattlePilot NewPilot(Random random, string origin, string faction, int year,
+            int skill = 4, AbilityTag[] abilities = null, bool randomizeIdentity = true)
         {
-            var random = CreateRandom();
-            return new BattlePilot(Guid.NewGuid(), Name(random), Callsign(random), 4, portrait: Portrait(random));
+            var background = randomizeIdentity ? PilotNameCatalog.Shared.Background(random) : null;
+            return new BattlePilot(Guid.NewGuid(), randomizeIdentity ? Name(random, background, faction, year) : "",
+                randomizeIdentity ? Callsign(random) : "", skill, abilities,
+                randomizeIdentity ? Portrait(random, background) : PortraitCatalog.Shared.Normalize(null),
+                origin, background?.id);
         }
 
         internal static AbilityTag[] Training(Random random, int skill, Func<AbilityTag[], bool> isLegal)

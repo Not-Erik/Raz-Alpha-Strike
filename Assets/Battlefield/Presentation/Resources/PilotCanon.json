@@ -1,0 +1,522 @@
+{
+  "version": 1,
+  "blockedMononyms": [
+    "Aidan",
+    "Joanna",
+    "Horse",
+    "Jorge",
+    "Trent",
+    "Othar"
+  ],
+  "surnames": [
+    {
+      "id": "davion",
+      "surname": "Davion",
+      "faction": "Federated Suns",
+      "culture": "anglophone",
+      "period": "Succession Wars and Clan Invasion",
+      "firstYear": 2781,
+      "lastYear": 3061,
+      "weight": 2,
+      "blockedGiven": [
+        "Hanse",
+        "Ian",
+        "Yvonne",
+        "Arthur",
+        "Victor",
+        "Melissa",
+        "Katherine"
+      ],
+      "source": "https://battletech.com/glossary/"
+    },
+    {
+      "id": "kurita",
+      "surname": "Kurita",
+      "faction": "Draconis Combine",
+      "culture": "japanese",
+      "period": "Succession Wars and Clan Invasion",
+      "firstYear": 2781,
+      "lastYear": 3061,
+      "weight": 2,
+      "blockedGiven": [
+        "Takashi",
+        "Theodore",
+        "Hohiro",
+        "Omi",
+        "Yorinaga",
+        "Jasmine",
+        "Minoru"
+      ],
+      "source": "https://battletech.com/wp-content/uploads/2011/10/BattleTechUniverseGuide.pdf"
+    },
+    {
+      "id": "liao",
+      "surname": "Liao",
+      "faction": "Capellan Confederation",
+      "culture": "chinese",
+      "period": "Succession Wars and Clan Invasion",
+      "firstYear": 2781,
+      "lastYear": 3061,
+      "weight": 2,
+      "blockedGiven": [
+        "Maximilian",
+        "Max",
+        "Sun-Tzu",
+        "Sun Tzu",
+        "Candace",
+        "Romano",
+        "Tormano",
+        "Kali",
+        "Danai"
+      ],
+      "source": "https://battletech.com/wp-content/uploads/2011/10/BattleTechUniverseGuide.pdf"
+    },
+    {
+      "id": "steiner",
+      "surname": "Steiner",
+      "faction": "Lyran Commonwealth",
+      "culture": "german",
+      "period": "Succession Wars and Clan Invasion",
+      "firstYear": 2781,
+      "lastYear": 3061,
+      "weight": 2,
+      "blockedGiven": [
+        "Katrina",
+        "Melissa",
+        "Frederick",
+        "Nondi",
+        "Arthur",
+        "Donna",
+        "Katherine",
+        "Victor"
+      ],
+      "source": "https://www.sarna.net/wiki/House_Steiner"
+    },
+    {
+      "id": "marik",
+      "surname": "Marik",
+      "faction": "Free Worlds League",
+      "culture": "czech",
+      "period": "Succession Wars and Clan Invasion",
+      "firstYear": 2781,
+      "lastYear": 3061,
+      "weight": 2,
+      "blockedGiven": [
+        "Janos",
+        "Thomas",
+        "Isis",
+        "Anton",
+        "Duncan",
+        "Trenton",
+        "Joshua"
+      ],
+      "source": "https://battletech.com/wp-content/uploads/2011/10/BattleTechUniverseGuide.pdf"
+    },
+    {
+      "id": "steiner-davion",
+      "surname": "Steiner-Davion",
+      "faction": "Federated Commonwealth",
+      "culture": "german",
+      "period": "Federated Commonwealth / Clan Invasion",
+      "firstYear": 3028,
+      "lastYear": 3061,
+      "weight": 1,
+      "blockedGiven": [
+        "Victor",
+        "Katherine",
+        "Peter",
+        "Arthur",
+        "Yvonne",
+        "Melissa",
+        "Hanse"
+      ],
+      "source": "https://battletech.com/wp-content/uploads/2011/10/BattleTechUniverseGuide.pdf"
+    },
+    {
+      "id": "hasek-davion",
+      "surname": "Hasek-Davion",
+      "faction": "Federated Suns",
+      "culture": "czech",
+      "period": "Late Succession Wars / Clan Invasion",
+      "firstYear": 3025,
+      "lastYear": 3061,
+      "weight": 1,
+      "blockedGiven": [
+        "Michael",
+        "Morgan",
+        "George",
+        "Amanda"
+      ],
+      "source": "https://www.sarna.net/wiki/Morgan_Hasek-Davion"
+    },
+    {
+      "id": "centrella",
+      "surname": "Centrella",
+      "faction": "Magistracy of Canopus",
+      "culture": "french",
+      "period": "Late Succession Wars / Clan Invasion",
+      "firstYear": 3025,
+      "lastYear": 3061,
+      "weight": 2,
+      "blockedGiven": [
+        "Emma",
+        "Kyalla",
+        "Naomi",
+        "Ilsa",
+        "Isis",
+        "Danai"
+      ],
+      "source": "https://www.sarna.net/wiki/Emma_Centrella"
+    },
+    {
+      "id": "allard",
+      "surname": "Allard",
+      "faction": "Federated Suns",
+      "culture": "french",
+      "period": "Late Succession Wars / Clan Invasion",
+      "firstYear": 3025,
+      "lastYear": 3061,
+      "weight": 3,
+      "blockedGiven": [
+        "Justin",
+        "Quintus",
+        "Kai",
+        "Candace",
+        "Cassandra"
+      ],
+      "source": "https://www.sarna.net/wiki/Candace_Liao"
+    },
+    {
+      "id": "kell",
+      "surname": "Kell",
+      "faction": "Mercenary",
+      "culture": "anglophone",
+      "period": "Late Succession Wars / Clan Invasion",
+      "firstYear": 3025,
+      "lastYear": 3061,
+      "weight": 2,
+      "blockedGiven": [
+        "Morgan",
+        "Morgan Finn",
+        "Patrick",
+        "Phelan",
+        "Salome"
+      ],
+      "source": "https://www.sarna.net/wiki/Morgan_Kell"
+    },
+    {
+      "id": "carlyle",
+      "surname": "Carlyle",
+      "faction": "Mercenary",
+      "culture": "anglophone",
+      "period": "Late Succession Wars / Clan Invasion",
+      "firstYear": 3025,
+      "lastYear": 3061,
+      "weight": 3,
+      "blockedGiven": [
+        "Grayson",
+        "Grayson Death",
+        "Durant",
+        "Alexander",
+        "Lori",
+        "Isobel"
+      ],
+      "source": "https://www.sarna.net/wiki/Grayson_Death_Carlyle"
+    },
+    {
+      "id": "tetsuhara",
+      "surname": "Tetsuhara",
+      "faction": "Draconis Combine",
+      "culture": "japanese",
+      "period": "Late Succession Wars",
+      "firstYear": 3025,
+      "lastYear": 3061,
+      "weight": 3,
+      "blockedGiven": [
+        "Minobu"
+      ],
+      "source": "https://battletech.com/wp-content/uploads/10%20Previews/CAT35700_25%20Anniversary_Preview.pdf"
+    },
+    {
+      "id": "snord",
+      "surname": "Snord",
+      "faction": "Mercenary",
+      "culture": "anglophone",
+      "period": "Late Succession Wars / Clan Invasion",
+      "firstYear": 3025,
+      "lastYear": 3061,
+      "weight": 3,
+      "blockedGiven": [
+        "Cranston",
+        "Rhonda"
+      ],
+      "source": "https://battletech.com/wp-content/uploads/10%20Previews/CAT35700_25%20Anniversary_Preview.pdf"
+    },
+    {
+      "id": "ricol",
+      "surname": "Ricol",
+      "faction": "Draconis Combine",
+      "culture": "french",
+      "period": "Late Succession Wars / Clan Invasion",
+      "firstYear": 3025,
+      "lastYear": 3061,
+      "weight": 3,
+      "blockedGiven": [
+        "Hassid"
+      ],
+      "source": "https://battletech.com/wp-content/uploads/10%20Previews/CAT35700_25%20Anniversary_Preview.pdf"
+    },
+    {
+      "id": "magnusson",
+      "surname": "Magnusson",
+      "faction": "Free Rasalhague Republic",
+      "culture": "swedish",
+      "period": "Free Rasalhague Republic / Clan Invasion",
+      "firstYear": 3034,
+      "lastYear": 3061,
+      "weight": 3,
+      "blockedGiven": [
+        "Haakon",
+        "Christian"
+      ],
+      "source": "https://www.sarna.net/wiki/3034"
+    },
+    {
+      "id": "focht",
+      "surname": "Focht",
+      "faction": "ComStar",
+      "culture": "german",
+      "period": "Clan Invasion",
+      "firstYear": 3034,
+      "lastYear": 3061,
+      "weight": 2,
+      "blockedGiven": [
+        "Anastasius"
+      ],
+      "source": "https://www.sarna.net/wiki/3034"
+    },
+    {
+      "id": "waterly",
+      "surname": "Waterly",
+      "faction": "ComStar",
+      "culture": "anglophone",
+      "period": "Clan Invasion",
+      "firstYear": 3034,
+      "lastYear": 3061,
+      "weight": 3,
+      "blockedGiven": [
+        "Myndo"
+      ],
+      "source": "https://www.sarna.net/wiki/3034"
+    },
+    {
+      "id": "kerensky-n",
+      "surname": "Kerensky",
+      "faction": "Clan Wolf",
+      "culture": "clan-warrior",
+      "period": "Clan Invasion",
+      "firstYear": 3050,
+      "lastYear": 3061,
+      "weight": 0,
+      "bloodname": true,
+      "branch": "any",
+      "blockedGiven": [
+        "Aleksandr",
+        "Andery",
+        "Nicholas",
+        "Natasha",
+        "Ulric",
+        "Vladimir",
+        "Alek",
+        "Alexander"
+      ],
+      "source": "https://www.sarna.net/wiki/List_of_Bloodnames"
+    },
+    {
+      "id": "kerensky-a",
+      "surname": "Kerensky",
+      "faction": "Clan Wolf",
+      "culture": "clan-warrior",
+      "period": "Clan Invasion",
+      "firstYear": 3050,
+      "lastYear": 3061,
+      "weight": 0,
+      "bloodname": true,
+      "branch": "any",
+      "blockedGiven": [
+        "Aleksandr",
+        "Andery",
+        "Nicholas",
+        "Natasha",
+        "Ulric",
+        "Vladimir",
+        "Alek",
+        "Alexander"
+      ],
+      "source": "https://www.sarna.net/wiki/List_of_Bloodnames"
+    },
+    {
+      "id": "ward",
+      "surname": "Ward",
+      "faction": "Clan Wolf",
+      "culture": "clan-warrior",
+      "period": "Clan Invasion",
+      "firstYear": 3050,
+      "lastYear": 3061,
+      "weight": 0,
+      "bloodname": true,
+      "branch": "mech",
+      "blockedGiven": [
+        "Phelan",
+        "Vlad",
+        "Vladimir",
+        "Salome",
+        "Jal",
+        "Ferris"
+      ],
+      "source": "https://www.sarna.net/wiki/List_of_Bloodnames"
+    },
+    {
+      "id": "radick",
+      "surname": "Radick",
+      "faction": "Clan Wolf",
+      "culture": "clan-warrior",
+      "period": "Clan Invasion",
+      "firstYear": 3050,
+      "lastYear": 3061,
+      "weight": 0,
+      "bloodname": true,
+      "branch": "mech",
+      "blockedGiven": [
+        "Vlad",
+        "Dwillat",
+        "Alicia"
+      ],
+      "source": "https://www.sarna.net/wiki/List_of_Bloodnames"
+    },
+    {
+      "id": "fetladral",
+      "surname": "Fetladral",
+      "faction": "Clan Wolf",
+      "culture": "clan-warrior",
+      "period": "Clan Invasion",
+      "firstYear": 3050,
+      "lastYear": 3061,
+      "weight": 0,
+      "bloodname": true,
+      "branch": "any",
+      "blockedGiven": [
+        "Dieter",
+        "Vandel"
+      ],
+      "source": "https://www.sarna.net/wiki/List_of_Bloodnames"
+    },
+    {
+      "id": "pryde",
+      "surname": "Pryde",
+      "faction": "Clan Jade Falcon",
+      "culture": "clan-warrior",
+      "period": "Clan Invasion",
+      "firstYear": 3050,
+      "lastYear": 3061,
+      "weight": 0,
+      "bloodname": true,
+      "branch": "mech",
+      "blockedGiven": [
+        "Aidan",
+        "Marthe",
+        "Diana",
+        "Tania",
+        "Aeneas"
+      ],
+      "source": "https://www.sarna.net/wiki/List_of_Bloodnames"
+    },
+    {
+      "id": "hazen",
+      "surname": "Hazen",
+      "faction": "Clan Jade Falcon",
+      "culture": "clan-warrior",
+      "period": "Clan Invasion",
+      "firstYear": 3050,
+      "lastYear": 3061,
+      "weight": 0,
+      "bloodname": true,
+      "branch": "any",
+      "blockedGiven": [
+        "Malvina",
+        "Elizabeth",
+        "Samantha"
+      ],
+      "source": "https://www.sarna.net/wiki/List_of_Bloodnames"
+    },
+    {
+      "id": "malthus",
+      "surname": "Malthus",
+      "faction": "Clan Jade Falcon",
+      "culture": "clan-warrior",
+      "period": "Clan Invasion",
+      "firstYear": 3050,
+      "lastYear": 3061,
+      "weight": 0,
+      "bloodname": true,
+      "branch": "any",
+      "blockedGiven": [
+        "Nicolai"
+      ],
+      "source": "https://www.sarna.net/wiki/List_of_Bloodnames"
+    },
+    {
+      "id": "buhallin",
+      "surname": "Buhallin",
+      "faction": "Clan Jade Falcon",
+      "culture": "clan-warrior",
+      "period": "Clan Invasion",
+      "firstYear": 3050,
+      "lastYear": 3061,
+      "weight": 0,
+      "bloodname": true,
+      "branch": "mech",
+      "blockedGiven": [
+        "Philip"
+      ],
+      "source": "https://www.sarna.net/wiki/List_of_Bloodnames"
+    },
+    {
+      "id": "osis-f",
+      "surname": "Osis",
+      "faction": "Clan Smoke Jaguar",
+      "culture": "clan-warrior",
+      "period": "Clan Invasion",
+      "firstYear": 3050,
+      "lastYear": 3059,
+      "weight": 0,
+      "bloodname": true,
+      "branch": "mech",
+      "blockedGiven": [
+        "Lincoln",
+        "Stanton",
+        "Franklin",
+        "Trent"
+      ],
+      "source": "https://www.sarna.net/wiki/List_of_Bloodnames"
+    },
+    {
+      "id": "wolf",
+      "surname": "Wolf",
+      "faction": "Clan Wolf",
+      "culture": "clan-warrior",
+      "period": "Late Succession Wars / Clan Invasion",
+      "firstYear": 3025,
+      "lastYear": 3061,
+      "weight": 0,
+      "bloodname": true,
+      "branch": "blocked",
+      "blockedGiven": [
+        "Jaime",
+        "Joshua",
+        "MacKenzie"
+      ],
+      "source": "https://www.sarna.net/wiki/Jaime_Wolf"
+    }
+  ]
+}

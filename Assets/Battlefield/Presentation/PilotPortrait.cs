@@ -45,12 +45,12 @@ namespace AlphaStrike.Battlefield
             return layer == null ? Array.Empty<Variant>() : Collection.Choices(layer, current);
         }
 
-        internal PortraitLayerChoice[] Normalize(IReadOnlyList<PortraitLayerChoice> current, System.Random random = null)
+        internal PortraitLayerChoice[] Normalize(IReadOnlyList<PortraitLayerChoice> current, System.Random random = null, PilotNameCatalog.Culture background = null)
         {
             if (Collection == null) return current?.ToArray() ?? Array.Empty<PortraitLayerChoice>();
             if (random == null && !Collection.IsModern(current) && LegacyPortrait.HasRecognizedParts(current))
                 current = LegacyPortrait.Translate(current);
-            return Collection.Normalize(current, random);
+            return Collection.Normalize(current, random, background);
         }
 
         internal BattlePilot MigrateSavedPilot(BattlePilot pilot)
@@ -59,7 +59,7 @@ namespace AlphaStrike.Battlefield
                 return pilot;
             var modern = Normalize(pilot.Portrait);
             return new BattlePilot(pilot.Id, pilot.Name, pilot.Callsign, pilot.Skill, pilot.Abilities,
-                WithUnrecognizedParts(modern, pilot.Portrait));
+                WithUnrecognizedParts(modern, pilot.Portrait), pilot.OriginFaction, pilot.CultureId);
         }
 
         internal IEnumerable<PortraitLayerChoice> WithUnrecognizedParts(IEnumerable<PortraitLayerChoice> normalized,

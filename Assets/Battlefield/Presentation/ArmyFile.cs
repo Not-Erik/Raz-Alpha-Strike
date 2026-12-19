@@ -115,11 +115,15 @@ namespace AlphaStrike.Battlefield
         [JsonProperty(Required = Required.Always)] public int Skill;
         [JsonProperty(Required = Required.Always)] public string[] Spa;
         [JsonProperty(Required = Required.Always)] public ArmyPortraitPart[] Portrait;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string OriginFaction;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string CultureId;
 
         internal void Validate()
         {
             if (Id == Guid.Empty || Name == null || Name.Length > 44 || Name.Any(char.IsControl) ||
                 Callsign == null || Callsign.Length > 24 || Callsign.Any(char.IsControl) ||
+                OriginFaction?.Length > 80 || OriginFaction?.Any(char.IsControl) == true ||
+                CultureId?.Length > 80 || CultureId?.Any(char.IsControl) == true ||
                 Skill is < 0 or > 7 || Spa == null || Spa.Any(string.IsNullOrWhiteSpace) || Portrait == null)
                 throw new InvalidDataException("A pilot identity, Skill or SPA record is invalid.");
             var layers = new HashSet<string>(StringComparer.Ordinal);
@@ -130,12 +134,14 @@ namespace AlphaStrike.Battlefield
 
         internal BattlePilot ToPilot() => new(Id, Name, Callsign, Skill, Spa.Select(code =>
             PilotRules.TrainingCost(code) > 0 ? PilotRules.Tag(code) : new AbilityTag(code, "Unsupported saved SPA.")),
-                Portrait.Select(part => new PortraitLayerChoice(part.LayerId, part.VariantId, part.ColorId)));
+                Portrait.Select(part => new PortraitLayerChoice(part.LayerId, part.VariantId, part.ColorId)), OriginFaction, CultureId);
 
         internal static ArmyFilePilot From(BattlePilot pilot) => new()
         {
             Id = pilot.Id, Name = pilot.Name, Callsign = pilot.Callsign, Skill = pilot.Skill,
             Spa = pilot.Abilities.Select(tag => tag.Code).ToArray(),
+            OriginFaction = string.IsNullOrEmpty(pilot.OriginFaction) ? null : pilot.OriginFaction,
+            CultureId = string.IsNullOrEmpty(pilot.CultureId) ? null : pilot.CultureId,
             Portrait = pilot.Portrait.Select(part => new ArmyPortraitPart
             {
                 LayerId = part.LayerId, VariantId = part.VariantId, ColorId = part.ColorId

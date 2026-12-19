@@ -78,6 +78,15 @@ namespace AlphaStrike.Battlefield
         internal long PvOverage => Budget is int budget ? Math.Max(0, TotalPv - budget) : 0;
         internal int Year { get; set; } = 3061;
         internal string FactionId { get; set; }
+        internal string OriginLabel(string tag) => catalog?.NativeFactionLabel(tag) ?? (tag == "mul:34" ? "Mercenary" : tag);
+
+        internal string OriginTag(string label)
+        {
+            string value = label.Trim();
+            if (catalog == null || value.Length == 0) return value;
+            return catalog.BrowserFactions.FirstOrDefault(faction =>
+                string.Equals(faction.Label, value, StringComparison.OrdinalIgnoreCase)).Key ?? value;
+        }
         internal bool Historical { get; set; } = true;
         internal int SupportBudget { get; set; }
         internal ArmyOrganization Organization { get; set; }
@@ -125,7 +134,7 @@ namespace AlphaStrike.Battlefield
             if (InsertBlock(id) is string blocked) return blocked;
             string error = Prepare(id, 4, Array.Empty<AbilityTag>(), out var definition);
             if (error != null) return error;
-            slot = new ArmySlot(definition, PilotRandomizer.NewPilot());
+            slot = new ArmySlot(definition, PilotRandomizer.NewPilot(PilotRandomizer.CreateRandom(), FactionId, OriginLabel(FactionId), Year));
             slots.Insert(Math.Clamp(at, 0, slots.Count), slot);
             return null;
         }
@@ -179,7 +188,7 @@ namespace AlphaStrike.Battlefield
             string error = EntryBlock(source);
             if (error != null) return error;
             var pilot = new BattlePilot(Guid.NewGuid(), source.Pilot.Name,
-                source.Pilot.Callsign, source.Skill, source.Training, source.Pilot.Portrait);
+                source.Pilot.Callsign, source.Skill, source.Training, source.Pilot.Portrait, source.Pilot.OriginFaction, source.Pilot.CultureId);
             slot = new ArmySlot(Guid.NewGuid(), source.VariantId, source.DisplayName, pilot);
             slot.Update(source.Definition, source.Munitions, source.Artillery, source.ProjectionBlock);
             slots.Insert(slots.IndexOf(source) + 1, slot);
@@ -208,7 +217,8 @@ namespace AlphaStrike.Battlefield
             if (error == null)
             {
                 slot.Update(definition, slot.Munitions, slot.Artillery);
-                slot.Pilot = new BattlePilot(slot.Pilot.Id, slot.Pilot.Name, slot.Pilot.Callsign, skill, abilities, slot.Pilot.Portrait);
+                slot.Pilot = new BattlePilot(slot.Pilot.Id, slot.Pilot.Name, slot.Pilot.Callsign, skill, abilities, slot.Pilot.Portrait,
+                    slot.Pilot.OriginFaction, slot.Pilot.CultureId);
             }
             return error;
         }

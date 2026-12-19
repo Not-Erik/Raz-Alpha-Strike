@@ -88,9 +88,8 @@ namespace AlphaStrike.Battlefield
                             SpecialMunitions.None, ArtilleryAmmo.Standard, out _) == null)
                     : Array.Empty<AbilityTag>();
                 if (abilities.Length > 0) Project(id, settings.Skill, abilities, SpecialMunitions.None, ArtilleryAmmo.Standard, out definition);
-                var portrait = settings.Pilots ? PilotRandomizer.Portrait(random) : PortraitCatalog.Shared.Normalize(null);
-                var pilot = new BattlePilot(Guid.NewGuid(), settings.Pilots ? PilotRandomizer.Name(random) : "",
-                    settings.Pilots ? PilotRandomizer.Callsign(random) : "", settings.Skill, abilities, portrait);
+                var pilot = PilotRandomizer.NewPilot(random, FactionId, OriginLabel(FactionId), Year,
+                    settings.Skill, abilities, settings.Pilots);
                 result[i] = new ArmySlot(definition, pilot)
                     { Officer = i == 0 && Commands.Count > 0 ? ArmyOfficer.Commander : ArmyOfficer.None };
             }

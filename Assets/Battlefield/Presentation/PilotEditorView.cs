@@ -15,7 +15,8 @@ namespace AlphaStrike.Battlefield
         private readonly Action<string> closed;
         private readonly RectTransform root, panel, header, body, content;
         private readonly PilotPortraitView preview;
-        private readonly TMP_InputField name, callsign;
+        private readonly TMP_InputField name, callsign, origin;
+        private readonly HudText originLabel;
         private readonly HudText heading, training, warning, skill, appearance;
         private readonly Button apply, cancel, randomize, lessSkill, moreSkill, spa, role, command;
         private readonly Button shuffleName, shuffleCallsign, shuffleAppearance, shuffleSpa;
@@ -27,6 +28,7 @@ namespace AlphaStrike.Battlefield
         private ArmySlot slot;
         private ArmyOfficer officer;
         private int selectedSkill;
+        private string cultureId;
         private PortraitLayerChoice[] parts;
         private bool portraitEdited;
         private float width, height, touch;
@@ -55,6 +57,9 @@ namespace AlphaStrike.Battlefield
             name.characterLimit = 44;
             callsign = HudWidgets.Input(content, "Callsign input", "Callsign");
             callsign.characterLimit = 24;
+            originLabel = HudWidgets.Label(content, "Pilot origin label", "Faction of origin", 15);
+            origin = HudWidgets.Input(content, "Pilot origin input", "Unspecified");
+            origin.characterLimit = 80;
             shuffleName = ArmyUiIcon.Button(content, "Shuffle pilot name", ArmyGlyph.Shuffle, () => ShuffleIdentity(true));
             shuffleCallsign = ArmyUiIcon.Button(content, "Shuffle callsign", ArmyGlyph.Shuffle, () => ShuffleIdentity(false));
             shuffleAppearance = ArmyUiIcon.Button(panel, "Shuffle appearance", ArmyGlyph.Shuffle, () => SetRandomPortrait(PilotRandomizer.CreateRandom()));
@@ -99,6 +104,8 @@ namespace AlphaStrike.Battlefield
             selectedSkill = pilot.Skill;
             name.SetTextWithoutNotify(pilot.Name);
             callsign.SetTextWithoutNotify(pilot.Callsign);
+            origin.SetTextWithoutNotify(draft.OriginLabel(pilot.OriginFaction) ?? "");
+            cultureId = pilot.CultureId;
             parts = catalog.Normalize(pilot.Portrait);
             portraitEdited = false;
             abilities.Clear();
@@ -138,7 +145,11 @@ namespace AlphaStrike.Battlefield
             Put(shuffleAppearance, 10 + frame - touch, shuffleY, touch);
             PlaceField(name, shuffleName, 0);
             PlaceField(callsign, shuffleCallsign, touch + 4);
-            float skillY = 2 * (touch + 4);
+            float originY = 2 * (touch + 4);
+            float originWidth = Mathf.Min(136, inner * .42f);
+            HudWidgets.Place(originLabel.rectTransform, 0, originY, originWidth, touch);
+            HudWidgets.Place((RectTransform)origin.transform, originWidth + 4, originY, inner - originWidth - 4, touch);
+            float skillY = originY + touch + 4;
             Put(lessSkill, 0, skillY, touch);
             Put(moreSkill, inner - touch, skillY, touch);
             HudWidgets.Place(skill.rectTransform, touch, skillY, inner - 2 * touch, touch);
@@ -195,7 +206,8 @@ namespace AlphaStrike.Battlefield
             {
                 var pilot = new BattlePilot(slot.Pilot.Id, name.text, callsign.text, selectedSkill, abilities,
                     portraitEdited || slot.Pilot.Portrait.Count == 0
-                        ? catalog.WithUnrecognizedParts(parts, slot.Pilot.Portrait) : slot.Pilot.Portrait);
+                        ? catalog.WithUnrecognizedParts(parts, slot.Pilot.Portrait) : slot.Pilot.Portrait,
+                    EditedOrigin(), cultureId);
                 warning.text = draft.ApplyPilot(slot, pilot, officer,
                     officer == ArmyOfficer.Commander ? commands.ToArray() : null, rules()) ?? "";
                 if (warning.text.Length == 0) Close();
@@ -212,19 +224,44 @@ namespace AlphaStrike.Battlefield
             Refresh();
         }
 
+        private string EditedOrigin() => origin.text.Trim() == draft.OriginLabel(slot.Pilot.OriginFaction)
+            ? slot.Pilot.OriginFaction : draft.OriginTag(origin.text);
+
+        private PilotNameCatalog.Culture Background(System.Random random)
+        {
+            var background = PilotNameCatalog.Shared.Background(random, cultureId);
+            cultureId = background.id;
+            return background;
+        }
+
         private void ShuffleIdentity(bool changeName)
         {
             var random = PilotRandomizer.CreateRandom();
-            var field = changeName ? name : callsign;
+            if (changeName) ShuffleName(random, Background(random));
+            else ShuffleCallsign(random);
+        }
+
+        private void ShuffleName(System.Random random, PilotNameCatalog.Culture background)
+        {
+            string originTag = EditedOrigin();
+            string faction = draft.OriginLabel(string.IsNullOrEmpty(originTag) ? draft.FactionId : originTag);
+            string value = name.text;
+            for (int attempt = 0; attempt < 12 && value == name.text; attempt++)
+                value = PilotRandomizer.Name(random, background, faction, draft.Year);
+            name.SetTextWithoutNotify(value);
+        }
+
+        private void ShuffleCallsign(System.Random random)
+        {
             string value;
-            do { value = changeName ? PilotRandomizer.Name(random) : PilotRandomizer.Callsign(random); }
-            while (value == field.text);
-            field.SetTextWithoutNotify(value);
+            do { value = PilotRandomizer.Callsign(random); }
+            while (value == callsign.text);
+            callsign.SetTextWithoutNotify(value);
         }
 
         private void SetRandomPortrait(System.Random random)
         {
-            parts = PilotRandomizer.Portrait(random);
+            parts = PilotRandomizer.Portrait(random, Background(random));
             portraitEdited = true;
             Refresh();
         }
@@ -232,12 +269,14 @@ namespace AlphaStrike.Battlefield
         private void Randomize()
         {
             var random = PilotRandomizer.CreateRandom();
-            ShuffleIdentity(true);
-            ShuffleIdentity(false);
+            cultureId = null;
+            var background = Background(random);
+            ShuffleName(random, background);
+            ShuffleCallsign(random);
             var legal = Enumerable.Range(0, 8).Where(value => value != selectedSkill &&
                 ValidateTraining(value, Array.Empty<AbilityTag>())).ToArray();
             if (legal.Length > 0) selectedSkill = legal[random.Next(legal.Length)];
-            parts = PilotRandomizer.Portrait(random);
+            parts = PilotRandomizer.Portrait(random, background);
             portraitEdited = true;
             ShuffleTraining(random);
         }

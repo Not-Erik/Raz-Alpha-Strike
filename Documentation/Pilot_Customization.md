@@ -21,3 +21,11 @@ Extract the supplied archive into `Library/PortraitCollectionSource` and run **A
 URP composites each distinct visible appearance to a reusable 256px texture. The HUD, roster cards and pilot editor each draw one image per portrait. The renderer limits unused composites and loaded source textures. Android performance still needs device profiling.
 
 Army card thumbnails use an aspect-preserving crop that shows the head and upper clothing, with mipmaps for small displays. Random appearances weight primary hair color with the skin palette and usually match the hair accents. Every palette choice remains possible in random generation and available in the manual editor.
+
+## Procedural identity and origin
+
+New pilots store the force’s faction as their faction of origin. This field is editable on the pilot sheet and independent of the army’s employer or roster faction. Known catalog labels resolve to stable faction IDs. Custom text is accepted. Existing pilots with an unspecified origin keep it until edited. Saving, transferring, duplicating, changing skill and portrait migration preserve origin and the generated cultural pool.
+
+The generator selects a fictional cultural background first. It then chooses the naming pool from that background, the origin faction's configured blend, or the unrestricted pool. Appearance stays linked to the chosen fictional background even when the name comes from another pool. All skin and hair colors remain available to each background. Palette weights and faction blends are project gameplay settings. The individual name and appearance shuffles reuse the background. The global shuffle draws a new background and keeps the origin tag. Manual editing is unrestricted.
+
+[Name sources, weights and regeneration](Pilot_Name_Data.md).

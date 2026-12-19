@@ -121,7 +121,7 @@ namespace AlphaStrike.Battlefield
                 Get(option.id).Fits(HeadFamily(head), mouth) && !chosen.Any(other => Conflicts(Get(option.id), other))).ToArray();
         }
 
-        internal PortraitLayerChoice[] Normalize(IReadOnlyList<PortraitLayerChoice> current, System.Random random)
+        internal PortraitLayerChoice[] Normalize(IReadOnlyList<PortraitLayerChoice> current, System.Random random, PilotNameCatalog.Culture background = null)
         {
             var result = new List<PortraitLayerChoice>(Layers.Length);
             foreach (var layer in Layers)
@@ -132,7 +132,10 @@ namespace AlphaStrike.Battlefield
                     string color = prior.ColorId;
                     if (random != null)
                     {
-                        color = RandomColor(layer, result, random);
+                        color = PilotNameCatalog.Shared.PortraitColor(layer.id,
+                            PortraitCatalog.FindChoice(result, "tint:skin").ColorId,
+                            PortraitCatalog.FindChoice(result, "tint:hairPrimary").ColorId, background, random)
+                            ?? layer.palette[random.Next(layer.palette.Length)];
                     }
                     else if (!layer.palette.Contains(color)) color = layer.palette[0];
                     result.Add(new PortraitLayerChoice(layer.id, "color", color));
@@ -146,37 +149,6 @@ namespace AlphaStrike.Battlefield
                 result.Add(new PortraitLayerChoice(layer.id, variant.id, null));
             }
             return result.ToArray();
-        }
-
-        private static readonly int[] SkinWeights = { 7, 12, 21, 19, 18, 12, 11 };
-        private static readonly int[] LightHairWeights = { 14, 24, 12, 14, 8, 6, 1, 1, 12, 12, 6 };
-        private static readonly int[] DeepHairWeights = { 29, 18, 6, 4, 5, 6, 1, 1, 14, 24, 7 };
-
-        private static string RandomColor(PortraitCatalog.Layer layer, IReadOnlyList<PortraitLayerChoice> result, System.Random random)
-        {
-            if (layer.id == "tint:skin") return Weighted(layer.palette, SkinWeights, random);
-            if (layer.id == "tint:hairPrimary")
-            {
-                string skin = PortraitCatalog.FindChoice(result, "tint:skin").ColorId;
-                return Weighted(layer.palette, skin is "pale" or "peach" or "sand" ? LightHairWeights : DeepHairWeights, random);
-            }
-            if (layer.id is "tint:hairSecondary" or "tint:hairTertiary")
-            {
-                if (random.Next(8) != 0) return PortraitCatalog.FindChoice(result, "tint:hairPrimary").ColorId;
-                return Weighted(layer.palette, LightHairWeights, random);
-            }
-            return layer.palette[random.Next(layer.palette.Length)];
-        }
-
-        private static string Weighted(string[] colors, int[] weights, System.Random random)
-        {
-            int roll = random.Next(weights.Sum());
-            for (int i = 0; i < colors.Length; i++)
-            {
-                roll -= weights[i];
-                if (roll < 0) return colors[i];
-            }
-            return colors[^1];
         }
 
         internal Asset[] Composition(IReadOnlyList<PortraitLayerChoice> normalized)
