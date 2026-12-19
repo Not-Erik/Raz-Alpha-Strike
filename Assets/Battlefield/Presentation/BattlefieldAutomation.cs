@@ -59,7 +59,7 @@ namespace AlphaStrike.Battlefield
                 settings.Allied, settings.Enemy, method, ammunition, abilities, support, optional, environment,
                 personality: unit => unit.Pilot != null && personalities.TryGetValue(unit.Pilot.Id, out var selected)
                     ? selected : fallback,
-                movement: movementWeights, combat: combatWeights, heat: heatWeights, special: specialWeights, objectives: missionWeights));
+                movement: movementWeights, combat: combatWeights, heat: heatWeights, special: specialWeights, objectives: missionWeights, generated: setup.Generated));
             ClearSelection();
             var output = AutomationPath("Batch");
             automationOutput = output;

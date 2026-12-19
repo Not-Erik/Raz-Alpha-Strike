@@ -77,7 +77,9 @@ namespace AlphaStrike.Battlefield
         private bool missionScanAim;
         private ArmyBattleSetup missionFixture;
 
-        private void ShowMissionFixture(MissionKind kind)
+        private void ShowMissionFixture(MissionKind kind) => ShowMissionFixture(kind, MapSize.Small);
+
+        private void ShowMissionFixture(MissionKind kind, MapSize size, MapGenerationSettings? generation = null)
         {
             if (animation.Busy) return;
             var mission = MissionTemplates.Create(kind, Team.Allied, ForceScale.Scale1);
@@ -85,7 +87,18 @@ namespace AlphaStrike.Battlefield
             // Pushback explicitly has a second force. Fixtures use disposable, low-PV profiles.
             var allied = Force(Team.Allied, kind == MissionKind.Pushback ? count + 4 : count);
             var enemy = Force(Team.Enemy, count);
-            missionFixture = new ArmyBattleSetup(allied, enemy, mission, MapSize.Small);
+            var setup = new ArmyBattleSetup(allied, enemy, mission, size);
+            if (generation.HasValue)
+            {
+                if (!ProceduralMapGenerator.TryGenerate(size, generation.Value, mission, out var board, out string reason,
+                    allied.Units, enemy.Units, allied.Commander, enemy.Commander, nextOptionalRules))
+                {
+                    hud.ShowHint(reason);
+                    return;
+                }
+                setup.Generated = board;
+            }
+            missionFixture = setup;
             ShowMap(missionFixture.BoardSize, 0, scenario: BattlefieldFixture.Mission);
 
             ArmyBattleForce Force(Team side, int number)

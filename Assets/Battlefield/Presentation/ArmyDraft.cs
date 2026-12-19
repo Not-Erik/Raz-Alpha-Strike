@@ -519,15 +519,14 @@ namespace AlphaStrike.Battlefield
         internal MapSize BoardSize { get; }
         internal MissionDefinition Mission { get; }
         internal ArmyAutomation Automation { get; }
+        internal ProceduralBoard Generated { get; set; }
 
         internal ArmyBattleSetup(ArmyDraft allied, ArmyDraft enemy, MissionDefinition mission = null, ArmyAutomation automation = default)
         {
             forces = new[] { allied.Snapshot(), enemy.Snapshot() };
             Mission = mission;
             Automation = automation;
-            BoardSize = allied.MapOverride ?? ForceScaleDefinition.For(allied.Scale)?.DefaultMap ??
-                (LargestForce <= 16 * ArmyDraft.DeploymentRows ? MapSize.Small :
-                    LargestForce <= 32 * ArmyDraft.DeploymentRows ? MapSize.Standard : MapSize.Large);
+            BoardSize = ResolveSize(allied, LargestForce);
         }
 
         internal ArmyBattleSetup(ArmyBattleForce allied, ArmyBattleForce enemy, MissionDefinition mission, MapSize size,
@@ -538,6 +537,11 @@ namespace AlphaStrike.Battlefield
             BoardSize = size;
             Automation = automation;
         }
+
+        internal static MapSize ResolveSize(ArmyDraft army, int largest) =>
+            army.MapOverride ?? ForceScaleDefinition.For(army.Scale)?.DefaultMap ??
+            (largest <= 16 * ArmyDraft.DeploymentRows ? MapSize.Small :
+                largest <= 32 * ArmyDraft.DeploymentRows ? MapSize.Standard : MapSize.Large);
 
         internal static Hex DeploymentHex(BattlefieldMap map, Team side, int slot, int count) =>
             BattleDeployment.DeploymentHex(map, side, slot, count);

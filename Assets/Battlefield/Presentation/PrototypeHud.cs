@@ -1003,7 +1003,7 @@ namespace AlphaStrike.Battlefield
 
         internal void ShowTransportHint(string value) => ShowHint(value);
 
-        private void ShowHint(string value)
+        internal void ShowHint(string value)
         {
             hint.gameObject.SetActive(value != null);
             hintText.text = value ?? "";
@@ -1133,6 +1133,7 @@ namespace AlphaStrike.Battlefield
                 case Drawer.Scenarios:
                     AddMovementAiScenarios();
                     if (openMissionFixture != null) DrawMissionFixtures();
+                    DrawGeneratedShowcases();
                     if (showStaticTerrain != null) AddScenario("Static terrain showcase", showStaticTerrain);
                     if (showStreetShowcase != null)
                     {

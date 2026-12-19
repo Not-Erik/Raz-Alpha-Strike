@@ -13,14 +13,15 @@ namespace AlphaStrike.Battlefield
             OptionalBattleRules optional = OptionalBattleRules.All, bool environment = true, AiTerrain terrain = AiTerrain.Open,
             Func<UnitState, MovementPersonality> personality = null, int maxRounds = 30,
             MovementAiWeights movement = null, CombatAiWeights combat = null, HeatRiskWeights heat = null,
-            CombinedArmsWeights special = null, MissionAiWeights objectives = null)
+            CombinedArmsWeights special = null, MissionAiWeights objectives = null, ProceduralBoard generated = null)
         {
             IReadOnlyList<MissionSite> sites = null;
             var weather = new BattlefieldEnvironment(environment);
             int river = (int)size / 2 - 5;
-            var map = mission == null ? BattlefieldMap.Create(size, hex => Surface(hex, new Tile("clear", 0)), weather) :
+            var map = generated != null ? generated.Create(mission, weather, out sites, optional) :
+                mission == null ? BattlefieldMap.Create(size, hex => Surface(hex, new Tile("clear", 0)), weather) :
                 MissionBoard.Create(size, mission, weather, out sites, Surface);
-            if (terrain == AiTerrain.Urban)
+            if (generated == null && terrain == AiTerrain.Urban)
             {
                 for (int row = 5; row <= 11; row += 3)
                 for (int column = 4; column < map.Width - 3; column += 5)
@@ -30,7 +31,7 @@ namespace AlphaStrike.Battlefield
                     map.AddBuilding(new BattlefieldBuilding("Benchmark building", BuildingKind.Medium, 2, new[] { point }));
                 }
             }
-            if (terrain == AiTerrain.Bridges)
+            if (generated == null && terrain == AiTerrain.Bridges)
             {
                 for (int row = 4; row <= 12; row += 4)
                 {

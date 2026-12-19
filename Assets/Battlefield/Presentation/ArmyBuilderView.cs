@@ -50,13 +50,14 @@ namespace AlphaStrike.Battlefield
 
         internal ArmyBuilderView(RectTransform parent, LocalUnitDatabase catalog, Func<ArmySetupRules> rules,
             Func<ArmyBattleSetup, bool> start, Action back, ArmyLibrary armyLibrary = null,
-            Func<IEnumerable<(string Label, Action Toggle)>> battleRules = null)
+            Func<IEnumerable<(string Label, Action Toggle)>> battleRules = null, Func<OptionalBattleRules> mapRules = null)
         {
             this.catalog = catalog;
             this.rules = rules;
             this.start = start;
             this.back = back;
             this.battleRules = battleRules;
+            generationRules = mapRules ?? (() => OptionalBattleRules.All);
             drafts = new[] { NewForce(), NewForce() };
             var defaults = drafts[0];
             battle = (defaults.Year, defaults.Budget, defaults.Historical, defaults.AllowSandboxPvOverage);
@@ -81,6 +82,7 @@ namespace AlphaStrike.Battlefield
             missionButton = Setting("Mission template", "Skirmish", PickMission);
             missionSideButton = Setting("Mission roles", "Allied attacks", PickMissionSide);
             automationButton = Setting("Battle control", "Battle control · Manual", PickAutomation);
+            generationButton = Setting("Map generation", "Map generation", PickGeneration);
             mode = Setting("Selection mode", "Historical", () => { battle.Historical = !battle.Historical; Changed(); });
             budgetPolicy = Setting("Sandbox PV limit", "PV enforced", () =>
             {
@@ -158,7 +160,7 @@ namespace AlphaStrike.Battlefield
             float row = Mathf.Clamp(touch - 6, 28, 34);
             float half = (leftWidth - 3 * Gap) * .5f;
             var settings = new Component[] { year.transform.parent, budget.transform.parent, mode, budgetPolicy,
-                scaleButton, mapButton, capacity.transform.parent, optional, missionButton, missionSideButton, automationButton };
+                scaleButton, mapButton, capacity.transform.parent, optional, missionButton, missionSideButton, automationButton, generationButton };
             for (int i = 0; i < settings.Length; i++)
                 HudWidgets.Place((RectTransform)settings[i].transform, Gap + (i % 2) * (half + Gap),
                     Gap + (i / 2) * (row + 3), half, row);
@@ -596,11 +598,23 @@ namespace AlphaStrike.Battlefield
             }
             var mission = SelectedMission();
             var setup = new ArmyBattleSetup(drafts[0], drafts[1], mission, automation);
-            if (mission != null)
+            var allied = setup.Force(Team.Allied);
+            var enemy = setup.Force(Team.Enemy);
+            if (useProcedural)
+            {
+                if (!ProceduralMapGenerator.TryGenerate(setup.BoardSize, generation, mission, out var generated, out string error,
+                    allied.Units, enemy.Units, allied.Commander, enemy.Commander, generationRules()))
+                { Notify(error); return; }
+                setup.Generated = generated;
+            }
+            else if (mission != null)
             {
                 var field = MissionBoard.Create(setup.BoardSize, mission, null, out _);
-                string error = MissionBoard.ValidateForces(mission, field, setup.Force(Team.Allied).Units, setup.Force(Team.Enemy).Units);
+                string error = MissionBoard.ValidateForces(mission, field, allied.Units, enemy.Units);
                 if (error != null) { Notify(error); return; }
+            }
+            if (mission != null)
+            {
                 foreach (var side in new[] { Team.Allied, Team.Enemy })
                 for (int i = 0; i < setup.Force(side).Support.Count; i++)
                     if (setup.Force(side).Support[i] > 0 && !mission.AllowsSupport(side, (BattlefieldSupport)i))

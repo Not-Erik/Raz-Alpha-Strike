@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-19 - Phase 5A procedural battlefields
+
+Added seeded biomes and geographic features, connected road and bridge networks, modular buildings, mission-aware map validation, Army Builder preview, and three playable showcases. See [Procedural Maps](Procedural_Maps.md).
+
 ## 2026-12-19 - Phase 4F AI difficulty and automated battles
 
 Added four independent AI presets, seeded Army Builder AI playback and headless batches, pause/resume/termination, mission outcomes and bounded performance telemetry. Cached read-only LOS and reused assignment/odds buffers. Pursuit AI now plans an interception ahead of visible runners. See [AI automation](AI_Automation.md).

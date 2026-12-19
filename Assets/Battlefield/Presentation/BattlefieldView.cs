@@ -142,6 +142,7 @@ namespace AlphaStrike.Battlefield
             animation.RampTransitHeight = RampTransitHeight;
             animation.Speed = (PlaybackSpeed)Mathf.Clamp(PlayerPrefs.GetInt("AlphaStrike.Animation", 1), 0, 3);
             hud.ConfigureAutomation(AutomationMenu, ToggleAutomationPause, TerminateAutomation);
+            hud.ConfigureGeneratedShowcases(ShowGeneratedShowcase);
             hud.CreateActions(ActionReason, ExecuteAction, IsActionSelected, () => SpeedLabel(animation.Speed), CycleSpeed);
             hud.ConfigureAttackMethod(() => nextAttackMethod, () =>
             {
@@ -212,8 +213,13 @@ namespace AlphaStrike.Battlefield
             currentSize = size;
             fixture = scenario;
             var normal = new BattlefieldEnvironment(nextEnvironmentEnabled);
+            var army = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle :
+                scenario == BattlefieldFixture.Mission ? missionFixture : null;
+            generatedBoard = army?.Generated;
+            IReadOnlyList<MissionSite> missionSites = null;
             var boardFixture = MovementAiBoard(scenario);
-            map = boardFixture switch
+            map = generatedBoard != null ? generatedBoard.Create(army.Mission, normal, out missionSites,
+                scenario == BattlefieldFixture.ConstructedArmy ? constructedRules.Item5 : nextOptionalRules) : boardFixture switch
             {
                 BattlefieldFixture.AiOpen => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.AiCombatPriority => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
@@ -266,11 +272,8 @@ namespace AlphaStrike.Battlefield
                 BattlefieldFixture.UrbanOverpass => UrbanFixture(false, overpass: true),
                 _ => BattlefieldMap.CreateGroundFixture(normal)
             };
-            var army = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle :
-                scenario == BattlefieldFixture.Mission ? missionFixture : null;
             SetManualAiDifficulty(army?.Automation.Enemy ?? AiDifficulty.Normal);
-            IReadOnlyList<MissionSite> missionSites = null;
-            if (army?.Mission is { } mission) map = MissionBoard.Create(size, mission, normal, out missionSites);
+            if (generatedBoard == null && army?.Mission is { } mission) map = MissionBoard.Create(size, mission, normal, out missionSites);
             var settings = scenario == BattlefieldFixture.ConstructedArmy ? constructedRules :
                 (nextAttackMethod, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, nextOptionalRules);
             var optionalRules = settings.Item5;
@@ -319,6 +322,7 @@ namespace AlphaStrike.Battlefield
                 if (tile.TerrainId == "water") RefreshWater(hex, tile);
             }
             CreateUrbanVolumes();
+            CreateProceduralStructures();
             CreateBridgeVolumes();
             CreateStreets();
             if (visualRamps.Count > 0)

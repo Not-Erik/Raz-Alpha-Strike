@@ -22,6 +22,14 @@ namespace AlphaStrike.Battlefield
                 var tile = new Tile(lane ? "clear" : mix % 9 == 0 ? "woods" : mix % 11 == 0 ? "rough" : "clear", 0);
                 return surface?.Invoke(hex, tile) ?? tile;
             }, environment);
+            sites = PlaceSites(map, mission);
+            return map;
+        }
+
+        internal static IReadOnlyList<MissionSite> PlaceSites(BattlefieldMap map, MissionDefinition mission)
+        {
+            int cx = map.Width / 2, cy = map.Height / 2;
+            int seed = mission.Seed;
             var placed = new List<MissionSite>();
             switch (mission.Kind)
             {
@@ -50,8 +58,7 @@ namespace AlphaStrike.Battlefield
                     placed.Add(new MissionSite("asset", "Capture site", Hex.FromOffset(cx, cy)));
                     break;
             }
-            sites = placed.AsReadOnly();
-            return map;
+            return placed.AsReadOnly();
 
             void Structure(string id, string name, int column, int row, bool hidden = false, bool cargo = false, int count = 1)
             {
@@ -62,7 +69,7 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        public static string ValidateForces(MissionDefinition mission, BattlefieldMap map,
+        internal static string ValidateComposition(MissionDefinition mission,
             IReadOnlyList<UnitDefinition> allied, IReadOnlyList<UnitDefinition> enemy)
         {
             if (allied.Count == 0 || enemy.Count == 0) return "Both forces need units.";
@@ -78,6 +85,14 @@ namespace AlphaStrike.Battlefield
                     .Sum(unit => CombatPointValue.Adjust(unit.Profile.Pv, unit.Profile.Skill));
                 if (eligiblePv * 2 < allPv) return "Pursuit defenders need half their starting PV at 16 inches MV or less.";
             }
+            return null;
+        }
+
+        public static string ValidateForces(MissionDefinition mission, BattlefieldMap map,
+            IReadOnlyList<UnitDefinition> allied, IReadOnlyList<UnitDefinition> enemy)
+        {
+            string composition = ValidateComposition(mission, allied, enemy);
+            if (composition != null) return composition;
             foreach (var side in new[] { Team.Allied, Team.Enemy })
             {
                 var force = side == Team.Allied ? allied : enemy;

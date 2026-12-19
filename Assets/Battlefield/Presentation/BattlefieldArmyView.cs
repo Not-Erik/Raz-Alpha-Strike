@@ -39,7 +39,7 @@ namespace AlphaStrike.Battlefield
             SetDrawer(Drawer.None);
             ShowHint(null);
             armyBuilder ??= new ArmyBuilderView(canvasRect, browserCatalog, armyRules, playArmy, () => SetDrawer(Drawer.Menu),
-                battleRules: ArmyBattleRuleOptions);
+                battleRules: ArmyBattleRuleOptions, mapRules: nextOptionalRules);
             armyBuilder.Open(width, height, touch);
         }
 

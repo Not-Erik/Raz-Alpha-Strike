@@ -120,6 +120,7 @@ namespace AlphaStrike.Battlefield
                         piece.transform.localPosition = MovementOverlay.Position(map, piece.State.Position, ElevationStep, piece.State.Definition.Profile);
                 Physics.SyncTransforms();
             }
+            RefreshProceduralStructures();
             hud.Inspect(Describe(previousHover), Describe(selected));
         }
 
@@ -139,6 +140,7 @@ namespace AlphaStrike.Battlefield
                     }
                 SetUrbanVolume(cell.Key, building, cell.Value, cutaway);
             }
+            RefreshProceduralStructures();
         }
 
         private string DescribeStructure(Hex hex)
