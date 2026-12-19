@@ -16,6 +16,36 @@ namespace AlphaStrike.Battlefield
 {
     public sealed class MechPaintingTests
     {
+        [TestCase(10f, .75f)]
+        [TestCase(64f, 2f)]
+        public void BrushCursorUsesFixedScreenPixelWidths(float radius, float scale)
+        {
+            using var helper = new VertexHelper();
+            MechBrushCursor.Draw(helper, radius / scale, 1 / scale);
+            Check(Color.black, 5, 5);
+            Check(Color.white, 2, 3.5f);
+
+            void Check(Color32 ink, float width, float crosshairLength)
+            {
+                var ring = new List<float>();
+                bool crosshair = false;
+                var vertex = new UIVertex();
+                for (int i = 0; i < helper.currentVertCount; i++)
+                {
+                    helper.PopulateUIVertex(ref vertex, i);
+                    if (!vertex.color.Equals(ink)) continue;
+                    float x = Mathf.Abs(vertex.position.x) * scale;
+                    float y = Mathf.Abs(vertex.position.y) * scale;
+                    if (y < .001f && x > 6) ring.Add(x);
+                    if (Mathf.Abs(x - crosshairLength) < .001f && Mathf.Abs(y - width / 2) < .001f)
+                        crosshair = true;
+                }
+                Assert.That(ring.Min(), Is.EqualTo(radius - width / 2).Within(.001f));
+                Assert.That(ring.Max(), Is.EqualTo(radius + width / 2).Within(.001f));
+                Assert.That(crosshair, Is.True);
+            }
+        }
+
         [Test]
         public void AreaBrushIncludesPartialAndSubpixelFacesAndRejectsOccludedGeometry()
         {

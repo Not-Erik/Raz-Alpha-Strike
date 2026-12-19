@@ -66,7 +66,6 @@ namespace AlphaStrike.Battlefield
             cursor.SetAsFirstSibling();
             brushCursor = cursor.gameObject.AddComponent<MechBrushCursor>();
             brushCursor.raycastTarget = false;
-            brushCursor.color = HudWidgets.Amber;
             highlightMaterial = new Material(Resources.Load<Shader>("MechPaintSelection"));
             highlight = new GameObject("Paint highlight", typeof(MeshFilter), typeof(MeshRenderer));
             highlight.GetComponent<MeshFilter>().sharedMesh = highlightMesh;
@@ -455,11 +454,15 @@ namespace AlphaStrike.Battlefield
 
     internal sealed class MechBrushCursor : MaskableGraphic
     {
+        private const float BorderWidth = 5;
+        private const float LineWidth = 2;
+        private const float CrosshairHalfLength = 3.5f;
+
         internal void Show(Canvas canvas, Vector2 screen, float pixels)
         {
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)canvas.transform, screen, null, out var local))
                 return;
-            float size = 2 * Mathf.Max(3, pixels) / canvas.scaleFactor;
+            float size = (2 * Mathf.Max(3, pixels) + BorderWidth) / canvas.scaleFactor;
             rectTransform.anchoredPosition = local;
             if (!rectTransform.sizeDelta.x.Equals(size)) rectTransform.sizeDelta = Vector2.one * size;
             gameObject.SetActive(true);
@@ -467,20 +470,53 @@ namespace AlphaStrike.Battlefield
 
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
+            float pixel = 1 / canvas.scaleFactor;
+            Draw(mesh, (rectTransform.rect.width - BorderWidth * pixel) * .5f, pixel);
+        }
+
+        internal static void Draw(VertexHelper mesh, float radius, float pixel)
+        {
             mesh.Clear();
-            float radius = rectTransform.rect.width * .5f;
-            float inner = Mathf.Max(0, radius - 1.4f / canvas.scaleFactor);
-            const int segments = 48;
-            for (int i = 0; i <= segments; i++)
+            Ring(BorderWidth, Color.black);
+            Crosshair(BorderWidth, Color.black);
+            Ring(LineWidth, Color.white);
+            Crosshair(LineWidth, Color.white);
+
+            void Ring(float width, Color32 ink)
             {
-                float angle = i * (2 * Mathf.PI / segments);
-                var unit = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-                mesh.AddVert(unit * radius, color, Vector2.zero);
-                mesh.AddVert(unit * inner, color, Vector2.zero);
-                if (i == segments) continue;
-                int index = i * 2;
-                mesh.AddTriangle(index, index + 1, index + 2);
-                mesh.AddTriangle(index + 1, index + 3, index + 2);
+                float half = width * pixel * .5f;
+                int first = mesh.currentVertCount;
+                const int segments = 64;
+                for (int i = 0; i <= segments; i++)
+                {
+                    float angle = i * (2 * Mathf.PI / segments);
+                    var unit = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                    mesh.AddVert(unit * (radius + half), ink, Vector2.zero);
+                    mesh.AddVert(unit * (radius - half), ink, Vector2.zero);
+                    if (i == segments) continue;
+                    int index = first + i * 2;
+                    mesh.AddTriangle(index, index + 1, index + 2);
+                    mesh.AddTriangle(index + 1, index + 3, index + 2);
+                }
+            }
+
+            void Crosshair(float width, Color32 ink)
+            {
+                float halfWidth = width * pixel * .5f;
+                float halfLength = (CrosshairHalfLength + (width - LineWidth) * .5f) * pixel;
+                Bar(halfLength, halfWidth, ink);
+                Bar(halfWidth, halfLength, ink);
+            }
+
+            void Bar(float x, float y, Color32 ink)
+            {
+                int first = mesh.currentVertCount;
+                mesh.AddVert(new Vector2(-x, -y), ink, Vector2.zero);
+                mesh.AddVert(new Vector2(-x, y), ink, Vector2.zero);
+                mesh.AddVert(new Vector2(x, y), ink, Vector2.zero);
+                mesh.AddVert(new Vector2(x, -y), ink, Vector2.zero);
+                mesh.AddTriangle(first, first + 1, first + 2);
+                mesh.AddTriangle(first, first + 2, first + 3);
             }
         }
     }
