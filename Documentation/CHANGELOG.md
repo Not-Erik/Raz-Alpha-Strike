@@ -1,4 +1,8 @@
 # Changelog
+## 2026-12-19 - Straight bridge approaches and unit placement
+
+Kept bridge decks flat at their authored height and generated painted, straight ramps only for level changes. Unit bases and previews use the ramp crest for resting height without changing simulation elevation.
+
 ## 2026-12-18 - Terrain seams and bridge overlays
 
 Bound bridge reachability to the actual deck, connected graded entrances using the original painted geometry, and closed exterior water columns while preserving flat water picking. Increased the visibility of supplied parallax details at tactical zoom.

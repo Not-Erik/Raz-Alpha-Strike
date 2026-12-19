@@ -26,6 +26,7 @@ namespace AlphaStrike.Battlefield
         internal float EffectScale => Mathf.Max(0.15f, modelBounds.size.y / (2 * BattlefieldView.ElevationStep));
         private float wobbleStart, wobbleDuration, wobbleSide;
         internal const float BaseHeight = 0.12f;
+        internal const float SelectionRadius = .89f;
 
         public UnitState State { get; private set; }
 
@@ -40,7 +41,7 @@ namespace AlphaStrike.Battlefield
             AddMesh("Team base", hex, team, new Vector3(0, BaseHeight, 0), new Vector3(0.80f, BaseHeight, 0.80f));
             if (!ghost)
             {
-                ring = AddMesh("Selection rim", hex, amber, new Vector3(0, 0.035f, 0), new Vector3(0.89f, 0.03f, 0.89f));
+                ring = AddMesh("Selection rim", hex, amber, new Vector3(0, 0.035f, 0), new Vector3(SelectionRadius, 0.03f, SelectionRadius));
                 ring.enabled = false;
             }
             if (state.Definition.Profile?.HasFacing != false) front = AddMesh("Front indicator", hex, indicator, new Vector3(0, 0.15f, 0.56f), new Vector3(0.13f, 0.03f, 0.13f));

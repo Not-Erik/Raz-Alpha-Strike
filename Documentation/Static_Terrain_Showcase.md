@@ -12,4 +12,4 @@ Albedo is sRGB, height is linear, and normal textures use Unity's Normal Map imp
 
 Launch the Windows player with `--static-terrain-showcase` to open the scenario directly. Use `--benchmark-static-terrain` to log the resolution, adapter, FPS, frame time and renderer counters for the fixed 816-hex view.
 
-Render checks include the water bridge showcase and board boundaries. Bridge reachability is drawn on the deck itself. Graded entrances use the original painted mesh, with both halves meeting at the higher cell's edge. Water edge faces close the exposed column down to the bed while the picking surface remains flat.
+Render checks include the water bridge showcase and board boundaries. Bridge reachability is drawn on the deck itself. Bridge decks keep their authored elevation and painted geometry. Height changes use a straight, constant-width ramp at the lower entrance with matching sidewalks and markings. Stationary units rest at the maximum ramp height on that layer. Their logical elevation and clearance still use the map. Water edge faces close the exposed column down to the bed while the picking surface remains flat.

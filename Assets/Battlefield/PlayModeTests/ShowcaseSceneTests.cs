@@ -48,6 +48,8 @@ namespace AlphaStrike.Battlefield
             AssertPlayable();
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             var atlas = Object.FindObjectsByType<UnitPiece>().Single(u => u.State.Position.Equals(Hex.FromOffset(11, 5)));
+            Assert.That(atlas.transform.position.y, Is.EqualTo(BattlefieldView.ElevationStep));
+            Assert.That(atlas.State.BridgeDeckLevel, Is.Null);
             view.SelectUnit(atlas, 1);
             var crossing = Hex.FromOffset(12, 6);
             Assert.That(view.Movement.Plan.ChooseDestinationElevation(crossing, 1), Is.True);
@@ -56,6 +58,23 @@ namespace AlphaStrike.Battlefield
             view.Movement.Press(crossing, Vector2.zero, 1, false);
             Assert.That(view.CombatShortcut(false), Is.True);
             Assert.That(atlas.State.OnBridgeDeck, Is.True);
+            Assert.That(atlas.transform.position.y, Is.EqualTo(BattlefieldView.ElevationStep));
+
+            if (view.Movement.Plan?.Unit.Team == Team.Enemy) Assert.That(view.CombatShortcut(true), Is.True);
+            var mover = Object.FindObjectsByType<UnitPiece>().Single(u => u.State.Position.Equals(Hex.FromOffset(11, 9)));
+            var rampHex = Hex.FromOffset(11, 10);
+            var rampTop = GameObject.Find("Street (11, 10)").GetComponent<MeshRenderer>().bounds.max.y;
+            view.SelectUnit(mover, 2);
+            Assert.That(view.Movement.Plan.Unit, Is.SameAs(mover.State));
+            view.Movement.Press(rampHex, Vector2.zero, 1, false);
+            view.Animation.Speed = PlaybackSpeed.Normal;
+            Assert.That(view.CombatShortcut(false), Is.True);
+            view.Animation.Tick(.1f);
+            view.Animation.Tick(.3f);
+            Assert.That(mover.State.Position, Is.EqualTo(rampHex));
+            Assert.That(mover.State.BridgeDeckLevel, Is.Null);
+            Assert.That(mover.transform.position.y, Is.EqualTo(rampTop).Within(.0001f));
+            Assert.That(mover.transform.up, Is.EqualTo(Vector3.up));
 
             Click("Menu");
             Click("Scenarios");
@@ -64,6 +83,9 @@ namespace AlphaStrike.Battlefield
             AssertImportedStreet(GameObject.Find("North elevated road (18, 5)"));
             AssertImportedStreet(GameObject.Find("Urban overpass (8, 6)"));
             AssertImportedStreet(GameObject.Find("Building skybridge (10, 9)"));
+            var flatRoof = GameObject.Find("Street (9, 8)").GetComponent<MeshRenderer>();
+            Assert.That(flatRoof.bounds.max.y, Is.EqualTo(4 * BattlefieldView.ElevationStep));
+            Assert.That(flatRoof.GetComponent<MeshFilter>().sharedMesh.bounds.max.y, Is.Zero);
             AssertRamp("Street (6, 7)", "Urban overpass (7, 6)");
             Assert.That(GameObject.Find("Foundry (9, 9)"), Is.Not.Null);
             AssertPlayable();
@@ -105,9 +127,19 @@ namespace AlphaStrike.Battlefield
             Assert.That(edgeB.Max(v => v.y), Is.EqualTo(lip).Within(0.0002f));
             Assert.That(edgeA.Min(v => Vector3.Dot(v, tangent)), Is.EqualTo(edgeB.Min(v => Vector3.Dot(v, tangent))).Within(0.0002f));
             Assert.That(edgeA.Max(v => Vector3.Dot(v, tangent)), Is.EqualTo(edgeB.Max(v => Vector3.Dot(v, tangent))).Within(0.0002f));
-            var library = Resources.Load<StreetTileLibrary>("Streets/StreetTileLibrary");
-            if (library != null)
-                Assert.That(approach.sharedMesh.colors32.Any(color => color.Equals(StreetTiles.Marking)), Is.True);
+            Assert.That(deck.sharedMesh.bounds.max.y, Is.Zero);
+            var mesh = approach.sharedMesh;
+            Assert.That(mesh.colors32.Any(color => color.Equals(StreetTiles.Marking)), Is.True);
+            Assert.That(mesh.colors32.Any(color => color.Equals(StreetTiles.Curb)), Is.True);
+            foreach (var point in mesh.vertices)
+            {
+                float expected = Mathf.InverseLerp(-StreetTiles.Apothem, StreetTiles.Apothem, point.z) * (lip - approach.transform.position.y);
+                Assert.That(Mathf.Min(Mathf.Abs(point.y - expected), Mathf.Abs(point.y + StreetTiles.DeckThickness - expected)),
+                    Is.LessThan(.0002f), "Top and underside must be single parallel planes.");
+                Assert.That(Mathf.Abs(point.x), Is.LessThanOrEqualTo(StreetTiles.CurbHalfWidth));
+            }
+            Assert.That(mesh.bounds.min.z, Is.EqualTo(-StreetTiles.Apothem));
+            Assert.That(mesh.bounds.max.z, Is.EqualTo(StreetTiles.Apothem));
 
             static Vector3[] Edge(MeshFilter filter, Vector3 toward) =>
                 filter.sharedMesh.vertices.Select(filter.transform.TransformPoint)

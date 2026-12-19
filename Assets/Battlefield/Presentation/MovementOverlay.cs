@@ -18,14 +18,16 @@ namespace AlphaStrike.Battlefield
         private readonly Material boundaryMaterial;
         private readonly Transform parent;
         private readonly Func<Hex, int, MeshRenderer> deckAt;
+        private readonly Func<Hex, float, float> rampRestHeight;
         private readonly List<MeshRenderer> markedDecks = new();
         private readonly MaterialPropertyBlock deckInk = new();
         private static readonly int DeckReach = Shader.PropertyToID("_DeckReach");
 
-        internal MovementOverlay(Transform parent, Func<Hex, int, MeshRenderer> deckAt)
+        internal MovementOverlay(Transform parent, Func<Hex, int, MeshRenderer> deckAt, Func<Hex, float, float> rampRestHeight)
         {
             this.parent = parent;
             this.deckAt = deckAt;
+            this.rampRestHeight = rampRestHeight;
             var shader = Resources.Load<Shader>("MovementInk");
             reachMaterial = new Material(shader);
             routeMaterial = new Material(shader) { renderQueue = reachMaterial.renderQueue + 1 };
@@ -329,6 +331,11 @@ namespace AlphaStrike.Battlefield
                 {
                     if (elevated[i - 1].Altitude is { } fromDeck) a.y = fromDeck * elevationStep + 0.028f;
                     if (elevated[i].Altitude is { } toDeck) b.y = toDeck * elevationStep + 0.028f;
+                }
+                if (map.Bridges.Count > 0)
+                {
+                    a.y = rampRestHeight(path[i - 1], a.y - .028f) + .028f;
+                    b.y = rampRestHeight(path[i], b.y - .028f) + .028f;
                 }
                 var flat = new Vector3(b.x - a.x, 0, b.z - a.z);
                 var wing = new Vector3(-flat.z, 0, flat.x).normalized * 0.055f;

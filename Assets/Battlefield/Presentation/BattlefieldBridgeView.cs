@@ -147,17 +147,8 @@ namespace AlphaStrike.Battlefield
             foreach (var bridge in map.Bridges)
             foreach (var hex in bridge.Footprint)
             {
-                int[] rises = null;
-                foreach (var access in bridge.Accesses)
-                    if (access.Deck.Equals(hex))
-                    {
-                        var tile = map[access.Approach];
-                        int level = access.Roof ? tile.Elevation + tile.BuildingHeight : tile.SurfaceElevation;
-                        rises ??= new int[6];
-                        rises[SideTo(hex, access.Approach)] = Mathf.Max(0, level - bridge.DeckLevel);
-                    }
                 var renderer = CreateStreetRenderer($"{bridge.Name} {hex.ToOffset()}", hex, bridge.DeckLevel,
-                    BridgeStreetPorts(bridge, hex), deck: true, rises: rises);
+                    BridgeStreetPorts(bridge, hex), deck: true);
                 var deck = renderer.gameObject;
                 deck.layer = TerrainLayer;
                 var collider = deck.AddComponent<MeshCollider>();
@@ -192,14 +183,32 @@ namespace AlphaStrike.Battlefield
                         (access.Roof || !Mathf.Approximately(ramp.transform.localPosition.y, bridge.DeckLevel * ElevationStep))) ramp.gameObject.SetActive(false);
             if (bridge.Collapsed)
                 foreach (var piece in units.Visuals)
-                    if (!piece.State.Airborne && piece.State.Carrier == null && bridge.Footprint.Contains(piece.State.Position))
-                    {
-                        var point = piece.transform.localPosition;
-                        point.y = piece.State.LevelOn(map[piece.State.Position]) * ElevationStep;
-                        piece.transform.localPosition = point;
-                    }
+                    if (bridge.Footprint.Contains(piece.State.Position) ||
+                        bridge.Accesses.Any(access => access.Approach.Equals(piece.State.Position)))
+                        RestOnBridgeSurface(piece, reset: true);
             Physics.SyncTransforms();
             hud.Inspect(Describe(previousHover), Describe(selected));
+        }
+
+        private void RestOnBridgeSurface(UnitPiece piece, bool reset = false)
+        {
+            if (piece == null || piece.State.Airborne || piece.State.Carrier != null || piece.State.IsDestroyed) return;
+            var state = piece.State;
+            float level = state.LevelOn(map[state.Position]) * ElevationStep;
+            float surface = RampRestHeight(state.Position, level);
+            if (!reset && !state.OnBridgeDeck && Mathf.Approximately(surface, level)) return;
+            var point = piece.transform.localPosition;
+            point.y = surface;
+            piece.transform.localPosition = point;
+            if (state.Definition.Profile.IsVtol) piece.SetFlightHeight(surface);
+        }
+
+        private void RefreshBridgeUnitPosition(UnitState state)
+        {
+            units.ShowPassengerChange(state, map);
+            if (map.Bridges.Count == 0) return;
+            RestOnBridgeSurface(units.Find(state));
+            Physics.SyncTransforms();
         }
 
         private string DescribeBridge(Hex hex)

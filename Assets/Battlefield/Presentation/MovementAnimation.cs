@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -9,7 +10,7 @@ namespace AlphaStrike.Battlefield
     {
         private UnitPiece piece;
         private Vector3[] points, flightBases;
-        private bool[] straightGrades;
+        private float[] routeLevels;
         private Quaternion[] flightHeadings;
         private Quaternion startFacing, finishFacing;
         private float elapsed, travel, total, peak;
@@ -18,6 +19,8 @@ namespace AlphaStrike.Battlefield
         private MovementMode mode;
         private float nextTrail;
         internal CombatFeedback Feedback { get; set; }
+        internal Func<Hex, float, float> RampRestHeight { get; set; }
+        internal Func<Vector3, float, float, float> RampTransitHeight { get; set; }
 
         internal PlaybackSpeed Speed { get; set; } = PlaybackSpeed.Normal;
         internal bool Busy => piece != null;
@@ -41,12 +44,15 @@ namespace AlphaStrike.Battlefield
                 if (surfaceRoute[^1].Altitude.HasValue && unit.State.Position.Equals(path[^1]))
                     points[^1].y = unit.State.LevelOn(map[path[^1]]) * step;
             }
-            straightGrades = null;
-            if (surfaceRoute != null && surfaceRoute.Count == path.Count && map.Bridges.Count > 0)
+            routeLevels = null;
+            if (flight == null && RampRestHeight != null && map.Bridges.Count > 0)
             {
-                straightGrades = new bool[path.Count - 1];
-                for (int i = 0; i < straightGrades.Length; i++)
-                    straightGrades[i] = MovementOverlay.IsBridgeGrade(map, surfaceRoute[i], surfaceRoute[i + 1]);
+                routeLevels = new float[path.Count];
+                for (int i = 0; i < points.Length; i++)
+                {
+                    routeLevels[i] = points[i].y;
+                    points[i].y = RampRestHeight(path[i], points[i].y);
+                }
             }
             startFacing = unit.transform.localRotation;
             flightBases = null;
@@ -58,6 +64,11 @@ namespace AlphaStrike.Battlefield
                 {
                     flightBases[i] = MovementOverlay.Position(map, path[i], step);
                     points[i] = MovementOverlay.FlightPosition(map, flight[i], step, unit.State.Definition.Profile);
+                    if (!flight[i].Altitude.HasValue && RampRestHeight != null && map.Bridges.Count > 0)
+                    {
+                        float rest = RampRestHeight(path[i], points[i].y);
+                        if (rest > points[i].y) points[i].y = flightBases[i].y = rest;
+                    }
                     flightHeadings[i] = i == 0 ? startFacing :
                         path[i].Equals(path[i - 1]) ? flightHeadings[i - 1] : Heading(points[i - 1], points[i]);
                 }
@@ -99,7 +110,10 @@ namespace AlphaStrike.Battlefield
             if (jump)
             {
                 float t = elapsed / travel;
-                piece.transform.SetLocalPositionAndRotation(JumpPoint(points[0], points[^1], peak, jumpDistance, t),
+                var position = JumpPoint(points[0], points[^1], peak, jumpDistance, t);
+                if (routeLevels != null && RampTransitHeight != null)
+                    position.y = RampTransitHeight(position, routeLevels[0], routeLevels[^1]);
+                piece.transform.SetLocalPositionAndRotation(position,
                     Quaternion.Slerp(startFacing, finishFacing, Mathf.SmoothStep(0, 1, t)));
             }
             else if (elapsed >= travel || points.Length == 1)
@@ -116,8 +130,9 @@ namespace AlphaStrike.Battlefield
                 Vector3 a = points[edge], b = points[edge + 1];
                 float ramp = b.y >= a.y ? Mathf.Min(1, t * 2) : Mathf.Max(0, t * 2 - 1);
                 var position = Vector3.Lerp(a, b, t);
-                if (straightGrades != null && straightGrades[edge]) position.y = Mathf.Lerp(a.y, b.y, ramp);
-                else position.y = Mathf.SmoothStep(a.y, b.y, ramp);
+                position.y = Mathf.SmoothStep(a.y, b.y, ramp);
+                if (routeLevels != null && RampTransitHeight != null)
+                    position.y = RampTransitHeight(position, routeLevels[edge], routeLevels[edge + 1]);
                 var before = edge == 0 ? startFacing : Heading(points[edge - 1], a);
                 piece.transform.SetLocalPositionAndRotation(position,
                     Quaternion.Slerp(before, Heading(a, b), Mathf.SmoothStep(0, 1, Mathf.Min(1, t * 2))));

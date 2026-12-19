@@ -130,7 +130,9 @@ namespace AlphaStrike.Battlefield
             hud.ConfigurePilotAbilities(() => nextPilotAbilities, () => nextPilotAbilities = !nextPilotAbilities,
                 () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.PilotAbilities));
             units = new BattlefieldUnits(mesh, terrainShader);
-            movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep, animation, EnsureActingSelection, BridgeDeckRenderer);
+            movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep, animation, EnsureActingSelection, BridgeDeckRenderer, RampRestHeight);
+            animation.RampRestHeight = RampRestHeight;
+            animation.RampTransitHeight = RampTransitHeight;
             animation.Speed = (PlaybackSpeed)Mathf.Clamp(PlayerPrefs.GetInt("AlphaStrike.Animation", 1), 0, 3);
             hud.CreateActions(ActionReason, ExecuteAction, IsActionSelected, () => SpeedLabel(animation.Speed), CycleSpeed);
             hud.ConfigureAttackMethod(() => nextAttackMethod, () =>
@@ -278,6 +280,8 @@ namespace AlphaStrike.Battlefield
             CreateUrbanVolumes();
             CreateBridgeVolumes();
             CreateStreets();
+            if (visualRamps.Count > 0)
+                foreach (var unit in units.Visuals) RestOnBridgeSurface(unit);
             AttachMapVisualEvents();
             CancelBsp();
             units.Turn.SupportMinefieldsChanged += DrawBspMines;
@@ -291,10 +295,10 @@ namespace AlphaStrike.Battlefield
             units.Turn.ArtilleryImpact += (hex, radius) => combatFeedback.ArtilleryBurst(
                 transform.TransformPoint(MovementOverlay.Position(map, hex, ElevationStep) + Vector3.up * 0.15f), radius, animation.Speed);
             units.Turn.VtolCrashed += state => units.ShowVtolCrash(state, map, animation.Speed, units.Turn.Phase == TurnPhase.Movement);
-            units.Turn.UnitDrifted += state => units.ShowPassengerChange(state, map);
+            units.Turn.UnitDrifted += RefreshBridgeUnitPosition;
             units.Turn.UnitWithdrawn += state => units.RemoveDestroyed(state, PlaybackSpeed.Instant, explosionInk);
             units.Turn.UnitDestroyed += state => units.RemoveDestroyed(state, animation.Speed, explosionInk);
-            units.Turn.PassengerChanged += state => units.ShowPassengerChange(state, map);
+            units.Turn.PassengerChanged += RefreshBridgeUnitPosition;
             hud.HideBattleEnd();
             units.Turn.RollInitiative();
             hud.ShowTurn(units.Turn);

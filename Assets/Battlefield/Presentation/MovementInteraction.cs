@@ -14,6 +14,7 @@ namespace AlphaStrike.Battlefield
         private readonly MovementOverlay overlay;
         private readonly MovementAnimation animation;
         private readonly Action onCommitted;
+        private readonly Func<Hex, float, float> rampRestHeight;
         internal MovementMode Mode => plan?.Mode ?? MovementMode.None;
         internal bool VerticalOnly => Active && plan.VerticalOnly;
         internal PhysicalAttackIntent AttackIntent => plan?.AttackIntent ?? PhysicalAttackIntent.None;
@@ -51,7 +52,7 @@ namespace AlphaStrike.Battlefield
         private const float FacingDeadZonePixels = 6f;
         private bool showingStationaryGhost;
 
-        internal MovementInteraction(BattlefieldUnits units, PrototypeHud hud, Transform parent, Camera camera, float elevationStep, MovementAnimation animation, Action onCommitted, Func<Hex, int, MeshRenderer> deckAt)
+        internal MovementInteraction(BattlefieldUnits units, PrototypeHud hud, Transform parent, Camera camera, float elevationStep, MovementAnimation animation, Action onCommitted, Func<Hex, int, MeshRenderer> deckAt, Func<Hex, float, float> rampRestHeight)
         {
             this.units = units;
             this.hud = hud;
@@ -60,7 +61,8 @@ namespace AlphaStrike.Battlefield
             this.elevationStep = elevationStep;
             this.animation = animation;
             this.onCommitted = onCommitted;
-            overlay = new MovementOverlay(parent, deckAt);
+            this.rampRestHeight = rampRestHeight;
+            overlay = new MovementOverlay(parent, deckAt, rampRestHeight);
             hud.CreateFlightControls(ChangeAltitude);
         }
 
@@ -378,10 +380,26 @@ namespace AlphaStrike.Battlefield
                 pos.y = deck * elevationStep;
                 ghost.transform.localPosition = pos;
             }
+            var resting = ghost.transform.localPosition;
             if (plan.IsFlight)
             {
                 var step = preview ? flightPath[^1] : plan.FlightDestination.Value;
-                ghost.SetFlightHeight(MovementOverlay.FlightPosition(map, step, elevationStep, plan.Unit.Definition.Profile).y);
+                float altitude = MovementOverlay.FlightPosition(map, step, elevationStep, plan.Unit.Definition.Profile).y;
+                if (!step.Altitude.HasValue)
+                {
+                    float rest = rampRestHeight(hex, altitude);
+                    if (rest > altitude)
+                    {
+                        resting.y = altitude = rest;
+                        ghost.transform.localPosition = resting;
+                    }
+                }
+                ghost.SetFlightHeight(altitude);
+            }
+            else
+            {
+                resting.y = rampRestHeight(hex, resting.y);
+                ghost.transform.localPosition = resting;
             }
             ghost.Face(facing);
             ghost.gameObject.SetActive(true);
