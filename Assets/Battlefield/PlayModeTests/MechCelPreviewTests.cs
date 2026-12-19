@@ -45,7 +45,9 @@ namespace AlphaStrike.Battlefield
             for (int i = 0; i < MechCelPreview.Pilot.Count; i++)
             {
                 string chassis = MechCelPreview.Pilot[i].Chassis;
-                var group = preview.transform.Find(chassis).GetComponent<LODGroup>();
+                preview.SelectChassis(chassis);
+                var group = preview.SelectedModel;
+                Assert.That(preview.GetComponentsInChildren<LODGroup>(), Has.Length.EqualTo(1));
                 var levels = group.GetLODs();
                 Assert.That(levels, Has.Length.EqualTo(3));
                 var material = levels[0].renderers[0].sharedMaterial;
@@ -75,10 +77,10 @@ namespace AlphaStrike.Battlefield
             preview.SelectLod(2);
             preview.SetOutline(true);
             Assert.That(preview.SelectedLod, Is.EqualTo(2));
-            Assert.That(preview.GetComponentsInChildren<MeshRenderer>().Count(m => m.name == "Outline" && !m.forceRenderingOff), Is.EqualTo(15));
+            Assert.That(preview.GetComponentsInChildren<MeshRenderer>().Count(m => m.name == "Outline" && !m.forceRenderingOff), Is.EqualTo(3));
             foreach (var material in Materials(preview)) material.SetFloat("_AOStrength", 1);
             preview.ResetPreview();
-            Assert.That(preview.SelectedLod, Is.EqualTo(-1));
+            Assert.That(preview.SelectedLod, Is.Zero);
             Assert.That(Materials(preview).All(m => m.GetFloat("_AOStrength") == .30f), Is.True);
             Assert.That(preview.GetComponentsInChildren<MeshRenderer>().Where(m => m.name == "Outline")
                 .All(m => m.forceRenderingOff), Is.True);
@@ -99,7 +101,7 @@ namespace AlphaStrike.Battlefield
             preview.PreviewCamera.rect = new Rect(0, 0, 1, 1);
 
             var camera = preview.PreviewCamera;
-            camera.orthographicSize = .093f;
+            camera.orthographicSize = .035f;
             var target = new RenderTexture(768, 432, 24);
             var reader = new Texture2D(768, 432, TextureFormat.RGBA32, false);
             var paint = new Texture2D(1, 1, TextureFormat.RGBA32, false);
@@ -177,7 +179,7 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
-        public IEnumerator MeasureFiveChassisRendering()
+        public IEnumerator MeasureSelectedChassisRendering()
         {
             RequireLocalPilot();
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
@@ -188,7 +190,7 @@ namespace AlphaStrike.Battlefield
             var camera = preview.PreviewCamera;
             var target = new RenderTexture(1280, 720, 24);
             camera.rect = new Rect(0, 0, 1, 1);
-            camera.orthographicSize = .093f;
+            camera.orthographicSize = .035f;
             camera.targetTexture = target;
             camera.enabled = false;
             preview.enabled = false;
@@ -209,7 +211,7 @@ namespace AlphaStrike.Battlefield
                         frames[i] = stopwatch.Elapsed.TotalMilliseconds;
                     }
                     Array.Sort(frames);
-                    int visibleTriangles = Counts.Sum(chassis => chassis[level]);
+                    int visibleTriangles = Counts[0][level];
                     string timing = FormattableString.Invariant(
                         $"synchronized median {(frames[15] + frames[16]) * .5:F2} ms, P95 {frames[30]:F2} ms.");
                     Debug.Log($"MechCel performance 1280x720 {SystemInfo.graphicsDeviceName}, "

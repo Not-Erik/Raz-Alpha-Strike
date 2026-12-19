@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using TMPro;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -147,6 +148,61 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
+        public IEnumerator ChassisPickerAndColorControlsStayInSync()
+        {
+            var (first, model) = MechCelPreview.Pilot[0];
+            if (Resources.Load<GameObject>($"{MechCelPreview.ResourceRoot}/{first}/{model}") == null)
+                Assert.Ignore("Import the local painting pilot through the AlphaStrike Tools menu.");
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/MechCelPreview.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null;
+            var preview = Object.FindAnyObjectByType<MechCelPreview>();
+            Find<Button>("Change BattleMech").onClick.Invoke();
+            var results = Find<ScrollRect>("Chassis results");
+            Assert.That(VisibleRows(), Is.EqualTo(new[] { "Atlas", "Hunchback", "King Crab", "Locust", "Timber Wolf" }));
+            Find<TMP_InputField>("Search chassis").text = "crab";
+            Assert.That(VisibleRows(), Is.EqualTo(new[] { "King Crab" }));
+            Find<Button>("King Crab").onClick.Invoke();
+            Assert.That(preview.GetComponentsInChildren<LODGroup>().Single().name, Is.EqualTo("King Crab"));
+
+            preview.SetPainting(true);
+            preview.SelectLod(2);
+            Assert.That(preview.SelectedLod, Is.Zero);
+            var buttons = preview.GetComponentsInChildren<Button>();
+            Assert.That(buttons.Select(button => button.name), Has.None.EqualTo("Cycle LOD"));
+            Assert.That(buttons.Count(button => button.name.StartsWith("Palette ", StringComparison.Ordinal)), Is.EqualTo(255));
+            Assert.That(MechPaintingPanel.Palette.Distinct().Count(), Is.EqualTo(255));
+            var hex = Find<TMP_InputField>("Paint hex");
+            var swatch = Find<Image>("Color preview");
+            var red = Find<Slider>("Paint R");
+            var green = Find<Slider>("Paint G");
+            var blue = Find<Slider>("Paint B");
+            Canvas.ForceUpdateCanvases();
+            Assert.That(hex.textViewport.rect.height, Is.GreaterThan(hex.textComponent.fontSize));
+            Assert.That(swatch.rectTransform.rect.height, Is.GreaterThan(70));
+
+            Find<Button>("Palette 42").onClick.Invoke();
+            var selected = MechPaintingPanel.Palette[42];
+            Assert.That(hex.text, Is.EqualTo("#" + ColorUtility.ToHtmlStringRGB(selected)));
+            Assert.That((Color32)swatch.color, Is.EqualTo(selected));
+            hex.text = "#0180FE";
+            Assert.That((red.value, green.value, blue.value), Is.EqualTo((1f, 128f, 254f)));
+            Assert.That((Color32)swatch.color, Is.EqualTo(new Color32(1, 128, 254, 255)));
+            green.value = 64;
+            Assert.That(hex.text, Is.EqualTo("#0140FE"));
+            Assert.That((Color32)swatch.color, Is.EqualTo(new Color32(1, 64, 254, 255)));
+            preview.Painting.SelectEntire();
+            Find<Button>("Apply paint").onClick.Invoke();
+            Find<Button>("Change BattleMech").onClick.Invoke();
+            Find<Button>("Atlas").onClick.Invoke();
+            Assert.That((Color32)Find<Button>("Recent 1").image.color, Is.EqualTo(new Color32(1, 64, 254, 255)));
+
+            T Find<T>(string name) where T : Component =>
+                preview.GetComponentsInChildren<T>(true).Single(component => component.name == name);
+            string[] VisibleRows() => results.content.GetComponentsInChildren<Button>().Select(button => button.name).ToArray();
+        }
+
+        [UnityTest]
         public IEnumerator SurfaceBrushPreviewsAndPaintsOneStrokeOnEveryPilot()
         {
             var (first, model) = MechCelPreview.Pilot[0];
@@ -159,7 +215,7 @@ namespace AlphaStrike.Battlefield
             var camera = preview.PreviewCamera;
             for (int i = 0; i < MechCelPreview.Pilot.Count; i++)
             {
-                preview.SelectFocus(i);
+                preview.SelectChassis(MechCelPreview.Pilot[i].Chassis);
                 preview.SetPainting(true);
                 var panel = preview.Painting;
                 preview.GetComponentsInChildren<Button>().Single(button => button.name == "Surface").onClick.Invoke();
@@ -210,7 +266,7 @@ namespace AlphaStrike.Battlefield
                 for (int i = 0; i < MechCelPreview.Pilot.Count; i++)
                 {
                     string chassis = MechCelPreview.Pilot[i].Chassis;
-                    preview.SelectFocus(i);
+                    preview.SelectChassis(MechCelPreview.Pilot[i].Chassis);
                     preview.SetPainting(true);
                     preview.SelectLod(2);
                     Assert.That(preview.SelectedLod, Is.Zero, chassis);
@@ -218,7 +274,7 @@ namespace AlphaStrike.Battlefield
                     Assert.That(editor.Active, Is.True, chassis);
                     var document = editor.Document;
                     Assert.That(document, Is.Not.Null, chassis);
-                    var group = preview.transform.Find(chassis).GetComponent<LODGroup>();
+                    var group = preview.SelectedModel;
                     var levels = group.GetLODs();
                     var material = levels[0].renderers[0].sharedMaterial;
                     var ao = material.GetTexture("_AOMap");

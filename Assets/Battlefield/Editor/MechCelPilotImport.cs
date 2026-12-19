@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -13,6 +14,7 @@ namespace AlphaStrike.Battlefield
         public const string ScenePath = "Assets/Scenes/MechCelPreview.unity";
         private const string ImportRoot = "Assets/PrivateUnitAssets/Resources/" + MechCelPreview.ResourceRoot + "/";
         private static readonly string[] TextureNames = { "AO.png", "Paint.png", "Region_ID.png" };
+        private const string CatalogPath = ImportRoot + MechPaintCatalog.FileName + ".json";
 
         [MenuItem("Tools/AlphaStrike/Import five painting pilot chassis")]
         private static void ImportFromPicker()
@@ -25,6 +27,7 @@ namespace AlphaStrike.Battlefield
         private static void OpenPreview()
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            RefreshCatalog();
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null)
                 EditorSceneManager.OpenScene(ScenePath);
             else
@@ -93,6 +96,53 @@ namespace AlphaStrike.Battlefield
                         throw new InvalidDataException($"Unexpected renderer assignment in {path}, LOD {i}.");
             }
             Debug.Log($"Imported {MechCelPreview.Pilot.Count} local painting pilot chassis.");
+            RefreshCatalog();
+        }
+
+        public static void RefreshCatalog()
+        {
+            string directory = ImportRoot.TrimEnd('/');
+            if (!AssetDatabase.IsValidFolder(directory)) return;
+            var models = AssetDatabase.FindAssets("t:Model", new[] { directory })
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Where(path => path.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase))
+                .Where(path => AssetDatabase.LoadAssetAtPath<GameObject>(path)?.GetComponent<LODGroup>()?.lodCount == 3)
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .ToArray();
+            var folders = models.GroupBy(DirectoryOf).ToDictionary(group => group.Key, group => group.Count());
+            using var sha = SHA256.Create();
+            var entries = models.Select(path =>
+            {
+                string folder = DirectoryOf(path);
+                string model = Path.GetFileNameWithoutExtension(path);
+                string chassis = Path.GetFileName(folder);
+                bool variant = folder == directory || folders[folder] > 1;
+                if (variant) chassis = folder == directory ? model : $"{chassis} ({model})";
+                using var stream = File.OpenRead(path);
+                string digest = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+                return new MechPaintCatalog.Entry
+                {
+                    chassis = chassis,
+                    chassisId = (variant ? chassis.Replace(" (", "-").Replace(")", "") : chassis).ToLowerInvariant().Replace(' ', '-'),
+                    modelPath = $"{MechCelPreview.ResourceRoot}/{path[ImportRoot.Length..^4]}",
+                    assetId = $"painting-pilot/{model.ToLowerInvariant()}:{digest}"
+                };
+            }).ToArray();
+            string json = JsonUtility.ToJson(new MechPaintCatalog { entries = entries }, true);
+            if (File.Exists(CatalogPath) && File.ReadAllText(CatalogPath) == json) return;
+            File.WriteAllText(CatalogPath, json);
+            AssetDatabase.ImportAsset(CatalogPath, ImportAssetOptions.ForceSynchronousImport);
+
+            static string DirectoryOf(string path) => path[..path.LastIndexOf('/')];
+        }
+
+        private static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
+        {
+            if (!imported.Concat(deleted).Concat(moved).Concat(movedFrom).Any(path =>
+                path.StartsWith(ImportRoot, StringComparison.Ordinal) &&
+                path.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase))) return;
+            EditorApplication.delayCall -= RefreshCatalog;
+            EditorApplication.delayCall += RefreshCatalog;
         }
 
         private void OnPreprocessModel()
