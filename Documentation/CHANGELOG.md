@@ -1,4 +1,8 @@
 # Changelog
+## 2026-12-19 - Army card layout
+
+Moved pilot headshots above the shared-width health tracks, tightened stat spacing, and combined gold SUAs and blue SPAs in a wider three-line scroll area. Headshot crops adapt to visible hair and equipment.
+
 ## 2026-12-19 - Pilot portraits and quick force generation
 
 Reframed portraits on dark graphite, enlarged the tactical portrait, and moved the army portrait between statistics and abilities. Force names are directly editable. Each force has separate preview and one-click generation controls. The dice button uses the current battle PV cap and the force’s last successfully previewed composition settings. Undo restores the replaced roster if it has not been edited since generation.

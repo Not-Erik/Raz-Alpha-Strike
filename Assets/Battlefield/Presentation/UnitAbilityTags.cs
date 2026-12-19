@@ -45,7 +45,7 @@ namespace AlphaStrike.Battlefield
             tags.Clear();
         }
 
-        internal void Add(string group, IReadOnlyList<AbilityTag> abilitiesInGroup, string inactiveReason = null)
+        internal void Add(string group, IReadOnlyList<AbilityTag> abilitiesInGroup, string inactiveReason = null, Color? color = null)
         {
             if (abilitiesInGroup == null || abilitiesInGroup.Count == 0) return;
             var label = HudWidgets.Label(abilityContent, group, group, 12, HudWidgets.Secondary);
@@ -55,16 +55,31 @@ namespace AlphaStrike.Battlefield
                 if (string.IsNullOrWhiteSpace(tag.Code)) continue;
                 string explanation = inactiveReason == null ? tag.Explanation : $"{tag.Explanation}\nInactive: {inactiveReason}";
                 var button = HudWidgets.Button(abilityContent, tag.Code, tag.Code,
-                    () => showExplanation(explanation), inactiveReason == null ? HudWidgets.Amber : HudWidgets.Secondary);
-                button.GetComponentInChildren<HudText>().fontSize = 12;
+                    () => showExplanation(explanation), inactiveReason == null ? color ?? HudWidgets.Amber : HudWidgets.Secondary);
+                var caption = button.GetComponentInChildren<HudText>();
+                caption.fontSize = 12;
                 var hint = button.gameObject.AddComponent<HudHint>();
                 hint.Explanation = explanation;
                 hint.Show = showHint;
-                tags.Add(((RectTransform)button.transform, Mathf.Max(30, tag.Code.Length * 8 + 10), true));
+                tags.Add(((RectTransform)button.transform, Mathf.Max(30, scroll.verticalScrollbar != null ? Mathf.Ceil(caption.GetPreferredValues().x) + 10 : tag.Code.Length * 8 + 10), true));
             }
         }
 
-        internal void Layout(float width)
+        internal void Layout(float width) => LayoutRows(width, AbilityRow, AbilityRowGap);
+
+        internal void LayoutThreeLines(float width, float height)
+        {
+            float pitch = height / 3;
+            float overflow = LayoutRows(width, pitch, 0);
+            bool hasOverflow = overflow > height + .01f;
+            scroll.viewport.offsetMax = new Vector2(hasOverflow ? -14 : 0, 0);
+            if (hasOverflow) overflow = LayoutRows(Mathf.Max(1, width - 14), pitch, 0);
+            var offset = abilityContent.anchoredPosition;
+            offset.y = Mathf.Clamp(offset.y, 0, Mathf.Max(0, overflow - height));
+            abilityContent.anchoredPosition = offset;
+        }
+
+        private float LayoutRows(float width, float row, float gap)
         {
             float x = 0, y = 0;
             for (int i = 0; i < tags.Count; i++)
@@ -72,11 +87,13 @@ namespace AlphaStrike.Battlefield
                 var tag = tags[i];
                 float w = Mathf.Min(width, tag.Width);
                 float next = !tag.Button && i + 1 < tags.Count ? Mathf.Min(width, tags[i + 1].Width) + 3 : 0;
-                if (x > 0 && x + w + next > width) { x = 0; y += AbilityRow + AbilityRowGap; }
-                HudWidgets.Place(tag.Rect, x, y, w, AbilityRow);
+                if (x > 0 && x + w + next > width) { x = 0; y += row + gap; }
+                HudWidgets.Place(tag.Rect, x, y, w, row - (gap == 0 ? 2 : 0));
                 x += w + 3;
             }
-            abilityContent.sizeDelta = new Vector2(0, tags.Count == 0 ? 0 : y + AbilityRow);
+            float height = tags.Count == 0 ? 0 : y + row;
+            abilityContent.sizeDelta = new Vector2(0, height);
+            return height;
         }
 
 

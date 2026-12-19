@@ -24,7 +24,57 @@ namespace AlphaStrike.Battlefield.Editor
                     Directory.CreateDirectory(Path.GetDirectoryName(destination));
                     File.Copy(file, destination, overwrite: true);
                 }
+            RefreshFraming();
+        }
+
+        [MenuItem("AlphaStrike/Refresh Pilot Portrait Framing")]
+        public static void RefreshFraming()
+        {
+            var catalog = JsonUtility.FromJson<BuildCatalog>(File.ReadAllText(Destination + "/Definitions/portrait_catalog.json"));
+            var layers = new System.Collections.Generic.List<Framing>();
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            try
+            {
+                foreach (var asset in catalog.assets)
+                {
+                    if (asset.category == "Clothing") continue;
+                    if (!texture.LoadImage(File.ReadAllBytes(Destination + "/" + asset.sprite)))
+                        throw new InvalidDataException("Cannot read portrait " + asset.sprite);
+                    var pixels = texture.GetPixels32();
+                    int width = texture.width, height = texture.height;
+                    // The base art contains the torso. Keep the neck and upper clothing in the face frame.
+                    int bottom = asset.category == "Bases" ? Mathf.FloorToInt(height * .28f) : 0;
+                    int left = width, right = 0, top = 0;
+                    int lowest = height;
+                    for (int y = bottom; y < height; y++)
+                        for (int x = 0; x < width; x++)
+                        {
+                            if (pixels[y * width + x].a < 8) continue;
+                            left = Mathf.Min(left, x);
+                            right = Mathf.Max(right, x + 1);
+                            lowest = Mathf.Min(lowest, y);
+                            top = Mathf.Max(top, y + 1);
+                        }
+                    if (right > left && top > lowest)
+                        layers.Add(new Framing { id = asset.id, bounds = Rect.MinMaxRect(
+                            (float)left / width, (float)lowest / height, (float)right / width, (float)top / height) });
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(texture); }
+            File.WriteAllText(Destination + "/Definitions/portrait_framing.json",
+                JsonUtility.ToJson(new FramingCatalog { layers = layers.ToArray() }));
             AssetDatabase.Refresh();
+        }
+
+        [Serializable] private sealed class FramingCatalog
+        {
+            public Framing[] layers;
+        }
+
+        [Serializable] private sealed class Framing
+        {
+            public string id;
+            public Rect bounds;
         }
 
         [Serializable] private sealed class BuildCatalog
@@ -35,7 +85,7 @@ namespace AlphaStrike.Battlefield.Editor
 
         [Serializable] private sealed class BuildLayer
         {
-            public string sprite, mask;
+            public string id, category, sprite, mask;
         }
 
         public int callbackOrder => 0;

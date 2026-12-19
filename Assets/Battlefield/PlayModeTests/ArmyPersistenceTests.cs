@@ -276,7 +276,7 @@ namespace AlphaStrike.Battlefield
                 var secondPreview = cards[1].GetComponentsInChildren<RawImage>().Single(image => image.name == "Army miniature");
                 Assert.That(secondPreview.texture, Is.Not.SameAs(firstPreview.texture));
                 var sua = cards[0].GetComponentsInChildren<ScrollRect>().Single();
-                Assert.That(sua.viewport.rect.height, Is.EqualTo(UnitAbilityTags.ViewportHeight).Within(.01f));
+                Assert.That(sua.viewport.rect.height, Is.EqualTo(sua.transform.parent.GetComponent<RectTransform>().rect.height).Within(.01f));
                 var stats = cards[0].GetComponentsInChildren<HudText>().Single(label => label.name == "Army movement statistics");
                 foreach (var line in cards[0].GetComponentsInChildren<HudText>()
                     .Where(label => label.name is "Army movement statistics" or "Army damage statistics" or "Unit type and assignment"))
@@ -288,7 +288,7 @@ namespace AlphaStrike.Battlefield
                 var armor = cards[0].GetComponentsInChildren<SegmentTrack>().Single(track => track.name == "Army Armor segments");
                 Assert.That(armor.Capacity, Is.EqualTo(40));
                 Assert.That(armor.RowCount, Is.EqualTo(1));
-                Assert.That(armor.rectTransform.rect.width, Is.LessThan(stats.rectTransform.rect.width));
+                Assert.That(armor.rectTransform.rect.width, Is.GreaterThan(stats.rectTransform.rect.width));
                 var pane = (RectTransform)sua.transform.parent;
                 var portrait = cards[0].GetComponentsInChildren<RectTransform>().Single(rect => rect.name == "Pilot portrait");
                 Assert.That(portrait.rect.width, Is.EqualTo(portrait.rect.height).Within(.01f));
@@ -298,6 +298,13 @@ namespace AlphaStrike.Battlefield
                 var structure = cards[0].GetComponentsInChildren<HudText>().Single(label => label.name == "Army Structure value");
                 float Bottom(RectTransform rect) => rect.TransformPoint(new Vector3(0, rect.rect.yMin, 0)).y;
                 Assert.That(Bottom(pane), Is.EqualTo(Bottom(firstPreview.rectTransform)).Within(.01f));
+                Assert.That(Bottom(portrait), Is.GreaterThan(Bottom(armor.rectTransform)));
+                var art = cards[0].GetComponentInChildren<PilotPortraitImage>();
+                if (art != null)
+                {
+                    Assert.That(art.uvRect.width, Is.EqualTo(art.uvRect.height));
+                    Assert.That(art.uvRect.width, Is.LessThan(1), "Imported portraits should use the headshot frame.");
+                }
                 Assert.That(Bottom(structure.rectTransform), Is.EqualTo(Bottom(firstPreview.rectTransform)).Within(.01f));
                 Click(cards[0], "Toggle unit card");
                 Assert.That(picked, Is.Null);
@@ -458,10 +465,23 @@ namespace AlphaStrike.Battlefield
                 HudWidgets.Place((RectTransform)outer.transform, 0, 0, 500, 280);
                 content.sizeDelta = new Vector2(0, 1000);
                 var tags = new UnitAbilityTags(content, "Army SUA scroll", _ => { }, _ => { }, showScrollbar: true);
-                HudWidgets.Place(tags.Root, 0, 16, 184, UnitAbilityTags.ViewportHeight);
-                tags.Add("SUA", Enumerable.Range(0, 15).Select(index => new AbilityTag("ABILITY" + index, "Test ability")).ToArray());
-                tags.Layout(170);
+                var inner = tags.Root.GetComponent<ScrollRect>();
+                const float wide = 184, height = 102;
+                var gold = HudWidgets.Amber;
+                var blue = new Color32(0xA0, 0xBE, 0xD5, 255);
+                tags.Add("SUA", new[] { new AbilityTag("FLK", "Flak") }, color: gold);
+                tags.Add("SPA", new[] { new AbilityTag("Lucky", "Luck") }, color: blue);
+                HudWidgets.Place(tags.Root, 0, 16, wide, height);
+                tags.LayoutThreeLines(wide, height);
+                Assert.That(inner.viewport.offsetMax.x, Is.Zero);
+                Assert.That(inner.content.sizeDelta.y, Is.EqualTo(height / 3).Within(.01f));
+                Assert.That(inner.content.GetComponentsInChildren<Button>().Single(b => b.name == "Lucky")
+                    .GetComponentInChildren<HudText>().color, Is.EqualTo((Color)blue));
+                tags.Add("SUA", Enumerable.Range(0, 15).Select(index => new AbilityTag("TEST" + index, "Test")).ToArray(), color: gold);
+                tags.LayoutThreeLines(wide, height);
                 Canvas.ForceUpdateCanvases();
+                Assert.That(inner.viewport.offsetMax.x, Is.EqualTo(-14));
+                Assert.That(inner.content.sizeDelta.y, Is.GreaterThan(height));
                 var child = tags.Root.GetComponentsInChildren<Button>().First().gameObject;
                 var target = ExecuteEvents.ExecuteHierarchy(child, new PointerEventData(events.GetComponent<EventSystem>())
                     { scrollDelta = new Vector2(0, -3) }, ExecuteEvents.scrollHandler);

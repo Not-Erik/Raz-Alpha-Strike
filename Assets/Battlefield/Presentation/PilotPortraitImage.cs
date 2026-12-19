@@ -9,6 +9,7 @@ namespace AlphaStrike.Battlefield
     {
         private PortraitLayerChoice[] appearance;
         private PilotPortraitCache.Entry entry;
+        internal bool Headshot { get; set; }
 
         internal void Bind(PortraitLayerChoice[] next)
         {
@@ -35,6 +36,7 @@ namespace AlphaStrike.Battlefield
             Release();
             entry = next;
             texture = entry.Texture;
+            uvRect = Headshot ? entry.Headshot : new Rect(0, 0, 1, 1);
         }
 
         private void Release()
@@ -50,6 +52,7 @@ namespace AlphaStrike.Battlefield
         internal sealed class Entry
         {
             internal RenderTexture Texture;
+            internal Rect Headshot;
             internal int Users;
             internal long LastUse;
         }
@@ -94,6 +97,7 @@ namespace AlphaStrike.Battlefield
                 if (entry == null) entries.Add(signature, entry = new Entry());
                 else Destroy(entry.Texture);
                 entry.Texture = baked;
+                entry.Headshot = catalog.Collection.HeadshotFrame(visible);
             }
             entry.Users++;
             entry.LastUse = ++clock;

@@ -43,7 +43,19 @@ namespace AlphaStrike.Battlefield
         internal static readonly string[] HairPalette = { "dark", "brown", "ash", "gold", "auburn", "silver", "blue", "violet", "umber", "ebony", "copper" };
         internal static readonly string[] EquipmentPalette = { "slate", "dark", "olive", "tan", "red", "blue", "silver", "gold", "umber" };
 
+        [Serializable] private sealed class FramingCatalog
+        {
+            public Framing[] layers;
+        }
+
+        [Serializable] private sealed class Framing
+        {
+            public string id;
+            public Rect bounds;
+        }
+
         private readonly Dictionary<string, Asset> assets;
+        private readonly Dictionary<string, Rect> framing;
         internal PortraitCatalog.Layer[] Layers { get; }
         internal static readonly Color32 Background = new(0x20, 0x20, 0x24, 255);
         internal IEnumerable<Asset> Assets => assets.Values;
@@ -67,6 +79,9 @@ namespace AlphaStrike.Battlefield
         private PortraitCollection(Manifest manifest)
         {
             assets = manifest.assets.ToDictionary(asset => asset.id, StringComparer.Ordinal);
+            var bounds = Resources.Load<TextAsset>(ResourcePath + "Definitions/portrait_framing");
+            framing = bounds == null ? new Dictionary<string, Rect>() :
+                JsonUtility.FromJson<FramingCatalog>(bounds.text).layers.ToDictionary(layer => layer.id, layer => layer.bounds);
             var layers = new List<PortraitCatalog.Layer>();
             foreach (var (category, label, optional) in Categories)
             {
@@ -164,6 +179,25 @@ namespace AlphaStrike.Battlefield
                     if (Get(pair) is { layerRole: "rear" } rear) layers.Add(rear);
             }
             return layers.OrderBy(asset => asset.sortingOrder).ToArray();
+        }
+
+        internal Rect HeadshotFrame(Asset[] visible)
+        {
+            var min = Vector2.one;
+            var max = Vector2.zero;
+            foreach (var layer in visible)
+            {
+                if (layer.category == "Clothing") continue;
+                if (!framing.TryGetValue(layer.id, out var bounds)) return new Rect(0, 0, 1, 1);
+                min = Vector2.Min(min, bounds.min);
+                max = Vector2.Max(max, bounds.max);
+            }
+
+            if (min.x >= max.x || min.y >= max.y) return new Rect(0, 0, 1, 1);
+            var extent = max - min;
+            float size = Mathf.Min(1, Mathf.Max(extent.x, extent.y) + .045f);
+            var origin = (min + max - Vector2.one * size) * .5f;
+            return new Rect(Mathf.Clamp(origin.x, 0, 1 - size), Mathf.Clamp(origin.y, 0, 1 - size), size, size);
         }
 
         private static string HeadFamily(string id) => id != null && id.StartsWith("head_", StringComparison.Ordinal)
