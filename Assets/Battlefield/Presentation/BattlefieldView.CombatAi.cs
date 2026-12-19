@@ -7,6 +7,7 @@ namespace AlphaStrike.Battlefield
     {
         private const string EnemyCombatAiPref = "AlphaStrike.EnemyCombatAi";
         private CombatUtilityAi combatAi;
+        private CombatAiWeights configuredCombatWeights;
         private CombinedArmsAi combinedArmsAi;
         private readonly HashSet<UnitState> evaluatedTag = new(), evaluatedSupport = new();
         private BattleTurn supportBattle;
@@ -22,8 +23,8 @@ namespace AlphaStrike.Battlefield
         private void ConfigureCombatAi()
         {
             var asset = Resources.Load<TextAsset>("CombatAi");
-            combatAi = new CombatUtilityAi(asset == null ? null : JsonUtility.FromJson<CombatAiWeights>(asset.text),
-                heatRiskWeights, combinedArmsWeights);
+            configuredCombatWeights = asset == null ? null : JsonUtility.FromJson<CombatAiWeights>(asset.text);
+            combatAi = new CombatUtilityAi(configuredCombatWeights, heatRiskWeights, combinedArmsWeights);
             enableEnemyCombat = PlayerPrefs.GetInt(EnemyCombatAiPref, 1) != 0;
             hud.ConfigureAiCombat(
                 () => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.AiCombatPriority),

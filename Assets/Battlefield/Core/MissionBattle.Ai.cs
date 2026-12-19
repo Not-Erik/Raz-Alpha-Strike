@@ -8,6 +8,7 @@ namespace AlphaStrike.Battlefield
     {
         internal int TacticalRevision { get; private set; }
         private void TacticalChanged() => TacticalRevision++;
+        internal int CompletedObjectives(Team side) => objectives.Count(entry => entry.Rule.Side == side && entry.Awards > 0);
 
         internal IEnumerable<(MissionObjective Rule, int Remaining)> KnownGoals(Team side)
         {

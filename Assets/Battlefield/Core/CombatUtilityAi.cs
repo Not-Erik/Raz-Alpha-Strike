@@ -19,13 +19,15 @@ namespace AlphaStrike.Battlefield
         private readonly CombatAiWeights weights;
         private readonly HeatRiskWeights heatWeights;
         private readonly CombinedArmsWeights special;
+        private readonly AiDepth depth;
 
         public CombatUtilityAi(CombatAiWeights weights = null, HeatRiskWeights heatWeights = null,
-            CombinedArmsWeights special = null)
+            CombinedArmsWeights special = null, AiDifficulty difficulty = AiDifficulty.Normal)
         {
             this.weights = weights ?? new CombatAiWeights();
             this.heatWeights = heatWeights ?? new HeatRiskWeights();
             this.special = special ?? new CombinedArmsWeights();
+            depth = AiDepth.For(difficulty);
         }
 
         public readonly struct Order
@@ -89,11 +91,13 @@ namespace AlphaStrike.Battlefield
         {
             decision = null;
             if (!turn.IsCombatAttacker(attacker) || attacker.Definition.Profile == null) return default;
-            var timer = Stopwatch.StartNew();
+            using var profile = AiProfile.Measure(AiOperation.Combat);
+            using var sightCache = CombatGeometry.CacheSight(turn.Roster.Map);
+            var timer = log ? Stopwatch.StartNew() : null;
             var role = MovementUtilityAi.InferRole(attacker.Definition);
             HeatRiskAi.PositionRisk? heat = attacker.TracksHeat
                 ? new HeatRiskAi.PositionRisk(attacker, heatWeights, personality, role,
-                    HeatRiskAi.CombatThreats(turn, attacker, Math.Clamp(heatWeights.threats, 1, 6), visible),
+                    HeatRiskAi.CombatThreats(turn, attacker, depth.Count(heatWeights.threats, 1, 6), visible),
                     HeatRiskAi.NearbyExits(turn.Roster, attacker))
                 : null;
             var cooling = heat?.Evaluate(turn, false);
@@ -104,6 +108,7 @@ namespace AlphaStrike.Battlefield
                 MovementPersonality.Defensive => (0.85, 1.30),
                 _ => (1.0, 1.0)
             };
+            caution *= depth.Risk;
             Span<WeaponMode> modes = stackalloc WeaponMode[(int)WeaponMode.SwarmILrm + 1];
             int modeCount = ReadModes(turn, attacker, modes);
             Span<double> damage = stackalloc double[DamageBinLimit + 1];
@@ -129,12 +134,14 @@ namespace AlphaStrike.Battlefield
                 ForecastAssigned(turn, attacker.Team, target, prior, shot, scratch);
                 double reserved = Mean(prior);
                 double threat = Threat(target);
-                for (int i = 0; i < modeCount; i++)
+                int examinedModes = 0;
+                for (int i = 0; i < modeCount && examinedModes < depth.AlternateShots; i++)
                 {
                     var mode = modes[i];
                     var baseWeapon = turn.PreviewAttack(attacker, target, 0, mode: mode);
                     if (!baseWeapon.Legal) continue;
-                    int maxOverheat = turn.MaxOverheat(attacker, baseWeapon);
+                    examinedModes++;
+                    int maxOverheat = Math.Min(depth.MaximumOverheat, turn.MaxOverheat(attacker, baseWeapon));
                     for (int ov = 0; ov <= maxOverheat; ov++)
                     {
                         var ordinary = ov == 0 ? baseWeapon : turn.PreviewAttack(attacker, target, ov, mode: mode);
@@ -250,7 +257,7 @@ namespace AlphaStrike.Battlefield
                     if (receivesCriticals) critical += pending[previous] * Math.Min(natural, 1 - current[0]);
                 }
                 double progress = useful / health + kill;
-                double heatCost = Math.Max(0, (forecast?.Cost ?? 0) - (cooling?.Cost ?? 0));
+                double heatCost = Math.Max(0, (forecast?.Cost ?? 0) - (cooling?.Cost ?? 0)) * depth.Risk;
                 double objective = Math.Clamp(objectivePriority?.Invoke(target) ?? 1, 0.25, 3);
                 double score = objective * (useful * weights.damage + hit * Math.Min(1, useful) * weights.hit * caution +
                     kill * weights.destruction * pressure + critical * weights.critical +

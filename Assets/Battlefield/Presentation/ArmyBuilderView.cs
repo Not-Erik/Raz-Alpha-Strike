@@ -80,6 +80,7 @@ namespace AlphaStrike.Battlefield
             mapButton = Setting("Battle map size", "Map · Auto", PickMap);
             missionButton = Setting("Mission template", "Skirmish", PickMission);
             missionSideButton = Setting("Mission roles", "Allied attacks", PickMissionSide);
+            automationButton = Setting("Battle control", "Battle control · Manual", PickAutomation);
             mode = Setting("Selection mode", "Historical", () => { battle.Historical = !battle.Historical; Changed(); });
             budgetPolicy = Setting("Sandbox PV limit", "PV enforced", () =>
             {
@@ -157,11 +158,11 @@ namespace AlphaStrike.Battlefield
             float row = Mathf.Clamp(touch - 6, 28, 34);
             float half = (leftWidth - 3 * Gap) * .5f;
             var settings = new Component[] { year.transform.parent, budget.transform.parent, mode, budgetPolicy,
-                scaleButton, mapButton, capacity.transform.parent, optional, missionButton, missionSideButton };
+                scaleButton, mapButton, capacity.transform.parent, optional, missionButton, missionSideButton, automationButton };
             for (int i = 0; i < settings.Length; i++)
                 HudWidgets.Place((RectTransform)settings[i].transform, Gap + (i % 2) * (half + Gap),
                     Gap + (i / 2) * (row + 3), half, row);
-            float browserTop = Gap + 5 * (row + 3);
+            float browserTop = Gap + ((settings.Length + 1) / 2) * (row + 3);
             browser.PlaceCompact(0, browserTop, leftWidth, body - browserTop, touch, w, h);
             for (int i = 0; i < columns.Length; i++)
                 columns[i].Layout(Gutter + leftWidth + Gap + i * (forceWidth + Gap), top, forceWidth, body, touch);
@@ -594,7 +595,7 @@ namespace AlphaStrike.Battlefield
                 return;
             }
             var mission = SelectedMission();
-            var setup = new ArmyBattleSetup(drafts[0], drafts[1], mission);
+            var setup = new ArmyBattleSetup(drafts[0], drafts[1], mission, automation);
             if (mission != null)
             {
                 var field = MissionBoard.Create(setup.BoardSize, mission, null, out _);

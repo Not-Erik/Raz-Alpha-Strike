@@ -36,7 +36,7 @@ namespace AlphaStrike.Battlefield
             if (missionAiBattle == turn && missionAiTeam == AiSide) return missionAi;
             missionAiBattle = turn;
             missionAiTeam = AiSide;
-            missionAi = new MissionCoordinator(turn, AiSide, missionAiWeights, PersonalityFor, units.MissionGroupFor);
+            missionAi = new MissionCoordinator(turn, AiSide, missionAiWeights, PersonalityFor, units.MissionGroupFor, difficulty: manualAiDifficulty);
             return missionAi;
         }
     }

@@ -73,7 +73,7 @@ namespace AlphaStrike.Battlefield
             pickingLayerForUnits = pickingLayer;
             roster = new UnitRoster(map);
             int bsp = fixture is BattlefieldFixture.BattlefieldSupport or BattlefieldFixture.UiReview ? bspBudget : 0;
-            Turn = new BattleTurn(roster, 1u, sprintingEnabled: true, method: method,
+            Turn = new BattleTurn(roster, army?.Automation.BattleSeed ?? 1u, sprintingEnabled: true, method: method,
                 alternateAmmunition: alternateAmmunition, pilotAbilities: pilotAbilities,
                 battlefieldSupport: battlefieldSupport, alliedBsp: army?.Force(Team.Allied).SupportBudget ?? bsp,
                 enemyBsp: army?.Force(Team.Enemy).SupportBudget ?? bsp, optionalRules: optionalRules);
@@ -84,15 +84,9 @@ namespace AlphaStrike.Battlefield
 
             if (army != null)
             {
-                if (army.Mission == null)
-                {
-                    DeployArmy(army, Team.Allied, map, elevationStep);
-                    DeployArmy(army, Team.Enemy, map, elevationStep);
-                }
-                else DeployMission(army, map, elevationStep, sites);
-                if (fixture != BattlefieldFixture.Mission &&
-                    !Turn.TryPreallocateSupport(army.Force(Team.Allied).Support, army.Force(Team.Enemy).Support))
-                    throw new System.InvalidOperationException("The battle rejected the reserved support plan.");
+                BattleDeployment.Install(Turn, army.Force(Team.Allied).ForSimulation(), army.Force(Team.Enemy).ForSimulation(),
+                    army.Mission, sites, (unit, index) => CreatePiece(unit, index, map, elevationStep),
+                    (unit, group) => missionGroups.Add(unit, group), reserveSupport: fixture != BattlefieldFixture.Mission);
                 return;
             }
 
@@ -558,83 +552,6 @@ namespace AlphaStrike.Battlefield
             emitter.GetComponent<ParticleSystemRenderer>().sharedMaterial = ink;
             particles.Play();
             particles.Emit(count);
-        }
-
-        private void DeployArmy(ArmyBattleSetup army, Team side, BattlefieldMap map, float step)
-        {
-            var force = army.Force(side);
-            var placed = new UnitState[force.Units.Count];
-            for (int slot = 0; slot < force.Units.Count; slot++)
-            {
-                var (column, row) = ArmyBattleSetup.DeploymentHex(map, side, slot, force.Units.Count).ToOffset();
-                placed[slot] = Place(column, row, 1000 + slot * 2 + (int)side, map, step,
-                    side == Team.Allied ? HexDirection.North : HexDirection.South, force.Units[slot], battlePilot: force.Pilots[slot]);
-            }
-
-            if (force.Commander < 0) return;
-            var deputies = new UnitState[force.Deputies.Count];
-            for (int i = 0; i < deputies.Length; i++) deputies[i] = placed[force.Deputies[i]];
-            if (!Turn.ConfigureCommand(side, placed[force.Commander], deputies, force.Commands))
-                throw new System.InvalidOperationException("The battle rejected the force command assignment.");
-        }
-
-        private void DeployMission(ArmyBattleSetup army, BattlefieldMap map, float step, IReadOnlyList<MissionSite> sites)
-        {
-            var mission = Turn.ConfigureMission(army.Mission, sites);
-            mission.Arrived += unit => CreatePiece(unit, 2000 + visuals.Count, map, step);
-            foreach (var side in new[] { Team.Allied, Team.Enemy })
-            {
-                var force = army.Force(side);
-                int commander = force.Commander;
-                if (commander < 0)
-                {
-                    commander = 0;
-                    for (int i = 1; i < force.Units.Count; i++)
-                        if (force.Units[i].Profile.Skill < force.Units[commander].Profile.Skill) commander = i;
-                }
-                int ordinal = 0;
-                var slots = new UnitState[force.Units.Count];
-                for (int slot = 0; slot < force.Units.Count; slot++)
-                {
-                    var plan = army.Mission.Deployment(side, slot == commander ? -1 : ordinal++, force.Units.Count);
-                    var facing = plan.Edge switch
-                    {
-                        HomeEdge.LowColumn => HexDirection.NorthEast, HomeEdge.HighColumn => HexDirection.SouthWest,
-                        HomeEdge.LowRow => HexDirection.North, _ => HexDirection.South
-                    };
-                    if (plan.Turn > 0)
-                    {
-                        int arrivingSlot = slot;
-                        mission.Queue(force.Units[slot], side, facing, force.Pilots[slot], plan, slot == commander,
-                            unit => AssignGroup(arrivingSlot, unit));
-                        continue;
-                    }
-                    foreach (var hex in MissionBattle.DeploymentCells(map, plan))
-                    {
-                        if (!roster.TryPlace(force.Units[slot], side, hex, facing, out var unit, pilot: force.Pilots[slot])) continue;
-                        AssignGroup(slot, unit);
-                        mission.RegisterStarting(unit, slot == commander);
-                        CreatePiece(unit, 1000 + slot * 2 + (int)side, map, step);
-                        break;
-                    }
-                    if (slots[slot] == null) throw new System.InvalidOperationException("No legal mission deployment space.");
-                }
-                mission.SetCommandAssignment(side, slots, commander, force.Deputies, force.Commands,
-                    System.Linq.Enumerable.Sum(force.Units, unit => unit.Profile.Skill));
-
-                void AssignGroup(int slot, UnitState unit)
-                {
-                    slots[slot] = unit;
-                    if (force.Membership[slot] is not { } id) return;
-                    foreach (var group in force.Groups)
-                    {
-                        if (group.Id != id) continue;
-                        missionGroups[unit] = new MissionGroup(group.Id, group.Role);
-                        break;
-                    }
-                }
-
-            }
         }
 
         private UnitState Place(int column, int row, int index, BattlefieldMap map, float elevationStep, HexDirection? facing = null,

@@ -12,12 +12,13 @@ namespace AlphaStrike.Battlefield
             nextOptionalRules.HasFlag(OptionalBattleRules.SpecialCommand), nextBspEnabled,
             nextOptionalRules.HasFlag(OptionalBattleRules.Minefields), nextAlternateAmmunition);
 
-        private bool StartArmyBattle(ArmyBattleSetup setup)
+        internal bool StartArmyBattle(ArmyBattleSetup setup)
         {
             if (setup == null || animation.Busy) return false;
             constructedBattle = setup;
             constructedRules = (nextAttackMethod, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, nextOptionalRules);
-            ShowMap(setup.BoardSize, 0, scenario: BattlefieldFixture.ConstructedArmy);
+            if (setup.Automation.Mode == ArmyPlayback.Headless) BeginHeadlessAutomation(setup);
+            else ShowMap(setup.BoardSize, 0, scenario: BattlefieldFixture.ConstructedArmy);
             return true;
         }
     }

@@ -135,6 +135,24 @@ namespace AlphaStrike.Battlefield
             Assert.That(mission.Results.Single(entry => entry.Unit == carrier).Departure, Is.EqualTo(MissionDeparture.Extracted));
         }
 
+        [TestCase(Team.Allied)]
+        [TestCase(Team.Enemy)]
+        public void PursuitCutoffLeadsVisibleRunnerTowardItsExit(Team attacker)
+        {
+            var map = BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0));
+            var roster = new UnitRoster(map);
+            var pursuer = Place(roster, attacker, 3, 8);
+            var runner = Place(roster, attacker == Team.Allied ? Team.Enemy : Team.Allied, 6, 8);
+            var turn = Begin(roster);
+            turn.ConfigureMission(MissionTemplates.Create(MissionKind.Pursuit, attacker, ForceScale.Scale1),
+                Array.Empty<MissionSite>());
+            turn.RollInitiative();
+            var guide = new MissionCoordinator(turn, attacker, difficulty: AiDifficulty.Hard).Guidance(pursuer);
+            Assert.That(guide.Duty, Is.EqualTo(MissionDuty.Intercept));
+            Assert.That(guide.ObjectiveId, Is.EqualTo("Aprevent"));
+            Assert.That(guide.Anchor.ToOffset().Column, Is.GreaterThan(runner.Position.ToOffset().Column));
+        }
+
         [Test]
         public void PendingScanIsReservedAndNoPreviewConsumesCombatDice()
         {

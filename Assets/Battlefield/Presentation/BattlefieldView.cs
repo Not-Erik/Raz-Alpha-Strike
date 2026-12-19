@@ -89,6 +89,7 @@ namespace AlphaStrike.Battlefield
 
         private void Awake()
         {
+            if (AutomatedBattleCommandLine.Active) { enabled = false; return; }
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
             if (Application.isFocused) RememberPlayerWindow();
 #endif
@@ -140,6 +141,7 @@ namespace AlphaStrike.Battlefield
             animation.RampRestHeight = RampRestHeight;
             animation.RampTransitHeight = RampTransitHeight;
             animation.Speed = (PlaybackSpeed)Mathf.Clamp(PlayerPrefs.GetInt("AlphaStrike.Animation", 1), 0, 3);
+            hud.ConfigureAutomation(AutomationMenu, ToggleAutomationPause, TerminateAutomation);
             hud.CreateActions(ActionReason, ExecuteAction, IsActionSelected, () => SpeedLabel(animation.Speed), CycleSpeed);
             hud.ConfigureAttackMethod(() => nextAttackMethod, () =>
             {
@@ -195,6 +197,7 @@ namespace AlphaStrike.Battlefield
         private void ShowMap(MapSize size, int benchmarkCount, int elevationTestStart = 0, BattlefieldFixture scenario = BattlefieldFixture.Regular)
         {
             if (animation.Busy) return;
+            StopAutomation();
             movement.Cancel();
             ResetTransportChoice();
             missionScanAim = false;
@@ -265,6 +268,7 @@ namespace AlphaStrike.Battlefield
             };
             var army = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle :
                 scenario == BattlefieldFixture.Mission ? missionFixture : null;
+            SetManualAiDifficulty(army?.Automation.Enemy ?? AiDifficulty.Normal);
             IReadOnlyList<MissionSite> missionSites = null;
             if (army?.Mission is { } mission) map = MissionBoard.Create(size, mission, normal, out missionSites);
             var settings = scenario == BattlefieldFixture.ConstructedArmy ? constructedRules :
@@ -340,7 +344,9 @@ namespace AlphaStrike.Battlefield
             units.Turn.PassengerChanged += RefreshBridgeUnitPosition;
             hud.HideBattleEnd();
             hud.SetMissionViewer(AiSide == Team.Allied ? Team.Enemy : Team.Allied);
-            units.Turn.RollInitiative();
+            if (army?.Automation.Mode is ArmyPlayback.Visual or ArmyPlayback.Accelerated)
+                BeginVisualAutomation(army.Automation);
+            else units.Turn.RollInitiative();
             hud.ShowTurn(units.Turn);
             lastUnitClick = float.NegativeInfinity;
             hud.ShowUnit(null);
@@ -367,7 +373,7 @@ namespace AlphaStrike.Battlefield
 
         private void Update()
         {
-            animation.Tick(Time.unscaledDeltaTime);
+            if (visualAutomation?.Status != AutomatedBattleStatus.Paused) animation.Tick(Time.unscaledDeltaTime);
             hud.UpdateLayout();
             if (hud.HasOpenUnitBrowser || hud.HasOpenArmyBuilder)
             {
@@ -391,8 +397,12 @@ namespace AlphaStrike.Battlefield
                 hud.ShowFloatingAttack(default, null);
                 return;
             }
-            if (selectionPending) EnsureActingSelection();
-            if (RunEnemyMovement() || RunEnemyCombat() || RunEnemyEnd()) return;
+            TickAutomation();
+            if (!AutomatedInput)
+            {
+                if (selectionPending) EnsureActingSelection();
+                if (RunEnemyMovement() || RunEnemyCombat() || RunEnemyEnd()) return;
+            }
             if (!AcceptsPlayerInput) return;
             Vector2 pan = Vector2.zero;
             float orbit = 0, pitch = 0, scroll = 0;
@@ -408,7 +418,7 @@ namespace AlphaStrike.Battlefield
                 if (keys.fKey.wasPressedThisFrame) FocusMap();
                 if (escape) CancelInput();
                 var events = UnityEngine.EventSystems.EventSystem.current;
-                if (!escape && !rightInput && (events == null || events.currentSelectedGameObject == null) &&
+                if (!AutomatedInput && !escape && !rightInput && (events == null || events.currentSelectedGameObject == null) &&
                     !keys.altKey.isPressed && !keys.leftMetaKey.isPressed && !keys.rightMetaKey.isPressed)
                 {
                     if (keys.tabKey.wasPressedThisFrame && !keys.shiftKey.isPressed)
@@ -452,6 +462,7 @@ namespace AlphaStrike.Battlefield
                 }
             }
             MoveCamera(pan, orbit, pitch, scroll);
+            if (AutomatedInput) return;
             if (facingPointer != null && (!facingPointer.added || !facingPointer.enabled)) AbortFacingGesture();
             if (facingPointer != null && !movement.IsHolding(facingPointer.deviceId)) facingPointer = null;
             var pointer = facingPointer ?? Pointer.current;
@@ -494,7 +505,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool PressBoard(Vector2 position, int pointerId, float time, bool inspect = false)
         {
-            if (animation.Busy || EnemyMovementPending || EnemyCombatPending || hud.Contains(position) || units.Turn.PendingCombatReaction != null) return false;
+            if (AutomatedInput || animation.Busy || EnemyMovementPending || EnemyCombatPending || hud.Contains(position) || units.Turn.PendingCombatReaction != null) return false;
             var piece = PickUnit(position);
             var hex = Pick(position, out var renderer);
             if (missionScanAim)
@@ -614,7 +625,7 @@ namespace AlphaStrike.Battlefield
 
         private void AdvanceTurnControl()
         {
-            if (!AcceptsPlayerInput || animation.Busy || EnemyMovementPending || EnemyCombatPending ||
+            if (AutomatedInput || !AcceptsPlayerInput || animation.Busy || EnemyMovementPending || EnemyCombatPending ||
                 movement.IsAiming || movement.ContactPending || aimBsp) return;
             var turn = units.Turn;
             ResetTransportChoice();
@@ -754,6 +765,7 @@ namespace AlphaStrike.Battlefield
 
         private void EnsureActingSelection()
         {
+            if (AutomatedInput) return;
             selectionPending = animation.Busy;
             if (selectionPending) return;
             if (units.Turn.Conclusion != BattleConclusion.Ongoing)
@@ -912,7 +924,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool CombatShortcut(bool skip)
         {
-            if (EnemyCombatPending) return false;
+            if (AutomatedInput || EnemyCombatPending) return false;
             if (aimBsp) return !skip && ConfirmBsp();
             if (units.Turn.SupportDefender.HasValue || units.Turn.PendingCombatReaction != null) return false;
             if (animation.Busy || movement.ContactPending || (skip && movement.IsAiming)) return false;
@@ -1039,6 +1051,7 @@ namespace AlphaStrike.Battlefield
 
         private string ActionReason(BattleAction action)
         {
+            if (AutomatedInput) return "The automated battle controls its own actions.";
             if (movement.ContactPending) return "Click an eligible enemy in contact to declare the attack.";
             if (animation.Busy) return "Wait for movement playback to finish.";
             if (movement.IsAiming) return "Release or undo the facing gesture first.";
@@ -1719,6 +1732,8 @@ namespace AlphaStrike.Battlefield
 
         private void OnDestroy()
         {
+            if (AutomatedBattleCommandLine.Active) return;
+            StopAutomation();
             DetachMapVisualEvents();
             foreach (var material in materials.Values) Destroy(material);
             foreach (var material in urbanMaterials) Destroy(material);

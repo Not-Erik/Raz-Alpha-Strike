@@ -511,7 +511,7 @@ namespace AlphaStrike.Battlefield
 
     }
 
-    public static class CombatGeometry
+    public static partial class CombatGeometry
     {
         private const double EdgeTolerance = 1e-8;
         private static readonly double Apothem = Math.Sqrt(3) / 2;
@@ -901,6 +901,28 @@ namespace AlphaStrike.Battlefield
             UnitProfile attackerProfile = null, UnitProfile targetProfile = null,
             int? attackerAltitude = null, int? targetAltitude = null, bool torpedo = false, bool targetPoint = false,
             bool attackerHullDown = false, bool targetHullDown = false)
+        {
+            if (sightMap == null || sightMap != map)
+                return TraceUncached(map, from, to, targetBuilding, attackerProfile, targetProfile, attackerAltitude,
+                    targetAltitude, torpedo, targetPoint, attackerHullDown, targetHullDown);
+            var key = (from, to, targetBuilding, attackerProfile, targetProfile, attackerAltitude, targetAltitude,
+                torpedo, targetPoint, attackerHullDown, targetHullDown);
+            if (sights.TryGetValue(key, out var known))
+            {
+                AiProfile.LosHit();
+                return known;
+            }
+            using var profile = AiProfile.Measure(AiOperation.LineOfSight);
+            var sight = TraceUncached(map, from, to, targetBuilding, attackerProfile, targetProfile, attackerAltitude,
+                targetAltitude, torpedo, targetPoint, attackerHullDown, targetHullDown);
+            if (sights.Count < 2048) sights.Add(key, sight);
+            return sight;
+        }
+
+        private static Sight TraceUncached(BattlefieldMap map, Hex from, Hex to, bool targetBuilding,
+            UnitProfile attackerProfile, UnitProfile targetProfile,
+            int? attackerAltitude, int? targetAltitude, bool torpedo, bool targetPoint,
+            bool attackerHullDown, bool targetHullDown)
         {
             if (!map.Contains(from) || !map.Contains(to)) return new Sight("Outside battlefield.");
             Tile a = map[from], b = map[to];

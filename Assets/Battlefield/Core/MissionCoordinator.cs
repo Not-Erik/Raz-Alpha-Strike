@@ -61,8 +61,10 @@ namespace AlphaStrike.Battlefield
         private readonly Func<UnitState, MovementPersonality> personality;
         private readonly Func<UnitState, MissionGroup?> groups;
         private readonly Func<UnitState, bool> visible;
+        private readonly AiDepth depth;
         private readonly List<UnitState> friends = new(), foes = new();
-        private readonly Dictionary<UnitState, Assignment> assignments = new();
+        private Dictionary<UnitState, Assignment> assignments = new(), previousAssignments = new();
+        private readonly Dictionary<Guid, string> groupOrders = new();
         private readonly Dictionary<UnitState, (Hex From, int Stall, int Round)> movements = new();
         private readonly Dictionary<Hex, UnitState> reservations = new();
         private readonly HashSet<Hex> entryLanes = new();
@@ -73,7 +75,7 @@ namespace AlphaStrike.Battlefield
 
         public MissionCoordinator(BattleTurn turn, Team side, MissionAiWeights weights = null,
             Func<UnitState, MovementPersonality> personality = null, Func<UnitState, MissionGroup?> groups = null,
-            Func<UnitState, bool> visible = null)
+            Func<UnitState, bool> visible = null, AiDifficulty difficulty = AiDifficulty.Normal)
         {
             this.turn = turn ?? throw new ArgumentNullException(nameof(turn));
             mission = turn.Mission ?? throw new ArgumentException("Objective coordination requires a mission.", nameof(turn));
@@ -83,6 +85,7 @@ namespace AlphaStrike.Battlefield
             this.personality = personality;
             this.groups = groups;
             this.visible = visible;
+            depth = AiDepth.For(difficulty);
         }
 
         public UnitState NextMover()
@@ -141,7 +144,7 @@ namespace AlphaStrike.Battlefield
                 var search = new MovementPlan(turn.Roster, map, unit, map.Count * 12, MovementMode.Ground);
                 var route = new List<Hex>();
                 int best = int.MaxValue;
-                for (int i = -1; i < Math.Clamp(weights.detours, 0, 6); i++)
+                for (int i = -1; i < depth.Count(weights.detours, 0, 6); i++)
                 {
                     var goal = i < 0 ? order.Anchor : order.Anchor.Neighbor((HexDirection)i);
                     if (!map.Contains(goal) || !search.TryRetreatPath(goal, route, out int cost) || cost >= best) continue;
@@ -261,7 +264,8 @@ namespace AlphaStrike.Battlefield
         {
             if (revision == turn.Roster.Revision && missionRevision == mission.TacticalRevision &&
                 round == turn.Number && phase == turn.Phase) return;
-            var clock = Stopwatch.StartNew();
+            using var profile = AiProfile.Measure(AiOperation.Objective);
+            long started = Stopwatch.GetTimestamp();
             revision = turn.Roster.Revision; missionRevision = mission.TacticalRevision;
             round = turn.Number; phase = turn.Phase;
             friends.Clear(); foes.Clear(); reservations.Clear(); entryLanes.Clear(); work.Clear();
@@ -271,14 +275,14 @@ namespace AlphaStrike.Battlefield
                 if (unit.Team == side) friends.Add(unit);
                 else if (visible == null || visible(unit)) foes.Add(unit);
             }
-            if (friends.Count == 0) { assignments.Clear(); return; }
+            if (friends.Count == 0) { assignments.Clear(); previousAssignments.Clear(); return; }
             foreach (var edge in mission.FriendlyArrivals(side, round + 1))
                 foreach (var hex in MissionBattle.DeploymentCells(map, new MissionDeployment(edge, round)).Take(3))
                     entryLanes.Add(hex);
             AddWork();
-            var previous = new Dictionary<UnitState, Assignment>(assignments);
+            (assignments, previousAssignments) = (previousAssignments, assignments);
             assignments.Clear();
-            var groupOrders = new Dictionary<Guid, string>();
+            groupOrders.Clear();
             foreach (var unit in friends)
             {
                 if (mission.CargoOn(unit) > 0 && ExitGoal(unit.Position, out var exit))
@@ -298,7 +302,7 @@ namespace AlphaStrike.Battlefield
                         if (assignments.ContainsKey(unit) || unit.Withdrawing || !unit.CanMove &&
                             task.Duty is (MissionDuty.Extract or MissionDuty.Recover or MissionDuty.Capture)) continue;
                         double fit = Fit(unit, task);
-                        if (previous.TryGetValue(unit, out var old) && old.Task.Id == task.Id && old.Task.Point.Equals(task.Point))
+                        if (previousAssignments.TryGetValue(unit, out var old) && old.Task.Id == task.Id && old.Task.Point.Equals(task.Point))
                             fit += weights.continuity;
                         var group = groups?.Invoke(unit);
                         if (group.HasValue && groupOrders.TryGetValue(group.Value.Id, out string assigned) && assigned == task.Id)
@@ -330,7 +334,7 @@ namespace AlphaStrike.Battlefield
                     nearest == null ? Center : Toward(Center, nearest.Position, 2);
                 Assign(unit, new Task("reserve", safe ? MissionDuty.Preserve : MissionDuty.Screen, point, 3, 1, 1.5, nearest), 1);
             }
-            allocationMilliseconds = clock.Elapsed.TotalMilliseconds;
+            allocationMilliseconds = (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency;
 
             void Assign(UnitState unit, Task task, double fit)
             {

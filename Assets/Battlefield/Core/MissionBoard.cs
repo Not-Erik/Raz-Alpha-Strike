@@ -7,7 +7,7 @@ namespace AlphaStrike.Battlefield
     public static class MissionBoard
     {
         public static BattlefieldMap Create(MapSize size, MissionDefinition mission, BattlefieldEnvironment environment,
-            out IReadOnlyList<MissionSite> sites)
+            out IReadOnlyList<MissionSite> sites, Func<Hex, Tile, Tile> surface = null)
         {
             int width = (int)size;
             int cx = width / 2, cy = 8;
@@ -19,7 +19,8 @@ namespace AlphaStrike.Battlefield
                 bool lane = Math.Abs(row - cy) <= 2 || Math.Abs(column - cx) <= 3 ||
                     row < 3 || row > 13 || column < 3 || column >= width - 3;
                 uint mix = unchecked((uint)(column * 73856093 ^ row * 19349663 ^ seed * 83492791));
-                return new Tile(lane ? "clear" : mix % 9 == 0 ? "woods" : mix % 11 == 0 ? "rough" : "clear", 0);
+                var tile = new Tile(lane ? "clear" : mix % 9 == 0 ? "woods" : mix % 11 == 0 ? "rough" : "clear", 0);
+                return surface?.Invoke(hex, tile) ?? tile;
             }, environment);
             var placed = new List<MissionSite>();
             switch (mission.Kind)

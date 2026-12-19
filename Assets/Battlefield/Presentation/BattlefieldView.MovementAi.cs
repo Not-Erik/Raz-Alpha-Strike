@@ -29,6 +29,7 @@ namespace AlphaStrike.Battlefield
         private bool enableEnemyMovement, logMovementAi;
         private MovementPersonality enemyPersonality;
         private BattleTurn aiPausedBattle;
+        private AiDifficulty manualAiDifficulty;
         private int aiPausedTurn;
 
         internal static BattlefieldFixture MovementAiBoard(BattlefieldFixture scenario) => scenario switch
@@ -88,6 +89,17 @@ namespace AlphaStrike.Battlefield
                 });
             ConfigureCombatAi();
             ConfigureMissionAi();
+        }
+
+        private void SetManualAiDifficulty(AiDifficulty value)
+        {
+            if (manualAiDifficulty == value) return;
+            manualAiDifficulty = value;
+            movementAi = new MovementUtilityAi(movementAiSettings.weights, heatRiskWeights, combinedArmsWeights, value);
+            combatAi = new CombatUtilityAi(configuredCombatWeights, heatRiskWeights, combinedArmsWeights, value);
+            combinedArmsAi = new CombinedArmsAi(combinedArmsWeights, value);
+            missionAiBattle = null;
+            missionAi = null;
         }
 
         private MovementPersonality PersonalityFor(UnitState unit)

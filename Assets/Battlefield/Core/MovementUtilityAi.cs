@@ -65,12 +65,14 @@ namespace AlphaStrike.Battlefield
         private readonly MovementAiWeights weights;
         private readonly HeatRiskWeights heatWeights;
         private readonly CombinedArmsWeights special;
+        private readonly AiDepth depth;
         public MovementUtilityAi(MovementAiWeights weights = null, HeatRiskWeights heatWeights = null,
-            CombinedArmsWeights special = null)
+            CombinedArmsWeights special = null, AiDifficulty difficulty = AiDifficulty.Normal)
         {
             this.weights = weights ?? new MovementAiWeights();
             this.heatWeights = heatWeights ?? new HeatRiskWeights();
             this.special = special ?? new CombinedArmsWeights();
+            depth = AiDepth.For(difficulty);
         }
 
         public static TacticalRole InferRole(UnitDefinition definition)
@@ -122,8 +124,10 @@ namespace AlphaStrike.Battlefield
             var turn = roster.Turn;
             if (turn?.CanMove(unit) != true) return default;
 
-            var timer = Stopwatch.StartNew();
+            using var profile = AiProfile.Measure(AiOperation.Movement);
+            var timer = log ? Stopwatch.StartNew() : null;
             var map = roster.Map;
+            using var sightCache = CombatGeometry.CacheSight(map);
             var role = InferRole(unit.Definition);
             var (attackBias, safetyBias) = personality switch
             {
@@ -156,8 +160,10 @@ namespace AlphaStrike.Battlefield
                 unit.Definition.Profile?.HasAbility("LTAG") == true ? 3 : 0;
             bool canSupportFire = tagRange > 0 && allies.Exists(ally => ally.CanAttack &&
                 (ally.Definition.Profile?.HasRatedAbility("IF") == true || ally.Definition.Artillery.Count > 0));
-            int threatLimit = Math.Clamp(weights.threats, 1, 6);
-            int destinationLimit = Math.Clamp(weights.destinationsPerMode, 1, 20);
+            safetyBias *= depth.Risk;
+            int threatLimit = depth.Count(weights.threats, 1, 6);
+            int destinationLimit = depth.Count(weights.destinationsPerMode, 2, 20);
+            int physicalLimit = depth.Count(special.physicalApproaches, 1, 24);
             var positionCache = new Dictionary<Hex, (UnitState[] Threats, double Range)>();
             var exits = unit.TracksHeat ? new Dictionary<(Hex, int, BuildingPosition, bool), (int GroundCost, bool Jump)>() : null;
             var shortlist = new List<Destination>(destinationLimit + 1);
@@ -203,7 +209,7 @@ namespace AlphaStrike.Battlefield
             if (bestPlan != null && bestContact == null && bestCarrier == null && !(bestPlan.RetreatGoal.HasValue
                 ? bestPlan.LockDestination() && bestPlan.CanCommit(bestPlan.Destination)
                 : Lock(bestPlan, bestDestination))) bestPlan = null;
-            timer.Stop();
+            timer?.Stop();
             if (log)
             {
                 string alternatives = string.Join("; ", rejected.FindAll(entry => entry.Destination != bestKey)
@@ -226,7 +232,7 @@ namespace AlphaStrike.Battlefield
                 {
                     if (!turn.CanTargetWithMovement(unit, target) ||
                         unit.Position.Distance(target.Position) > allowance / 2 + 2) continue;
-                    for (int side = 0; side < 6 && count < Math.Clamp(special.physicalApproaches, 1, 24); side++)
+                    for (int side = 0; side < 6 && count < physicalLimit; side++)
                     {
                         var hex = target.Position.Neighbor((HexDirection)side);
                         if (!plan.PreviewAttack(target, hex, out var attack) || attack.Hits == 0 || !plan.LockFinalWaypoint(hex)) continue;

@@ -18,7 +18,12 @@ namespace AlphaStrike.Battlefield
     {
         private static readonly TransportBay[] Bays = { TransportBay.Infantry, TransportBay.External, TransportBay.Mech };
         private readonly CombinedArmsWeights weights;
-        public CombinedArmsAi(CombinedArmsWeights weights = null) => this.weights = weights ?? new CombinedArmsWeights();
+        private readonly AiDepth depth;
+        public CombinedArmsAi(CombinedArmsWeights weights = null, AiDifficulty difficulty = AiDifficulty.Normal)
+        {
+            this.weights = weights ?? new CombinedArmsWeights();
+            depth = AiDepth.For(difficulty);
+        }
 
         public enum SupportKind { None, Tag, Narc, Artillery, Guide }
 
@@ -57,6 +62,8 @@ namespace AlphaStrike.Battlefield
         {
             decision = null;
             if (!turn.CanUseSupplemental(actor)) return default;
+            using var performance = AiProfile.Measure(AiOperation.Support);
+            using var sightCache = CombatGeometry.CacheSight(turn.Roster.Map);
             var profile = actor.Definition.Profile;
             if (profile == null || !turn.CanTag(actor) && (designationOnly ||
                 !turn.CanNarc(actor) && actor.Definition.Artillery.Count == 0)) return default;
@@ -71,7 +78,7 @@ namespace AlphaStrike.Battlefield
             }
             var best = default(SupportOrder);
             var runnerUp = default(SupportOrder);
-            double caution = Caution(personality);
+            double caution = Caution(personality) * depth.Risk;
             bool canTag = turn.CanTag(actor), canNarc = !designationOnly && turn.CanNarc(actor);
             int tagRange = profile.HasAbility("TAG") ? 12 : 3;
             var consumers = new List<UnitState>(4);
@@ -152,7 +159,7 @@ namespace AlphaStrike.Battlefield
                 {
                     int remaining = turn.ArtilleryRemaining(actor, index);
                     if (remaining <= 0 || turn.HasAiArtilleryLaunch(actor, index)) continue;
-                    for (int point = 0; point < Math.Min(aim.Count, Math.Clamp(weights.artilleryPoints, 1, 16)); point++)
+                    for (int point = 0; point < Math.Min(aim.Count, depth.Count(weights.artilleryPoints, 1, 16)); point++)
                     {
                         var target = aim[point].Target;
                         var hex = target.Position;

@@ -5,10 +5,21 @@ namespace AlphaStrike.Battlefield
 {
     internal static class WeaponOdds
     {
+        private sealed class Workspace
+        {
+            internal readonly Dictionary<(int Damage, int Flak, int Heat), double> Distribution = new();
+            internal readonly Dictionary<(int Damage, int Flak, int Heat), double> First = new();
+            internal readonly Dictionary<(int Damage, int Flak, int Heat), double> Second = new();
+        }
+
+        [ThreadStatic] private static Workspace scratch;
+
         internal static AttackOdds Calculate(AttackPreview preview, AttackMethod method, Span<double> damageBins = default,
             Span<double> heatBins = default)
         {
-            var distribution = new Dictionary<(int Damage, int Flak, int Heat), double>();
+            var workspace = scratch ??= new Workspace();
+            var distribution = workspace.Distribution;
+            distribution.Clear();
             double hit = preview.PointHitChance;
             double flak = CombatGeometry.SuccessfulRolls(preview.Number - 2) / 36.0;
             if (method == AttackMethod.Standard)
@@ -29,11 +40,11 @@ namespace AlphaStrike.Battlefield
                         preview.HeatRating.Points + heat), hit / damageOutcomes / heatOutcomes);
             }
             else if (method == AttackMethod.MultipleAttackRolls)
-                AccumulatePoints(preview, method, distribution, hit, flak,
+                AccumulatePoints(preview, method, workspace, hit, flak,
                     CombatGeometry.SuccessfulRolls(preview.Number - preview.AmmunitionTolerance) / 36.0, 1);
             else
                 for (int pilot = 1; pilot <= 6; pilot++)
-                    AccumulatePoints(preview, method, distribution, Math.Clamp(7.0 + pilot - preview.OrdinaryPointNumber, 0, 6) / 6,
+                    AccumulatePoints(preview, method, workspace, Math.Clamp(7.0 + pilot - preview.OrdinaryPointNumber, 0, 6) / 6,
                         Math.Clamp(9.0 + pilot - preview.Number, 0, 6) / 6,
                         Math.Clamp(7.0 + pilot - preview.Number + preview.AmmunitionTolerance, 0, 6) / 6, 1.0 / 6);
 
@@ -49,15 +60,19 @@ namespace AlphaStrike.Battlefield
                 minimum = Math.Min(minimum, damage);
                 maximum = Math.Max(maximum, damage);
             }
+            if (distribution.Count > 4096) scratch = null;
             return new AttackOdds(Math.Clamp(chance, 0, 1), expected, minimum == int.MaxValue ? 0 : minimum, maximum);
         }
 
         private static void AccumulatePoints(AttackPreview preview, AttackMethod method,
-            Dictionary<(int Damage, int Flak, int Heat), double> distribution, double hit, double flak, double ammo, double weight)
+            Workspace workspace, double hit, double flak, double ammo, double weight)
         {
             int count = preview.RollCount(method);
-            var current = new Dictionary<(int Damage, int Flak, int Heat), double> { [(0, 0, 0)] = weight };
-            var next = new Dictionary<(int Damage, int Flak, int Heat), double>();
+            var current = workspace.First;
+            var next = workspace.Second;
+            current.Clear();
+            next.Clear();
+            current.Add((0, 0, 0), weight);
             for (int i = 0; i < count; i++)
             {
                 var designation = preview.Allocation.KindAt(i, count);
@@ -87,7 +102,7 @@ namespace AlphaStrike.Battlefield
                 (current, next) = (next, current);
                 next.Clear();
             }
-            foreach (var entry in current) Add(distribution, entry.Key, entry.Value);
+            foreach (var entry in current) Add(workspace.Distribution, entry.Key, entry.Value);
         }
 
         private static void Add(Dictionary<(int Damage, int Flak, int Heat), double> distribution,

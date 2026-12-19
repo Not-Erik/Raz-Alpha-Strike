@@ -64,7 +64,7 @@ namespace AlphaStrike.Battlefield
 
     internal sealed partial class ArmyDraft
     {
-        internal const int DeploymentRows = 4;
+        internal const int DeploymentRows = BattleDeployment.DeploymentRows;
         internal const int MaxUnits = 48 * DeploymentRows;
         private readonly LocalUnitDatabase catalog;
         private readonly List<ArmySlot> slots = new();
@@ -488,6 +488,14 @@ namespace AlphaStrike.Battlefield
         internal IReadOnlyList<ForceGroup> Groups { get; }
         internal IReadOnlyList<Guid?> Membership { get; }
 
+        internal SimulationForce ForSimulation() =>
+            new(Units, Pilots, Commander, Deputies, Commands, SupportBudget, Support,
+                Membership.Select(id =>
+                {
+                    var group = id.HasValue ? Groups.FirstOrDefault(item => item.Id == id.Value) : null;
+                    return group == null ? (MissionGroup?)null : new MissionGroup(group.Id, group.Role);
+                }).ToArray());
+
         internal ArmyBattleForce(UnitDefinition[] units, BattlePilot[] pilots, int commander, int[] deputies, CommandAbility[] commands,
             int supportBudget, int[] support, ForceGroup[] groups, Guid?[] membership)
         {
@@ -510,30 +518,28 @@ namespace AlphaStrike.Battlefield
         internal int LargestForce => Math.Max(forces[0].Units.Count, forces[1].Units.Count);
         internal MapSize BoardSize { get; }
         internal MissionDefinition Mission { get; }
+        internal ArmyAutomation Automation { get; }
 
-        internal ArmyBattleSetup(ArmyDraft allied, ArmyDraft enemy, MissionDefinition mission = null)
+        internal ArmyBattleSetup(ArmyDraft allied, ArmyDraft enemy, MissionDefinition mission = null, ArmyAutomation automation = default)
         {
             forces = new[] { allied.Snapshot(), enemy.Snapshot() };
             Mission = mission;
+            Automation = automation;
             BoardSize = allied.MapOverride ?? ForceScaleDefinition.For(allied.Scale)?.DefaultMap ??
                 (LargestForce <= 16 * ArmyDraft.DeploymentRows ? MapSize.Small :
                     LargestForce <= 32 * ArmyDraft.DeploymentRows ? MapSize.Standard : MapSize.Large);
         }
 
-        internal ArmyBattleSetup(ArmyBattleForce allied, ArmyBattleForce enemy, MissionDefinition mission, MapSize size)
+        internal ArmyBattleSetup(ArmyBattleForce allied, ArmyBattleForce enemy, MissionDefinition mission, MapSize size,
+            ArmyAutomation automation = default)
         {
             forces = new[] { allied, enemy };
             Mission = mission;
             BoardSize = size;
+            Automation = automation;
         }
 
-        internal static Hex DeploymentHex(BattlefieldMap map, Team side, int slot, int count)
-        {
-            int rank = slot / map.Width;
-            int width = Math.Min(map.Width, count - rank * map.Width);
-            int column = (map.Width - width) / 2 + slot % map.Width;
-            int row = side == Team.Allied ? ArmyDraft.DeploymentRows - 1 - rank : map.Height - ArmyDraft.DeploymentRows + rank;
-            return Hex.FromOffset(column, row);
-        }
+        internal static Hex DeploymentHex(BattlefieldMap map, Team side, int slot, int count) =>
+            BattleDeployment.DeploymentHex(map, side, slot, count);
     }
 }

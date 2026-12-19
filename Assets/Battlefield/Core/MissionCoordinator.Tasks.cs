@@ -8,7 +8,7 @@ namespace AlphaStrike.Battlefield
     {
         private void AddWork()
         {
-            int limit = Math.Clamp(weights.candidatesPerGoal, 1, 12);
+            int limit = depth.Count(weights.candidatesPerGoal, 1, 12);
             double averagePv = Math.Max(1, friends.Average(unit => (double)unit.Definition.Profile.Pv));
             bool ahead = mission.Score(side) > mission.Score(BattleTurn.Other(side));
             foreach (var (rule, remaining) in mission.KnownGoals(side))
@@ -82,6 +82,14 @@ namespace AlphaStrike.Battlefield
                     case ObjectiveKind.Deny:
                         var rival = Nearest(foes, Center, unit => mission.CargoOn(unit) > 0);
                         if (rival != null) Add(MissionDuty.Intercept, rival.Position, 3, slots, rival);
+                        else if (mission.Definition.Kind == MissionKind.Pursuit &&
+                            Nearest(foes, HomePoint(mission.Definition.Defender, Center)) is { } runner)
+                        {
+                            var exitEdge = HomePoint(runner.Team, runner.Position);
+                            var interception = Toward(runner.Position, exitEdge, Math.Clamp(
+                                Math.Max(runner.GroundMove, runner.JumpMove) / 2, 2, 6));
+                            Add(MissionDuty.Intercept, interception, 1, Math.Min(3, friends.Count), runner);
+                        }
                         else if (mission.Definition.Kind == MissionKind.Recon)
                             Add(MissionDuty.Screen, Toward(Center, HomePoint(side, Center), 3), 3, slots);
                         else Add(MissionDuty.Defend, Toward(HomePoint(BattleTurn.Other(side), Center), Center, 2), 3, slots);
@@ -129,7 +137,7 @@ namespace AlphaStrike.Battlefield
                     if (mission.ContinuingScan(unit, out _, out _)) capability += 3;
                     break;
                 case MissionDuty.Recover:
-                    if (!profile.IsMech && !profile.IsInfantry && !mission.CanLoad(unit, unit.Position)) return double.NegativeInfinity;
+                    if (!profile.IsMech && !profile.IsInfantry && !mission.CanLoad(unit, task.Point)) return double.NegativeInfinity;
                     capability = profile.IsMech ? 4 + profile.Size * 0.45 : 1;
                     break;
                 case MissionDuty.Capture:

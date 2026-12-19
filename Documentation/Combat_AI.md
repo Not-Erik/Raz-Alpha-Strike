@@ -1,5 +1,7 @@
 # Combat AI
 
+Phase 4F adds independent difficulty presets, visual AI versus AI and seeded batch runs. See [AI automation](AI_Automation.md) for battle controls, profiling and output formats.
+
 Enemy combat is automatic by default in Army Builder battles. Menu → Enemy combat changes those battles to manual independently of Enemy movement. The two AI combat scenarios use automatic Enemy declarations and manual Movement for repeatable setups. They disable Forced Withdrawal and Morale so the damaged test unit can hold. The existing rule and Phase 4A scenario controls remain available.
 
 ## Decision and execution
