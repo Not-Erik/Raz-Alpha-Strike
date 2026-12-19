@@ -225,6 +225,12 @@ namespace AlphaStrike.Battlefield
 
         private void Update()
         {
+            if (painting.PaletteOpen)
+            {
+                orbiting = false;
+                if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) painting.ClosePalette();
+                return;
+            }
             if (picker.IsOpen)
             {
                 if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) picker.Close();

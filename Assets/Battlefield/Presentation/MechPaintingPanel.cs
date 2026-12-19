@@ -10,24 +10,17 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed class MechPaintingPanel : IDisposable
     {
-        internal const int PaletteColumns = 17;
-        internal const int PaletteRows = 15;
-        private const int PalettePitch = 14;
-        internal static readonly Color32[] Palette = MakePalette();
         private enum Tool { Triangle, Connected, Entire }
         private static readonly IReadOnlyList<int> NoFaces = Array.Empty<int>();
         private readonly RectTransform panel;
         private readonly Dictionary<LODGroup, (Renderer Renderer, MechPaintDocument Document, MechPaintSchemes Schemes)> sessions = new();
         private readonly List<Color32> recent = new();
-        private readonly Slider[] rgb = new Slider[3];
         private readonly Image[] chips = new Image[6];
-        private readonly Image colorPreview;
-        private readonly RectTransform paletteMarker;
+        private readonly MechPaintPalette palette;
         private readonly HudText status;
         private readonly HudText toleranceLabel;
         private readonly HudText brushLabel;
         private readonly HudText selected;
-        private readonly TMP_InputField hex;
         private readonly TMP_InputField scheme;
         private readonly Button apply;
         private readonly Button undo;
@@ -44,19 +37,21 @@ namespace AlphaStrike.Battlefield
         private MechPaintDocument document;
         private MechPaintSchemes schemes;
         private Tool tool;
-        private Color32 color = new(113, 162, 184, 255);
+        private Color32 color => palette.Selected;
         private float tolerance = 25;
         private int seed = -1;
         private bool entire;
         private MechSurfaceBrush brush;
         private readonly List<int> brushSeeds = new();
-        private float radius;
+        private float radius = 15;
         private bool stroking;
         private Vector2? hoverPoint;
         private Vector2? previousSample;
         private IReadOnlyList<int> faces = NoFaces;
 
         internal bool Active => panel.gameObject.activeSelf;
+        internal bool PaletteOpen => palette.IsOpen;
+        internal void ClosePalette() => palette.Close();
         internal bool SurfaceMode => tool == Tool.Connected;
         internal MechPaintDocument Document => document;
         internal int SelectionCount => entire ? document.Surface.TriangleCount : faces.Count;
@@ -85,7 +80,7 @@ namespace AlphaStrike.Battlefield
             tools[1] = Button("Surface", 99, 0, 80, () => ChangeTool(Tool.Connected));
             tools[2] = Button("Whole", 184, 0, 80, () => ChangeTool(Tool.Entire));
             toleranceLabel = Label("Angle  25°", 14, 26, 89);
-            angle = Slider("Normal angle", 104, 29, 160, 90, true, value =>
+            angle = MechPaintPalette.Slider(panel, "Normal angle", 104, 29, 160, 90, value =>
             {
                 tolerance = value;
                 toleranceLabel.text = $"Angle  {value:0}°";
@@ -93,73 +88,20 @@ namespace AlphaStrike.Battlefield
                 if (seed >= 0) SelectTriangle(seed, true, tolerance);
             });
             angle.SetValueWithoutNotify(tolerance);
-            brushLabel = Label("Brush Size", 14, 48, 89);
-            brushSize = Slider("Brush Size", 104, 51, 160, 64, true, value =>
+            brushLabel = Label("Brush  15px", 14, 48, 89);
+            brushSize = MechPaintPalette.Slider(panel, "Brush Size", 104, 51, 160, 64, value =>
             {
                 radius = value;
                 brushLabel.text = value > 0 ? $"Brush  {value:0}px" : "Brush Size";
                 hoverPoint = null;
             });
-            for (int i = 0; i < rgb.Length; i++)
+            brushSize.SetValueWithoutNotify(radius);
+            palette = new MechPaintPalette(panel, canvas.transform, () =>
             {
-                int channel = i;
-                Label("RGB"[i].ToString(), 14, 71 + i * 22, 20);
-                rgb[i] = Slider("Paint " + "RGB"[i], 35, 75 + i * 22, 140, 255, true, _ =>
-                    SetColor(new Color32((byte)rgb[0].value, (byte)rgb[1].value, (byte)rgb[2].value, 255)));
-            }
-            var swatch = HudWidgets.Rect(panel, "Selected color");
-            HudWidgets.Place(swatch, 188, 73, 76, 92);
-            HudWidgets.Surface(swatch, HudWidgets.Background).raycastTarget = false;
-            var chipRect = HudWidgets.Rect(swatch, "Color preview");
-            HudWidgets.Fill(chipRect, 2);
-            colorPreview = HudWidgets.Surface(chipRect, Color.white);
-            colorPreview.raycastTarget = false;
-            hex = HudWidgets.Input(panel, "Paint hex", "#RRGGBB");
-            hex.characterLimit = 7;
-            HudWidgets.Place(hex.GetComponent<RectTransform>(), 14, 137, 161, 33);
-            hex.textViewport.offsetMin = new Vector2(8, 3);
-            hex.textViewport.offsetMax = new Vector2(-8, -3);
-            hex.textComponent.fontSize = 18;
-            hex.textComponent.alignment = TextAlignmentOptions.Midline;
-            hex.textComponent.textWrappingMode = TextWrappingModes.NoWrap;
-            var hint = (TMP_Text)hex.placeholder;
-            hint.alignment = TextAlignmentOptions.Midline;
-            hint.fontSize = 16;
-            hex.onValueChanged.AddListener(value =>
-            {
-                if (TryHex(value, out var parsed)) SetColor(parsed, false);
+                EndBrushStroke();
+                brushCursor.gameObject.SetActive(false);
+                hoverPoint = null;
             });
-            hex.onEndEdit.AddListener(value =>
-            {
-                if (TryHex(value, out var parsed)) SetColor(parsed);
-                else
-                {
-                    SetColor(color);
-                    status.text = "Use a six-digit RGB hex color.";
-                }
-            });
-            var grid = HudWidgets.Rect(panel, "Paint palette");
-            HudWidgets.Place(grid, 20, 181, PaletteColumns * PalettePitch, PaletteRows * PalettePitch);
-            for (int i = 0; i < Palette.Length; i++)
-            {
-                Color32 value = Palette[i];
-                var button = HudWidgets.Button(grid, "Palette " + i, "", () => SetColor(value), label: false);
-                HudWidgets.Place((RectTransform)button.transform, i % PaletteColumns * PalettePitch,
-                    i / PaletteColumns * PalettePitch, PalettePitch - 1, PalettePitch - 1);
-                button.targetGraphic.color = value;
-                button.transition = Selectable.Transition.None;
-            }
-            paletteMarker = HudWidgets.Rect(grid, "Selected palette color");
-            FrameEdge(0, 0, 13, 1);
-            FrameEdge(0, 12, 13, 1);
-            FrameEdge(0, 1, 1, 11);
-            FrameEdge(12, 1, 1, 11);
-            void FrameEdge(float x, float y, float width, float height)
-            {
-                var edge = HudWidgets.Rect(paletteMarker, "Border");
-                HudWidgets.Place(edge, x, y, width, height);
-                HudWidgets.Surface(edge, HudWidgets.Amber).raycastTarget = false;
-            }
 
             Label("Recent", 14, 395, 51);
             for (int i = 0; i < chips.Length; i++)
@@ -194,7 +136,6 @@ namespace AlphaStrike.Battlefield
             }));
             status = Label("", 14, 554, 250, 38);
             status.textWrappingMode = TextWrappingModes.Normal;
-            SetColor(color);
             RefreshRecent();
             Hide();
         }
@@ -224,11 +165,12 @@ namespace AlphaStrike.Battlefield
             highlight.transform.SetParent(target.transform, false);
             panel.gameObject.SetActive(true);
             status.text = "";
-            ChangeTool(Tool.Triangle);
+            ChangeTool(Tool.Connected);
         }
 
         internal void Hide()
         {
+            palette.Close();
             EndBrushStroke();
             ClearSelection();
             panel.gameObject.SetActive(false);
@@ -354,51 +296,7 @@ namespace AlphaStrike.Battlefield
             Refresh();
         }
 
-        internal void SetColor(Color32 value) => SetColor(value, true);
-
-        private void SetColor(Color32 value, bool updateHex)
-        {
-            color = value;
-            color.a = 255;
-            rgb[0].SetValueWithoutNotify(color.r);
-            rgb[1].SetValueWithoutNotify(color.g);
-            rgb[2].SetValueWithoutNotify(color.b);
-            if (updateHex) hex.SetTextWithoutNotify("#" + ColorUtility.ToHtmlStringRGB(color));
-            colorPreview.color = color;
-            int index = Array.IndexOf(Palette, color);
-            paletteMarker.gameObject.SetActive(index >= 0);
-            if (index >= 0)
-                HudWidgets.Place(paletteMarker, index % PaletteColumns * PalettePitch,
-                    index / PaletteColumns * PalettePitch, PalettePitch - 1, PalettePitch - 1);
-        }
-
-        private static bool TryHex(string value, out Color parsed)
-        {
-            string text = value.StartsWith("#", StringComparison.Ordinal) ? value : "#" + value;
-            parsed = default;
-            return text.Length == 7 && ColorUtility.TryParseHtmlString(text, out parsed);
-        }
-
-        private static Color32[] MakePalette()
-        {
-            var palette = new Color32[PaletteColumns * PaletteRows];
-            for (int column = 0; column < PaletteColumns; column++)
-            {
-                byte gray = (byte)Mathf.RoundToInt(255f * column / (PaletteColumns - 1));
-                palette[column] = new Color32(gray, gray, gray, 255);
-            }
-            var tones = new (float Saturation, float Value)[]
-            {
-                (.18f, 1), (.32f, 1), (.48f, 1), (.65f, 1), (.82f, 1), (1, 1),
-                (.55f, .82f), (.78f, .82f), (1, .82f), (.55f, .61f), (.82f, .61f),
-                (1, .46f), (.65f, .32f), (1, .23f)
-            };
-            for (int row = 0; row < tones.Length; row++)
-                for (int column = 0; column < PaletteColumns; column++)
-                    palette[(row + 1) * PaletteColumns + column] =
-                        Color.HSVToRGB(column / (float)PaletteColumns, tones[row].Saturation, tones[row].Value);
-            return palette;
-        }
+        internal void SetColor(Color32 value) => palette.Select(value);
 
         internal void Apply()
         {
@@ -510,23 +408,6 @@ namespace AlphaStrike.Battlefield
             var label = HudWidgets.Label(panel, text, text, 13);
             HudWidgets.Place(label.rectTransform, x, y, width, height);
             return label;
-        }
-
-        private Slider Slider(string name, float x, float y, float width, int max, bool whole, Action<float> update)
-        {
-            var rect = HudWidgets.Rect(panel, name);
-            HudWidgets.Place(rect, x, y, width, 15);
-            HudWidgets.Surface(rect, HudWidgets.Background);
-            var handle = HudWidgets.Rect(rect, "Handle");
-            handle.sizeDelta = new Vector2(10, 10);
-            var swatch = HudWidgets.Surface(handle, HudWidgets.Amber);
-            var slider = rect.gameObject.AddComponent<Slider>();
-            slider.handleRect = handle;
-            slider.targetGraphic = swatch;
-            slider.maxValue = max;
-            slider.wholeNumbers = whole;
-            slider.onValueChanged.AddListener(value => update(value));
-            return slider;
         }
 
         public void Dispose()

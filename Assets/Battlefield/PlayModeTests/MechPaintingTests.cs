@@ -8,6 +8,9 @@ using NUnit.Framework;
 using TMPro;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -170,8 +173,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(preview.SelectedLod, Is.Zero);
             var buttons = preview.GetComponentsInChildren<Button>();
             Assert.That(buttons.Select(button => button.name), Has.None.EqualTo("Cycle LOD"));
-            Assert.That(buttons.Count(button => button.name.StartsWith("Palette ", StringComparison.Ordinal)), Is.EqualTo(255));
-            Assert.That(MechPaintingPanel.Palette.Distinct().Count(), Is.EqualTo(255));
+            Assert.That(buttons.Count(button => button.name.StartsWith("Palette ", StringComparison.Ordinal)), Is.EqualTo(80));
             var hex = Find<TMP_InputField>("Paint hex");
             var swatch = Find<Image>("Color preview");
             var red = Find<Slider>("Paint R");
@@ -182,7 +184,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(swatch.rectTransform.rect.height, Is.GreaterThan(70));
 
             Find<Button>("Palette 42").onClick.Invoke();
-            var selected = MechPaintingPanel.Palette[42];
+            var selected = MechPaintPalette.Presets[42];
             Assert.That(hex.text, Is.EqualTo("#" + ColorUtility.ToHtmlStringRGB(selected)));
             Assert.That((Color32)swatch.color, Is.EqualTo(selected));
             hex.text = "#0180FE";
@@ -198,8 +200,172 @@ namespace AlphaStrike.Battlefield
             Assert.That((Color32)Find<Button>("Recent 1").image.color, Is.EqualTo(new Color32(1, 64, 254, 255)));
 
             T Find<T>(string name) where T : Component =>
-                preview.GetComponentsInChildren<T>(true).Single(component => component.name == name);
+                preview.GetComponentsInChildren<T>().Single(component => component.name == name);
             string[] VisibleRows() => results.content.GetComponentsInChildren<Button>().Select(button => button.name).ToArray();
+        }
+
+        [UnityTest]
+        public IEnumerator PaletteViewsShareExactColorsAndPersistCustomSlots()
+        {
+            var (first, model) = MechCelPreview.Pilot[0];
+            if (Resources.Load<GameObject>($"{MechCelPreview.ResourceRoot}/{first}/{model}") == null)
+                Assert.Ignore("Import the local painting pilot through the AlphaStrike Tools menu.");
+            const string key = MechPaintPalette.CustomColorsKey;
+            bool hadSavedColors = PlayerPrefs.HasKey(key);
+            string savedColors = PlayerPrefs.GetString(key);
+            var mouse = InputSystem.AddDevice<Mouse>();
+            try
+            {
+                PlayerPrefs.DeleteKey(key);
+                yield return OpenPreview();
+                yield return null;
+                var preview = Object.FindAnyObjectByType<MechCelPreview>();
+                preview.SetPainting(true);
+                Assert.That(preview.Painting.SurfaceMode, Is.True);
+                Assert.That(Find<Slider>(preview.transform, "Brush Size").value, Is.EqualTo(15));
+                Assert.That(Find<Slider>(preview.transform, "Normal angle").value, Is.EqualTo(25));
+
+                var compact = preview.transform.Find("Preview controls/Controls panel/Painting controls");
+                var expanded = preview.transform.Find("Preview controls/Expanded palette/Palette window");
+                var compactHex = Find<TMP_InputField>(compact, "Paint hex");
+                var expandedHex = Find<TMP_InputField>(expanded, "Paint hex");
+                foreach (var view in new[] { compact, expanded })
+                    Assert.That(view.GetComponentsInChildren<Button>(true)
+                        .Count(button => button.name.StartsWith("Custom color ", StringComparison.Ordinal)), Is.EqualTo(32));
+
+                var expand = Find<Button>(compact, "Expand Palette");
+                Find<Button>(compact, "Palette 17").onClick.Invoke();
+                Assert.That(compactHex.text, Is.EqualTo("#EDAA82"));
+                expand.onClick.Invoke();
+                Assert.That(preview.Painting.PaletteOpen, Is.True);
+                Assert.That(Find<Button>(compact, "Triangle").IsInteractable(), Is.False);
+                Assert.That(expandedHex.text, Is.EqualTo(compactHex.text));
+                var camera = preview.PreviewCamera;
+                var rotation = camera.transform.rotation;
+                float zoom = camera.orthographicSize;
+                var point = camera.ViewportToScreenPoint(new Vector3(.5f, .5f, 0));
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = point }.WithButton(MouseButton.Right));
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState
+                {
+                    position = (Vector2)point + new Vector2(30, 20), delta = new Vector2(30, 20), scroll = new Vector2(0, 120)
+                }.WithButton(MouseButton.Right).WithButton(MouseButton.Left));
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = point });
+                yield return null;
+                Assert.That(camera.transform.rotation, Is.EqualTo(rotation));
+                Assert.That(camera.orthographicSize, Is.EqualTo(zoom));
+                Assert.That(preview.Painting.Document.CanUndo, Is.False);
+                Assert.That(preview.Painting.HighlightVisible, Is.False);
+
+                Find<Button>(expanded, "Palette 79").onClick.Invoke();
+                Assert.That(compactHex.text, Is.EqualTo("#500B25"));
+                expandedHex.text = "#1256BC";
+                Assert.That(compactHex.text, Is.EqualTo("#1256BC"));
+                Find<Slider>(expanded, "Paint G").value = 0x45;
+                var customColor = new Color32(0x12, 0x45, 0xBC, 255);
+                Assert.That((Color32)Find<Image>(compact, "Color preview").color, Is.EqualTo(customColor));
+                VerifyRenderedPalette(expanded, Find<Canvas>(preview.transform, "Preview controls"));
+                Find<Button>(expanded, "Save Color").onClick.Invoke();
+                Assert.That((Color32)Find<Button>(compact, "Custom color 1").image.color, Is.EqualTo(customColor));
+                Find<Button>(expanded, "Close palette").onClick.Invoke();
+                VerifyRenderedPalette(compact, Find<Canvas>(preview.transform, "Preview controls"));
+
+                compactHex.text = "#FFFFFF";
+                Find<Button>(compact, "Custom color 1").onClick.Invoke();
+                Assert.That(compactHex.text, Is.EqualTo("#1245BC"));
+                compactHex.text = "#315479";
+                RightClick(Find<Button>(compact, "Custom color 1"));
+                Find<Button>(compact, "Replace custom color").onClick.Invoke();
+                Assert.That((Color32)Find<Button>(expanded, "Custom color 1").image.color,
+                    Is.EqualTo(new Color32(0x31, 0x54, 0x79, 255)));
+                preview.SelectChassis("Atlas");
+                Assert.That((Color32)Find<Button>(compact, "Custom color 1").image.color,
+                    Is.EqualTo(new Color32(0x31, 0x54, 0x79, 255)));
+
+                yield return OpenPreview();
+                yield return null;
+                preview = Object.FindAnyObjectByType<MechCelPreview>();
+                preview.SetPainting(true);
+                compact = preview.transform.Find("Preview controls/Controls panel/Painting controls");
+                var slot = Find<Button>(compact, "Custom color 1");
+                slot.onClick.Invoke();
+                Assert.That(Find<TMP_InputField>(compact, "Paint hex").text, Is.EqualTo("#315479"));
+                RightClick(slot);
+                Find<Button>(compact, "Delete custom color").onClick.Invoke();
+                Assert.That(PlayerPrefs.GetString(key).Split(',')[0], Is.Empty);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(mouse);
+                if (hadSavedColors) PlayerPrefs.SetString(key, savedColors);
+                else PlayerPrefs.DeleteKey(key);
+                PlayerPrefs.Save();
+            }
+
+            static AsyncOperation OpenPreview() => EditorSceneManager.LoadSceneAsyncInPlayMode(
+                "Assets/Scenes/MechCelPreview.unity", new LoadSceneParameters(LoadSceneMode.Single));
+            static T Find<T>(Transform root, string name) where T : Component =>
+                root.GetComponentsInChildren<T>(true).Single(component => component.name == name);
+            static void RightClick(Button button) => ExecuteEvents.Execute(button.gameObject,
+                new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Right },
+                ExecuteEvents.pointerClickHandler);
+        }
+
+        private static void VerifyRenderedPalette(Transform view, Canvas canvas)
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            using var target = new TemporaryPaletteTarget();
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = target.Camera;
+            try
+            {
+                Canvas.ForceUpdateCanvases();
+                target.Camera.Render();
+                RenderTexture.active = target.Render;
+                target.Pixels.ReadPixels(new Rect(0, 0, target.Render.width, target.Render.height), 0, 0);
+                var buttons = view.GetComponentsInChildren<Button>().Where(button =>
+                    button.name.StartsWith("Palette ", StringComparison.Ordinal)).ToArray();
+                for (int i = 0; i < buttons.Length; i++)
+                {
+                    var rect = (RectTransform)buttons[i].transform;
+                    var pixel = RectTransformUtility.WorldToScreenPoint(target.Camera, rect.TransformPoint(rect.rect.center));
+                    Color32 actual = target.Pixels.GetPixel((int)pixel.x, (int)pixel.y);
+                    Color32 expected = MechPaintPalette.Presets[i];
+                    Assert.That(actual.r, Is.EqualTo(expected.r).Within(2), buttons[i].name);
+                    Assert.That(actual.g, Is.EqualTo(expected.g).Within(2), buttons[i].name);
+                    Assert.That(actual.b, Is.EqualTo(expected.b).Within(2), buttons[i].name);
+                }
+            }
+            finally
+            {
+                canvas.worldCamera = null;
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                Canvas.ForceUpdateCanvases();
+            }
+        }
+
+        private sealed class TemporaryPaletteTarget : IDisposable
+        {
+            private readonly RenderTexture previous = RenderTexture.active;
+            internal readonly RenderTexture Render = new(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            internal readonly Texture2D Pixels = new(1280, 720, TextureFormat.RGB24, false);
+            internal readonly Camera Camera = new GameObject("Palette test camera").AddComponent<Camera>();
+
+            internal TemporaryPaletteTarget()
+            {
+                Camera.enabled = false;
+                Camera.targetTexture = Render;
+            }
+
+            public void Dispose()
+            {
+                RenderTexture.active = previous;
+                Camera.targetTexture = null;
+                Object.Destroy(Camera.gameObject);
+                Object.Destroy(Render);
+                Object.Destroy(Pixels);
+            }
         }
 
         [UnityTest]
@@ -287,6 +453,7 @@ namespace AlphaStrike.Battlefield
                         Assert.That(PixelDifference(blank, Capture(camera)), Is.GreaterThan(100), "Selection overlay pixels");
                         editor.Pick(new Ray(Vector3.one * 100, Vector3.up));
                     }
+                    preview.GetComponentsInChildren<Button>().Single(button => button.name == "Triangle").onClick.Invoke();
                     for (int y = 1; y < 5 && editor.SelectionCount == 0; y++)
                         for (int x = 1; x < 5 && editor.SelectionCount == 0; x++)
                             editor.Pick(camera.ViewportPointToRay(new Vector3(x / 5f, y / 5f)));
