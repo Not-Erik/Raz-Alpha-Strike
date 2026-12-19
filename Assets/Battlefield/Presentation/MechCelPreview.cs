@@ -20,6 +20,7 @@ namespace AlphaStrike.Battlefield
 
         [SerializeField] private Camera previewCamera;
         private const float PanelWidth = 278;
+        private const float CleanAoStrength = .30f;
         private readonly List<(LODGroup Group, Material Material, Vector3 Center)> models = new();
         private readonly List<MeshRenderer> silhouettes = new();
         private readonly List<(Slider Slider, float Default)> sliders = new();
@@ -122,7 +123,7 @@ namespace AlphaStrike.Battlefield
         {
             (yaw, pitch, zoom) = (-17, 19, 1);
             (red, green, blue) = (.49f, .56f, .57f);
-            (ao, low, high, width) = (.55f, .26f, .68f, 1);
+            (ao, low, high, width) = (CleanAoStrength, .26f, .68f, 1);
             foreach (var (slider, value) in sliders) slider.SetValueWithoutNotify(value);
             SelectFocus(-1);
             SelectLod(-1);
@@ -207,7 +208,7 @@ namespace AlphaStrike.Battlefield
             panel.anchorMax = new Vector2(0, 1);
             panel.sizeDelta = new Vector2(PanelWidth, 0);
             HudWidgets.Surface(panel, HudWidgets.Graphite);
-            Label("BattleMech preview", 15, 22);
+            Label("Clean Cel Shading", 15, 22);
             Label("Right-drag to orbit  /  Scroll to zoom", 47, 14);
 
             var all = HudWidgets.Button(panel, "All chassis", "All chassis", () => SelectFocus(-1));
@@ -231,7 +232,7 @@ namespace AlphaStrike.Battlefield
             AddSlider("Red", 293, 1, .49f, v => red = v);
             AddSlider("Green", 325, 1, .56f, v => green = v);
             AddSlider("Blue", 357, 1, .57f, v => blue = v);
-            AddSlider("Baked AO", 398, 1, .55f, v => ao = v);
+            AddSlider("Baked AO", 398, 1, CleanAoStrength, v => ao = v);
             AddSlider("Shadow threshold", 430, 1, .26f, v => low = v);
             AddSlider("Light threshold", 462, 1, .68f, v => high = v);
             AddSlider("Outline width", 506, 3, 1, v => width = v);

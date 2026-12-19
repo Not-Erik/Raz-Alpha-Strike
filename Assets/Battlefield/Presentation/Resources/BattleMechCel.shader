@@ -7,7 +7,7 @@ Shader "AlphaStrike/BattleMech Cel"
         [NoScaleOffset] _PaintMap ("Paint (sRGB RGB, coverage alpha)", 2D) = "black" {}
         _PaintStrength ("Paint strength", Range(0, 1)) = 0
         [NoScaleOffset] _AOMap ("Baked AO (linear)", 2D) = "white" {}
-        _AOStrength ("AO strength", Range(0, 1)) = 0.55
+        _AOStrength ("AO strength", Range(0, 1)) = 0.30
         [NoScaleOffset] _RegionIdMap ("Region IDs (reserved, linear)", 2D) = "black" {}
         _ShadowThreshold ("Shadow threshold", Range(0, 1)) = 0.26
         _LightThreshold ("Light threshold", Range(0, 1)) = 0.68

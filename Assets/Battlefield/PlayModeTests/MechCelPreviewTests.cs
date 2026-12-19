@@ -31,6 +31,16 @@ namespace AlphaStrike.Battlefield
             yield return null;
             var preview = Object.FindAnyObjectByType<MechCelPreview>();
             Assert.That(preview.ModelCount, Is.EqualTo(5));
+            var defaults = new Material(Resources.Load<Shader>(MechCelPreview.ShaderResource));
+            try
+            {
+                Assert.That(defaults.GetFloat("_OutlineEnabled"), Is.Zero);
+                Assert.That(defaults.GetFloat("_AOStrength"), Is.EqualTo(.30f));
+            }
+            finally
+            {
+                Object.Destroy(defaults);
+            }
 
             for (int i = 0; i < MechCelPreview.Pilot.Count; i++)
             {
@@ -41,6 +51,7 @@ namespace AlphaStrike.Battlefield
                 var material = levels[0].renderers[0].sharedMaterial;
                 Assert.That(material.shader.name, Is.EqualTo("AlphaStrike/BattleMech Cel"));
                 Assert.That(ShaderUtil.ShaderHasError(material.shader), Is.False);
+                Assert.That(material.GetFloat("_AOStrength"), Is.EqualTo(.30f));
                 for (int level = 0; level < levels.Length; level++)
                 {
                     var renderer = levels[level].renderers[0];
@@ -54,6 +65,7 @@ namespace AlphaStrike.Battlefield
                     var silhouette = levels[level].renderers[1];
                     Assert.That(silhouette.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(mesh));
                     Assert.That(silhouette.sharedMaterial.shader, Is.SameAs(material.shader));
+                    Assert.That(silhouette.forceRenderingOff, Is.True);
                 }
                 CheckTexture(material, "_AOMap", false, FilterMode.Bilinear);
                 CheckTexture(material, "_PaintMap", true, FilterMode.Bilinear);
@@ -64,8 +76,10 @@ namespace AlphaStrike.Battlefield
             preview.SetOutline(true);
             Assert.That(preview.SelectedLod, Is.EqualTo(2));
             Assert.That(preview.GetComponentsInChildren<MeshRenderer>().Count(m => m.name == "Outline" && !m.forceRenderingOff), Is.EqualTo(15));
+            foreach (var material in Materials(preview)) material.SetFloat("_AOStrength", 1);
             preview.ResetPreview();
             Assert.That(preview.SelectedLod, Is.EqualTo(-1));
+            Assert.That(Materials(preview).All(m => m.GetFloat("_AOStrength") == .30f), Is.True);
             Assert.That(preview.GetComponentsInChildren<MeshRenderer>().Where(m => m.name == "Outline")
                 .All(m => m.forceRenderingOff), Is.True);
         }
@@ -110,11 +124,14 @@ namespace AlphaStrike.Battlefield
 
                 foreach (var material in materials) material.SetFloat("_LightThreshold", .95f);
                 var thresholds = Capture();
-                Assert.That(Difference(noAo, thresholds), Is.GreaterThan(100), "Lighting threshold pixels");
+                Assert.That(Difference(noAo, thresholds), Is.GreaterThan(100), "Light threshold pixels");
+                foreach (var material in materials) material.SetFloat("_ShadowThreshold", .52f);
+                var shadowThreshold = Capture();
+                Assert.That(Difference(thresholds, shadowThreshold), Is.GreaterThan(100), "Shadow threshold pixels");
 
                 foreach (var material in materials) material.SetTexture("_PaintMap", paint);
                 var painted = Capture();
-                Assert.That(Difference(thresholds, painted), Is.GreaterThan(100), "Runtime paint pixels");
+                Assert.That(Difference(shadowThreshold, painted), Is.GreaterThan(100), "Runtime paint pixels");
 
                 block.SetColor("_EmissionColor", new Color(.6f, .09f, 0));
                 foreach (var renderer in preview.GetComponentsInChildren<MeshRenderer>())
