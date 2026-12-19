@@ -143,6 +143,8 @@ namespace AlphaStrike.Battlefield
             animation.Speed = (PlaybackSpeed)Mathf.Clamp(PlayerPrefs.GetInt("AlphaStrike.Animation", 1), 0, 3);
             hud.ConfigureAutomation(AutomationMenu, ToggleAutomationPause, TerminateAutomation);
             hud.ConfigureGeneratedShowcases(ShowGeneratedShowcase);
+            hud.ConfigureMapEditor(OpenMapEditor);
+            Application.wantsToQuit += ConfirmMapQuit;
             hud.CreateActions(ActionReason, ExecuteAction, IsActionSelected, () => SpeedLabel(animation.Speed), CycleSpeed);
             hud.ConfigureAttackMethod(() => nextAttackMethod, () =>
             {
@@ -195,7 +197,8 @@ namespace AlphaStrike.Battlefield
             return visible;
         }
 
-        private void ShowMap(MapSize size, int benchmarkCount, int elevationTestStart = 0, BattlefieldFixture scenario = BattlefieldFixture.Regular)
+        private void ShowMap(MapSize size, int benchmarkCount, int elevationTestStart = 0, BattlefieldFixture scenario = BattlefieldFixture.Regular,
+            MapDocument editPreview = null)
         {
             if (animation.Busy) return;
             StopAutomation();
@@ -216,9 +219,13 @@ namespace AlphaStrike.Battlefield
             var army = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle :
                 scenario == BattlefieldFixture.Mission ? missionFixture : null;
             generatedBoard = army?.Generated;
+            editedBoard = editPreview ?? army?.Edited;
+            editingPreview = editPreview != null;
             IReadOnlyList<MissionSite> missionSites = null;
             var boardFixture = MovementAiBoard(scenario);
-            map = generatedBoard != null ? generatedBoard.Create(army.Mission, normal, out missionSites,
+            map = editedBoard != null ? editedBoard.Create(editingPreview ? null : army?.Mission, normal, out missionSites,
+                editingPreview ? OptionalBattleRules.All : constructedRules.Item5) :
+                generatedBoard != null ? generatedBoard.Create(army.Mission, normal, out missionSites,
                 scenario == BattlefieldFixture.ConstructedArmy ? constructedRules.Item5 : nextOptionalRules) : boardFixture switch
             {
                 BattlefieldFixture.AiOpen => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
@@ -273,7 +280,7 @@ namespace AlphaStrike.Battlefield
                 _ => BattlefieldMap.CreateGroundFixture(normal)
             };
             SetManualAiDifficulty(army?.Automation.Enemy ?? AiDifficulty.Normal);
-            if (generatedBoard == null && army?.Mission is { } mission) map = MissionBoard.Create(size, mission, normal, out missionSites);
+            if (editedBoard == null && generatedBoard == null && army?.Mission is { } mission) map = MissionBoard.Create(size, mission, normal, out missionSites);
             var settings = scenario == BattlefieldFixture.ConstructedArmy ? constructedRules :
                 (nextAttackMethod, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, nextOptionalRules);
             var optionalRules = settings.Item5;
@@ -283,7 +290,7 @@ namespace AlphaStrike.Battlefield
                 scenario == BattlefieldFixture.SplitFire ? AttackMethod.MultipleAttackRolls : settings.Item1,
                 boardFixture, settings.Item2, settings.Item3, settings.Item4, bspBudgets[bspTier], optionalRules,
                 scenario == BattlefieldFixture.CatalogHistorical ? historicalLineup :
-                scenario == BattlefieldFixture.CatalogUnrestricted ? unrestrictedLineup : null, army, missionSites);
+                scenario == BattlefieldFixture.CatalogUnrestricted ? unrestrictedLineup : null, army, missionSites, empty: editingPreview);
             selected = null;
             selectedRenderer = null;
             hud.Inspect(null, null);
@@ -293,6 +300,7 @@ namespace AlphaStrike.Battlefield
             waterColliders.Clear();
             waterViews.Clear();
             terrainRoot.transform.SetParent(transform, false);
+            PrepareEditedSurface();
             int lowestElevation = 0;
             for (int row = 0; row < map.Height; row++)
             for (int column = 0; column < map.Width; column++)
@@ -311,7 +319,7 @@ namespace AlphaStrike.Battlefield
                 var top = new Vector3((float)x, tile.Elevation * ElevationStep, (float)z);
                 cell.transform.localPosition = top;
                 cell.transform.localScale = new Vector3(1, top.y - baseHeight, 1);
-                cell.GetComponent<MeshFilter>().sharedMesh = terrainMesh;
+                cell.GetComponent<MeshFilter>().sharedMesh = EditedSurfaceMesh(hex, terrainMesh);
                 var renderer = cell.GetComponent<MeshRenderer>();
                 SetTerrainMaterials(renderer, hex, tile);
                 evolvingTerrain.Add(hex, renderer);
@@ -323,12 +331,24 @@ namespace AlphaStrike.Battlefield
             }
             CreateUrbanVolumes();
             CreateProceduralStructures();
+            CreateEditedFieldworks();
             CreateBridgeVolumes();
             CreateStreets();
             if (visualRamps.Count > 0)
                 foreach (var unit in units.Visuals) RestOnBridgeSurface(unit);
             AttachMapVisualEvents();
             CancelBsp();
+            if (editingPreview)
+            {
+                hud.HideBattleEnd();
+                hud.SetRoster(units.Visuals);
+                hud.ShowTurn(units.Turn);
+                hud.ShowUnit(null);
+                FocusMap();
+                UpdateCamera();
+                Physics.SyncTransforms();
+                return;
+            }
             units.Turn.SupportMinefieldsChanged += DrawBspMines;
             DrawBspMines();
             hud.SetRoster(units.Visuals);
@@ -387,6 +407,11 @@ namespace AlphaStrike.Battlefield
                 bool back = Keyboard.current?.escapeKey.wasPressedThisFrame == true;
                 if (hud.HasOpenArmyBuilder) hud.UpdateArmyBuilder(back);
                 else hud.UpdateUnitBrowser(back);
+                return;
+            }
+            if (editingPreview && editorHistory != null && !mapEditorSuspended)
+            {
+                TickMapEditor();
                 return;
             }
             hud.RefreshActions();
@@ -1737,6 +1762,7 @@ namespace AlphaStrike.Battlefield
         private void OnDestroy()
         {
             if (AutomatedBattleCommandLine.Active) return;
+            Application.wantsToQuit -= ConfirmMapQuit;
             StopAutomation();
             DetachMapVisualEvents();
             foreach (var material in materials.Values) Destroy(material);
@@ -1751,6 +1777,8 @@ namespace AlphaStrike.Battlefield
             Destroy(highlight);
             if (terrainMesh != mesh) Destroy(terrainMesh);
             Destroy(mesh);
+            Destroy(editedExcavation);
+            Destroy(fieldworkInk);
             Destroy(border);
         }
     }

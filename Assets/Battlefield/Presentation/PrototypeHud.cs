@@ -222,6 +222,7 @@ namespace AlphaStrike.Battlefield
             height = screenHeight / scale;
             float target = 48 * ButtonScale;
             touch = Mathf.Max(target, target * Mathf.Max(1, screenDpi / 160f) / scale);
+            mapEditorView?.Layout(width, height, touch);
             HudWidgets.Place(terrain, 10, 8, Mathf.Min(300, width * 0.42f), 30);
             HudWidgets.Place((RectTransform)menuButton.transform, -10, 8, touch, touch);
             HudWidgets.Place(hint, 0, 8, Mathf.Min(440, width * 0.54f), 54);
@@ -1064,6 +1065,7 @@ namespace AlphaStrike.Battlefield
                     drawerCursor += touch + 4;
                     AddButton("Army Builder", "Army Builder", OpenArmyBuilder);
                     drawerCursor += touch + 4;
+                    if (openMapEditor != null) AddScenario("Map Editor", openMapEditor);
                     AddButton("Objectives", "Objectives", () => SetDrawer(Drawer.Objectives));
                     drawerCursor += touch + 4;
                     AddButton("Roster", "Roster", () => SetDrawer(Drawer.Roster));

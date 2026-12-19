@@ -5,7 +5,7 @@ namespace AlphaStrike.Battlefield
 {
     internal static class HexGeometry
     {
-        public static Mesh CreateMesh(bool surfaceOnly = false, bool separateWalls = false, int waterEdgeMask = 0)
+        public static Mesh CreateMesh(bool surfaceOnly = false, bool excavation = false, bool separateWalls = false, int waterEdgeMask = 0)
         {
             var vertices = new List<Vector3> { Vector3.zero };
             var uv = new List<Vector2> { Vector2.one * 0.5f };
@@ -21,7 +21,7 @@ namespace AlphaStrike.Battlefield
             for (int i = 1; i <= 6; i++)
             {
                 int next = i % 6 + 1;
-                triangles.AddRange(new[] { 0, next, i });
+                if (!excavation) triangles.AddRange(new[] { 0, next, i });
                 // The corner order begins at +X. Edge 1 faces north-east.
                 if (surfaceOnly && (waterEdgeMask & (1 << ((8 - i) % 6))) == 0) continue;
                 int start = vertices.Count;
@@ -30,7 +30,29 @@ namespace AlphaStrike.Battlefield
                 for (int j = 0; j < 4; j++) uv.Add(Vector2.one * 0.5f);
                 walls.AddRange(new[] { start, start + 1, start + 2, start, start + 2, start + 3 });
             }
-            var mesh = new Mesh { name = "Shared hex column" };
+            if (excavation)
+            {
+                // Keep the original edge UV and wall. Sink the center below the pack's deepest pit surface.
+                int rim = vertices.Count;
+                for (int i = 1; i <= 6; i++) AddBasinPoint(vertices[i] * 0.96f);
+                int floor = vertices.Count;
+                for (int i = 1; i <= 6; i++) AddBasinPoint(vertices[i] * 0.81f + Vector3.down * 0.18f);
+                vertices[0] = Vector3.down * 0.18f;
+                for (int i = 0; i < 6; i++)
+                {
+                    int next = (i + 1) % 6;
+                    triangles.AddRange(new[] { rim + i, next + 1, i + 1, rim + i, rim + next, next + 1 });
+                    triangles.AddRange(new[] { floor + i, rim + next, rim + i, floor + i, floor + next, rim + next });
+                    triangles.AddRange(new[] { 0, floor + next, floor + i });
+                }
+
+                void AddBasinPoint(Vector3 point)
+                {
+                    vertices.Add(point);
+                    uv.Add(new Vector2(point.x, point.z) * 0.48f + Vector2.one * 0.5f);
+                }
+            }
+            var mesh = new Mesh { name = excavation ? "Excavation hex surface" : "Shared hex column" };
             mesh.SetVertices(vertices);
             mesh.SetUVs(0, uv);
             mesh.subMeshCount = separateWalls ? 2 : 1;

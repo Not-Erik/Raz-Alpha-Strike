@@ -216,6 +216,15 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        private MapDocument playtestMap;
+
+        internal void UsePlaytestMap(MapDocument document)
+        {
+            playtestMap = document;
+            mapButton.interactable = document == null;
+            generationButton.interactable = document == null;
+        }
+
         private void Close()
         {
             ClosePopup();
@@ -597,10 +606,21 @@ namespace AlphaStrike.Battlefield
                 return;
             }
             var mission = SelectedMission();
-            var setup = new ArmyBattleSetup(drafts[0], drafts[1], mission, automation);
+            var setup = new ArmyBattleSetup(drafts[0], drafts[1], mission, automation) { Edited = playtestMap };
             var allied = setup.Force(Team.Allied);
             var enemy = setup.Force(Team.Enemy);
-            if (useProcedural)
+            if (playtestMap != null)
+            {
+                try
+                {
+                    var edited = playtestMap.Create(mission, null, out var sites, generationRules());
+                    string issue = ProceduralMapGenerator.ValidateEditedMap(edited, mission, sites,
+                        allied.Units, enemy.Units, allied.Commander, enemy.Commander);
+                    if (issue != null) { Notify(issue); return; }
+                }
+                catch (ArgumentException issue) { Notify(issue.Message); return; }
+            }
+            else if (useProcedural)
             {
                 if (!ProceduralMapGenerator.TryGenerate(setup.BoardSize, generation, mission, out var generated, out string error,
                     allied.Units, enemy.Units, allied.Commander, enemy.Commander, generationRules()))

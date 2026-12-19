@@ -203,9 +203,9 @@ namespace AlphaStrike.Battlefield
                 throw new IOException("Army changed on disk. Reopen the library and load the current copy.");
         }
 
-        private static void WriteAtomic(string path, byte[] bytes, bool replacing)
+        internal static void WriteAtomic(string path, byte[] bytes, bool replacing)
         {
-            var temporary = Path.Combine(Path.GetDirectoryName(path), $".army-{Guid.NewGuid():N}.tmp");
+            var temporary = Path.Combine(Path.GetDirectoryName(path), $".save-{Guid.NewGuid():N}.tmp");
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 try

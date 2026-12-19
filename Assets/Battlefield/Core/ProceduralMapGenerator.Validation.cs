@@ -14,6 +14,17 @@ namespace AlphaStrike.Battlefield
             internal Deployment(UnitDefinition unit, Team side, Hex hex) { Unit = unit; Side = side; Hex = hex; }
         }
 
+        public static string ValidateEditedMap(BattlefieldMap map, MissionDefinition mission, IReadOnlyList<MissionSite> sites,
+            IReadOnlyList<UnitDefinition> allied = null, IReadOnlyList<UnitDefinition> enemy = null,
+            int alliedCommander = -1, int enemyCommander = -1)
+        {
+            var positions = new List<Deployment>();
+            if (!DeploymentSlots(map, mission, new[] { allied, enemy }, new[] { alliedCommander, enemyCommander }, positions, out string error))
+                return error;
+            Validate(map, mission, sites, positions, out error);
+            return error;
+        }
+
         private static readonly UnitDefinition AccessProbe = new("map-access-probe", "Map access probe", 8,
             new UnitProfile("MAP", UnitKind.CombatVehicle, true, 0, 4, 2, 1, "1", "1", "0", 0, 2, 2, motive: GroundMotive.Wheeled));
 
@@ -45,7 +56,10 @@ namespace AlphaStrike.Battlefield
                     bool placed = false;
                     foreach (var hex in options)
                     {
-                        if (!map.Contains(hex) || !cells.Add(hex)) continue;
+                        if (!map.Contains(hex) || map.BuildingAt(hex) != null ||
+                            !GroundMovement.CanOccupy(map[hex], unit.Profile) ||
+                            !map.HasBridgeClearance(hex, GroundMovement.Level(map[hex], unit.Profile), unit.Profile.Height) ||
+                            !cells.Add(hex)) continue;
                         positions.Add(new Deployment(unit, (Team)side, hex));
                         placed = true;
                         break;
@@ -65,7 +79,13 @@ namespace AlphaStrike.Battlefield
         {
             var center = Hex.FromOffset(map.Width / 2, map.Height / 2);
             var edges = (HomeEdge[])Enum.GetValues(typeof(HomeEdge));
-            var edgeProbe = Reach(map, new Deployment(AccessProbe, Team.Allied, Hex.FromOffset(0, map.Height / 2)));
+            var start = MissionBattle.DeploymentCells(map, new MissionDeployment(HomeEdge.LowColumn, 0))
+                .Where(hex => map.BuildingAt(hex) == null && GroundMovement.CanOccupy(map[hex], AccessProbe.Profile) &&
+                    map.HasBridgeClearance(hex, map[hex].Elevation, AccessProbe.Profile.Height))
+                .Select(hex => (Hex?)hex).FirstOrDefault();
+            if (!start.HasValue)
+            { error = "No legal ground entry on the west edge."; return false; }
+            var edgeProbe = Reach(map, new Deployment(AccessProbe, Team.Allied, start.Value));
             foreach (var edge in edges)
                 if (!edgeProbe.Any(cell => OnEdge(map, cell, edge)))
                 { error = "The dry approach network does not connect all four edges."; return false; }

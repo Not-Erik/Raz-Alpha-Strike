@@ -13,15 +13,16 @@ namespace AlphaStrike.Battlefield
             OptionalBattleRules optional = OptionalBattleRules.All, bool environment = true, AiTerrain terrain = AiTerrain.Open,
             Func<UnitState, MovementPersonality> personality = null, int maxRounds = 30,
             MovementAiWeights movement = null, CombatAiWeights combat = null, HeatRiskWeights heat = null,
-            CombinedArmsWeights special = null, MissionAiWeights objectives = null, ProceduralBoard generated = null)
+            CombinedArmsWeights special = null, MissionAiWeights objectives = null, ProceduralBoard generated = null, MapDocument edited = null)
         {
             IReadOnlyList<MissionSite> sites = null;
             var weather = new BattlefieldEnvironment(environment);
             int river = (int)size / 2 - 5;
-            var map = generated != null ? generated.Create(mission, weather, out sites, optional) :
+            var map = edited != null ? edited.Create(mission, weather, out sites, optional) :
+                generated != null ? generated.Create(mission, weather, out sites, optional) :
                 mission == null ? BattlefieldMap.Create(size, hex => Surface(hex, new Tile("clear", 0)), weather) :
                 MissionBoard.Create(size, mission, weather, out sites, Surface);
-            if (generated == null && terrain == AiTerrain.Urban)
+            if (edited == null && generated == null && terrain == AiTerrain.Urban)
             {
                 for (int row = 5; row <= 11; row += 3)
                 for (int column = 4; column < map.Width - 3; column += 5)
@@ -31,7 +32,7 @@ namespace AlphaStrike.Battlefield
                     map.AddBuilding(new BattlefieldBuilding("Benchmark building", BuildingKind.Medium, 2, new[] { point }));
                 }
             }
-            if (generated == null && terrain == AiTerrain.Bridges)
+            if (edited == null && generated == null && terrain == AiTerrain.Bridges)
             {
                 for (int row = 4; row <= 12; row += 4)
                 {

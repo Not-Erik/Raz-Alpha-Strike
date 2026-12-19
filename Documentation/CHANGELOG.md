@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-19 - Phase 5B map editor
+
+Added a tactical map editor with brush tools, elevation and depth, roads, bridges, ramps, modular terrain assets, undo/redo, versioned map saves and Army Builder playtesting. See [Map Editor](Map_Editor.md).
+
 ## 2026-12-19 - Phase 5A procedural battlefields
 
 Added seeded biomes and geographic features, connected road and bridge networks, modular buildings, mission-aware map validation, Army Builder preview, and three playable showcases. See [Procedural Maps](Procedural_Maps.md).

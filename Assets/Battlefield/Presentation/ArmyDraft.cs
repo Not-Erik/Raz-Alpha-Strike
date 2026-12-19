@@ -516,7 +516,9 @@ namespace AlphaStrike.Battlefield
         private readonly ArmyBattleForce[] forces;
         internal ArmyBattleForce Force(Team side) => forces[(int)side];
         internal int LargestForce => Math.Max(forces[0].Units.Count, forces[1].Units.Count);
-        internal MapSize BoardSize { get; }
+        private readonly MapSize boardSize;
+        internal MapSize BoardSize => Edited?.Size ?? boardSize;
+        internal MapDocument Edited { get; set; }
         internal MissionDefinition Mission { get; }
         internal ArmyAutomation Automation { get; }
         internal ProceduralBoard Generated { get; set; }
@@ -526,7 +528,7 @@ namespace AlphaStrike.Battlefield
             forces = new[] { allied.Snapshot(), enemy.Snapshot() };
             Mission = mission;
             Automation = automation;
-            BoardSize = ResolveSize(allied, LargestForce);
+            boardSize = ResolveSize(allied, LargestForce);
         }
 
         internal ArmyBattleSetup(ArmyBattleForce allied, ArmyBattleForce enemy, MissionDefinition mission, MapSize size,
@@ -534,7 +536,7 @@ namespace AlphaStrike.Battlefield
         {
             forces = new[] { allied, enemy };
             Mission = mission;
-            BoardSize = size;
+            boardSize = size;
             Automation = automation;
         }
 

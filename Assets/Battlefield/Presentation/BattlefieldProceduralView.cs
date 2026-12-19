@@ -33,17 +33,13 @@ namespace AlphaStrike.Battlefield
         private void CreateProceduralStructures()
         {
             proceduralVolumes.Clear();
+            if (editedBoard != null) { CreateEditedCatalogStructures(); return; }
             if (generatedBoard == null) return;
             proceduralCatalog ??= Resources.Load<RazgrizTerrainCatalog>(RazgrizTerrainCatalog.ResourcePath);
             if (proceduralCatalog == null) return;
             foreach (var spec in generatedBoard.Structures)
             {
-                string id = spec.Style switch
-                {
-                    GeneratedBuildingStyle.Townhouse => "residential_townhouses__townhouse_1_hex",
-                    GeneratedBuildingStyle.Apartments => "residential_apartments__apartment_2_hex_ground_level",
-                    _ => "industry_and_agriculture__greenhouse_original_l1"
-                };
+                string id = GeneratedAssetId(spec.Style);
                 var entry = proceduralCatalog.Find(id);
                 if (entry?.prefab == null) continue;
                 var building = map.BuildingAt(spec.Cells[0]);
@@ -56,11 +52,11 @@ namespace AlphaStrike.Battlefield
                         ? proceduralCatalog.Find("urban_and_logistics_commercial_and_extensions__apartment_2_hex_matching_extension_l1")
                         : null;
                     if (spec.Height > 1 && (upper?.prefab == null || !RazgrizTerrainCatalog.CanStack(entry, upper))) break;
-                    var intact = Place(entry, origin, facing, terrainRoot.transform);
+                    var intact = PlaceMapPrefab(entry, origin, facing, terrainRoot.transform, "Generated: ");
                     if (upper != null)
                     {
-                        var stacked = Place(upper, origin + Vector3.up * entry.stackStepUnits * proceduralCatalog.VerticalScale,
-                            facing, terrainRoot.transform);
+                        var stacked = PlaceMapPrefab(upper, origin + Vector3.up * entry.stackStepUnits * proceduralCatalog.VerticalScale,
+                            facing, terrainRoot.transform, "Generated: ");
                         stacked.transform.SetParent(intact.transform, true);
                     }
                     var damage = proceduralCatalog.DamagedVersion(entry.id);
@@ -69,7 +65,7 @@ namespace AlphaStrike.Battlefield
                         ruinCells.Length == spec.Cells.Count && ruinCells.All(spec.Cells.Contains))
                     {
                         ruinOrigin.y = origin.y;
-                        ruin = Place(damage, ruinOrigin, facing, terrainRoot.transform);
+                        ruin = PlaceMapPrefab(damage, ruinOrigin, facing, terrainRoot.transform, "Generated: ");
                         ruin.SetActive(false);
                     }
                     proceduralVolumes.Add((building, intact, ruin));
@@ -78,17 +74,18 @@ namespace AlphaStrike.Battlefield
                 }
             }
 
-            GameObject Place(RazgrizTerrainCatalog.Entry entry, Vector3 origin, int facing, Transform parent)
-            {
-                var model = Instantiate(entry.prefab, parent);
-                model.name = "Generated: " + entry.id;
-                model.transform.SetLocalPositionAndRotation(origin, RazgrizTerrainCatalog.Rotation(facing));
-                model.transform.localScale = new Vector3(proceduralCatalog.HorizontalScale, proceduralCatalog.VerticalScale,
-                    proceduralCatalog.HorizontalScale);
-                foreach (var lod in model.GetComponentsInChildren<LODGroup>()) lod.RecalculateBounds();
-                foreach (var renderer in model.GetComponentsInChildren<Renderer>()) bounds.Encapsulate(renderer.bounds);
-                return model;
-            }
+        }
+
+        private GameObject PlaceMapPrefab(RazgrizTerrainCatalog.Entry entry, Vector3 origin, int facing, Transform parent, string prefix)
+        {
+            var model = Instantiate(entry.prefab, parent);
+            model.name = prefix + entry.id;
+            model.transform.SetLocalPositionAndRotation(origin, RazgrizTerrainCatalog.Rotation(facing));
+            model.transform.localScale = new Vector3(proceduralCatalog.HorizontalScale, proceduralCatalog.VerticalScale,
+                proceduralCatalog.HorizontalScale);
+            foreach (var lod in model.GetComponentsInChildren<LODGroup>()) lod.RecalculateBounds();
+            foreach (var renderer in model.GetComponentsInChildren<Renderer>()) bounds.Encapsulate(renderer.bounds);
+            return model;
         }
 
         private void RefreshProceduralStructures()

@@ -17,7 +17,11 @@ namespace AlphaStrike.Battlefield
             if (setup == null || animation.Busy) return false;
             constructedBattle = setup;
             constructedRules = (nextAttackMethod, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, nextOptionalRules);
-            if (setup.Automation.Mode == ArmyPlayback.Headless) BeginHeadlessAutomation(setup);
+            if (setup.Automation.Mode == ArmyPlayback.Headless)
+            {
+                editingPreview = false;
+                BeginHeadlessAutomation(setup);
+            }
             else ShowMap(setup.BoardSize, 0, scenario: BattlefieldFixture.ConstructedArmy);
             return true;
         }
@@ -34,12 +38,18 @@ namespace AlphaStrike.Battlefield
         internal void ConfigureArmyBuilder(Func<ArmySetupRules> rules, Func<ArmyBattleSetup, bool> start) =>
             (armyRules, playArmy) = (rules, start);
 
-        internal void OpenArmyBuilder()
+        private Action afterArmyBuilder;
+
+        internal void OpenArmyBuilder() => OpenEditedMapArmyBuilder(null, () => SetDrawer(Drawer.Menu));
+
+        internal void OpenEditedMapArmyBuilder(MapDocument document, Action after)
         {
             SetDrawer(Drawer.None);
             ShowHint(null);
-            armyBuilder ??= new ArmyBuilderView(canvasRect, browserCatalog, armyRules, playArmy, () => SetDrawer(Drawer.Menu),
+            afterArmyBuilder = after;
+            armyBuilder ??= new ArmyBuilderView(canvasRect, browserCatalog, armyRules, playArmy, () => afterArmyBuilder?.Invoke(),
                 battleRules: ArmyBattleRuleOptions, mapRules: nextOptionalRules);
+            armyBuilder.UsePlaytestMap(document);
             armyBuilder.Open(width, height, touch);
         }
 

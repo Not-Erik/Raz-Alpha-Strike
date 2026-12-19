@@ -61,7 +61,7 @@ namespace AlphaStrike.Battlefield
             AttackMethod method = AttackMethod.Standard, BattlefieldFixture fixture = BattlefieldFixture.Regular,
             bool alternateAmmunition = true, bool pilotAbilities = true, bool battlefieldSupport = true, int bspBudget = 0, OptionalBattleRules optionalRules = OptionalBattleRules.All,
             IReadOnlyList<UnitDefinition> catalogLineup = null, ArmyBattleSetup army = null,
-            IReadOnlyList<MissionSite> sites = null)
+            IReadOnlyList<MissionSite> sites = null, bool empty = false)
         {
             if (root != null)
             {
@@ -81,6 +81,7 @@ namespace AlphaStrike.Battlefield
             missionGroups.Clear();
             selected = null;
             Turn.SetHomeEdges(HomeEdge.LowRow, HomeEdge.HighRow);
+            if (empty) return;
 
             if (army != null)
             {

@@ -47,8 +47,9 @@ namespace AlphaStrike.Battlefield
                         }
                 }
 
-            if (generatedBoard != null)
-                foreach (var road in generatedBoard.RoadPorts)
+            var authoredRoads = editedBoard?.Roads() ?? generatedBoard?.RoadPorts;
+            if (authoredRoads != null)
+                foreach (var road in authoredRoads)
                     if (map.BridgeAt(road.Key) == null && !map.Bridges.Any(bridge =>
                         bridge.Accesses.Any(access => access.Approach.Equals(road.Key))))
                         AddStreet(road.Key, road.Value, map[road.Key].SurfaceElevation);

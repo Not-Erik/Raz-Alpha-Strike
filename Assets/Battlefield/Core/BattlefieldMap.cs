@@ -202,6 +202,12 @@ namespace AlphaStrike.Battlefield
             return column >= 0 && column < Width && row >= 0 && row < Height;
         }
 
+        internal Tile RawTile(Hex hex)
+        {
+            var (column, row) = hex.ToOffset();
+            return tiles[row * Width + column];
+        }
+
         public Tile this[Hex hex]
         {
             get

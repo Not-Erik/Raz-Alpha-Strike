@@ -49,22 +49,36 @@ namespace AlphaStrike.Battlefield
                     break;
                 case MissionKind.Escort:
                 case MissionKind.ConvoyInterception:
-                    placed.Add(new MissionSite("depot", "Component depot", Hex.FromOffset(cx, cy), cargo: true));
+                    GroundSite("depot", "Component depot", cargo: true);
                     break;
                 case MissionKind.FacilityProtection:
                     Structure("asset", "Protected facility", cx, cy);
                     break;
                 case MissionKind.AssetCapture:
-                    placed.Add(new MissionSite("asset", "Capture site", Hex.FromOffset(cx, cy)));
+                    GroundSite("asset", "Capture site", cargo: false);
                     break;
             }
             return placed.AsReadOnly();
 
+            void GroundSite(string id, string name, bool cargo)
+            {
+                var hex = Hex.FromOffset(cx, cy);
+                if (map[hex].TerrainId == "water" || map.BuildingAt(hex) != null)
+                    throw new ArgumentException("The existing mission's center site needs a free dry hex.");
+                placed.Add(new MissionSite(id, name, hex, cargo: cargo));
+            }
+
             void Structure(string id, string name, int column, int row, bool hidden = false, bool cargo = false, int count = 1)
             {
                 var hex = Hex.FromOffset(column, row);
-                var building = new BattlefieldBuilding(name, BuildingKind.Medium, 2, new[] { hex }, construction: 6);
-                map.AddBuilding(building);
+                var building = map.BuildingAt(hex);
+                if (building == null)
+                {
+                    building = new BattlefieldBuilding(name, BuildingKind.Medium, 2, new[] { hex }, construction: 6);
+                    map.AddBuilding(building);
+                }
+                else if (building.Name != name || building.IsWall || building.Footprint.Count != 1)
+                    throw new ArgumentException($"The existing mission's {name} site conflicts with an authored structure.");
                 placed.Add(new MissionSite(id, name, hex, building, hidden, cargo, count));
             }
         }
