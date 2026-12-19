@@ -4,6 +4,25 @@ Reviewed 2026-12-15. Use the installed Editor for unattended work. For interacti
 
 Local checks confirmed Unity.exe product version 6000.7.0f1_ea2b73bb28cf, the WindowsStandaloneSupport directory and Git on PATH. This PowerShell session could not resolve codex, unity or unity-cli. A different terminal may have its own PATH. The commands below were checked against official documentation. No Editor, project, license, MCP connection, tests or build were exercised.
 
+## Private GitHub workflow
+
+Publish validated project commits to `origin/main` at `https://github.com/Not-Erik/Raz-Alpha-Strike` unless the owner directs a local-only workflow. Retain milestone gates and existing Pipeline validation. Stage only the validated scope and preserve unrelated changes.
+
+Fetch `origin/main` before publishing and verify authentication, the target and its private visibility. Review the staged paths and every outgoing commit. Exclude all PDFs, installed private portraits and models, private terrain and catalogs, restricted source archives, Unity caches and player builds, and credentials. The shared `.gitignore` protects known paths. Inspect content and blob sizes as well, since renamed files and historical blobs can bypass path rules. Use the documented local importers to restore private assets. Keep builds that include those assets local.
+
+Use a normal fast-forward push and confirm the remote `main` SHA matches local `main`. If the audit fails or the remote diverges, preserve both histories and resolve only safe conflicts before verifying again. A force push or history rewrite is outside this workflow.
+
+```powershell
+git remote get-url origin
+git fetch origin main
+git diff --cached --name-status
+git log --oneline origin/main..main
+# After validation and outgoing-content review pass
+git push origin main
+git rev-parse main
+git ls-remote origin refs/heads/main
+```
+
 ## PowerShell workflow with the installed Editor
 
 Use an activated Editor. Close any Editor holding the same project before batch runs. Replace Example with the intended folder. Logs go outside Assets. In PowerShell, piping the GUI executable to Out-Host waits for it to finish.
@@ -75,7 +94,7 @@ Invoke-UnityBatch build @('-projectPath',$p,'-buildWindows64Player',$exe,'-quit'
 if (!(Test-Path $exe)) { throw 'Missing player executable' }
 ```
 
-Check build.log and smoke-test the player. Distribute the entire output folder. For custom scene lists or CI validation use -executeMethod with BuildPipeline.BuildPlayer and fail on an unsuccessful BuildReport.
+Check build.log and smoke-test the player. Distribute the entire output folder when the build is cleared for sharing. For custom scene lists or CI validation use -executeMethod with BuildPipeline.BuildPlayer and fail on an unsuccessful BuildReport.
 
 ## Optional live Codex integration
 
