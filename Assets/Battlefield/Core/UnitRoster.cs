@@ -274,6 +274,34 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        // This projection shares read-only profile and passenger data. Never register it with a roster.
+        internal UnitState ProjectMovement(MovementPlan plan, HexDirection facing)
+        {
+            var projected = (UnitState)MemberwiseClone();
+            if (plan == null) projected.ApplyMove(Position, facing, MovementMode.Standstill);
+            else projected.ApplyPlannedMove(plan, plan.Destination, facing);
+            return projected;
+        }
+
+        internal void ApplyPlannedMove(MovementPlan plan, Hex destination, HexDirection facing)
+        {
+            ApplyMove(destination, facing, plan.CommittedMode, plan.CommittedIntent, plan.FlightDestination);
+            BridgeDeckLevel = plan.DestinationBridgeLevel;
+            if (plan.IsSwimming)
+            {
+                int? level = plan.LockedBridge[^1].Altitude;
+                if (SubmergedLevel != level) HitTheDeck = false;
+                SubmergedLevel = level;
+            }
+            else if (plan.CommittedMode != MovementMode.Standstill) SubmergedLevel = null;
+            var building = EnvironmentMap.BuildingAt(plan.Destination);
+            BuildingFloor = building is { Collapsed: false } && !Airborne && !OnBridgeDeck
+                ? plan.DestinationBuildingLevel : 0;
+            BuildingPosition = building is not { Collapsed: false } || Airborne || OnBridgeDeck
+                ? BuildingPosition.Ground
+                : BuildingFloor == building.Height ? BuildingPosition.Roof : BuildingPosition.Interior;
+        }
+
         internal UnitState(UnitDefinition definition, Team team, Hex position, HexDirection facing, UnitReadout? snapshot,
             string pilotName, int? overheatOverride, (int Armor, int Structure)? durabilityOverride, int? altitude, bool pilotAbilities, BattlePilot pilot)
         {
@@ -589,20 +617,7 @@ namespace AlphaStrike.Battlefield
             turn?.ResolveSupportMines(plan);
             turn?.ResolveEnvironmentMovement(plan);
             occupancy.Remove(unit.Position);
-            int floor = plan.DestinationBuildingLevel;
-            unit.ApplyMove(destination, facing, plan.CommittedMode, plan.CommittedIntent, plan.FlightDestination);
-            unit.BridgeDeckLevel = plan.DestinationBridgeLevel;
-            if (plan.IsSwimming)
-            {
-                int? depthLevel = plan.LockedBridge[^1].Altitude;
-                if (unit.SubmergedLevel != depthLevel) unit.HitTheDeck = false;
-                unit.SubmergedLevel = depthLevel;
-            }
-            else if (plan.CommittedMode != MovementMode.Standstill) unit.SubmergedLevel = null;
-            var building = map.BuildingAt(destination);
-            unit.BuildingFloor = building is { Collapsed: false } && !unit.Airborne && !unit.OnBridgeDeck ? floor : 0;
-            unit.BuildingPosition = building is not { Collapsed: false } || unit.Airborne || unit.OnBridgeDeck ? BuildingPosition.Ground :
-                unit.BuildingFloor == building.Height ? BuildingPosition.Roof : BuildingPosition.Interior;
+            unit.ApplyPlannedMove(plan, destination, facing);
             occupancy.Add(destination, unit);
             if (unit.Searchlight) map.Environment?.RefreshLighting();
             Revision++;

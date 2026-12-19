@@ -248,6 +248,7 @@ namespace AlphaStrike.Battlefield
         public bool IsUnsafeFlightLanding(Hex hex) => IsLandingDestination(hex) &&
             !VtolRoutes.SafeLanding(map[hex], Unit.Definition.Profile);
         private Hex? retreatGoal;
+        internal Hex? RetreatGoal => retreatGoal;
         internal void RequireRetreatDestination(Hex goal) => retreatGoal = goal;
         internal bool TryRetreatPath(Hex destination, List<Hex> path, out int cost)
         {
@@ -691,7 +692,13 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
-        public bool LockWaypoint(Hex target)
+        public bool LockWaypoint(Hex target) => LockWaypoint(target, refreshSearch: true);
+
+        // A terminal candidate only uses the search from its origin. The AI confirms it or
+        // undoes it before evaluating another destination from that same origin.
+        internal bool LockFinalWaypoint(Hex target) => LockWaypoint(target, refreshSearch: false);
+
+        private bool LockWaypoint(Hex target, bool refreshSearch)
         {
             if (MatchesDestination(target) || !Preview(target, segment)) return false;
             if (BuildingEntry == true)
@@ -717,7 +724,7 @@ namespace AlphaStrike.Battlefield
                     locked.Add(roofSegment[i].Hex);
                     lockedBridge.Add(roofSegment[i]);
                 }
-                if (!IsJump) Search();
+                if (refreshSearch && !IsJump) Search();
                 return true;
             }
             if (IsFlight)
@@ -731,7 +738,7 @@ namespace AlphaStrike.Battlefield
                     locked.Add(segment[i]);
                     lockedFlight.Add(flightSegment[i]);
                 }
-                Search();
+                if (refreshSearch) Search();
                 return true;
             }
             if (IsJump)
@@ -768,7 +775,7 @@ namespace AlphaStrike.Battlefield
                     lockedBridge.Add(new FlightStep(segment[i], null));
                 }
             }
-            Search();
+            if (refreshSearch) Search();
             return true;
         }
 
@@ -784,7 +791,11 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
-        public bool Undo()
+        public bool Undo() => Undo(refreshSearch: true);
+
+        internal bool UndoFinalWaypoint() => Undo(refreshSearch: false);
+
+        private bool Undo(bool refreshSearch)
         {
             if (!Active || ApproachStaged) return false;
             if (ChoosingFacing)
@@ -803,7 +814,7 @@ namespace AlphaStrike.Battlefield
             }
             spent = previous.Spent;
             usedMinimum = previous.Minimum;
-            if (!IsJump) Search();
+            if (refreshSearch && !IsJump) Search();
             return true;
         }
 

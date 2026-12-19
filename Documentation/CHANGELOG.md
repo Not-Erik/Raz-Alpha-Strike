@@ -374,3 +374,7 @@ Renamed the custom hex terrain subscriber to avoid Unity's reserved Terrain call
 ## 2026-12-18 - Army Builder card grid
 
 Replaced the roster list with responsive cards, isolated interactive miniature previews, independent expansion and three scrollable SUA rows. The compact header and settings expose the existing PV, BSP, force and unit operations without changing their rules.
+
+## 2026-12-19 - Phase 4A utility movement AI
+
+Added deterministic enemy movement, configurable role and personality scoring, decision logging and four movement scenarios. Combat declarations remain manual.

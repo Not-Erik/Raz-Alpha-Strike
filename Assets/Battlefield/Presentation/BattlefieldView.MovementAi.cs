@@ -1,0 +1,129 @@
+using System;
+using UnityEngine;
+
+namespace AlphaStrike.Battlefield
+{
+    public sealed partial class BattlefieldView
+    {
+        [Serializable]
+        private sealed class MovementAiSettings
+        {
+            public MovementAiWeights weights = new();
+            public PilotPersonality[] pilots = Array.Empty<PilotPersonality>();
+        }
+
+        [Serializable]
+        private sealed class PilotPersonality
+        {
+            public string pilotId = "";
+            public MovementPersonality personality = MovementPersonality.Balanced;
+        }
+
+        private const string EnemyAiPref = "AlphaStrike.EnemyMovementAi";
+        private const string AiPersonalityPref = "AlphaStrike.MovementAiPersonality";
+        private const string AiLogPref = "AlphaStrike.MovementAiLog";
+        private MovementUtilityAi movementAi;
+        private MovementAiSettings movementAiSettings;
+        private bool enableEnemyMovement, logMovementAi;
+        private MovementPersonality enemyPersonality;
+        private BattleTurn aiPausedBattle;
+        private int aiPausedTurn;
+
+        internal static BattlefieldFixture MovementAiBoard(BattlefieldFixture scenario) => scenario switch
+        {
+            BattlefieldFixture.AiUrban => BattlefieldFixture.Urban,
+            BattlefieldFixture.AiMixed => BattlefieldFixture.MixedGround,
+            BattlefieldFixture.AiBridges => BattlefieldFixture.RiverBridges,
+            _ => scenario
+        };
+
+        private bool EnemyMovementPending => units?.Turn is { Phase: TurnPhase.Movement, ActiveTeam: Team.Enemy, Conclusion: BattleConclusion.Ongoing } turn &&
+            (turn != aiPausedBattle || turn.Number != aiPausedTurn) &&
+            (fixture is BattlefieldFixture.AiOpen or BattlefieldFixture.AiUrban or BattlefieldFixture.AiMixed or BattlefieldFixture.AiBridges ||
+             fixture == BattlefieldFixture.ConstructedArmy && enableEnemyMovement);
+
+        private void ConfigureMovementAi()
+        {
+            var asset = Resources.Load<TextAsset>("MovementAi");
+            movementAiSettings = (asset != null ? JsonUtility.FromJson<MovementAiSettings>(asset.text) : null) ?? new MovementAiSettings();
+            movementAi = new MovementUtilityAi(movementAiSettings.weights);
+            enableEnemyMovement = PlayerPrefs.GetInt(EnemyAiPref, 1) != 0;
+            logMovementAi = PlayerPrefs.GetInt(AiLogPref, 0) != 0;
+            enemyPersonality = (MovementPersonality)Mathf.Clamp(PlayerPrefs.GetInt(AiPersonalityPref, 1), 0, 2);
+            hud.ConfigureAiMovement(
+                () => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.AiOpen),
+                () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.AiUrban),
+                () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.AiMixed),
+                () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.AiBridges),
+                () => $"Enemy movement · {(enableEnemyMovement ? "AI" : "Manual")}",
+                () =>
+                {
+                    enableEnemyMovement = !enableEnemyMovement;
+                    PlayerPrefs.SetInt(EnemyAiPref, enableEnemyMovement ? 1 : 0);
+                    PlayerPrefs.Save();
+                    EnsureActingSelection();
+                },
+                () => $"AI personality · {enemyPersonality}",
+                () =>
+                {
+                    enemyPersonality = (MovementPersonality)(((int)enemyPersonality + 1) % 3);
+                    PlayerPrefs.SetInt(AiPersonalityPref, (int)enemyPersonality);
+                    PlayerPrefs.Save();
+                },
+                () => $"AI decisions · {(logMovementAi ? "On" : "Off")}",
+                () =>
+                {
+                    logMovementAi = !logMovementAi;
+                    PlayerPrefs.SetInt(AiLogPref, logMovementAi ? 1 : 0);
+                    PlayerPrefs.Save();
+                });
+        }
+
+        internal bool RunEnemyMovement()
+        {
+            if (!EnemyMovementPending || animation.Busy || hud.HasOpenDrawer || units.Turn.PendingCommandChoice.HasValue) return false;
+            var turn = units.Turn;
+            if (turn.DismountCarrier != null && turn.FollowingDismount == null)
+            {
+                turn.FinishUnloading();
+                CompleteEnemyMovement();
+                return true;
+            }
+
+            // The roster's deployment order breaks activation ties. The turn owns all eligibility and quotas.
+            var unit = MovementUtilityAi.NextMover(units.Roster, Team.Enemy);
+
+            if (unit != null)
+            {
+                var personality = enemyPersonality;
+                if (unit.Pilot != null && movementAiSettings.pilots != null)
+                    foreach (var entry in movementAiSettings.pilots)
+                        if (entry != null && Guid.TryParse(entry.pilotId, out var id) && id == unit.Pilot.Id &&
+                            Enum.IsDefined(typeof(MovementPersonality), entry.personality))
+                        { personality = entry.personality; break; }
+
+                var order = movementAi.Choose(units.Roster, unit, personality, logMovementAi, out var decision);
+                if (decision != null) hud.RecordBattleEvent($"AI movement · {unit.Definition.DisplayName}", null, decision);
+                if (order.Plan != null && movement.CommitPlan(order.Plan, order.Facing, map)) return true;
+                if (turn.Hold(unit))
+                {
+                    CompleteEnemyMovement();
+                    return true;
+                }
+            }
+
+            // Do not consume an activation or loop if the authoritative state cannot accept an order.
+            aiPausedBattle = turn;
+            aiPausedTurn = turn.Number;
+            hud.RecordEvent("AI movement paused for this turn. Use manual movement.");
+            CompleteEnemyMovement();
+            return true;
+        }
+
+        private void CompleteEnemyMovement()
+        {
+            hud.ShowTurn(units.Turn);
+            EnsureActingSelection();
+        }
+    }
+}

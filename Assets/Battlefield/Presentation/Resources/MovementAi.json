@@ -1,0 +1,8 @@
+{
+  "weights": {
+    "offense": 2.8, "exposure": 1.9, "range": 0.48, "mobility": 0.32,
+    "cover": 0.24, "elevation": 0.14, "hazards": 1.15, "cost": 0.024,
+    "destinationsPerMode": 8, "threats": 3
+  },
+  "pilots": []
+}

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted, ConstructedArmy, StaticTerrainShowcase }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted, ConstructedArmy, StaticTerrainShowcase, AiOpen, AiUrban, AiMixed, AiBridges }
 
     internal sealed class BattlefieldUnits
     {
@@ -48,6 +48,7 @@ namespace AlphaStrike.Battlefield
         }
 
         internal BattleTurn Turn { get; private set; }
+        internal UnitRoster Roster => roster;
 
         internal bool HasModels => atlasMeshes != null;
         internal UnitPiece Selected => selected;
@@ -90,6 +91,15 @@ namespace AlphaStrike.Battlefield
                 for (int slot = 0; slot < catalogLineup.Count; slot++)
                     Place(5 + slot / 2, slot % 2 == 0 ? 7 : 10, 100 + slot, map, elevationStep,
                         slot % 2 == 0 ? HexDirection.North : HexDirection.South, catalogLineup[slot]);
+                return;
+            }
+
+            if (fixture == BattlefieldFixture.AiOpen)
+            {
+                Place(5, 6, 0, map, elevationStep, HexDirection.North);
+                Place(8, 7, 2, map, elevationStep, HexDirection.North, PrototypeUnitData.Load("PrototypeTracked"));
+                Place(5, 12, 1, map, elevationStep, HexDirection.South);
+                Place(8, 13, 3, map, elevationStep, HexDirection.South, PrototypeUnitData.Load("PrototypeHover"));
                 return;
             }
 

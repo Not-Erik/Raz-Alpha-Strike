@@ -140,6 +140,13 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
+        internal double MovementAiRetreatRank(UnitState unit, MovementPlan plan, double utility)
+        {
+            if (homeEdges[(int)unit.Team] is not { } home) return utility;
+            // Compare the routes already prescribed by withdrawal validation across movement modes.
+            return -RetreatDistance(unit, plan.Destination, home) + Math.Clamp(utility, -100, 100) * 0.001;
+        }
+
         private bool RetreatSafe(UnitState unit, Hex destination)
         {
             var tile = roster.Map[destination];

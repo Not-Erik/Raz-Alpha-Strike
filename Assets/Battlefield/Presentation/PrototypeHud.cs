@@ -1069,6 +1069,7 @@ namespace AlphaStrike.Battlefield
                     drawerCursor += touch + 4;
                     AddButton("Scenarios", "Scenarios", () => SetDrawer(Drawer.Scenarios));
                     drawerCursor += touch + 4;
+                    AddMovementAiSettings();
                     AddButton("Decrease UI scale", "UI −", () => ChangeScale(-HudScaleStep), 0, 0.48f);
                     AddButton("Increase UI scale", $"UI +   {userScale * 100:0.#}%", () => ChangeScale(HudScaleStep), 0.5f, 0.5f);
                     drawerCursor += touch + 4;
@@ -1127,6 +1128,7 @@ namespace AlphaStrike.Battlefield
                     }
                     break;
                 case Drawer.Scenarios:
+                    AddMovementAiScenarios();
                     if (showStaticTerrain != null) AddScenario("Static terrain showcase", showStaticTerrain);
                     if (showStreetShowcase != null)
                     {

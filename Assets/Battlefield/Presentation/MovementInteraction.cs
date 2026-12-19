@@ -269,26 +269,28 @@ namespace AlphaStrike.Battlefield
             return false;
         }
 
-        private bool Commit(HexDirection finalFacing)
+        private bool Commit(HexDirection finalFacing) => CommitPlan(plan, finalFacing, map);
+
+        internal bool CommitPlan(MovementPlan committed, HexDirection finalFacing, BattlefieldMap board)
         {
-            Hex from = plan.Unit.Position;
-            int edges = plan.Mode == MovementMode.Jump ? from.Distance(plan.Destination) : plan.LockedPath.Count - 1;
-            if (plan.IsFlight)
+            Hex from = committed.Unit.Position;
+            int edges = committed.Mode == MovementMode.Jump ? from.Distance(committed.Destination) : committed.LockedPath.Count - 1;
+            if (committed.IsFlight)
             {
                 edges = 0;
-                for (int i = 1; i < plan.LockedPath.Count; i++)
-                    if (!plan.LockedPath[i].Equals(plan.LockedPath[i - 1])) edges++;
+                for (int i = 1; i < committed.LockedPath.Count; i++)
+                    if (!committed.LockedPath[i].Equals(committed.LockedPath[i - 1])) edges++;
             }
-            var piece = units.Selected;
-            if (!plan.Confirm(finalFacing)) return false;
-            if (plan.TerrainInterrupted)
-                edges = plan.Mode == MovementMode.Jump ? from.Distance(plan.Destination) : plan.LockedPath.Count - 1;
-            if (!plan.Unit.IsDestroyed && !plan.Unit.Withdrawn && plan.Unit.Position.Equals(plan.Destination))
-                animation.Start(piece, plan.LockedPath, map, elevationStep, plan.Unit.Movement,
-                    flight: plan.IsFlight ? plan.LockedFlight : null, initialFloor: plan.StartingBuildingLevel,
-                    surfaceRoute: plan.HasElevatedRouting ? plan.LockedBridge : null);
-            hud.ShowUnit(plan.Unit.IsDestroyed || plan.Unit.Withdrawn ? null : plan.Unit);
-            hud.RecordMovement(plan.Unit, from, edges, plan.IsFlight ? plan.LockedCost : null);
+            var piece = units.Find(committed.Unit);
+            if (piece == null || !committed.Confirm(finalFacing)) return false;
+            if (committed.TerrainInterrupted)
+                edges = committed.Mode == MovementMode.Jump ? from.Distance(committed.Destination) : committed.LockedPath.Count - 1;
+            if (!committed.Unit.IsDestroyed && !committed.Unit.Withdrawn && committed.Unit.Position.Equals(committed.Destination))
+                animation.Start(piece, committed.LockedPath, board, elevationStep, committed.Unit.Movement,
+                    flight: committed.IsFlight ? committed.LockedFlight : null, initialFloor: committed.StartingBuildingLevel,
+                    surfaceRoute: committed.HasElevatedRouting ? committed.LockedBridge : null);
+            if (piece == units.Selected) hud.ShowUnit(committed.Unit.IsDestroyed || committed.Unit.Withdrawn ? null : committed.Unit);
+            hud.RecordMovement(committed.Unit, from, edges, committed.IsFlight ? committed.LockedCost : null);
             hud.ShowTurn(units.Turn);
             Cancel();
             onCommitted();

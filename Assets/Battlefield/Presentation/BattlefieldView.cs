@@ -123,6 +123,7 @@ namespace AlphaStrike.Battlefield
                 () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.UrbanBridgeShowcase));
             ConfigureStaticTerrain();
             hud.ConfigureBattleEnd(() => ShowMap(currentSize, 0, scenario: fixture));
+            ConfigureMovementAi();
             hud.ConfigureMixedFixtures(ShowGroundFixture, () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.AirSupport));
             hud.ConfigureAlternateAmmunition(() => nextAlternateAmmunition,
                 () => nextAlternateAmmunition = !nextAlternateAmmunition,
@@ -202,8 +203,10 @@ namespace AlphaStrike.Battlefield
             currentSize = size;
             fixture = scenario;
             var normal = new BattlefieldEnvironment(nextEnvironmentEnabled);
-            map = scenario switch
+            var boardFixture = MovementAiBoard(scenario);
+            map = boardFixture switch
             {
+                BattlefieldFixture.AiOpen => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.StaticTerrainShowcase => StaticTerrainFixture(normal),
                 BattlefieldFixture.Regular => BattlefieldMap.CreateFixture(size, normal),
                 BattlefieldFixture.Compliance => CreateComplianceMap(size, normal),
@@ -237,7 +240,7 @@ namespace AlphaStrike.Battlefield
             var settings = army != null ? constructedRules : (nextAttackMethod, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, nextOptionalRules);
             units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart,
                 scenario == BattlefieldFixture.SplitFire ? AttackMethod.MultipleAttackRolls : settings.Item1,
-                scenario, settings.Item2, settings.Item3, settings.Item4, bspBudgets[bspTier], settings.Item5,
+                boardFixture, settings.Item2, settings.Item3, settings.Item4, bspBudgets[bspTier], settings.Item5,
                 scenario == BattlefieldFixture.CatalogHistorical ? historicalLineup :
                 scenario == BattlefieldFixture.CatalogUnrestricted ? unrestrictedLineup : null, army);
             selected = null;
@@ -351,6 +354,7 @@ namespace AlphaStrike.Battlefield
                 return;
             }
             if (selectionPending) EnsureActingSelection();
+            if (RunEnemyMovement()) return;
             Vector2 pan = Vector2.zero;
             float orbit = 0, pitch = 0, scroll = 0;
             var keys = Keyboard.current;
@@ -451,7 +455,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool PressBoard(Vector2 position, int pointerId, float time, bool inspect = false)
         {
-            if (animation.Busy || hud.Contains(position) || units.Turn.PendingCombatReaction != null) return false;
+            if (animation.Busy || EnemyMovementPending || hud.Contains(position) || units.Turn.PendingCombatReaction != null) return false;
             var piece = PickUnit(position);
             var hex = Pick(position, out var renderer);
             if (ReadBspBoard(piece?.State.Position ?? hex, piece?.State)) return false;
@@ -566,7 +570,7 @@ namespace AlphaStrike.Battlefield
 
         private void AdvanceTurnControl()
         {
-            if (animation.Busy || movement.IsAiming || movement.ContactPending || aimBsp) return;
+            if (animation.Busy || EnemyMovementPending || movement.IsAiming || movement.ContactPending || aimBsp) return;
             var turn = units.Turn;
             var state = units.Selected != null ? units.Selected.State : null;
             if (turn.DismountCarrier != null && turn.FollowingDismount == null)
@@ -681,7 +685,7 @@ namespace AlphaStrike.Battlefield
         internal MovementInteraction Movement => movement;
         internal PrototypeHud Hud => hud;
 
-        private bool Eligible(UnitPiece piece) => piece != null &&
+        private bool Eligible(UnitPiece piece) => piece != null && !EnemyMovementPending &&
             (units.Turn.CanMove(piece.State) || units.Turn.IsCombatAttacker(piece.State) || units.Turn.HasSupportAction(piece.State) || units.Turn.CanGuideHoming(piece.State) ||
                 units.Turn.CanDeliberatelyOverheat(piece.State) || units.Turn.CanToggleStealth(piece.State));
 
@@ -712,6 +716,14 @@ namespace AlphaStrike.Battlefield
             {
                 ClearSelection();
                 hud.ShowBattleEnd(turn.Conclusion);
+                return;
+            }
+            if (EnemyMovementPending)
+            {
+                movement.Cancel();
+                units.Select(null);
+                hud.ShowUnit(null);
+                hud.RefreshActions();
                 return;
             }
             if (turn.DismountCarrier != null)
@@ -758,7 +770,7 @@ namespace AlphaStrike.Battlefield
 
         internal void SelectUnit(UnitPiece piece, float clickTime)
         {
-            if (animation.Busy || movement.ContactPending || units.Turn.DismountCarrier != null || piece.State.Carrier != null) return;
+            if (animation.Busy || EnemyMovementPending || movement.ContactPending || units.Turn.DismountCarrier != null || piece.State.Carrier != null) return;
             ResetTransportChoice();
             if (piece == units.Selected && clickTime - lastUnitClick <= 0.35f) FocusUnit(piece);
             ClearShot();

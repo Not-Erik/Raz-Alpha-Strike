@@ -84,3 +84,7 @@ Army slots own immutable `BattlePilot` assignments keyed by pilot GUID. The assi
 ## Phase 3F army persistence
 
 `ArmyFile` is the versioned data contract shared by the Army Builder and the local library. `ArmyLibrary` owns JSON, path handling and disk revisions. `ArmyDraft.FromFile` projects current catalog statistics and validation separately. A retained record can have a display label, pilot and loadout even when it has no playable definition. The battle path still accepts only validated snapshots. Saves contain roster configuration and refer to catalog variants by stable ID. Runtime state and catalog statistics stay in their existing systems.
+
+## Phase 4A movement utility
+
+The [movement policy](Movement_AI.md) lives in Core. It queries legal plans, scores read-only projections and returns a normal movement plan and facing. The battlefield controller schedules enemy activations and reuses the human movement playback and history path after authoritative confirmation.
