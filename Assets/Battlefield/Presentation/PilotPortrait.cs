@@ -75,9 +75,6 @@ namespace AlphaStrike.Battlefield
             return default;
         }
 
-        internal Variant Find(PortraitLayerChoice choice) => Layers.FirstOrDefault(layer => layer.id == choice.LayerId)?
-            .variants.FirstOrDefault(variant => variant.id == choice.VariantId);
-
         internal string ColorLabel(string id) => id != null && Palette.TryGetValue(id, out var color) ? color.Label : null;
         internal Color Tint(string id) => id != null && Palette.TryGetValue(id, out var color) &&
             ColorUtility.TryParseHtmlString(color.Rgb, out var value) ? value : Color.white;
@@ -91,7 +88,7 @@ namespace AlphaStrike.Battlefield
         private string activeName;
         internal RectTransform Root { get; }
 
-        internal PilotPortraitView(Transform parent, bool headshot = false)
+        internal PilotPortraitView(Transform parent)
         {
             Root = HudWidgets.Rect(parent, "Pilot portrait");
             HudWidgets.Surface(Root, PortraitCollection.Background).raycastTarget = false;
@@ -105,14 +102,7 @@ namespace AlphaStrike.Battlefield
             aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             var image = HudWidgets.Rect(frame, "Composited portrait");
             HudWidgets.Fill(image);
-            if (!headshot)
-            {
-                // Keep every source layer in view and anchor the clothing at the bottom.
-                image.anchorMin = new Vector2(.135f, 0);
-                image.anchorMax = new Vector2(.865f, .73f);
-            }
             composite = image.gameObject.AddComponent<PilotPortraitImage>();
-            composite.Headshot = headshot;
             composite.raycastTarget = false;
             composite.gameObject.SetActive(false);
         }

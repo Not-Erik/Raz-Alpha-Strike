@@ -105,7 +105,7 @@ namespace AlphaStrike.Battlefield
 
                 var editor = new PilotEditorView(canvas.transform, () => Enabled, _ => { });
                 editor.Open(loaded, loaded.Slots[0], 1600, 900, 48);
-                var buttons = canvas.GetComponentsInChildren<Button>().Select(button => button.name).ToArray();
+                var buttons = canvas.GetComponentsInChildren<Button>(true).Select(button => button.name).ToArray();
                 Assert.That(buttons.Count(name => name.StartsWith("Choose portrait color tint:", StringComparison.Ordinal)), Is.EqualTo(10));
                 Assert.That(buttons, Does.Contain("Choose portrait Bases").And.Not.Contain("Choose portrait background"));
                 Assert.That(canvas.GetComponentsInChildren<PilotPortraitImage>().Single().texture, Is.TypeOf<RenderTexture>());
@@ -119,6 +119,71 @@ namespace AlphaStrike.Battlefield
                 UnityEngine.Object.DestroyImmediate(canvas);
                 if (Directory.Exists(folder)) Directory.Delete(folder, true);
             }
+        }
+
+        [Test]
+        public void EditorTabsShareTheArmyCardCropAndKeepIrisChannelsIndependent()
+        {
+            var catalog = PortraitCatalog.Shared;
+            if (catalog.Collection == null) Assert.Ignore("Local portrait collection is not imported.");
+            var draft = Draft(out var slot);
+            slot.Pilot = new BattlePilot(slot.Pilot.Id, slot.Pilot.Name, slot.Pilot.Callsign, 4, portrait: catalog.Normalize(null));
+            var root = new GameObject("Pilot editor tabs test", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                var editor = new PilotEditorView(root.transform, () => Enabled, _ => { });
+                var armyPortrait = new PilotPortraitView(root.transform);
+                armyPortrait.Bind(slot.Pilot.Portrait);
+                editor.Open(draft, slot, 1920, 1080, 48);
+                var modal = (RectTransform)root.transform.Find("Pilot editor overlay/Pilot editor");
+                var left = modal.Find("Live pilot summary");
+                var preview = left.GetComponentInChildren<PilotPortraitImage>();
+                var card = armyPortrait.Root.GetComponentInChildren<PilotPortraitImage>();
+                var normalized = catalog.Normalize(slot.Pilot.Portrait);
+                var expected = catalog.Collection.HeadshotFrame(catalog.Collection.Composition(normalized));
+                Assert.That(preview.uvRect, Is.EqualTo(expected).And.EqualTo(card.uvRect));
+                Assert.That(preview.texture, Is.SameAs(card.texture));
+                foreach (var label in left.GetComponentsInChildren<HudText>().Where(text => text.name.StartsWith("Live ")))
+                {
+                    label.ForceMeshUpdate();
+                    Assert.That(label.textInfo.characterInfo.Take(label.textInfo.characterCount).Any(glyph => glyph.isVisible),
+                        Is.True, label.name);
+                }
+                var size = modal.sizeDelta;
+                void Click(string name) => modal.GetComponentsInChildren<Button>().Single(button => button.name == name).onClick.Invoke();
+                foreach (var (tab, control) in new[]
+                {
+                    ("Pilot", "Shuffle pilot name"), ("Face", "Choose portrait Noses"), ("Hair", "Choose portrait Hair"),
+                    ("Gear", "Choose portrait Headgear"), ("Colors", "Choose portrait color tint:eyeRight")
+                })
+                {
+                    Click(tab + " tab");
+                    Assert.That(modal.sizeDelta, Is.EqualTo(size));
+                    Assert.That(preview.isActiveAndEnabled, Is.True);
+                    Assert.That(modal.GetComponentsInChildren<Button>().Any(button => button.name == control), Is.True);
+                    Assert.That(modal.GetComponentsInChildren<ScrollRect>().Length, Is.EqualTo(1));
+                }
+
+                string Iris(IReadOnlyList<PortraitLayerChoice> parts, string side) =>
+                    PortraitCatalog.FindChoice(parts, "tint:eye" + side).ColorId;
+                Click("Next tint:eyeLeft");
+                Assert.That(preview.texture, Is.Not.SameAs(card.texture));
+                Click("Previous tint:eyeLeft");
+                Assert.That(preview.texture, Is.SameAs(card.texture));
+                Click("Next tint:eyeLeft");
+                Click("Choose portrait color tint:eyeRight");
+                Assert.That(root.GetComponentsInChildren<HudText>().Any(text => text.text == "Right iris"), Is.True);
+                editor.Back();
+                Assert.That(editor.IsOpen, Is.True);
+                Click("Pilot tab");
+                modal.GetComponentsInChildren<TMP_InputField>().Single(field => field.name == "Pilot name input").text = "Live name";
+                Assert.That(left.GetComponentsInChildren<HudText>().Single(text => text.name == "Live pilot name").text, Is.EqualTo("Live name"));
+                Click("Apply pilot");
+                Assert.That(slot.Pilot.Name, Is.EqualTo("Live name"));
+                Assert.That(Iris(slot.Pilot.Portrait, "Left"), Is.Not.EqualTo(Iris(normalized, "Left")));
+                Assert.That(Iris(slot.Pilot.Portrait, "Right"), Is.EqualTo(Iris(normalized, "Right")));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
         [Test]

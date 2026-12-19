@@ -10,17 +10,32 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed class PilotEditorView
     {
+        private enum Tab { Pilot, Face, Hair, Gear, Colors }
+
+        private sealed class AppearanceRow
+        {
+            internal PortraitCatalog.Layer Layer;
+            internal Tab Tab;
+            internal RectTransform Root;
+            internal HudText Label;
+            internal Button Previous, Value, Next;
+            internal Image Swatch;
+            internal (string Key, string Label)[] Options;
+            internal string Current;
+        }
+
         private readonly PortraitCatalog catalog = PortraitCatalog.Shared;
         private readonly Func<ArmySetupRules> rules;
         private readonly Action<string> closed;
-        private readonly RectTransform root, panel, header, body, content;
+        private readonly RectTransform root, panel, header, sidebar, tabStrip;
+        private readonly (Button Button, RectTransform Scroll, RectTransform Content)[] pages = new (Button, RectTransform, RectTransform)[5];
         private readonly PilotPortraitView preview;
         private readonly TMP_InputField name, callsign, origin;
-        private readonly HudText originLabel;
-        private readonly HudText heading, training, warning, skill, appearance;
+        private readonly HudText nameLabel, callsignLabel, originLabel, skillLabel;
+        private readonly HudText heading, training, warning, skill, summaryName, summaryCallsign, summaryTraining;
         private readonly Button apply, cancel, randomize, lessSkill, moreSkill, spa, role, command;
         private readonly Button shuffleName, shuffleCallsign, shuffleAppearance, shuffleSpa;
-        private readonly List<(PortraitCatalog.Layer Layer, Button Part, Button Color)> layerRows = new();
+        private readonly List<AppearanceRow> layerRows = new();
         private readonly List<AbilityTag> abilities = new();
         private readonly HashSet<CommandAbility> commands = new();
         private RectTransform popup;
@@ -31,6 +46,7 @@ namespace AlphaStrike.Battlefield
         private string cultureId;
         private PortraitLayerChoice[] parts;
         private bool portraitEdited;
+        private Tab activeTab;
         private float width, height, touch;
 
         internal bool IsOpen => root.gameObject.activeSelf;
@@ -51,30 +67,46 @@ namespace AlphaStrike.Battlefield
             apply = ArmyUiIcon.Button(header, "Apply pilot", "check", Apply, HudWidgets.Amber);
             randomize = ArmyUiIcon.Button(header, "Randomize pilot", ArmyGlyph.Shuffle, Randomize);
             cancel = ArmyUiIcon.Button(header, "Cancel pilot editor", "x", Close, Color.white);
-            body = HudWidgets.Scroll(panel, "Pilot settings scroll", out content);
-            preview = new PilotPortraitView(panel);
-            name = HudWidgets.Input(content, "Pilot name input", "Pilot name");
+            sidebar = HudWidgets.Rect(panel, "Live pilot summary");
+            sidebar.gameObject.AddComponent<RectMask2D>();
+            preview = new PilotPortraitView(sidebar);
+            summaryName = Text("Live pilot name", 19);
+            summaryCallsign = Text("Live callsign", 15);
+            summaryTraining = Text("Live pilot training", 15);
+            summaryTraining.color = HudWidgets.Secondary;
+            shuffleAppearance = HudWidgets.Button(sidebar, "Shuffle appearance", "Shuffle appearance",
+                () => SetRandomPortrait(PilotRandomizer.CreateRandom()));
+            tabStrip = HudWidgets.Rect(panel, "Pilot editor tabs");
+            foreach (var tab in Enum.GetValues(typeof(Tab)).Cast<Tab>())
+            {
+                var button = HudWidgets.Button(tabStrip, tab + " tab", tab.ToString(), () => ShowTab(tab));
+                var scroll = HudWidgets.Scroll(panel, tab + " settings scroll", out var page);
+                pages[(int)tab] = (button, scroll, page);
+            }
+
+            var content = pages[(int)Tab.Pilot].Content;
+            nameLabel = HudWidgets.Label(content, "Pilot name label", "Name", 15);
+            callsignLabel = HudWidgets.Label(content, "Pilot callsign label", "Callsign", 15);
+            name = HudWidgets.Input(content, "Pilot name input", "Pilot name", _ => RefreshIdentity());
             name.characterLimit = 44;
-            callsign = HudWidgets.Input(content, "Callsign input", "Callsign");
+            callsign = HudWidgets.Input(content, "Callsign input", "Callsign", _ => RefreshIdentity());
             callsign.characterLimit = 24;
             originLabel = HudWidgets.Label(content, "Pilot origin label", "Faction of origin", 15);
             origin = HudWidgets.Input(content, "Pilot origin input", "Unspecified");
             origin.characterLimit = 80;
             shuffleName = ArmyUiIcon.Button(content, "Shuffle pilot name", ArmyGlyph.Shuffle, () => ShuffleIdentity(true));
             shuffleCallsign = ArmyUiIcon.Button(content, "Shuffle callsign", ArmyGlyph.Shuffle, () => ShuffleIdentity(false));
-            shuffleAppearance = ArmyUiIcon.Button(panel, "Shuffle appearance", ArmyGlyph.Shuffle, () => SetRandomPortrait(PilotRandomizer.CreateRandom()));
             shuffleSpa = ArmyUiIcon.Button(content, "Shuffle pilot abilities", ArmyGlyph.Shuffle, () => ShuffleTraining(PilotRandomizer.CreateRandom()));
             lessSkill = HudWidgets.Button(content, "Decrease pilot skill rating", "−", () => AdjustSkill(-1));
             moreSkill = HudWidgets.Button(content, "Increase pilot skill rating", "+", () => AdjustSkill(1));
-            skill = HudWidgets.Label(content, "Pilot skill and adjusted PV", "", 16);
+            skillLabel = HudWidgets.Label(content, "Pilot skill label", "Skill", 15);
+            skill = HudWidgets.Label(content, "Pilot skill", "", 16);
             skill.alignment = TextAlignmentOptions.Midline;
             spa = HudWidgets.Button(content, "Choose pilot abilities", "Pilot abilities", PickSpa);
-            appearance = HudWidgets.Label(panel, "Appearance heading", "Appearance", 16);
             role = HudWidgets.Button(content, "Choose pilot officer role", "Officer role", PickRole);
             command = HudWidgets.Button(content, "Choose pilot command abilities", "Command abilities", PickCommand);
             training = HudWidgets.Label(content, "Pilot training summary", "", 15);
             training.alignment = TextAlignmentOptions.TopLeft;
-            training.overflowMode = TextOverflowModes.Ellipsis;
             warning = HudWidgets.Label(panel, "Pilot validation", "", 15, HudWidgets.Damage);
             if (hint != null)
             {
@@ -88,12 +120,57 @@ namespace AlphaStrike.Battlefield
             }
             foreach (var layer in catalog.Layers)
             {
-                var part = HudWidgets.Button(content, "Choose portrait " + layer.id, layer.label, () => PickPart(layer));
-                var color = HudWidgets.Button(content, "Choose portrait color " + layer.id, "Color", () => PickColor(layer));
-                if (layer.id.StartsWith(PortraitCollection.ColorPrefix, StringComparison.Ordinal)) part.gameObject.SetActive(false);
-                layerRows.Add((layer, part, color));
+                var tab = layer.palette.Length != 0 ? Tab.Colors : layer.id switch
+                {
+                    "Bases" or "Eyes" or "Eyebrows" or "Noses" or "Mouths" or "Details" => Tab.Face,
+                    "Hair" or "FacialHair" => Tab.Hair,
+                    _ => Tab.Gear
+                };
+                var row = new AppearanceRow { Layer = layer, Tab = tab };
+                row.Root = HudWidgets.Rect(pages[(int)tab].Content, layer.id + " selector");
+                string label = layer.id switch
+                {
+                    "Clothing" => "Uniform", "Headgear" => "Helmet / cap", "Cybernetics" => "Accessories", _ => layer.label
+                };
+                row.Label = HudWidgets.Label(row.Root, layer.id + " label", label, 15);
+                string control = "Choose portrait " + (tab == Tab.Colors ? "color " : "") + layer.id;
+                row.Previous = Arrow("Previous " + layer.id, -1);
+                row.Value = HudWidgets.Button(row.Root, control, "", () => Pick(label, row.Options, row.Current,
+                    key => SetSelection(row, key)));
+                Caption(row.Value).overflowMode = TextOverflowModes.Ellipsis;
+                Caption(row.Value).textWrappingMode = TextWrappingModes.NoWrap;
+                row.Next = Arrow("Next " + layer.id, 1);
+                if (tab == Tab.Colors)
+                {
+                    var swatch = HudWidgets.Rect(row.Value.transform, "Color swatch");
+                    HudWidgets.Anchor(swatch, 0, .5f);
+                    row.Swatch = HudWidgets.Surface(swatch, Color.white);
+                    row.Swatch.raycastTarget = false;
+                    swatch.anchoredPosition = new Vector2(5, 0);
+                    swatch.sizeDelta = new Vector2(14, 14);
+                    Caption(row.Value).rectTransform.offsetMin = new Vector2(23, 2);
+                }
+                layerRows.Add(row);
+
+                Button Arrow(string buttonName, int direction)
+                {
+                    var button = ArmyUiIcon.Button(row.Root, buttonName, "chevron-right", () => Cycle(row, direction));
+                    if (direction < 0) button.transform.Find("Icon").localRotation = Quaternion.Euler(0, 0, 180);
+                    if (hint != null) HudIcons.Hint(button.targetGraphic, (direction < 0 ? "Previous " : "Next ") + label, hint);
+                    return button;
+                }
             }
             root.gameObject.SetActive(false);
+
+            HudText Text(string label, int size)
+            {
+                var value = HudWidgets.Label(sidebar, label, "", size);
+                value.richText = false;
+                // The compact rows are shorter than TMP's full font line box.
+                value.overflowMode = TextOverflowModes.Overflow;
+                value.textWrappingMode = TextWrappingModes.NoWrap;
+                return value;
+            }
         }
 
         internal void Open(ArmyDraft source, ArmySlot target, float w, float h, float t)
@@ -115,9 +192,14 @@ namespace AlphaStrike.Battlefield
             officer = slot.Officer;
             heading.text = "Edit pilot · " + slot.DisplayName;
             warning.text = "";
-            content.anchoredPosition = Vector2.zero;
+            foreach (var page in pages)
+            {
+                page.Scroll.GetComponent<ScrollRect>().StopMovement();
+                page.Content.anchoredPosition = Vector2.zero;
+            }
             root.SetAsLastSibling();
             root.gameObject.SetActive(true);
+            ShowTab(Tab.Pilot);
             Layout(w, h, t);
             Refresh();
         }
@@ -126,64 +208,102 @@ namespace AlphaStrike.Battlefield
         {
             if (!IsOpen) return;
             ClosePopup();
+            const float pad = 10, gap = 4;
             (width, height, touch) = (w, h, Mathf.Max(44, t));
-            float panelWidth = Mathf.Min(w - 24, 660), panelHeight = Mathf.Min(h - 24, 615);
-            float head = touch + 8, panelInner = panelWidth - 20;
-            float frame = Mathf.Min(3 * touch + 16, panelInner * .27f);
-            float inner = panelInner - frame - 8;
+            float panelWidth = Mathf.Min(w - 24, 920), panelHeight = Mathf.Min(h - 24, 490);
+            float head = touch + 8;
+            float bodyHeight = panelHeight - head - 2 * pad;
+            float left = (panelWidth - 3 * pad) * .34f, right = panelWidth - 3 * pad - left;
+            float rightX = 2 * pad + left;
             HudWidgets.Place(panel, (w - panelWidth) / 2, (h - panelHeight) / 2, panelWidth, panelHeight);
             HudWidgets.Place(header, 0, 0, panelWidth, head);
-            HudWidgets.Place(heading.rectTransform, 10, 0, panelInner - 3 * touch - 16, head);
-            Put(apply, panelWidth - 3 * (touch + 4), 4, touch);
-            Put(randomize, panelWidth - 2 * (touch + 4), 4, touch);
-            Put(cancel, panelWidth - touch - 4, 4, touch);
-            HudWidgets.Place(warning.rectTransform, 10, panelHeight - 39, panelInner, 37);
-            HudWidgets.Place(body, 18 + frame, head + 8, inner, panelHeight - head - 49);
-            HudWidgets.Place(preview.Root, 10, head + 8, frame, frame);
-            float shuffleY = head + frame + 13;
-            HudWidgets.Place(appearance.rectTransform, 10, shuffleY, frame - touch - 2, touch);
-            Put(shuffleAppearance, 10 + frame - touch, shuffleY, touch);
-            PlaceField(name, shuffleName, 0);
-            PlaceField(callsign, shuffleCallsign, touch + 4);
-            float originY = 2 * (touch + 4);
-            float originWidth = Mathf.Min(136, inner * .42f);
-            HudWidgets.Place(originLabel.rectTransform, 0, originY, originWidth, touch);
-            HudWidgets.Place((RectTransform)origin.transform, originWidth + 4, originY, inner - originWidth - 4, touch);
-            float skillY = originY + touch + 4;
-            Put(lessSkill, 0, skillY, touch);
-            Put(moreSkill, inner - touch, skillY, touch);
-            HudWidgets.Place(skill.rectTransform, touch, skillY, inner - 2 * touch, touch);
-            float y = skillY + touch + 7;
-            float half = inner / 2 - 3;
-            Put(spa, 0, y, half - touch - 4);
-            Put(shuffleSpa, half - touch, y, touch);
-            Put(role, half + 6, y, half);
-            y += touch + 4;
-            Put(command, 0, y, half);
-            HudWidgets.Place(training.rectTransform, half + 7, y, half - 4, touch);
-            y += touch + 4;
-            int columns = inner >= 410 ? 2 : 1;
-            float column = (inner - 6 * (columns - 1)) / columns;
-            for (int i = 0; i < layerRows.Count; i++)
-            {
-                var row = layerRows[i];
-                float start = i % columns * (column + 6);
-                float top = y + i / columns * (touch + 4);
-                bool tint = row.Layer.id.StartsWith(PortraitCollection.ColorPrefix, StringComparison.Ordinal);
-                float colorWidth = tint ? column : row.Layer.palette.Length == 0 ? 0 : Mathf.Min(94, column * .35f);
-                if (!tint) Put(row.Part, start, top, column - colorWidth);
-                row.Color.gameObject.SetActive(colorWidth != 0);
-                if (tint) Put(row.Color, start, top, column);
-                else if (colorWidth != 0) Put(row.Color, start + column - colorWidth + 4, top, colorWidth - 4);
-            }
-            y += Mathf.CeilToInt((float)layerRows.Count / columns) * (touch + 4);
+            HudWidgets.Place(heading.rectTransform, pad, 0, panelWidth - 3 * (touch + gap) - 2 * pad, head);
+            Put(apply, panelWidth - 3 * (touch + gap), 4, touch);
+            Put(randomize, panelWidth - 2 * (touch + gap), 4, touch);
+            Put(cancel, panelWidth - touch - gap, 4, touch);
 
-            void PlaceField(TMP_InputField field, Button shuffle, float top)
+            HudWidgets.Place(sidebar, pad, head + pad, left, bodyHeight);
+            float frame = Mathf.Max(1, Mathf.Min(left, bodyHeight - 66 - touch));
+            HudWidgets.Place(preview.Root, (left - frame) / 2, 0, frame, frame);
+            HudWidgets.Place(summaryName.rectTransform, 0, frame + 4, left, 24);
+            HudWidgets.Place(summaryCallsign.rectTransform, 0, frame + 28, left, 17);
+            HudWidgets.Place(summaryTraining.rectTransform, 0, frame + 45, left, 18);
+            Put(shuffleAppearance, 0, frame + 66, left);
+
+            HudWidgets.Place(tabStrip, rightX, head + pad, right, touch);
+            float tabWidth = (right - gap * (pages.Length - 1)) / pages.Length;
+            float pageY = head + pad + touch + gap;
+            const float warningHeight = 42;
+            float viewportHeight = panelHeight - pageY - warningHeight - 2 * gap;
+            for (int i = 0; i < pages.Length; i++)
             {
-                HudWidgets.Place((RectTransform)field.transform, 0, top, inner - touch - 4, touch);
-                Put(shuffle, inner - touch, top, touch);
+                Put(pages[i].Button, i * (tabWidth + gap), 0, tabWidth);
+                HudWidgets.Place(pages[i].Scroll, rightX, pageY, right, viewportHeight);
             }
-            content.sizeDelta = new Vector2(0, y);
+            HudWidgets.Place(warning.rectTransform, rightX, panelHeight - warningHeight - gap, right, warningHeight);
+            LayoutPilot(right, gap);
+            for (int i = 1; i < pages.Length; i++)
+            {
+                var tab = (Tab)i;
+                var rows = layerRows.Where(row => row.Tab == tab).ToArray();
+                int columns = tab == Tab.Colors && right >= 500 ? 2 : 1;
+                float column = (right - (columns - 1) * gap) / columns;
+                for (int index = 0; index < rows.Length; index++)
+                {
+                    var row = rows[index];
+                    float x = index % columns * (column + gap), y = index / columns * (touch + gap);
+                    float label = Mathf.Min(column * .39f, 120);
+                    float arrow = Mathf.Min(touch, (column - label) * .22f);
+                    HudWidgets.Place(row.Root, x, y, column, touch);
+                    HudWidgets.Place(row.Label.rectTransform, 2, 0, label - 4, touch);
+                    Put(row.Previous, label, 0, arrow);
+                    Put(row.Value, label + arrow + gap, 0, column - label - 2 * (arrow + gap));
+                    Put(row.Next, column - arrow, 0, arrow);
+                }
+                pages[i].Content.sizeDelta = new Vector2(0, Mathf.CeilToInt((float)rows.Length / columns) * (touch + gap));
+            }
+        }
+
+        private void LayoutPilot(float width, float gap)
+        {
+            float labelWidth = Mathf.Min(122, width * .32f);
+            float row = touch + gap;
+            PlaceField(nameLabel, name, shuffleName, 0);
+            PlaceField(callsignLabel, callsign, shuffleCallsign, row);
+            PlaceField(originLabel, origin, null, 2 * row);
+            HudWidgets.Place(skillLabel.rectTransform, 2, 3 * row, labelWidth - 2, touch);
+            Put(lessSkill, labelWidth, 3 * row, touch);
+            HudWidgets.Place(skill.rectTransform, labelWidth + touch, 3 * row, touch, touch);
+            Put(moreSkill, labelWidth + 2 * touch, 3 * row, touch);
+
+            float first = (width - gap - touch) / 2;
+            Put(spa, 0, 4 * row, first - gap);
+            Put(shuffleSpa, first, 4 * row, touch);
+            Put(role, first + touch + gap, 4 * row, first);
+            Put(command, 0, 5 * row, width);
+            HudWidgets.Place(training.rectTransform, 2, 6 * row + 2, width - 4, 58);
+            SizeTrainingSummary();
+
+            void PlaceField(HudText label, TMP_InputField field, Button shuffle, float y)
+            {
+                HudWidgets.Place(label.rectTransform, 2, y, labelWidth - 2, touch);
+                float extras = shuffle == null ? 0 : touch + gap;
+                HudWidgets.Place((RectTransform)field.transform, labelWidth, y, width - labelWidth - extras, touch);
+                if (shuffle != null) Put(shuffle, width - touch, y, touch);
+            }
+        }
+
+        private void ShowTab(Tab tab)
+        {
+            if (tab != activeTab) EventSystem.current?.SetSelectedGameObject(null);
+            activeTab = tab;
+            for (int i = 0; i < pages.Length; i++)
+            {
+                var page = pages[i];
+                bool selected = (int)tab == i;
+                page.Scroll.gameObject.SetActive(selected);
+                Caption(page.Button).color = selected ? HudWidgets.Amber : HudWidgets.Ink;
+            }
         }
 
         internal void Back()
@@ -249,6 +369,7 @@ namespace AlphaStrike.Battlefield
             for (int attempt = 0; attempt < 12 && value == name.text; attempt++)
                 value = PilotRandomizer.Name(random, background, faction, draft.Year);
             name.SetTextWithoutNotify(value);
+            RefreshIdentity();
         }
 
         private void ShuffleCallsign(System.Random random)
@@ -257,6 +378,7 @@ namespace AlphaStrike.Battlefield
             do { value = PilotRandomizer.Callsign(random); }
             while (value == callsign.text);
             callsign.SetTextWithoutNotify(value);
+            RefreshIdentity();
         }
 
         private void SetRandomPortrait(System.Random random)
@@ -338,20 +460,25 @@ namespace AlphaStrike.Battlefield
                 if (!commands.Remove(value)) commands.Add(value);
             });
 
-        private void PickPart(PortraitCatalog.Layer layer) => Pick(layer.label,
-            catalog.Choices(layer.id, parts).Select(variant => (variant.id, variant.label)), Part(layer).VariantId,
-            key => SetPart(layer, key, Part(layer).ColorId));
-
-        private void PickColor(PortraitCatalog.Layer layer) => Pick(layer.label + " color",
-            layer.palette.Select(id => (id, catalog.ColorLabel(id) ?? id)), Part(layer).ColorId,
-            key => SetPart(layer, Part(layer).VariantId, key));
-
         private PortraitLayerChoice Part(PortraitCatalog.Layer layer) => Array.Find(parts, part => part.LayerId == layer.id);
 
-        private void SetPart(PortraitCatalog.Layer layer, string part, string color)
+        private void Cycle(AppearanceRow row, int direction)
         {
-            parts = catalog.Normalize(parts.Where(choice => choice.LayerId != layer.id)
-                .Append(new PortraitLayerChoice(layer.id, part, color)).ToArray());
+            int count = row.Options.Length;
+            if (count < 2) return;
+            int current = Array.FindIndex(row.Options, option => option.Key == row.Current);
+            int next = current < 0 ? 0 : (current + direction + count) % count;
+            SetSelection(row, row.Options[next].Key);
+            Refresh();
+        }
+
+        private void SetSelection(AppearanceRow row, string key)
+        {
+            var current = Part(row.Layer);
+            var change = row.Tab == Tab.Colors
+                ? new PortraitLayerChoice(row.Layer.id, current.VariantId, key)
+                : new PortraitLayerChoice(row.Layer.id, key, current.ColorId);
+            parts = catalog.Normalize(parts.Where(choice => choice.LayerId != row.Layer.id).Append(change).ToArray());
             portraitEdited = true;
         }
 
@@ -383,31 +510,51 @@ namespace AlphaStrike.Battlefield
             int totalSkill = draft.Slots.Sum(item => item.Skill) - slot.Skill + selectedSkill;
             int allowance = BattleTurn.CommandSlots(totalSkill, draft.Slots.Count, commands.Count == 1 ? commands.First() : null);
             int spent = abilities.Sum(tag => PilotRules.TrainingCost(tag.Code));
-            skill.text = $"Skill {selectedSkill} · {AdjustedPv(selectedSkill)}";
+            RefreshIdentity();
+            summaryTraining.text = $"Skill {selectedSkill} · {AdjustedPv(selectedSkill)} · SPA {spent}/{points} pts";
+            skill.text = selectedSkill.ToString();
             lessSkill.interactable = selectedSkill > 0;
             moreSkill.interactable = selectedSkill < 7;
             shuffleSpa.interactable = rules().Pilots && slot.Definition != null;
-            SetCaption(spa, $"SPA · {spent}/{points} points");
+            SetCaption(spa, $"Pilot abilities · {abilities.Count}/{maxAbilities}");
             SetCaption(role, "Officer · " + officer);
             SetCaption(command, officer == ArmyOfficer.Commander ? $"Command abilities · {commands.Count}/{allowance}" : "Command abilities");
             spa.interactable = rules().Pilots && slot.Definition != null || abilities.Count > 0;
             command.interactable = officer == ArmyOfficer.Commander && (rules().Commands || commands.Count > 0);
-            training.text = $"Base PV {slot.Definition?.Profile.Pv.ToString() ?? "unavailable"} · SPA {abilities.Count}/{maxAbilities} · {spent}/{points} points";
-            if (abilities.Count > 0) training.text += "\n" + string.Join(", ", abilities.Select(tag => tag.Code));
+            var assignments = new List<string>();
+            if (abilities.Count > 0) assignments.Add(string.Join(", ", abilities.Select(tag => tag.Code)));
             if (commands.Count > 0 && officer == ArmyOfficer.Commander)
-                training.text += "\n" + string.Join(", ", commands.OrderBy(value => value).Select(value => ArmyBuilderView.Readable(value.ToString())));
-            if (catalog.Collection == null) training.text += "\nModular portrait collection unavailable.";
+                assignments.Add(string.Join(", ", commands.OrderBy(value => value).Select(value => ArmyBuilderView.Readable(value.ToString()))));
+            if (catalog.Collection == null) assignments.Add("Modular portrait collection unavailable.");
+            training.text = string.Join("\n", assignments);
+            SizeTrainingSummary();
             foreach (var row in layerRows)
             {
                 var part = Part(row.Layer);
-                var variant = catalog.Find(part);
-                SetCaption(row.Part, $"{row.Layer.label} · {variant?.label ?? "Unavailable"}");
-                row.Part.interactable = catalog.Choices(row.Layer.id, parts).Length > 1;
-                string color = catalog.ColorLabel(part.ColorId) ?? "Color";
-                bool tint = row.Layer.id.StartsWith(PortraitCollection.ColorPrefix, StringComparison.Ordinal);
-                SetCaption(row.Color, tint ? $"{row.Layer.label} · {color}" : color);
-                row.Color.interactable = tint;
+                bool tint = row.Tab == Tab.Colors;
+                row.Current = tint ? part.ColorId : part.VariantId;
+                row.Options = tint
+                    ? row.Layer.palette.Select(id => (id, catalog.ColorLabel(id) ?? id)).ToArray()
+                    : catalog.Choices(row.Layer.id, parts).Select(variant => (variant.id, variant.label)).ToArray();
+                SetCaption(row.Value, row.Options.FirstOrDefault(option => option.Key == row.Current).Label ?? "Unavailable");
+                row.Value.interactable = row.Options.Length > 0;
+                row.Previous.interactable = row.Next.interactable = row.Options.Length > 1;
+                if (tint) row.Swatch.color = catalog.Tint(part.ColorId);
             }
+        }
+
+        private void RefreshIdentity()
+        {
+            summaryName.text = name.text.Trim();
+            summaryCallsign.text = callsign.text.Trim();
+        }
+
+        private void SizeTrainingSummary()
+        {
+            var rect = training.rectTransform;
+            float height = training.text.Length == 0 ? 0 : training.GetPreferredValues(training.text, rect.rect.width, 0).y;
+            rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+            pages[(int)Tab.Pilot].Content.sizeDelta = new Vector2(0, -rect.anchoredPosition.y + height);
         }
 
         private string AdjustedPv(int rating) => slot.Definition != null
@@ -416,6 +563,8 @@ namespace AlphaStrike.Battlefield
         private void Put(Button button, float x, float y, float w) =>
             HudWidgets.Place((RectTransform)button.transform, x, y, w, touch);
 
-        private static void SetCaption(Button button, string caption) => button.GetComponentInChildren<HudText>().text = caption;
+        private static HudText Caption(Button button) => button.GetComponentInChildren<HudText>(true);
+
+        private static void SetCaption(Button button, string caption) => Caption(button).text = caption;
     }
 }

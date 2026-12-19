@@ -9,7 +9,6 @@ namespace AlphaStrike.Battlefield
     {
         private PortraitLayerChoice[] appearance;
         private PilotPortraitCache.Entry entry;
-        internal bool Headshot { get; set; }
 
         internal void Bind(PortraitLayerChoice[] next)
         {
@@ -36,7 +35,7 @@ namespace AlphaStrike.Battlefield
             Release();
             entry = next;
             texture = entry.Texture;
-            uvRect = Headshot ? entry.Headshot : new Rect(0, 0, 1, 1);
+            uvRect = entry.Headshot;
         }
 
         private void Release()

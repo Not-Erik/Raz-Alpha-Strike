@@ -174,13 +174,18 @@ namespace AlphaStrike.Battlefield
             Assert.That(portrait.rect.height, Is.GreaterThan(heading.rect.height + pilot.rectTransform.rect.height + stats.rect.height));
             var art = (RectTransform)GameObject.Find("Composited portrait").transform;
             Assert.That(art.rect.width, Is.EqualTo(art.rect.height).Within(.01f));
-            Assert.That(art.rect.height / portrait.rect.height, Is.EqualTo(.73f).Within(.01f));
+            Assert.That(art.rect.height, Is.EqualTo(portrait.rect.height).Within(.01f));
+            var cardPortrait = art.GetComponent<PilotPortraitImage>();
             Assert.That(stats.TransformPoint(new Vector2(stats.rect.xMax, 0)).x,
                 Is.LessThanOrEqualTo(portrait.TransformPoint(new Vector2(portrait.rect.xMin, 0)).x));
             AssertUiHit(identity);
             VerifyNameHover(identity);
             AssertUiHit(GameObject.Find("Engine"));
             Click("Unit identity");
+            var detailsPortrait = Object.FindObjectsByType<PilotPortraitImage>(FindObjectsSortMode.None)
+                .Single(image => image != cardPortrait);
+            Assert.That(detailsPortrait.uvRect, Is.EqualTo(cardPortrait.uvRect));
+            Assert.That(detailsPortrait.texture, Is.SameAs(cardPortrait.texture));
             Assert.That(TextAt("Entry"), Does.Contain($"{HudIcons.Mark(HudIcon.Score)} 36").And.Contain($"{HudIcons.Mark(HudIcon.Size)} 4").And.Contain("Allied")
                 .And.Contain("Prototype values").And.Contain("Indirect Fire").And.Contain($"{HudIcons.Mark(HudIcon.Movement)} 6⬡/6j"));
             Click("Close drawer");

@@ -67,7 +67,7 @@ namespace AlphaStrike.Battlefield
             var pencil = edit.transform.GetChild(0).GetComponent<RectTransform>();
             HudWidgets.Anchor(pencil, 1, .5f);
             pencil.anchoredPosition = new Vector2(-13, 0);
-            pilotPortrait = new PilotPortraitView(body, headshot: true);
+            pilotPortrait = new PilotPortraitView(body);
             pilot = Label(edit.transform, "Army pilot name", 15);
             type = Label(body, "Unit type and assignment", 13, HudWidgets.Secondary);
             movement = StatLine("Army movement statistics", "Skill, target movement modifier and movement allowance");

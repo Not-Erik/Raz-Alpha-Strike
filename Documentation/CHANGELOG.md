@@ -386,3 +386,7 @@ Added automatic enemy unit targeting, weapon mode and melee selection, and passe
 ## 2026-12-19 - Phase 3G force organization and generation
 
 Added shared Track scale limits, per-force BSP and half-unit capacity, editable groups, and bounded cohesion scoring for configurable force generation. The Army Builder retains independent force saves, preview confirmation and quick-generation Undo.
+
+## 2026-12-19 - Pilot editor and portrait framing
+
+Reorganized the existing pilot editor into a live summary and five tabs with compatible part pickers and ten independent color channels. All pilot portraits use the existing Army Builder crop.
