@@ -8,6 +8,7 @@ namespace AlphaStrike.Battlefield
     {
         private CatalogUnit catalogDrag;
         private ArmySlot rosterDrag;
+        private ForceGroup groupDrag;
         private Team dragSide;
         private Camera dragCamera;
         private int describedDrop, dragPointerId;
@@ -16,7 +17,7 @@ namespace AlphaStrike.Battlefield
         private Vector2 dragPointer;
         private readonly string[] dropBlock = new string[2];
         private (ArmyDraft Draft, System.Action Apply)? rosterUndo;
-        private bool Dragging => rosterDrag != null || catalogDrag.Id != null;
+        private bool Dragging => groupDrag != null || rosterDrag != null || catalogDrag.Id != null;
 
         private bool BeginCatalogDrag(CatalogUnit unit, PointerEventData data)
         {
@@ -32,6 +33,14 @@ namespace AlphaStrike.Battlefield
         {
             if (dragShield.gameObject.activeSelf || !drafts[(int)team].Slots.Contains(slot)) return false;
             (dragSide, rosterDrag) = (team, slot);
+            BeginDrag(data);
+            return true;
+        }
+
+        internal bool BeginGroupDrag(Team team, ForceGroup group, PointerEventData data)
+        {
+            if (dragShield.gameObject.activeSelf || !drafts[(int)team].Groups.Contains(group)) return false;
+            (dragSide, groupDrag) = (team, group);
             BeginDrag(data);
             return true;
         }
@@ -63,6 +72,7 @@ namespace AlphaStrike.Battlefield
 
         private string DropBlock(int destination)
         {
+            if (groupDrag != null) return destination == (int)dragSide ? null : "Reorder this group within its own force.";
             if (rosterDrag == null) return CatalogDropBlock(destination, catalogDrag.Id);
             if (destination == (int)dragSide) return null;
             return battle.Historical && invalidYear ? "Enter a valid battle year." : drafts[destination].TransferBlock(rosterDrag);
@@ -92,12 +102,12 @@ namespace AlphaStrike.Battlefield
                 var roster = columns[i].Roster;
                 bool valid = dropBlock[i] == null;
                 if (i == hovered && valid && autoScroll) roster.AutoScroll(dragPointer, dragCamera, Time.unscaledDeltaTime);
-                columns[i].ShowDrop(valid, i == hovered && valid ? roster.InsertionIndex(dragPointer, dragCamera) : null);
+                columns[i].ShowDrop(valid, i == hovered && valid ? roster.DropAt(dragPointer, dragCamera).Row : null);
             }
             if (hovered != describedDrop)
             {
                 describedDrop = hovered;
-                string unit = rosterDrag?.DisplayName ?? (catalogDrag.Chassis + " " + catalogDrag.Variant).Trim();
+                string unit = groupDrag?.Label ?? rosterDrag?.DisplayName ?? (catalogDrag.Chassis + " " + catalogDrag.Variant).Trim();
                 ghostText.text = hovered >= 0 ? unit + " · " + (dropBlock[hovered] ?? SideName((Team)hovered))
                     : rosterDrag != null ? "Remove · " + unit : unit;
                 ghostWidth = Mathf.Clamp(ghostText.GetPreferredValues().x + 14, 115, 380);
@@ -115,12 +125,19 @@ namespace AlphaStrike.Battlefield
             dragPointer = data.position;
             int destination = DropColumn();
             var slot = rosterDrag;
+            var group = groupDrag;
             Team from = dragSide;
             var source = drafts[(int)from];
             string variant = catalogDrag.Id;
-            int index = destination < 0 ? -1 : columns[destination].Roster.InsertionIndex(dragPointer, dragCamera);
+            var drop = destination < 0 ? (Index: -1, Group: (System.Guid?)null, Row: -1) :
+                columns[destination].Roster.DropAt(dragPointer, dragCamera);
             string blocked = destination < 0 ? null : DropBlock(destination);
             CancelDrag();
+            if (group != null)
+            {
+                if (destination == (int)from) { source.MoveGroupBefore(group, drop.Group); Changed(); }
+                return;
+            }
             if (destination < 0)
             {
                 if (slot == null) return;
@@ -148,8 +165,9 @@ namespace AlphaStrike.Battlefield
                 return;
             }
             var target = drafts[destination];
-            string error = slot == null ? target.TryInsert(variant, index, out slot) : source.TransferTo(target, slot, index);
+            string error = slot == null ? target.TryInsert(variant, drop.Index, out slot) : source.TransferTo(target, slot, drop.Index);
             if (error != null) { Changed(error); return; }
+            target.AssignGroup(slot, drop.Group);
             if (source != target && selection[(int)from] == slot) selection[(int)from] = null;
             Select((Team)destination, slot);
         }
@@ -161,6 +179,7 @@ namespace AlphaStrike.Battlefield
             if (!Dragging) return;
             catalogDrag = default;
             rosterDrag = null;
+            groupDrag = null;
             dragCamera = null;
             ghostText.transform.parent.gameObject.SetActive(false);
             foreach (var column in columns) column.ShowDrop(null, null);

@@ -382,3 +382,7 @@ Added deterministic enemy movement, configurable role and personality scoring, d
 ## 2026-12-19 - Phase 4B utility combat AI
 
 Added automatic enemy unit targeting, weapon mode and melee selection, and passes in constructed battles. Damage forecasts discount queued attacks across all three resolution methods. Added independent manual combat control, decision logs and two combat test scenarios.
+
+## 2026-12-19 - Phase 3G force organization and generation
+
+Added shared Track scale limits, per-force BSP and half-unit capacity, editable groups, and bounded cohesion scoring for configurable force generation. The Army Builder retains independent force saves, preview confirmation and quick-generation Undo.

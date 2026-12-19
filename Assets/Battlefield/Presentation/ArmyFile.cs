@@ -19,6 +19,7 @@ namespace AlphaStrike.Battlefield
         [JsonProperty(Required = Required.Always)] public int BspBudget;
         [JsonProperty(Required = Required.Always)] public ArmySupportOrder[] Support;
         [JsonProperty(Required = Required.Always)] public ArmyFileUnit[] Units;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public ArmyFileGroup[] Groups;
 
         internal static string CheckedName(string name)
         {
@@ -45,6 +46,9 @@ namespace AlphaStrike.Battlefield
         {
             if (ArmyId == Guid.Empty || Version != CurrentVersion || Name != CheckedName(Name) ||
                 Restrictions == null || Restrictions.Year < 1 || Restrictions.PvBudget < 0 ||
+                Restrictions.CustomPvBudget < 0 || Restrictions.CustomCapacity is < 0 or > ArmyDraft.MaxUnits * 2 ||
+                Restrictions.CustomBspBudget < 0 || !Enum.IsDefined(typeof(ForceScale), Restrictions.Scale) ||
+                Restrictions.MapOverride.HasValue && !Enum.IsDefined(typeof(MapSize), Restrictions.MapOverride.Value) ||
                 BspBudget < 0 || CommandAbilities == null || Support == null || Units == null ||
                 CommandAbilities.Distinct().Count() != CommandAbilities.Length ||
                 !Enum.IsDefined(typeof(ArmyOrganization), Organization) ||
@@ -58,6 +62,13 @@ namespace AlphaStrike.Battlefield
 
             var units = new HashSet<Guid>();
             var pilots = new HashSet<Guid>();
+            var groups = new HashSet<Guid>();
+            if (Groups != null)
+                foreach (var group in Groups)
+                    if (group == null || group.Id == Guid.Empty || !groups.Add(group.Id) || group.Name != CheckedName(group.Name) ||
+                        group.Kind == ArmyOrganization.Ungrouped || !Enum.IsDefined(typeof(ArmyOrganization), group.Kind) ||
+                        !Enum.IsDefined(typeof(TacticalRole), group.Role) || group.Size is < 1 or > ArmyDraft.MaxUnits)
+                        throw new InvalidDataException("A force group is invalid or repeated.");
             foreach (var unit in Units)
             {
                 if (unit == null || unit.Id == Guid.Empty || !units.Add(unit.Id) || string.IsNullOrWhiteSpace(unit.VariantId) ||
@@ -66,6 +77,8 @@ namespace AlphaStrike.Battlefield
                     !Enum.IsDefined(typeof(SpecialMunitions), unit.WeaponAmmo) || !Enum.IsDefined(typeof(ArtilleryAmmo), unit.ArtilleryAmmo))
                     throw new InvalidDataException("An army unit, its loadout or its assigned ID is invalid or repeated.");
                 unit.Pilot.Validate();
+                if (unit.GroupId.HasValue && !groups.Contains(unit.GroupId.Value))
+                    throw new InvalidDataException("A force member refers to a missing group.");
             }
         }
 
@@ -73,10 +86,19 @@ namespace AlphaStrike.Battlefield
         {
             Name = CheckedName(name);
             ArmyId = Guid.NewGuid();
+            var groupIds = new Dictionary<Guid, Guid>();
+            if (Groups != null)
+                foreach (var group in Groups)
+                {
+                    Guid previous = group.Id;
+                    group.Id = Guid.NewGuid();
+                    groupIds.Add(previous, group.Id);
+                }
             foreach (var unit in Units)
             {
                 unit.Id = Guid.NewGuid();
                 unit.Pilot.Id = Guid.NewGuid();
+                if (unit.GroupId.HasValue) unit.GroupId = groupIds[unit.GroupId.Value];
             }
         }
     }
@@ -88,6 +110,19 @@ namespace AlphaStrike.Battlefield
         public string FactionId;
         public int? PvBudget;
         public bool AllowSandboxPvOverage;
+        public ForceScale Scale;
+        public int? CustomPvBudget, CustomCapacity, CustomBspBudget;
+        public MapSize? MapOverride;
+    }
+
+    internal sealed class ArmyFileGroup
+    {
+        public Guid Id;
+        public string Name;
+        public ArmyOrganization Kind;
+        public int Size;
+        public TacticalRole Role;
+        public bool Collapsed;
     }
 
     internal sealed class ArmySupportOrder
@@ -105,6 +140,7 @@ namespace AlphaStrike.Battlefield
         [JsonProperty(Required = Required.Always)] public SpecialMunitions WeaponAmmo;
         [JsonProperty(Required = Required.Always)] public ArtilleryAmmo ArtilleryAmmo;
         [JsonProperty(Required = Required.Always)] public ArmyFilePilot Pilot;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public Guid? GroupId;
     }
 
     internal sealed class ArmyFilePilot
@@ -164,7 +200,8 @@ namespace AlphaStrike.Battlefield
             Restrictions = new ArmyRestrictions
             {
                 Historical = Historical, Year = Year, FactionId = FactionId, PvBudget = Budget,
-                AllowSandboxPvOverage = AllowSandboxPvOverage
+                AllowSandboxPvOverage = AllowSandboxPvOverage, Scale = Scale, CustomPvBudget = CustomBudget,
+                CustomCapacity = CustomCapacity, CustomBspBudget = CustomSupportBudget, MapOverride = MapOverride
             },
             CommandAbilities = commands.OrderBy(command => command).ToArray(),
             Support = Enumerable.Range(0, support.Length).Where(index => support[index] > 0)
@@ -172,7 +209,12 @@ namespace AlphaStrike.Battlefield
             Units = slots.Select(slot => new ArmyFileUnit
             {
                 Id = slot.Id, VariantId = slot.VariantId, Label = slot.DisplayName, Officer = slot.Officer,
-                Pilot = ArmyFilePilot.From(slot.Pilot), WeaponAmmo = slot.Munitions, ArtilleryAmmo = slot.Artillery
+                Pilot = ArmyFilePilot.From(slot.Pilot), WeaponAmmo = slot.Munitions, ArtilleryAmmo = slot.Artillery,
+                GroupId = slot.GroupId
+            }).ToArray(),
+            Groups = groups.Select(group => new ArmyFileGroup
+            {
+                Id = group.Id, Name = group.Label, Kind = group.Kind, Size = group.Size, Role = group.Role, Collapsed = group.Collapsed
             }).ToArray()
         };
 
@@ -182,20 +224,26 @@ namespace AlphaStrike.Battlefield
             var draft = new ArmyDraft(catalog)
             {
                 Historical = file.Restrictions.Historical, Year = file.Restrictions.Year, FactionId = file.Restrictions.FactionId,
-                Budget = file.Restrictions.PvBudget, AllowSandboxPvOverage = file.Restrictions.AllowSandboxPvOverage,
-                Organization = file.Organization, SupportBudget = file.BspBudget
+                Budget = file.Restrictions.Scale == ForceScale.Custom ? file.Restrictions.PvBudget : file.Restrictions.CustomPvBudget,
+                AllowSandboxPvOverage = file.Restrictions.AllowSandboxPvOverage, Organization = file.Organization,
+                SupportBudget = file.Restrictions.CustomBspBudget ?? file.BspBudget,
+                Scale = file.Restrictions.Scale, CustomCapacity = file.Restrictions.CustomCapacity, MapOverride = file.Restrictions.MapOverride
             };
             draft.commands.UnionWith(file.CommandAbilities);
             foreach (var order in file.Support) draft.support[(int)order.Type] = order.Quantity;
             foreach (var row in file.Units)
             {
                 var pilot = PortraitCatalog.Shared.MigrateSavedPilot(row.Pilot.ToPilot());
-                var slot = new ArmySlot(row.Id, row.VariantId, row.Label, pilot) { Officer = row.Officer };
+                var slot = new ArmySlot(row.Id, row.VariantId, row.Label, pilot) { Officer = row.Officer, GroupId = row.GroupId };
                 string blocked = draft.Project(row.VariantId, pilot.Skill, pilot.Abilities.ToArray(),
                     row.WeaponAmmo, row.ArtilleryAmmo, out var definition);
                 slot.Update(definition, row.WeaponAmmo, row.ArtilleryAmmo, blocked);
                 draft.slots.Add(slot);
             }
+            if (file.Groups == null) draft.MigrateGroups();
+            else
+                foreach (var group in file.Groups)
+                    draft.groups.Add(new ForceGroup(group.Id, group.Name, group.Kind, group.Size, group.Role, group.Collapsed));
             return draft;
         }
     }

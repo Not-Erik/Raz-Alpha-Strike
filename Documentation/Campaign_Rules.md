@@ -3,6 +3,8 @@
 Status: approved design, not implementation. Supersedes conflicting earlier campaign design; preserve unrelated decisions. Draconis Reach is primary campaign reference; AS:CE and errata govern tactical rules. Older sources fill gaps only. Custom overrides below take precedence.
 
 ## Scale and deployment
+
+Phase 8 review must reconcile the campaign overrides below with the [Phase 3G Army Builder presets and Draconis Reach errata](Force_Organization.md#source-precedence-and-phase-8).
 - Scales 1/2/3: 110/220/330 Combat PV; 4/8/12 slots; existing map sizes. Infantry and battle armor use half a slot; other units one. Unlimited ownership and contract reserves; limits apply only to deployment. Voluntary scale progression; retain skill-adjusted Combat PV.
 - No free BSP or unused-PV conversion. Purchase support per battle with SP; mission-provided support possible. Provisional 25 SP/BSP, cap 10 BSP per scale per battle; unused purchased support expires after battle.
 

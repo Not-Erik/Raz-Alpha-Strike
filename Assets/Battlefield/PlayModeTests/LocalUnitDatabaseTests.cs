@@ -169,6 +169,16 @@ namespace AlphaStrike.Battlefield
             var matches = new System.Collections.Generic.List<CatalogUnit>(database.Query(filter));
             Assert.That(matches.Count, Is.EqualTo(1));
             Assert.That(matches[0].Id, Is.EqualTo("synthetic"));
+            var draft = new ArmyDraft(database) { Year = 3040, FactionId = "mul:5" };
+            var generation = new ArmyDraft.RandomSettings(100, 2, 4, new[] { "BattleMech" },
+                new[] { 1, 1, 1, 1 }, false, false);
+            Assert.That(draft.Generate(generation, default, new System.Random(1), out var legal), Is.Null);
+            Assert.That(legal.Select(slot => slot.VariantId), Is.EqualTo(new[] { "synthetic", "synthetic" }));
+            draft.Year = 3055;
+            Assert.That(draft.Generate(generation, default, new System.Random(1), out _), Is.Not.Null);
+            draft.Historical = false;
+            Assert.That(draft.Generate(generation, default, new System.Random(1), out var open), Is.Null);
+            Assert.That(open.Select(slot => slot.VariantId), Is.EqualTo(new[] { "synthetic", "synthetic" }));
             filter.MinimumPv = 26;
             Assert.That(database.Query(filter), Is.Empty);
         }

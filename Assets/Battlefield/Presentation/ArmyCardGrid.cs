@@ -12,7 +12,11 @@ namespace AlphaStrike.Battlefield
         private readonly ScrollRect scroll;
         private readonly RectTransform content, marker;
         private readonly List<ArmyUnitCard> cards = new();
+        private readonly List<(Button Title, Button Edit)> groupHeaders = new();
         private readonly List<float> starts = new(), heights = new();
+        private readonly List<(int Slot, ForceGroup Group)> rows = new();
+        private readonly Action<ForceGroup> editGroup;
+        private readonly Func<ForceGroup, PointerEventData, bool> beginGroup;
         private readonly HashSet<Guid> collapsed = new();
         private readonly LocalUnitDatabase catalog;
         private readonly Action<ArmySlot> select, editPilot;
@@ -29,7 +33,8 @@ namespace AlphaStrike.Battlefield
 
         internal ArmyCardGrid(RectTransform parent, LocalUnitDatabase catalog, Action<ArmySlot> select,
             Action<ArmySlot> editPilot, Action<string> hint, Action<string> explain,
-            ArmyDragSurface drag = null, Func<ArmySlot, PointerEventData, bool> begin = null)
+            ArmyDragSurface drag = null, Func<ArmySlot, PointerEventData, bool> begin = null, Action<ForceGroup> editGroup = null,
+            Func<ForceGroup, PointerEventData, bool> beginGroup = null)
         {
             this.catalog = catalog;
             this.select = select;
@@ -38,6 +43,8 @@ namespace AlphaStrike.Battlefield
             this.explain = explain;
             this.drag = drag;
             this.begin = begin;
+            this.editGroup = editGroup;
+            this.beginGroup = beginGroup;
             scroll = BrowserList.CreateScroll(parent, "Army roster", out content);
             scroll.scrollSensitivity = 105;
             scroll.onValueChanged.AddListener(_ => { if (!layingOut) BindVisible(); });
@@ -61,13 +68,24 @@ namespace AlphaStrike.Battlefield
             Reflow(reset);
         }
 
-        internal int InsertionIndex(Vector2 screenPoint, Camera camera)
+        internal (int Index, Guid? Group, int Row) DropAt(Vector2 screenPoint, Camera camera)
         {
             RectTransformUtility.ScreenPointToLocalPointInRectangle(content, screenPoint, camera, out var local);
             float y = -local.y;
+            Guid? group = null;
             for (int i = 0; i < starts.Count; i++)
-                if (y < starts[i] + heights[i] / 2) return i;
-            return starts.Count;
+            {
+                var row = rows[i];
+                if (row.Slot < 0 && y >= starts[i] - Gap / 2) group = row.Group?.Id;
+                if (row.Slot < 0 && y >= starts[i] - Gap / 2 && y < starts[i] + heights[i] + Gap / 2)
+                {
+                    for (int index = 0; index < draft.Slots.Count; index++)
+                        if (draft.Slots[index].GroupId == group) return (index, group, i + 1);
+                    return (draft.Slots.Count, group, i + 1);
+                }
+                if (row.Slot >= 0 && y < starts[i] + heights[i] / 2) return (row.Slot, row.Group?.Id, i);
+            }
+            return (draft?.Slots.Count ?? 0, group, rows.Count);
         }
 
         internal void ShowInsertion(int? index)
@@ -107,21 +125,39 @@ namespace AlphaStrike.Battlefield
             layingOut = true;
             starts.Clear();
             heights.Clear();
+            rows.Clear();
             float y = 0;
             if (draft != null)
-                foreach (var slot in draft.Slots)
+            {
+                foreach (var group in draft.Groups)
                 {
-                    float height = collapsed.Contains(slot.Id) ? ArmyUnitCard.HeaderHeight : ArmyUnitCard.ExpandedHeight;
-                    starts.Add(y);
-                    heights.Add(height);
-                    y += height + Gap;
+                    Add(-1, group, 30);
+                    if (!group.Collapsed) AddMembers(group);
                 }
+                if (draft.Groups.Count > 0) Add(-1, null, 30);
+                AddMembers(null);
+            }
             content.sizeDelta = new Vector2(0, Mathf.Max(0, y - Gap));
             float limit = Mathf.Max(0, content.sizeDelta.y - scroll.viewport.rect.height);
             if (reset) scroll.StopMovement();
             content.anchoredPosition = new Vector2(0, reset ? 0 : Mathf.Clamp(content.anchoredPosition.y, 0, limit));
             layingOut = false;
             BindVisible(force: true);
+
+            void AddMembers(ForceGroup group)
+            {
+                for (int i = 0; i < draft.Slots.Count; i++)
+                    if (draft.Slots[i].GroupId == group?.Id)
+                        Add(i, group, collapsed.Contains(draft.Slots[i].Id) ? ArmyUnitCard.HeaderHeight : ArmyUnitCard.ExpandedHeight);
+            }
+
+            void Add(int slot, ForceGroup group, float height)
+            {
+                rows.Add((slot, group));
+                starts.Add(y);
+                heights.Add(height);
+                y += height + Gap;
+            }
         }
 
         private void BindVisible(bool force = false)
@@ -133,17 +169,70 @@ namespace AlphaStrike.Battlefield
             while (last < starts.Count && starts[last] < bottom) last++;
             if (!force && first == visibleStart && last == visibleEnd) return;
             (visibleStart, visibleEnd) = (first, last);
-            int used = 0;
+            int used = 0, usedGroups = 0;
             for (int index = first; index < last; index++)
             {
-                var slot = draft.Slots[index];
+                var row = rows[index];
+                if (row.Slot < 0)
+                {
+                    BindGroup(usedGroups++, row.Group, starts[index]);
+                    continue;
+                }
+                var slot = draft.Slots[row.Slot];
                 if (used == cards.Count) cards.Add(new ArmyUnitCard(content, select, Toggle, editPilot, hint, explain, drag, begin));
                 var card = cards[used++];
                 HudWidgets.Place(card.Root, 0, starts[index], cardWidth, heights[index]);
-                card.Bind(slot, selected == slot, !collapsed.Contains(slot.Id), trained, draft.GroupLabel(index), draft.EntryBlock(slot), catalog, cardWidth);
+                card.Bind(slot, selected == slot, !collapsed.Contains(slot.Id), trained, null, draft.EntryBlock(slot), catalog, cardWidth);
             }
             for (int index = used; index < cards.Count; index++)
                 if (cards[index].Slot != null) cards[index].Recycle();
+            for (int index = usedGroups; index < groupHeaders.Count; index++)
+            {
+                groupHeaders[index].Title.gameObject.SetActive(false);
+                groupHeaders[index].Edit.gameObject.SetActive(false);
+            }
+        }
+
+        private void BindGroup(int index, ForceGroup group, float y)
+        {
+            if (index == groupHeaders.Count)
+            {
+                var title = HudWidgets.Button(content, "Organization group", "", () => { });
+                var edit = HudWidgets.Button(content, "Edit organization group", "Edit", () => { });
+                title.gameObject.AddComponent<ArmyDragHandle>();
+                groupHeaders.Add((title, edit));
+            }
+            var header = groupHeaders[index];
+            header.Title.gameObject.SetActive(true);
+            header.Title.targetGraphic.color = group == null ? HudWidgets.Background : HudWidgets.Title;
+            header.Edit.gameObject.SetActive(group != null);
+            int count = 0, capacity = 0;
+            long pv = 0;
+            foreach (var slot in draft.Slots)
+            {
+                if (slot.GroupId != group?.Id) continue;
+                count++;
+                capacity += slot.Capacity;
+                pv += slot.Pv.GetValueOrDefault();
+            }
+            var label = header.Title.GetComponentInChildren<HudText>();
+            label.fontSize = 14;
+            label.richText = false;
+            label.color = HudWidgets.Ink;
+            label.alignment = TMPro.TextAlignmentOptions.MidlineLeft;
+            label.text = group == null ? $"Ungrouped · {count}" :
+                $"{(group.Collapsed ? "▸" : "▾")} {group.Label} · {group.Role} · {count}/{group.Size} · {pv} PV · Cap {ForceScaleDefinition.DisplayCapacity(capacity)}";
+            header.Title.interactable = group != null;
+            header.Title.onClick.RemoveAllListeners();
+            header.Edit.onClick.RemoveAllListeners();
+            header.Title.GetComponent<ArmyDragHandle>().Bind(drag, data => group != null && beginGroup?.Invoke(group, data) == true);
+            if (group != null)
+            {
+                header.Title.onClick.AddListener(() => { group.Collapsed = !group.Collapsed; Reflow(reset: false); });
+                header.Edit.onClick.AddListener(() => editGroup?.Invoke(group));
+            }
+            HudWidgets.Place((RectTransform)header.Title.transform, 0, y, cardWidth - (group == null ? 0 : 54), 30);
+            HudWidgets.Place((RectTransform)header.Edit.transform, cardWidth - 51, y, 51, 30);
         }
     }
 }

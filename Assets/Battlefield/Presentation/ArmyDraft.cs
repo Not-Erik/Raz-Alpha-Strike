@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum ArmyOrganization { Ungrouped, Lance, MechStar, LevelII }
+    internal enum ArmyOrganization { Ungrouped, Lance, MechStar, LevelII, Custom }
     internal enum ArmyOfficer { None, Commander, Deputy }
 
     internal readonly struct ArmySetupRules
@@ -23,6 +23,8 @@ namespace AlphaStrike.Battlefield
         internal UnitDefinition Definition { get; private set; }
         internal string ProjectionBlock { get; private set; }
         internal ArmyOfficer Officer { get; set; }
+        internal Guid? GroupId { get; set; }
+        internal int Capacity => ForceScaleDefinition.UnitCapacity(Definition?.Profile);
         internal BattlePilot Pilot { get; set; }
         internal SpecialMunitions Munitions { get; private set; }
         internal ArtilleryAmmo Artillery { get; private set; }
@@ -72,9 +74,15 @@ namespace AlphaStrike.Battlefield
         internal IReadOnlyList<ArmySlot> Slots { get; }
         internal IReadOnlyList<int> Support { get; }
         internal IReadOnlyCollection<CommandAbility> Commands => commands;
-        internal int? Budget { get; set; } = 200;
+        internal ForceScale Scale { get; set; }
+        internal MapSize? MapOverride { get; set; }
+        internal int? CustomCapacity { get; set; }
+        internal int? CapacityLimit => ForceScaleDefinition.For(Scale)?.CapacityHalfUnits ?? CustomCapacity;
+        internal int UsedCapacity => slots.Sum(slot => slot.Capacity);
+        internal int? CustomBudget { get; set; } = 200;
+        internal int? Budget { get => ForceScaleDefinition.For(Scale)?.TrackPv ?? CustomBudget; set => CustomBudget = value; }
         internal bool AllowSandboxPvOverage { get; set; }
-        internal bool PvLimitWaived => !Historical && AllowSandboxPvOverage;
+        internal bool PvLimitWaived => Scale == ForceScale.Custom && !Historical && AllowSandboxPvOverage;
         internal long PvOverage => Budget is int budget ? Math.Max(0, TotalPv - budget) : 0;
         internal int Year { get; set; } = 3061;
         internal string FactionId { get; set; }
@@ -88,7 +96,14 @@ namespace AlphaStrike.Battlefield
                 string.Equals(faction.Label, value, StringComparison.OrdinalIgnoreCase)).Key ?? value;
         }
         internal bool Historical { get; set; } = true;
-        internal int SupportBudget { get; set; }
+        internal bool ScaleSupportEnabled { get; set; } = true;
+        internal int CustomSupportBudget { get; set; }
+        internal int SupportBudget
+        {
+            get => ForceScaleDefinition.For(Scale) is { } scale
+                ? ScaleSupportEnabled ? scale.AvailableBsp(TotalPv) : 0 : CustomSupportBudget;
+            set => CustomSupportBudget = value;
+        }
         internal ArmyOrganization Organization { get; set; }
         internal long TotalPv => slots.Sum(slot => slot.Pv.GetValueOrDefault());
         internal bool HasUnpricedUnits => slots.Any(slot => !slot.Pv.HasValue);
@@ -167,6 +182,7 @@ namespace AlphaStrike.Battlefield
             string error = target.Prepare(slot.VariantId, slot.Skill, slot.Training.ToArray(), out var definition, slot.Munitions, slot.Artillery);
             if (error != null) return error;
             slots.RemoveAt(source);
+            slot.GroupId = null;
             if (!ReferenceEquals(catalog, target.catalog))
                 slot.Update(definition, slot.Munitions, slot.Artillery);
             target.slots.Insert(Math.Clamp(at, 0, target.slots.Count), slot);
@@ -176,6 +192,7 @@ namespace AlphaStrike.Battlefield
         internal bool Restore(ArmySlot slot, int index)
         {
             if (slots.Count >= MaxUnits || slots.Any(other => other.Id == slot.Id || other.Pilot.Id == slot.Pilot.Id)) return false;
+            if (slot.GroupId.HasValue && !groups.Exists(group => group.Id == slot.GroupId)) slot.GroupId = null;
             slots.Insert(Math.Clamp(index, 0, slots.Count), slot);
             return true;
         }
@@ -189,7 +206,7 @@ namespace AlphaStrike.Battlefield
             if (error != null) return error;
             var pilot = new BattlePilot(Guid.NewGuid(), source.Pilot.Name,
                 source.Pilot.Callsign, source.Skill, source.Training, source.Pilot.Portrait, source.Pilot.OriginFaction, source.Pilot.CultureId);
-            slot = new ArmySlot(Guid.NewGuid(), source.VariantId, source.DisplayName, pilot);
+            slot = new ArmySlot(Guid.NewGuid(), source.VariantId, source.DisplayName, pilot) { GroupId = source.GroupId };
             slot.Update(source.Definition, source.Munitions, source.Artillery, source.ProjectionBlock);
             slots.Insert(slots.IndexOf(source) + 1, slot);
             return null;
@@ -399,6 +416,11 @@ namespace AlphaStrike.Battlefield
         {
             if (slots.Count == 0) yield return "Add at least one unit.";
             if (slots.Count > MaxUnits) yield return $"This battlefield supports at most {MaxUnits} units per side.";
+            if (CapacityLimit is int capacity && UsedCapacity > capacity)
+                yield return $"Capacity {ForceScaleDefinition.DisplayCapacity(UsedCapacity)} exceeds {ForceScaleDefinition.DisplayCapacity(capacity)}.";
+            var board = MapOverride ?? ForceScaleDefinition.For(Scale)?.DefaultMap;
+            if (board.HasValue && slots.Count > (int)board.Value * DeploymentRows)
+                yield return $"The selected map supports at most {(int)board.Value * DeploymentRows} units per side.";
             if (Historical && !Budget.HasValue) yield return "Set a PV limit for historical play.";
             long overage = PvOverage;
             if (!PvLimitWaived && overage > 0)
@@ -437,19 +459,8 @@ namespace AlphaStrike.Battlefield
         {
             int trained = slots.Count(slot => slot.Training.Count != 0);
             if (trained > 1 && trained * 4 > slots.Count) return "SPA density exceeds the AS:CE p. 92 rule of thumb.";
-            if (Organization == ArmyOrganization.MechStar && slots.Any(slot => slot.Definition?.Profile.IsMech != true))
-                return "Mixed groups use neutral labels. A ’Mech Star is five ’Mechs.";
             return null;
         }
-
-        internal string GroupLabel(int index) => Organization switch
-        {
-            ArmyOrganization.Lance => $"Lance {index / 4 + 1}",
-            ArmyOrganization.MechStar => slots.Skip(index / 5 * 5).Take(5).All(slot => slot.Definition?.Profile.IsMech == true)
-                ? $"Star {index / 5 + 1}" : $"Group {index / 5 + 1}",
-            ArmyOrganization.LevelII => $"Level II {index / 6 + 1}",
-            _ => null
-        };
 
         internal ArmyBattleForce Snapshot()
         {
@@ -459,7 +470,9 @@ namespace AlphaStrike.Battlefield
                 slots.Select(slot => slot.Pilot).ToArray(),
                 slots.FindIndex(slot => slot.Officer == ArmyOfficer.Commander),
                 Enumerable.Range(0, slots.Count).Where(index => slots[index].Officer == ArmyOfficer.Deputy).ToArray(),
-                commands.OrderBy(ability => ability).ToArray(), SupportBudget, (int[])support.Clone());
+                commands.OrderBy(ability => ability).ToArray(), SupportBudget, (int[])support.Clone(),
+                groups.Select(group => new ForceGroup(group.Id, group.Label, group.Kind, group.Size, group.Role)).ToArray(),
+                slots.Select(slot => slot.GroupId).ToArray());
         }
     }
 
@@ -472,9 +485,11 @@ namespace AlphaStrike.Battlefield
         internal IReadOnlyList<CommandAbility> Commands { get; }
         internal int SupportBudget { get; }
         internal IReadOnlyList<int> Support { get; }
+        internal IReadOnlyList<ForceGroup> Groups { get; }
+        internal IReadOnlyList<Guid?> Membership { get; }
 
         internal ArmyBattleForce(UnitDefinition[] units, BattlePilot[] pilots, int commander, int[] deputies, CommandAbility[] commands,
-            int supportBudget, int[] support)
+            int supportBudget, int[] support, ForceGroup[] groups, Guid?[] membership)
         {
             Units = Array.AsReadOnly(units);
             Pilots = Array.AsReadOnly(pilots);
@@ -483,6 +498,8 @@ namespace AlphaStrike.Battlefield
             Commands = Array.AsReadOnly(commands);
             SupportBudget = supportBudget;
             Support = Array.AsReadOnly(support);
+            Groups = Array.AsReadOnly(groups);
+            Membership = Array.AsReadOnly(membership);
         }
     }
 
@@ -491,10 +508,15 @@ namespace AlphaStrike.Battlefield
         private readonly ArmyBattleForce[] forces;
         internal ArmyBattleForce Force(Team side) => forces[(int)side];
         internal int LargestForce => Math.Max(forces[0].Units.Count, forces[1].Units.Count);
-        internal MapSize BoardSize => LargestForce <= 16 * ArmyDraft.DeploymentRows ? MapSize.Small :
-            LargestForce <= 32 * ArmyDraft.DeploymentRows ? MapSize.Standard : MapSize.Large;
+        internal MapSize BoardSize { get; }
 
-        internal ArmyBattleSetup(ArmyDraft allied, ArmyDraft enemy) => forces = new[] { allied.Snapshot(), enemy.Snapshot() };
+        internal ArmyBattleSetup(ArmyDraft allied, ArmyDraft enemy)
+        {
+            forces = new[] { allied.Snapshot(), enemy.Snapshot() };
+            BoardSize = allied.MapOverride ?? ForceScaleDefinition.For(allied.Scale)?.DefaultMap ??
+                (LargestForce <= 16 * ArmyDraft.DeploymentRows ? MapSize.Small :
+                    LargestForce <= 32 * ArmyDraft.DeploymentRows ? MapSize.Standard : MapSize.Large);
+        }
 
         internal static Hex DeploymentHex(BattlefieldMap map, Team side, int slot, int count)
         {

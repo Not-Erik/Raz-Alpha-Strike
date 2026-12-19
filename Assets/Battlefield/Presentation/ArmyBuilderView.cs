@@ -27,12 +27,16 @@ namespace AlphaStrike.Battlefield
         private readonly ArmyDraft.RandomSettings?[] generationSettings = new ArmyDraft.RandomSettings?[2];
         private (int Year, int? Budget, bool Historical, bool AllowSandboxPvOverage) battle;
         private bool invalidYear, invalidBudget;
+        private ForceScale scale;
+        private MapSize? mapOverride;
+        private int? customCapacity;
+        private bool invalidCapacity;
         private readonly RectTransform root, header, left, hintPanel, notice, dragShield;
         private readonly ArmyDragSurface dragSurface;
         private readonly ArmyForceColumn[] columns;
         private readonly HudText title, hintText, noticeText, ghostText;
-        private readonly Button launch, close, mode, budgetPolicy, optional, undo;
-        private readonly TMP_InputField year, budget;
+        private readonly Button launch, close, mode, budgetPolicy, optional, undo, scaleButton, mapButton;
+        private readonly TMP_InputField year, budget, capacity;
         private readonly PilotEditorView pilotEditor;
         private readonly ArmyRandomForceView randomForce;
         private readonly UnitBrowser browser;
@@ -71,6 +75,9 @@ namespace AlphaStrike.Battlefield
             left = Panel(root, "Battle configuration and Unit Browser", HudWidgets.Graphite);
             year = Field("Battle year", "Year", ReadYear);
             budget = Field("PV budget", "PV cap", ReadBudget);
+            capacity = Field("Force capacity", "Capacity", ReadCapacity);
+            scaleButton = Setting("Battle scale", "Scale · Custom", PickScale);
+            mapButton = Setting("Battle map size", "Map · Auto", PickMap);
             mode = Setting("Selection mode", "Historical", () => { battle.Historical = !battle.Historical; Changed(); });
             budgetPolicy = Setting("Sandbox PV limit", "PV enforced", () =>
             {
@@ -147,12 +154,12 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(left, Gutter, top, leftWidth, body);
             float row = Mathf.Clamp(touch - 6, 28, 34);
             float half = (leftWidth - 3 * Gap) * .5f;
-            var settings = new Component[] { year.transform.parent, budget.transform.parent, mode, budgetPolicy, optional };
+            var settings = new Component[] { year.transform.parent, budget.transform.parent, mode, budgetPolicy,
+                scaleButton, mapButton, capacity.transform.parent, optional };
             for (int i = 0; i < settings.Length; i++)
                 HudWidgets.Place((RectTransform)settings[i].transform, Gap + (i % 2) * (half + Gap),
                     Gap + (i / 2) * (row + 3), half, row);
-            HudWidgets.Place((RectTransform)optional.transform, Gap, Gap + 2 * (row + 3), leftWidth - 2 * Gap, row);
-            float browserTop = Gap + 3 * (row + 3);
+            float browserTop = Gap + 4 * (row + 3);
             browser.PlaceCompact(0, browserTop, leftWidth, body - browserTop, touch, w, h);
             for (int i = 0; i < columns.Length; i++)
                 columns[i].Layout(Gutter + leftWidth + Gap + i * (forceWidth + Gap), top, forceWidth, body, touch);
@@ -279,17 +286,15 @@ namespace AlphaStrike.Battlefield
             int side = (int)team;
             var draft = drafts[side];
             var settings = generationSettings[side] ?? ArmyRandomForceView.DefaultSettings(draft);
-            var quick = new ArmyDraft.RandomSettings(draft.Budget ?? settings.Target, settings.Count, settings.Skill,
-                settings.Classes, settings.SizeWeights, true, settings.Training);
-            var error = draft.Generate(quick, rules(), PilotRandomizer.CreateRandom(), out var roster);
+            var error = draft.Generate(settings, rules(), PilotRandomizer.CreateRandom(), out var roster);
             if (error != null) Changed(error);
             else ApplyGeneratedForce(team, draft, roster, quick: true);
         }
 
         private bool CanGenerateForce()
         {
-            if ((!invalidYear || !battle.Historical) && !invalidBudget) return true;
-            Changed("Correct the shared battle year and PV settings first.");
+            if ((!invalidYear || !battle.Historical) && !invalidBudget && !invalidCapacity) return true;
+            Changed("Correct the shared battle year, PV or capacity settings first.");
             return false;
         }
 
@@ -329,8 +334,8 @@ namespace AlphaStrike.Battlefield
         }
 
         private static (ArmySlot Slot, BattlePilot Pilot, UnitDefinition Definition, ArmyOfficer Officer,
-            SpecialMunitions Munitions, ArtilleryAmmo Artillery) RosterFingerprint(ArmySlot slot) =>
-            (slot, slot.Pilot, slot.Definition, slot.Officer, slot.Munitions, slot.Artillery);
+            SpecialMunitions Munitions, ArtilleryAmmo Artillery, Guid? Group) RosterFingerprint(ArmySlot slot) =>
+            (slot, slot.Pilot, slot.Definition, slot.Officer, slot.Munitions, slot.Artillery, slot.GroupId);
 
         internal void SaveForce(Team team)
         {
@@ -355,8 +360,8 @@ namespace AlphaStrike.Battlefield
 
         private ArmyLibrary.Entry SaveDraft(string name, ArmyLibrary.Entry? overwrite)
         {
-            if (invalidBudget || invalidYear)
-                throw new InvalidDataException("Correct the year and PV fields before saving this draft.");
+            if (invalidBudget || invalidYear || invalidCapacity)
+                throw new InvalidDataException("Correct the year, PV and capacity fields before saving this draft.");
             int side = (int)librarySide;
             if (overwrite is { } confirmed && libraryEntries[side] is { } attached &&
                 attached.Id == confirmed.Id && attached.Revision != confirmed.Revision)
@@ -484,7 +489,7 @@ namespace AlphaStrike.Battlefield
         {
             var draft = drafts[(int)team];
             var config = rules();
-            var choices = new List<(string, string)> { ("organization", OrganizationName(draft.Organization)) };
+            var choices = new List<(string, string)> { ("organization", $"Organization · {draft.Groups.Count} groups") };
             if (config.Commands || draft.Commands.Count > 0)
                 choices.Add(("command", $"Command abilities · {draft.Commands.Count}/{draft.CommandLimit}"));
             if (config.Support || draft.SupportBudget > 0)
@@ -518,7 +523,7 @@ namespace AlphaStrike.Battlefield
         {
             var draft = drafts[(int)team];
             var config = rules();
-            var choices = new List<(string, string)> { ("budget", "BSP allowance · " + draft.SupportBudget) };
+            var choices = new List<(string, string)> { ("budget", (draft.Scale == ForceScale.Custom ? "BSP allowance · " : "Scale BSP · ") + draft.SupportBudget) };
             if (config.Support && draft.SpentBsp < draft.SupportBudget)
                 choices.Add(("reserve", "Reserve support"));
             if (draft.SpentBsp > 0) choices.Add(("refund", "Refund support"));
@@ -526,16 +531,14 @@ namespace AlphaStrike.Battlefield
                 choices.Add(("item-" + i, $"{draft.Support[i]} × {SupportRules.Profile((BattlefieldSupport)i).Name}"));
             Pick($"Battlefield support · {draft.SpentBsp:0.#}/{draft.SupportBudget} BSP", choices, null, key =>
             {
-                if (key == "budget") PickSupportBudget(draft);
+                if (key == "budget")
+                {
+                    if (draft.Scale == ForceScale.Custom) PickSupportBudget(draft);
+                }
                 else if (key == "reserve" || key == "refund") PickSupport(draft, key == "reserve");
                 else PickSupportMenu(team);
             });
         }
-
-        private void PickOrganization(ArmyDraft draft) =>
-            Pick("Roster organization", Enum.GetValues(typeof(ArmyOrganization)).Cast<ArmyOrganization>()
-                .Select(value => (value.ToString(), OrganizationName(value))), draft.Organization.ToString(),
-                key => { draft.Organization = Enum.Parse<ArmyOrganization>(key); Changed(); });
 
         private void PickCommand(ArmyDraft draft) =>
             Pick("Special Command Abilities", Enum.GetValues(typeof(CommandAbility)).Cast<CommandAbility>()
@@ -609,6 +612,7 @@ namespace AlphaStrike.Battlefield
             var draft = drafts[side];
             var issues = draft.Blocks(config).ToList();
             if (invalidBudget) issues.Insert(0, "Enter a nonnegative whole-number PV limit or leave it empty.");
+            if (invalidCapacity) issues.Insert(0, "Enter capacity in whole or half units, or leave it empty.");
             if (invalidYear && battle.Historical) issues.Insert(0, "Enter a valid battle year.");
             if (match != null) issues.Add(match);
             if (catalog == null) issues.Add("Local schema v3 catalog unavailable. Launch with -unit-catalog.");
@@ -631,6 +635,8 @@ namespace AlphaStrike.Battlefield
             {
                 var draft = drafts[i];
                 (draft.Year, draft.Budget, draft.Historical, draft.AllowSandboxPvOverage) = battle;
+                (draft.Scale, draft.CustomCapacity, draft.MapOverride, draft.ScaleSupportEnabled) =
+                    (scale, customCapacity, mapOverride, config.Support);
                 var blockers = Blockers(i, config, match);
                 var notices = new List<string>();
                 if (draft.PvLimitWaived && draft.PvOverage > 0)
@@ -643,9 +649,10 @@ namespace AlphaStrike.Battlefield
             launch.interactable = ready;
             browser.SetBattleScope(battle.Historical, invalidYear ? null : battle.Year, drafts[0], drafts[1]);
             Caption(mode, battle.Historical ? "Historical selection" : "Unrestricted sandbox");
-            Caption(budgetPolicy, !battle.Budget.HasValue ? "PV unlimited" :
+            Caption(budgetPolicy, scale != ForceScale.Custom ? "Track PV enforced" : !battle.Budget.HasValue ? "PV unlimited" :
                 !battle.Historical && battle.AllowSandboxPvOverage ? "PV planning target" : "PV limit enforced");
-            budgetPolicy.interactable = !battle.Historical && battle.Budget.HasValue;
+            budgetPolicy.interactable = scale == ForceScale.Custom && !battle.Historical && battle.Budget.HasValue;
+            RefreshScale();
         }
 
         private Button Setting(string name, string caption, Action action)
@@ -701,6 +708,7 @@ namespace AlphaStrike.Battlefield
             ArmyOrganization.Lance => "Lance (4)",
             ArmyOrganization.MechStar => "’Mech Star (5)",
             ArmyOrganization.LevelII => "Level II (6)",
+            ArmyOrganization.Custom => "Custom groups",
             _ => "Ungrouped"
         };
 

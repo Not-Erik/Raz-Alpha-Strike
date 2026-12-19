@@ -563,6 +563,84 @@ namespace AlphaStrike.Battlefield
             Assert.That(other.Slots.Single(), Is.SameAs(opposing));
         }
 
+        [Test]
+        public void GroupsMigratePersistAndTransferWithoutChangingPilotIdentity()
+        {
+            var catalog = Catalog(25);
+            var source = Draft(catalog, out var original);
+            source.Organization = ArmyOrganization.Lance;
+            var old = source.ToFile(Guid.NewGuid(), "Legacy");
+            old.Groups = null;
+            var migrated = ArmyDraft.FromFile(catalog, old);
+            var slot = migrated.Slots.Single();
+            var group = migrated.Groups.Single();
+            Assert.That(slot.GroupId, Is.EqualTo(group.Id));
+            Assert.That(slot.Pilot.Id, Is.EqualTo(original.Pilot.Id));
+            group.Label = "Screen";
+            group.Role = TacticalRole.Scout;
+            group.Size = 7;
+            group.Collapsed = true;
+            migrated.Scale = ForceScale.Scale1;
+            migrated.MapOverride = MapSize.Large;
+            var entry = library.Save(migrated.ToFile(Guid.NewGuid(), "Grouped"));
+            var loaded = ArmyDraft.FromFile(catalog, library.Read(entry.Id).File);
+            Assert.That(loaded.Groups.Single().Role, Is.EqualTo(TacticalRole.Scout));
+            Assert.That(loaded.Groups.Single().Size, Is.EqualTo(7));
+            Assert.That(loaded.Groups.Single().Collapsed, Is.True);
+            Assert.That(loaded.Budget, Is.EqualTo(100));
+            Assert.That(loaded.MapOverride, Is.EqualTo(MapSize.Large));
+            Assert.That(loaded.SupportBudget, Is.EqualTo(15));
+            Assert.That(loaded.Snapshot().Membership.Single(), Is.EqualTo(group.Id));
+            var fork = library.Read(library.Duplicate(entry, "Fork").Id).File;
+            Assert.That(fork.Units.Single().GroupId, Is.EqualTo(fork.Groups.Single().Id).And.Not.EqualTo(group.Id));
+
+            var receiving = Draft(catalog, out _);
+            var destination = receiving.AddGroup(ArmyOrganization.LevelII);
+            var transferring = loaded.Slots.Single();
+            Assert.That(loaded.TransferTo(receiving, transferring, 0), Is.Null);
+            Assert.That(transferring.GroupId, Is.Null);
+            Assert.That(receiving.AssignGroup(transferring, destination.Id), Is.True);
+            Assert.That(transferring.Pilot.Id, Is.EqualTo(original.Pilot.Id));
+            Assert.That(receiving.Snapshot().Membership[0], Is.EqualTo(destination.Id));
+            receiving.RemoveGroup(destination);
+            Assert.That(transferring.GroupId, Is.Null);
+        }
+
+        [Test]
+        public void ScaleControlsValidateBothForcesAndRetainManualMapAndCustomLimits()
+        {
+            var canvas = new GameObject("Scale controls canvas", typeof(Canvas));
+            try
+            {
+                var builder = new ArmyBuilderView((RectTransform)canvas.transform, Catalog(10),
+                    () => Rules, _ => true, () => { }, library);
+                builder.Open(1920, 1080, 42);
+                void Click(string name) => canvas.GetComponentsInChildren<Button>().First(item => item.name == name).onClick.Invoke();
+                void Pick(string text)
+                {
+                    Canvas.ForceUpdateCanvases();
+                    canvas.GetComponentsInChildren<Button>().First(button =>
+                        button.GetComponentInChildren<HudText>()?.text.StartsWith(text, StringComparison.Ordinal) == true).onClick.Invoke();
+                }
+                Click("Selection mode");
+                var budget = canvas.GetComponentsInChildren<TMP_InputField>().Single(item => item.name == "PV budget");
+                budget.text = "180";
+                Click("Battle map size");
+                Pick("Large ·");
+                Click("Battle scale");
+                Pick("Scale 1 · 100");
+                Assert.That(budget.text, Is.EqualTo("100"));
+                Assert.That(budget.interactable, Is.False);
+                Assert.That(canvas.GetComponentsInChildren<HudText>().Count(label => label.text.Contains("/4 · 15 BSP")), Is.EqualTo(2));
+                Assert.That(canvas.GetComponentsInChildren<HudText>().Any(label => label.text == "Map · Large"), Is.True);
+                Click("Battle scale");
+                Pick("Custom");
+                Assert.That(budget.text, Is.EqualTo("180"));
+                Assert.That(budget.interactable, Is.True);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(canvas); }
+        }
+
         private static ArmyDraft Draft(LocalUnitDatabase catalog, out ArmySlot slot)
         {
             var army = new ArmyDraft(catalog) { Historical = false };

@@ -1,5 +1,7 @@
 # Army Builder
 
+Phase 3G adds [shared scale controls, explicit groups and force generation](Force_Organization.md). Custom retains the earlier PV and BSP workflow.
+
 Open **Menu > Army Builder** or start the game with `-army-builder`. The left column contains battle configuration and the virtualized Unit Browser. **Filters** opens the complete search and sort controls. Expand a chassis to expose its variants. Set a faction and open **Force options** in its own column. BLUFOR and REDFOR each have a separate scrolling roster, editable name, PV meter, BSP total, Save and Load. Click the green, amber or red validation icon to inspect that force’s messages. See [Army Persistence](Army_Persistence.md).
 
 - Drag a variant into a force to add it at the insertion line. New pilots receive a randomized name, callsign and compatible appearance at Skill 4 with no SPA. The receiving force’s restrictions determine whether the drop is legal.
@@ -31,7 +33,9 @@ BSP purchases remain editable during the existing on-board support setup before 
 
 Generic infantry still uses a prototype with no verified base PV and cannot be priced or added. Regional Specialization requires an authored scenario region and is absent from the generic builder. Catalog profiles retain their existing battlefield model/placeholder mappings. C3 network assignment and campaign progression remain separate work.
 
-## Random forces
+## Earlier random-force workflow
+
+The current generator adds purpose, experience, composition and cohesion scoring to this workflow. See [Force organization and generation](Force_Organization.md#force-generator).
 
 The shuffle button beside each force name opens a preview for that force. Set a PV ceiling, exact unit count, skill, unit classes and size weights. A weight of zero excludes that size. The generator chooses among eligible variants and reserves enough PV to fill the remaining slots. It may finish under the ceiling. Historical mode uses the selected faction and year. Implementation locks apply in every mode.
 

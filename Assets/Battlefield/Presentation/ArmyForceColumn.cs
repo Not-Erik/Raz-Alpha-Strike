@@ -66,7 +66,8 @@ namespace AlphaStrike.Battlefield
             factionText.textWrappingMode = TextWrappingModes.NoWrap;
             factionText.overflowMode = TextOverflowModes.Ellipsis;
             Roster = new ArmyCardGrid(Root, catalog, slot => builder.Select(team, slot), slot => builder.EditPilot(team, slot),
-                builder.ShowHint, builder.ShowHint, drag, (slot, data) => builder.BeginRosterDrag(team, slot, data));
+                builder.ShowHint, builder.ShowHint, drag, (slot, data) => builder.BeginRosterDrag(team, slot, data),
+                group => builder.EditGroup(team, group), (group, data) => builder.BeginGroupDrag(team, group, data));
 
             var scroll = BrowserList.CreateScroll(Root, side + " validation messages", out messageContent);
             messages = (RectTransform)scroll.transform;
@@ -132,7 +133,8 @@ namespace AlphaStrike.Battlefield
         {
             if (!name.isFocused) name.SetTextWithoutNotify(forceName);
             int count = draft.Slots.Count;
-            tally.text = $"{count} {(count == 1 ? "unit" : "units")} · {draft.SupportBudget - draft.SpentBsp:0.#} BSP";
+            string capacityLimit = draft.CapacityLimit is int capHalf ? ForceScaleDefinition.DisplayCapacity(capHalf) : "∞";
+            tally.text = $"{count} units · Cap {ForceScaleDefinition.DisplayCapacity(draft.UsedCapacity)}/{capacityLimit} · {draft.SupportBudget - draft.SpentBsp:0.#} BSP";
             PlaceGenerationButtons();
             faction.GetComponentInChildren<HudText>().text = factionLabel;
             faction.interactable = catalogAvailable;
