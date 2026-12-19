@@ -7,7 +7,8 @@ namespace AlphaStrike.Battlefield
         private const string EnemyCombatAiPref = "AlphaStrike.EnemyCombatAi";
         private CombatUtilityAi combatAi;
         private bool enableEnemyCombat;
-        private bool UsesCombatAi => fixture is BattlefieldFixture.AiCombatPriority or BattlefieldFixture.AiCombatMixed ||
+        private bool UsesCombatAi => fixture is BattlefieldFixture.AiCombatPriority or BattlefieldFixture.AiCombatMixed
+            or BattlefieldFixture.AiHeatCooling or BattlefieldFixture.AiHeatFinishing ||
             fixture == BattlefieldFixture.ConstructedArmy && enableEnemyCombat;
         private bool EnemyCombatPending => UsesCombatAi && units?.Turn is
             { Phase: TurnPhase.Combat, ActiveTeam: Team.Enemy, Conclusion: BattleConclusion.Ongoing,
@@ -16,11 +17,13 @@ namespace AlphaStrike.Battlefield
         private void ConfigureCombatAi()
         {
             var asset = Resources.Load<TextAsset>("CombatAi");
-            combatAi = new CombatUtilityAi(asset == null ? null : JsonUtility.FromJson<CombatAiWeights>(asset.text));
+            combatAi = new CombatUtilityAi(asset == null ? null : JsonUtility.FromJson<CombatAiWeights>(asset.text), heatRiskWeights);
             enableEnemyCombat = PlayerPrefs.GetInt(EnemyCombatAiPref, 1) != 0;
             hud.ConfigureAiCombat(
                 () => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.AiCombatPriority),
                 () => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.AiCombatMixed),
+                () => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.AiHeatCooling),
+                () => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.AiHeatFinishing),
                 () => $"Enemy combat · {(enableEnemyCombat ? "AI" : "Manual")}",
                 () =>
                 {

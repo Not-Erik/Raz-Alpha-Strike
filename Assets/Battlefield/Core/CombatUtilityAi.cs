@@ -17,20 +17,27 @@ namespace AlphaStrike.Battlefield
         // conservatively discounts the unresolved tail and does not count it as lethal.
         private const int DamageBinLimit = 128;
         private readonly CombatAiWeights weights;
+        private readonly HeatRiskWeights heatWeights;
 
-        public CombatUtilityAi(CombatAiWeights weights = null) => this.weights = weights ?? new CombatAiWeights();
+        public CombatUtilityAi(CombatAiWeights weights = null, HeatRiskWeights heatWeights = null)
+        {
+            this.weights = weights ?? new CombatAiWeights();
+            this.heatWeights = heatWeights ?? new HeatRiskWeights();
+        }
 
         public readonly struct Order
         {
             public readonly UnitState Target;
             public readonly WeaponMode Mode;
             public readonly PhysicalAttackIntent Physical;
+            public readonly int Overheat;
             public readonly double ExpectedDamage, UsefulDamage, DestructionGain;
-            internal Order(UnitState target, WeaponMode mode, PhysicalAttackIntent physical, Value value)
+            internal Order(UnitState target, WeaponMode mode, PhysicalAttackIntent physical, int overheat, Value value)
             {
                 Target = target;
                 Mode = mode;
                 Physical = physical;
+                Overheat = overheat;
                 ExpectedDamage = value.Expected;
                 UsefulDamage = value.Useful;
                 DestructionGain = value.Kill;
@@ -38,20 +45,25 @@ namespace AlphaStrike.Battlefield
 
             public bool Commit(BattleTurn turn, UnitState attacker) => Target == null ? turn.SkipAttack(attacker) :
                 Physical != PhysicalAttackIntent.None ? turn.DeclareMelee(attacker, Target) :
-                turn.DeclareAttack(attacker, Target, mode: Mode);
+                turn.DeclareAttack(attacker, Target, Overheat, mode: Mode);
         }
 
         internal readonly struct Value
         {
             internal readonly double Expected, Useful, Kill, Critical, Hit, Threat, Role, Self, Reserved, Utility;
+            private readonly HeatRiskAi.Forecast? heat;
+            private readonly double heatCost;
             internal Value(double expected, double useful, double kill, double critical, double hit, double threat,
-                double role, double self, double reserved, double utility)
+                double role, double self, double reserved, double utility, HeatRiskAi.Forecast? heat, double heatCost)
             {
                 Expected = expected; Useful = useful; Kill = kill; Critical = critical; Hit = hit;
                 Threat = threat; Role = role; Self = self; Reserved = reserved; Utility = utility;
+                this.heat = heat;
+                this.heatCost = heatCost;
             }
             public override string ToString() => FormattableString.Invariant(
-                $"score {Utility:F2}, hit {Hit:P1}, expected {Expected:F2}, useful {Useful:F2}, excess {Expected - Useful:F2}, destruction +{Kill:P1}, critical potential {Critical:F2}, threat {Threat:F2}, role {Role:F2}, self {Self:F2}, assigned {Reserved:F2}");
+                $"score {Utility:F2}, hit {Hit:P1}, expected {Expected:F2}, useful {Useful:F2}, excess {Expected - Useful:F2}, destruction +{Kill:P1}, critical potential {Critical:F2}, threat {Threat:F2}, role {Role:F2}, self {Self:F2}, assigned {Reserved:F2}") +
+                (heat.HasValue ? FormattableString.Invariant($", {heat.Value}, extra risk vs cooling {heatCost:F2}") : "");
         }
 
         public static UnitState NextAttacker(BattleTurn turn, Team team)
@@ -68,6 +80,13 @@ namespace AlphaStrike.Battlefield
             if (!turn.IsCombatAttacker(attacker) || attacker.Definition.Profile == null) return default;
             var timer = Stopwatch.StartNew();
             var role = MovementUtilityAi.InferRole(attacker.Definition);
+            HeatRiskAi.PositionRisk? heat = attacker.TracksHeat
+                ? new HeatRiskAi.PositionRisk(attacker, heatWeights, personality, role,
+                    HeatRiskAi.CombatThreats(turn, attacker, Math.Clamp(heatWeights.threats, 1, 6), visible),
+                    HeatRiskAi.NearbyExits(turn.Roster, attacker))
+                : null;
+            var cooling = heat?.Evaluate(turn, false);
+            var heatForecasts = heat.HasValue ? new Dictionary<int, HeatRiskAi.Forecast>() : null;
             var (pressure, caution) = personality switch
             {
                 MovementPersonality.Aggressive => (1.25, 0.70),
@@ -79,7 +98,7 @@ namespace AlphaStrike.Battlefield
             Span<double> damage = stackalloc double[DamageBinLimit + 1];
             Span<double> assigned = stackalloc double[DamageBinLimit + 1];
             Span<double> combined = stackalloc double[DamageBinLimit + 1];
-            var alternatives = log ? new List<(UnitState Target, string Action, Value Value)>(4) : null;
+            var alternatives = log ? new List<(Order Order, Value Value)>(7) : null;
             Order best = default;
             Value highest = default;
             double bestScore = weights.passThreshold;
@@ -98,24 +117,25 @@ namespace AlphaStrike.Battlefield
                 ForecastAssigned(turn, attacker.Team, target, prior, shot, scratch);
                 double reserved = Mean(prior);
                 double threat = Threat(target);
-                double bestTarget = double.NegativeInfinity;
-                Value targetValue = default;
-                WeaponMode targetMode = default;
-                PhysicalAttackIntent targetPhysical = default;
                 for (int i = 0; i < modeCount; i++)
                 {
                     var mode = modes[i];
-                    var weapon = turn.PreviewAttack(attacker, target, 0, mode: mode);
-                    if (!weapon.Legal || weapon.HeatOnly) continue;
-                    legal++;
-                    var odds = FillWeapon(weapon, turn.Method, shot);
-                    double hit = weapon.HitChance(turn.Method);
-                    double natural = NaturalTwelve(turn.Method, weapon.RollCount(turn.Method), weapon.Number);
-                    double intrinsic = weapon.AmmunitionCritical ? 1.0 / 6 : 0;
-                    var value = Score(shot, prior, health, armor, odds.ExpectedDamage, hit, natural, intrinsic, 0,
-                        threat, reserved, RoleAffinity(role, weapon.Range, mode, false), target);
-                    if (value.Utility <= bestTarget) continue;
-                    (bestTarget, targetValue, targetMode) = (value.Utility, value, mode);
+                    var baseWeapon = turn.PreviewAttack(attacker, target, 0, mode: mode);
+                    if (!baseWeapon.Legal || baseWeapon.HeatOnly) continue;
+                    int maxOverheat = turn.MaxOverheat(attacker, baseWeapon);
+                    for (int ov = 0; ov <= maxOverheat; ov++)
+                    {
+                        var weapon = ov == 0 ? baseWeapon : turn.PreviewAttack(attacker, target, ov, mode: mode);
+                        if (!weapon.Legal) continue;
+                        legal++;
+                        var odds = FillWeapon(weapon, turn.Method, shot);
+                        double hit = weapon.HitChance(turn.Method);
+                        double natural = NaturalTwelve(turn.Method, weapon.RollCount(turn.Method), weapon.Number);
+                        double intrinsic = weapon.AmmunitionCritical ? 1.0 / 6 : 0;
+                        var value = Score(shot, prior, health, armor, odds.ExpectedDamage, hit, natural, intrinsic, 0,
+                            threat, reserved, RoleAffinity(role, weapon.Range, mode, false), target, HeatOnFire(ov));
+                        Consider(new Order(target, mode, default, ov, value), value);
+                    }
                 }
                 if (turn.PreviewMelee(attacker, target, out var physical))
                 {
@@ -125,42 +145,57 @@ namespace AlphaStrike.Battlefield
                     double self = physical.SelfOnHit * hit + physical.SelfOnMiss * (1 - hit);
                     var value = Score(shot, prior, health, armor, expected, hit, NaturalTwelve(AttackMethod.Standard, 1, physical.Number),
                         physical.Kind == PhysicalAttackIntent.AntiMech ? 1 : 0, self, threat, reserved,
-                        RoleAffinity(role, WeaponRange.Short, WeaponMode.Direct, true), target);
-                    if (value.Utility > bestTarget)
-                        (bestTarget, targetValue, targetPhysical) = (value.Utility, value, physical.Kind);
+                        RoleAffinity(role, WeaponRange.Short, WeaponMode.Direct, true), target, cooling);
+                    Consider(new Order(target, WeaponMode.Direct, physical.Kind, 0, value), value);
                 }
-
-                if (double.IsNegativeInfinity(bestTarget)) continue;
-                if (log)
-                {
-                    int index = alternatives.FindIndex(entry => bestTarget > entry.Value.Utility);
-                    if (index < 0) index = alternatives.Count;
-                    alternatives.Insert(index, (target, Label(targetMode, targetPhysical), targetValue));
-                    if (alternatives.Count > 4) alternatives.RemoveAt(4);
-                }
-                if (bestTarget <= bestScore) continue;
-                bestScore = bestTarget;
-                best = new Order(target, targetMode, targetPhysical, targetValue);
-                highest = targetValue;
             }
 
             if (log)
             {
                 string chosen = best.Target != null
-                    ? $"{Label(best.Mode, best.Physical)} → {Name(best.Target)} · {highest}"
+                    ? $"{Label(best)} → {Name(best.Target)} · {highest}"
                     : FormattableString.Invariant($"Pass · minimum score {weights.passThreshold:F2}");
-                var others = alternatives.FindAll(entry => entry.Target != best.Target);
+                var others = alternatives.FindAll(entry => entry.Order.Target != best.Target || entry.Order.Mode != best.Mode ||
+                    entry.Order.Physical != best.Physical || entry.Order.Overheat != best.Overheat);
                 string detail = string.Join("; ", others.ConvertAll(entry =>
-                    $"{entry.Action} → {Name(entry.Target)} · {entry.Value}"));
+                    $"{Label(entry.Order)} → {Name(entry.Order.Target)} · {entry.Value}"));
+                string forecast = heat.HasValue
+                    ? $" Start heat {(int)attacker.Readout.Heat}. Pass/melee cooling: {cooling.Value}. {heat.Value.Context}." : "";
+                string ovOptions = heatForecasts == null ? "" : string.Join("; ", System.Linq.Enumerable.Select(heatForecasts,
+                    option => $"OV {option.Key}: {option.Value}"));
                 decision = FormattableString.Invariant(
                     $"AI {Name(attacker)} [{role}, {personality}]: {chosen}. {legal} legal attacks in {timer.Elapsed.TotalMilliseconds:F2} ms.") +
+                    forecast + (ovOptions.Length > 0 ? $" OV forecasts: {ovOptions}." : "") +
                     (detail.Length > 0 ? $" Alternatives: {detail}." : "");
             }
             return best;
 
+            HeatRiskAi.Forecast? HeatOnFire(int overheat)
+            {
+                if (!heat.HasValue) return null;
+                if (!heatForecasts.TryGetValue(overheat, out var forecast))
+                    heatForecasts.Add(overheat, forecast = heat.Value.Evaluate(turn, true, overheat));
+                return forecast;
+            }
+
+            void Consider(Order order, Value value)
+            {
+                if (alternatives != null)
+                {
+                    int index = alternatives.FindIndex(entry => value.Utility > entry.Value.Utility);
+                    if (index < 0) index = alternatives.Count;
+                    alternatives.Insert(index, (order, value));
+                    if (alternatives.Count > 6) alternatives.RemoveAt(6);
+                }
+                if (value.Utility <= bestScore) return;
+                bestScore = value.Utility;
+                best = order;
+                highest = value;
+            }
+
             Value Score(ReadOnlySpan<double> current, ReadOnlySpan<double> pending, int health, int armor,
                 double expected, double hit, double natural, double intrinsic, double self, double threat,
-                double reserved, double affinity, UnitState target)
+                double reserved, double affinity, UnitState target, HeatRiskAi.Forecast? forecast)
             {
                 double useful = 0, kill = 0, critical = 0;
                 bool receivesCriticals = target.Definition.Profile?.IsInfantry == false;
@@ -181,11 +216,12 @@ namespace AlphaStrike.Battlefield
                     if (receivesCriticals) critical += pending[previous] * Math.Min(natural, 1 - current[0]);
                 }
                 double progress = useful / health + kill;
+                double heatCost = Math.Max(0, (forecast?.Cost ?? 0) - (cooling?.Cost ?? 0));
                 double score = useful * weights.damage + hit * Math.Min(1, useful) * weights.hit * caution +
                     kill * weights.destruction * pressure + critical * weights.critical +
                     progress * threat * weights.threat * pressure + Math.Min(1, useful) * affinity * weights.role -
-                    Math.Max(0, expected - useful) * weights.excess * caution - self * weights.selfDamage * caution;
-                return new Value(expected, useful, kill, critical, hit, threat, affinity, self, reserved, score);
+                    Math.Max(0, expected - useful) * weights.excess * caution - self * weights.selfDamage * caution - heatCost;
+                return new Value(expected, useful, kill, critical, hit, threat, affinity, self, reserved, score, forecast, heatCost);
             }
         }
 
@@ -272,7 +308,7 @@ namespace AlphaStrike.Battlefield
         };
 
         private static string Name(UnitState unit) => $"{unit.Definition.DisplayName} {unit.Position.ToOffset()}";
-        private static string Label(WeaponMode mode, PhysicalAttackIntent physical) =>
-            physical == PhysicalAttackIntent.None ? mode.ToString() : physical.ToString();
+        private static string Label(Order order) => order.Physical == PhysicalAttackIntent.None
+            ? $"{order.Mode} OV {order.Overheat}" : order.Physical.ToString();
     }
 }

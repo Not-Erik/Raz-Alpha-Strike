@@ -911,34 +911,44 @@ namespace AlphaStrike.Battlefield
             {
                 if (!unit.TracksHeat) continue;
                 int old = (int)unit.Readout.Heat;
-                int heat = 0;
                 bool fired = fire.TryGetValue(unit, out int overheat);
-                int engine = fired && unit.Readout.Received(CriticalKind.Engine) > 0 ? 1 : 0;
-                int cooling = old;
-                int hot = overheat > 0 && !unit.Airborne && Environment is { Enabled: true, Temperature: BattlefieldTemperature.Hot } ? 1 : 0;
-                int fireHeat = unit.FireExposure ? 1 : 0;
-                int magmaHeat = unit.MagmaExposure || !unit.Airborne && !unit.OnBridgeDeck &&
-                    roster.Map[unit.Position].TerrainId is ("magma-liquid" or "magma-crust") ? 1 : 0;
-                if (fired && old < (int)HeatStage.Shutdown)
-                {
-                    var tile = roster.Map[unit.Position];
-                    cooling = unit.WaterDepthOn(tile) > 0 ? 1 : 0;
-                    heat = Math.Max(0, old + overheat + engine - cooling);
-                }
                 incomingHeat.TryGetValue(unit, out int appliedHeat);
-                heat += appliedHeat + hot + fireHeat + magmaHeat;
-                int cold = heat > 0 && !unit.Airborne && Environment is { Enabled: true, Temperature: BattlefieldTemperature.Cold } ? 1 : 0;
-                int beforeCap = heat - cold;
-                heat = Math.Min((int)HeatStage.Shutdown, beforeCap);
-                unit.UpdateReadout(unit.Readout.Armor, unit.Readout.Structure, (HeatStage)heat);
+                var forecast = ForecastHeat(unit, fired, overheat, appliedHeat);
+                int heat = (int)forecast.Stage;
+                var (engine, cooling, hot, fireHeat, magmaHeat, cold) = forecast.Terms;
+                unit.UpdateReadout(unit.Readout.Armor, unit.Readout.Structure, forecast.Stage);
                 if (heat != old || overheat > 0 || engine > 0 || appliedHeat > 0 || fireHeat > 0 || magmaHeat > 0)
                     Log($"{BattleDamage.Name(unit)} heat {old} → {heat} (OV {overheat}, engine {engine}, external {appliedHeat})." +
                         (heat == 4 ? " Shutdown." : old == 4 ? " Restarted." : "") +
                         $"\nCooling {cooling}. External heat is capped at 2 per turn." +
                         (hot + cold + fireHeat + magmaHeat > 0 ? $" Environment heat: hot +{hot}, fire +{fireHeat}, magma +{magmaHeat}, cold −{cold}." : ""),
                         detail: $"End heat: start {old}, OV +{overheat}, engine +{engine}, cooling −{cooling}, " +
-                            $"external +{appliedHeat}, hot +{hot}, fire +{fireHeat}, magma +{magmaHeat}, cold −{cold} → {beforeCap} before shutdown cap → {heat}.");
+                            $"external +{appliedHeat}, hot +{hot}, fire +{fireHeat}, magma +{magmaHeat}, cold −{cold} → {forecast.BeforeCap} before shutdown cap → {heat}.");
             }
+        }
+
+        // Used for both authoritative End heat and read-only AI forecasts. External heat here is a scenario
+        // input, so a preview never depends on already-resolved dice or on the order of side handoff.
+        internal (HeatStage Stage, int BeforeCap, (int Engine, int Cooling, int Hot, int Fire, int Magma, int Cold) Terms)
+            ForecastHeat(UnitState unit, bool fired, int overheat, int externalHeat)
+        {
+            int old = (int)unit.Readout.Heat;
+            int engine = fired && unit.Readout.Received(CriticalKind.Engine) > 0 ? 1 : 0;
+            int cooling = old, heat = 0;
+            int hot = overheat > 0 && !unit.Airborne && Environment is { Enabled: true, Temperature: BattlefieldTemperature.Hot } ? 1 : 0;
+            int fire = unit.FireExposure ? 1 : 0;
+            var tile = roster.Map[unit.Position];
+            int magma = unit.MagmaExposure || !unit.Airborne && !unit.OnBridgeDeck &&
+                tile.TerrainId is ("magma-liquid" or "magma-crust") ? 1 : 0;
+            if (fired && unit.Readout.Heat != HeatStage.Shutdown)
+            {
+                cooling = unit.WaterDepthOn(tile) > 0 ? 1 : 0;
+                heat = Math.Max(0, old + overheat + engine - cooling);
+            }
+            heat += Math.Clamp(externalHeat, 0, 2) + hot + fire + magma;
+            int cold = heat > 0 && !unit.Airborne && Environment is { Enabled: true, Temperature: BattlefieldTemperature.Cold } ? 1 : 0;
+            int beforeCap = heat - cold;
+            return ((HeatStage)Math.Min((int)HeatStage.Shutdown, beforeCap), beforeCap, (engine, cooling, hot, fire, magma, cold));
         }
 
         private void CheckConclusion(bool loss = false)

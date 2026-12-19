@@ -120,20 +120,179 @@ namespace AlphaStrike.Battlefield
         [TestCase(AttackMethod.Standard)]
         [TestCase(AttackMethod.MultipleAttackRolls)]
         [TestCase(AttackMethod.DualFactor)]
+        public void FinishingFireUsesLegalOverheatAndExactPreviewOdds(AttackMethod method)
+        {
+            var roster = Roster();
+            var actor = Place(roster, Team.Allied, 5, 7, skill: 2, overheat: 2);
+            var target = Place(roster, Team.Enemy, 5, 9, health: (1, 3));
+            int rolls = 0;
+            var turn = Begin(roster, method, () => { rolls++; return 6; });
+            var ai = new CombatUtilityAi();
+            var order = ai.Choose(turn, actor, MovementPersonality.Aggressive, true, out var log);
+            Assert.That(order.Target, Is.SameAs(target));
+            Assert.That(order.Overheat, Is.EqualTo(2));
+            var forecast = turn.PreviewAttack(actor, target, 2);
+            Assert.That(order.ExpectedDamage, Is.EqualTo(forecast.Outcome(method).ExpectedDamage).Within(1e-9));
+            Assert.That(log, Does.Contain("OV 0:").And.Contain("OV 1:").And.Contain("OV 2:").And.Contain("shutdown"));
+            Assert.That(actor.Readout.Heat, Is.EqualTo(HeatStage.Cool));
+            Assert.That(order.Commit(turn, actor), Is.True);
+            Assert.That(rolls, Is.Zero);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(turn.CombatResults[0].Declaration.Overheat, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ShutdownTradeoffDistinguishesPersonalitiesWithoutChangingTheRules()
+        {
+            var roster = Roster();
+            var actor = Place(roster, Team.Allied, 5, 7, skill: 2, heat: HeatStage.Two, overheat: 2);
+            Place(roster, Team.Enemy, 5, 9, health: (1, 3));
+            var turn = Begin(roster);
+            var ai = new CombatUtilityAi();
+            var aggressive = ai.Choose(turn, actor, MovementPersonality.Aggressive, true, out var log);
+            var balanced = ai.Choose(turn, actor, MovementPersonality.Balanced, false, out _);
+            var defensive = ai.Choose(turn, actor, MovementPersonality.Defensive, false, out _);
+            Assert.That(aggressive.Overheat, Is.EqualTo(2));
+            Assert.That(balanced.Overheat, Is.InRange(defensive.Overheat, aggressive.Overheat));
+            Assert.That(defensive.Overheat, Is.LessThan(aggressive.Overheat));
+            Assert.That(log, Does.Contain("shutdown 100"));
+            Assert.That(aggressive.Commit(turn, actor), Is.True);
+            Assert.That(actor.Readout.Heat, Is.EqualTo(HeatStage.Two));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void HotUnitCoolsRatherThanTakingALowValueShot(bool shutdown)
+        {
+            var roster = Roster();
+            var heat = shutdown ? HeatStage.Shutdown : HeatStage.Three;
+            var actor = Place(roster, Team.Allied, 5, 4, skill: 6, heat: heat, overheat: 2);
+            var enemy = Place(roster, Team.Enemy, 5, 11);
+            var turn = Begin(roster);
+            if (shutdown)
+                Assert.That(CombatUtilityAi.NextAttacker(turn, Team.Allied), Is.Null);
+            else
+            {
+                Assert.That(turn.PreviewAttack(actor, enemy).Legal, Is.True);
+                var order = new CombatUtilityAi().Choose(turn, actor, MovementPersonality.Defensive, true, out var log);
+                Assert.That(order.Target, Is.Null);
+                Assert.That(log, Does.Contain("Pass/melee cooling: heat 0"));
+                Assert.That(order.Commit(turn, actor), Is.True);
+            }
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(turn.SkipAttack(enemy), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Enemy), Is.True);
+            Assert.That(turn.AdvanceEnd(), Is.True);
+            Assert.That(turn.AdvanceEnd(), Is.True);
+            Assert.That(actor.Readout.Heat, Is.EqualTo(HeatStage.Cool));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void HeatForecastUsesEngineWaterAndEndTimingEvenOnAMiss(bool water)
+        {
+            var position = Hex.FromOffset(5, 7);
+            var map = BattlefieldMap.Create(MapSize.Small, hex => hex.Equals(position) && water
+                ? new Tile("water", -1) : new Tile("clear", 0));
+            var roster = new UnitRoster(map);
+            var actor = Place(roster, Team.Allied, 5, 7, skill: 5, heat: HeatStage.Two, overheat: 2, engine: 1);
+            var enemy = Place(roster, Team.Enemy, 5, 9, health: (6, 4));
+            var turn = Begin(roster, dice: () => 1);
+            var expectedHeat = water ? HeatStage.Three : HeatStage.Shutdown;
+            new CombatUtilityAi().Choose(turn, actor, MovementPersonality.Balanced, true, out var log);
+            Assert.That(log, Does.Contain($"OV 1: heat {(int)expectedHeat} before external HT"));
+            Assert.That(turn.DeclareAttack(actor, enemy, 1), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(turn.CombatResults[0].TargetDamage, Is.Zero);
+            Assert.That(turn.SkipAttack(enemy), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Enemy), Is.True);
+            Assert.That(turn.AdvanceEnd(), Is.True);
+            Assert.That(turn.AdvanceEnd(), Is.True);
+            Assert.That(actor.Readout.Heat, Is.EqualTo(expectedHeat));
+        }
+
+        [Test]
+        public void LongRangeCannotUseOverheatWithoutOvl()
+        {
+            var roster = new UnitRoster(BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0),
+                new BattlefieldEnvironment(true, temperature: BattlefieldTemperature.Hot)));
+            var actor = Place(roster, Team.Allied, 5, 1, skill: 2, overheat: 2, heat: HeatStage.Two);
+            var enemy = Place(roster, Team.Enemy, 5, 15);
+            var turn = Begin(roster);
+            var preview = turn.PreviewAttack(actor, enemy);
+            Assert.That(preview.Legal, Is.True);
+            Assert.That(preview.Range, Is.EqualTo(WeaponRange.Long));
+            Assert.That(turn.MaxOverheat(actor, preview), Is.Zero);
+            Assert.That(new CombatUtilityAi().Choose(turn, actor, MovementPersonality.Aggressive, true, out var log).Overheat, Is.Zero);
+            Assert.That(log, Does.Not.Contain("OV 1:"));
+        }
+
+        [Test]
+        public void HotFireForecastAddsTheTemperatureSurcharge()
+        {
+            var roster = new UnitRoster(BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0),
+                new BattlefieldEnvironment(true, temperature: BattlefieldTemperature.Hot)));
+            var actor = Place(roster, Team.Allied, 5, 7, skill: 2, overheat: 2, heat: HeatStage.Two);
+            Place(roster, Team.Enemy, 5, 9);
+            var turn = Begin(roster);
+            new CombatUtilityAi().Choose(turn, actor, MovementPersonality.Balanced, true, out var log);
+            Assert.That(log, Does.Contain("OV 1: heat 4 before external HT"));
+        }
+
+        [TestCase(AttackMethod.Standard)]
+        [TestCase(AttackMethod.MultipleAttackRolls)]
+        [TestCase(AttackMethod.DualFactor)]
+        public void IncomingHtForecastAddsProbabilityWithoutReadingCombatRolls(AttackMethod method)
+        {
+            var map = BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0));
+            var roster = new UnitRoster(map);
+            var actor = Place(roster, Team.Allied, 5, 7, heat: HeatStage.Three, overheat: 2);
+            var enemy = Place(roster, Team.Enemy, 5, 9, ability: "HT1/1/0");
+            var turn = Begin(roster, method, () => throw new InvalidOperationException("Heat forecast consumed combat RNG."));
+            var preview = CombatGeometry.Preview(map, enemy, actor);
+            var ai = new CombatUtilityAi();
+            ai.Choose(turn, actor, MovementPersonality.Balanced, true, out var log);
+            var chance = FormattableString.Invariant($"shutdown {preview.PointHitChance:P0}");
+            Assert.That(log, Does.Match($"OV 0: heat 3 before external HT, mean [0-9.]+, {chance}"));
+            Assert.That(ai.Choose(turn, actor, MovementPersonality.Balanced, true, out _, _ => false).Target, Is.Null);
+            Assert.That(actor.Readout.Heat, Is.EqualTo(HeatStage.Three));
+        }
+
+        [TestCase(AttackMethod.Standard)]
+        [TestCase(AttackMethod.MultipleAttackRolls)]
+        [TestCase(AttackMethod.DualFactor)]
         public void BenchmarkEightyUnitCombat(AttackMethod method)
+            => TestContext.WriteLine(BenchmarkCombat(80, method, false));
+
+        [TestCase(24, AttackMethod.Standard)]
+        [TestCase(48, AttackMethod.Standard)]
+        [TestCase(80, AttackMethod.Standard)]
+        [TestCase(24, AttackMethod.MultipleAttackRolls)]
+        [TestCase(48, AttackMethod.MultipleAttackRolls)]
+        [TestCase(80, AttackMethod.MultipleAttackRolls)]
+        [TestCase(24, AttackMethod.DualFactor)]
+        [TestCase(48, AttackMethod.DualFactor)]
+        [TestCase(80, AttackMethod.DualFactor)]
+        public void BenchmarkOverheatDecisions(int count, AttackMethod method)
+            => TestContext.WriteLine(BenchmarkCombat(count, method, true));
+
+        private static string BenchmarkCombat(int count, AttackMethod method, bool overheat)
         {
             var roster = Roster(MapSize.Large);
-            for (int column = 1; column <= 40; column++)
+            int side = count / 2;
+            for (int column = 1; column <= side; column++)
             {
                 int row = 5 + column % 2;
-                Place(roster, Team.Allied, column, row, ability: column % 3 == 0 ? "LRM3/3/2" : null, damage: "4");
-                Place(roster, Team.Enemy, column, row + 4, health: column % 4 == 0 ? (0, 2) : (5, 4));
+                Place(roster, Team.Allied, column, row, ability: column % 3 == 0 ? "LRM3/3/2" : null, damage: "4",
+                    overheat: overheat ? 2 : 0, heat: overheat ? (HeatStage)(column % 4) : HeatStage.Cool);
+                Place(roster, Team.Enemy, column, row + 4, health: column % 4 == 0 ? (0, 2) : (5, 4),
+                    ability: overheat && column % 5 == 0 ? "HT1/1/0" : null);
             }
             var turn = Begin(roster, method);
             var policy = new CombatUtilityAi();
             policy.Choose(turn, CombatUtilityAi.NextAttacker(turn, Team.Allied), MovementPersonality.Balanced, false, out _);
-            var times = new double[40];
-            int attacks = 0;
+            var times = new double[side];
+            int attacks = 0, hotShots = 0;
             var clock = new Stopwatch();
             for (int i = 0; i < times.Length; i++)
             {
@@ -144,25 +303,28 @@ namespace AlphaStrike.Battlefield
                 times[i] = clock.Elapsed.TotalMilliseconds;
                 Assert.That(attack.Commit(turn, actor), Is.True);
                 if (attack.Target != null) attacks++;
+                if (attack.Overheat > 0) hotShots++;
             }
             Assert.That(CombatUtilityAi.NextAttacker(turn, Team.Allied), Is.Null);
             Assert.That(attacks, Is.GreaterThan(0));
             Array.Sort(times);
-            TestContext.WriteLine(FormattableString.Invariant(
-                $"AI 80 units / 816 hexes {method}: {attacks}/40 declarations, median {(times[19] + times[20]) / 2:F2} ms, worst {times[^1]:F2} ms"));
+            return FormattableString.Invariant(
+                $"AI combat {count} units / 816 hexes {method}, OV workload {overheat}: {attacks}/{side} declarations, {hotShots} with OV, median {(times[side / 2 - 1] + times[side / 2]) / 2:F2} ms, worst {times[^1]:F2} ms");
         }
 
         private static UnitRoster Roster(MapSize size = MapSize.Small) =>
             new(BattlefieldMap.Create(size, _ => new Tile("clear", 0)));
 
         private static UnitState Place(UnitRoster roster, Team team, int column, int row, string damage = "2",
-            int skill = 4, (int Armor, int Structure)? health = null, string ability = null, HexDirection? facing = null)
+            int skill = 4, (int Armor, int Structure)? health = null, string ability = null, HexDirection? facing = null,
+            HeatStage heat = HeatStage.Cool, int overheat = 0, int engine = 0)
         {
             var abilities = ability == null ? null : new[] { new AbilityTag(ability, "") };
-            var profile = new UnitProfile("AIC", UnitKind.BattleMech, true, 0, skill, 2, 2, damage, damage, damage, 0, 6, 4, abilities);
+            var profile = new UnitProfile("AIC", UnitKind.BattleMech, true, 0, skill, 2, 2, damage, damage, damage, overheat, 6, 4, abilities);
             var definition = new UnitDefinition($"unit-{column}-{row}", $"Unit {column}-{row}", 10, profile);
             Assert.That(roster.TryPlace(definition, team, Hex.FromOffset(column, row),
                 facing ?? (team == Team.Allied ? HexDirection.North : HexDirection.South), out var unit,
+                snapshot: new UnitReadout(profile, health?.Armor ?? profile.Armor, health?.Structure ?? profile.Structure, heat, engine),
                 durabilityOverride: health), Is.True);
             return unit;
         }

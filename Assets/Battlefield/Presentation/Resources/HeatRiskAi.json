@@ -1,0 +1,14 @@
+{
+  "accuracy": 0.62,
+  "groundMove": 1.10,
+  "groundTmm": 0.72,
+  "escape": 0.75,
+  "shutdown": 6.0,
+  "threat": 0.85,
+  "aggression": 0.58,
+  "defense": 1.45,
+  "withdrawal": 1.25,
+  "movementHorizon": 0.65,
+  "repositionMargin": 0.12,
+  "threats": 3
+}

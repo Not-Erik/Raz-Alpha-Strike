@@ -41,6 +41,45 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        [UnityTest]
+        public IEnumerator HeatFixturesExerciseCoolingAndFinishingThroughTheNormalPhaseControls()
+        {
+            foreach (bool cooling in new[] { true, false })
+            {
+                yield return SceneManager.LoadSceneAsync("Battlefield");
+                Click("Menu");
+                Click("Scenarios");
+                Click(cooling ? "AI heat · Cooling and withdrawal" : "AI heat · Finishing and risk");
+                yield return null;
+                var view = Object.FindAnyObjectByType<BattlefieldView>();
+                view.Animation.Speed = PlaybackSpeed.Instant;
+                var phase = GameObject.Find("Turn and phase").GetComponent<TMP_Text>();
+                var pieces = Object.FindObjectsByType<UnitPiece>();
+                var actor = pieces.Select(piece => piece.State).First(unit => unit.Readout.Heat == HeatStage.Two);
+                var shutDown = pieces.Select(piece => piece.State).SingleOrDefault(unit => unit.Readout.Heat == HeatStage.Shutdown);
+                Assert.That(actor.Overheat, Is.EqualTo(2));
+                Assert.That(shutDown != null, Is.EqualTo(cooling));
+                for (int frame = 0; frame < 45 && phase.text.Contains("/ Movement"); frame++)
+                {
+                    if (!cooling || !phase.text.Contains("Enemy")) view.CombatShortcut(true);
+                    yield return null;
+                }
+                Assert.That(phase.text, Does.Contain("/ Combat"));
+                for (int frame = 0; frame < 45 && phase.text.Contains("/ Combat"); frame++)
+                {
+                    if (phase.text.Contains("Allied")) Click("Phase action");
+                    yield return null;
+                }
+                Assert.That(phase.text, Does.Contain("/ End"));
+                for (int frame = 0; frame < 15 && shutDown?.Readout.Heat == HeatStage.Shutdown; frame++) yield return null;
+                if (cooling)
+                {
+                    Assert.That(shutDown.Readout.Heat, Is.EqualTo(HeatStage.Cool));
+                    Assert.That(shutDown.Position, Is.EqualTo(Hex.FromOffset(10, 12)));
+                }
+            }
+        }
+
         private static void Click(string name) => Object.FindObjectsByType<Button>(FindObjectsInactive.Include)
             .Single(button => button.name == name && button.gameObject.activeInHierarchy).onClick.Invoke();
     }

@@ -208,6 +208,13 @@ namespace AlphaStrike.Battlefield
             {
                 BattlefieldFixture.AiOpen => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.AiCombatPriority => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
+                BattlefieldFixture.AiHeatFinishing => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
+                BattlefieldFixture.AiHeatCooling => BattlefieldMap.Create(size, hex => hex.ToOffset() switch
+                {
+                    (5, 9) or (5, 10) or (6, 10) or (6, 11) => new Tile("water", -1),
+                    (7, 10) or (7, 11) or (8, 11) => new Tile("woods", 0),
+                    _ => new Tile("clear", 0)
+                }, normal),
                 BattlefieldFixture.AiCombatMixed => BattlefieldMap.Create(size, hex => hex.ToOffset() switch
                 {
                     (8, 8) => new Tile("woods", 0),
@@ -246,7 +253,7 @@ namespace AlphaStrike.Battlefield
             var army = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle : null;
             var settings = army != null ? constructedRules : (nextAttackMethod, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, nextOptionalRules);
             var optionalRules = settings.Item5;
-            if (scenario is BattlefieldFixture.AiCombatPriority or BattlefieldFixture.AiCombatMixed)
+            if (scenario is BattlefieldFixture.AiCombatPriority or BattlefieldFixture.AiCombatMixed or BattlefieldFixture.AiHeatFinishing)
                 optionalRules &= ~(OptionalBattleRules.ForcedWithdrawal | OptionalBattleRules.Morale);
             units.Reset(transform, map, ElevationStep, benchmarkCount, UnitPickingLayer, elevationTestStart,
                 scenario == BattlefieldFixture.SplitFire ? AttackMethod.MultipleAttackRolls : settings.Item1,

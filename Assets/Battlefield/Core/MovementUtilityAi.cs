@@ -38,16 +38,28 @@ namespace AlphaStrike.Battlefield
 
         private readonly struct Score
         {
-            internal readonly double Fire, Exposure, Range, Mobility, Cover, Height, Risk, Cost;
-            internal double Total => Fire - Exposure + Range + Mobility + Cover + Height - Risk - Cost;
-            internal Score(double fire, double exposure, double range, double mobility, double cover, double height, double risk, double cost)
-            { Fire = fire; Exposure = exposure; Range = range; Mobility = mobility; Cover = cover; Height = height; Risk = risk; Cost = cost; }
+            internal readonly double Fire, Exposure, Range, Mobility, Cover, Height, Risk, Cost, HeatCost;
+            private readonly HeatRiskAi.Forecast? fireHeat, coolHeat;
+            internal double Total => Fire - Exposure + Range + Mobility + Cover + Height - Risk - Cost - HeatCost;
+            internal Score(double fire, double exposure, double range, double mobility, double cover, double height, double risk,
+                double cost, double heatCost, HeatRiskAi.Forecast? fireHeat, HeatRiskAi.Forecast? coolHeat)
+            {
+                Fire = fire; Exposure = exposure; Range = range; Mobility = mobility; Cover = cover; Height = height;
+                Risk = risk; Cost = cost; HeatCost = heatCost; this.fireHeat = fireHeat; this.coolHeat = coolHeat;
+            }
             public override string ToString() => FormattableString.Invariant(
-                $"{Total:F2} (fire {Fire:F2}, exposure −{Exposure:F2}, range {Range:F2}, TMM {Mobility:F2}, cover {Cover:F2}, elevation {Height:F2}, hazards −{Risk:F2}, cost −{Cost:F2})");
+                $"{Total:F2} (fire {Fire:F2}, exposure −{Exposure:F2}, range {Range:F2}, TMM {Mobility:F2}, cover {Cover:F2}, elevation {Height:F2}, hazards −{Risk:F2}, cost −{Cost:F2}, heat −{HeatCost:F2})") +
+                (coolHeat.HasValue ? $", cool: {coolHeat.Value}" : "") +
+                (fireHeat.HasValue ? $", fire OV 0: {fireHeat.Value}" : "");
         }
 
         private readonly MovementAiWeights weights;
-        public MovementUtilityAi(MovementAiWeights weights = null) => this.weights = weights ?? new MovementAiWeights();
+        private readonly HeatRiskWeights heatWeights;
+        public MovementUtilityAi(MovementAiWeights weights = null, HeatRiskWeights heatWeights = null)
+        {
+            this.weights = weights ?? new MovementAiWeights();
+            this.heatWeights = heatWeights ?? new HeatRiskWeights();
+        }
 
         public static TacticalRole InferRole(UnitDefinition definition)
         {
@@ -102,6 +114,7 @@ namespace AlphaStrike.Battlefield
             int threatLimit = Math.Clamp(weights.threats, 1, 6);
             int destinationLimit = Math.Clamp(weights.destinationsPerMode, 1, 20);
             var positionCache = new Dictionary<Hex, (UnitState[] Threats, double Range)>();
+            var exits = unit.TracksHeat ? new Dictionary<(Hex, int, BuildingPosition, bool), (int GroundCost, bool Jump)>() : null;
             var shortlist = new List<Destination>(destinationLimit + 1);
             var surfaceLevels = new List<int?>();
             var rejected = log ? new List<(string Destination, string Move, Score Score, double Rank)>() : null;
@@ -182,6 +195,8 @@ namespace AlphaStrike.Battlefield
                         var facing = (HexDirection)(((int)arrival + offset) % 6);
                         var score = ScoreAt(unit.ProjectMovement(plan, facing), risk, plan.LockedCost);
                         double rank = retreating ? turn.MovementAiRetreatRank(unit, plan, score.Total) : score.Total;
+                        if (!retreating && !candidate.Hex.Equals(unit.Position) && unit.Readout.Heat != HeatStage.Cool)
+                            rank -= heatWeights.repositionMargin;
                         evaluated++;
                         string move = log ? $"{label} / {facing}" : null;
                         Remember(label, move, score, rank);
@@ -270,20 +285,41 @@ namespace AlphaStrike.Battlefield
             Score ScoreAt(UnitState projected, double risk, int cost)
             {
                 double fire = 0, exposure = 0, cover = 0;
+                var incomingHeat = new HeatRiskAi.Incoming();
                 var (targets, range) = Info(projected.Position);
                 foreach (var enemy in targets)
                 {
                     var outgoing = CombatGeometry.Preview(map, projected, enemy);
                     fire = Math.Max(fire, outgoing.Outcome(turn.Method).ExpectedDamage);
                     var incoming = CombatGeometry.Preview(map, enemy, projected);
-                    exposure += incoming.Outcome(turn.Method).ExpectedDamage;
+                    if (projected.TracksHeat) incomingHeat.Add(incoming, turn.Method);
+                    else exposure += incoming.Outcome(turn.Method).ExpectedDamage;
                     cover += incoming.Cover + incoming.Woods + incoming.Water;
                 }
                 double height = projected.LevelOn(map[projected.Position]) - unit.LevelOn(map[unit.Position]);
-                return new Score(fire * weights.offense * attackBias, exposure * weights.exposure * safetyBias,
+                double fireUtility = fire * weights.offense * attackBias, heatCost = 0;
+                HeatRiskAi.Forecast? fireHeat = null, coolHeat = null;
+                if (projected.TracksHeat)
+                {
+                    exposure = incomingHeat.Damage;
+                    // Facing changes reuse the same local exit estimate at a given position and elevation.
+                    var key = (projected.Position, projected.LevelOn(map[projected.Position]), projected.BuildingPosition, projected.HullDown);
+                    if (!exits.TryGetValue(key, out var escape))
+                        exits.Add(key, escape = HeatRiskAi.NearbyExits(roster, projected));
+                    var context = new HeatRiskAi.PositionRisk(projected, heatWeights, personality, role, incomingHeat, escape);
+                    coolHeat = context.Evaluate(turn, false);
+                    if (fireUtility > 0)
+                    {
+                        fireHeat = context.Evaluate(turn, true);
+                        heatCost = Math.Min(fireHeat.Value.Cost * heatWeights.movementHorizon,
+                            coolHeat.Value.Cost * heatWeights.movementHorizon + fireUtility);
+                    }
+                    else heatCost = coolHeat.Value.Cost * heatWeights.movementHorizon;
+                }
+                return new Score(fireUtility, exposure * weights.exposure * safetyBias,
                     range * attackBias, CombatGeometry.TargetModifier(projected) * weights.mobility * safetyBias,
                     cover * weights.cover * safetyBias, Math.Clamp(height, -3, 3) * weights.elevation,
-                    risk * weights.hazards * safetyBias, cost * weights.cost);
+                    risk * weights.hazards * safetyBias, cost * weights.cost, heatCost, fireHeat, coolHeat);
             }
 
             double RouteRisk(MovementPlan plan)

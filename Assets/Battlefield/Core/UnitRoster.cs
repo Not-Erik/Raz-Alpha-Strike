@@ -140,10 +140,21 @@ namespace AlphaStrike.Battlefield
         internal bool WindMoveOnly { get; set; }
         internal int GravityOveruse { get; set; }
         internal bool FireExposure { get; set; }
-        internal int NormalGroundMove => EffectiveGroundMove + (EffectiveGroundMove > 0 &&
-            (HasSpa(PilotAbility.SpeedDemon) || HasSpa(PilotAbility.FootCavalry)) ? 2 : 0);
-        public int GroundMove => Environment?.AdjustMove(this, NormalGroundMove, false) ?? NormalGroundMove;
-        private int EffectiveGroundMove => Math.Max(0, PermanentGroundMove - 2 * (int)Readout.Heat - TransportMovePenalty + TsmMoveBonus);
+        internal int NormalGroundMove => NormalGroundMoveAt(Readout.Heat);
+        public int GroundMove => GroundMoveAt(Readout.Heat);
+        private int EffectiveGroundMove => EffectiveGroundMoveAt(Readout.Heat);
+        internal int GroundMoveAt(HeatStage heat)
+        {
+            int move = NormalGroundMoveAt(heat);
+            return Environment?.AdjustMove(this, move, false) ?? move;
+        }
+        private int NormalGroundMoveAt(HeatStage heat)
+        {
+            int move = EffectiveGroundMoveAt(heat);
+            return move + (move > 0 && (HasSpa(PilotAbility.SpeedDemon) || HasSpa(PilotAbility.FootCavalry)) ? 2 : 0);
+        }
+        private int EffectiveGroundMoveAt(HeatStage heat) =>
+            Math.Max(0, PermanentGroundMove - 2 * (int)heat - TransportMovePenalty + TsmMoveBonus(heat));
         internal int SprintAllowance => SprintMove(GroundMove, Environment?.AdjustMove(this, EffectiveGroundMove, false) ?? EffectiveGroundMove);
         internal int MovementWithoutGravity(MovementMode mode)
         {
@@ -177,8 +188,8 @@ namespace AlphaStrike.Battlefield
         public bool HasSpa(PilotAbility ability) => PilotAbilitiesEnabled &&
             ((Definition.Profile?.PilotTraining.ActiveAbilities ?? PilotAbility.None) & ability) != 0;
         internal void SpendHumanTro() => HumanTroSpent = true;
-        private int TsmMoveBonus => Readout.Heat != HeatStage.Cool && Definition.Profile?.HasAbility("TSM") == true
-            ? Readout.Heat == HeatStage.One ? 4 : 2 : 0;
+        private int TsmMoveBonus(HeatStage heat) => heat != HeatStage.Cool && Definition.Profile?.HasAbility("TSM") == true
+            ? heat == HeatStage.One ? 4 : 2 : 0;
         internal int PermanentGroundMove { get; private set; }
         private int permanentJumpMove, permanentSwimMove;
         public int SwimMove => Math.Max(0, permanentSwimMove - TransportMovePenalty);
@@ -187,7 +198,8 @@ namespace AlphaStrike.Battlefield
         public int SwimTmm => Math.Max(0, GroundTmm + SubmersibleTmmModifier);
         internal int NormalJumpMove => Math.Max(0, permanentJumpMove - TransportMovePenalty);
         public int JumpMove => Environment?.AdjustMove(this, NormalJumpMove, true) ?? NormalJumpMove;
-        public int GroundTmm => Math.Max(0, JumpTmm - ((int)Readout.Heat >= 2 ? 1 : 0));
+        public int GroundTmm => GroundTmmAt(Readout.Heat);
+        internal int GroundTmmAt(HeatStage heat) => Math.Max(0, JumpTmm - ((int)heat >= 2 ? 1 : 0));
         public int JumpTmm { get; private set; }
         public bool CrewStunned { get; private set; }
         public int MotiveHits { get; private set; }
@@ -201,7 +213,9 @@ namespace AlphaStrike.Battlefield
         internal bool SelfJammed => StealthActive && Definition.Profile.IsInfantry == false;
 
         public bool TracksHeat => Definition.Profile?.TracksHeat == true;
-        public int WeaponAttackPenalty => (int)Readout.Heat + 2 * Readout.Received(CriticalKind.FireControl) + (MagneticPulseActive ? 1 : 0);
+        public int WeaponAttackPenalty => WeaponAttackPenaltyAt(Readout.Heat);
+        internal int WeaponAttackPenaltyAt(HeatStage heat) =>
+            (int)heat + 2 * Readout.Received(CriticalKind.FireControl) + (MagneticPulseActive ? 1 : 0);
         public BattlePilot Pilot { get; }
         public string PilotName { get; }
         public bool IsDestroyed { get; private set; }

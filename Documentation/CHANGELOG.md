@@ -390,3 +390,7 @@ Added shared Track scale limits, per-force BSP and half-unit capacity, editable 
 ## 2026-12-19 - Pilot editor and portrait framing
 
 Reorganized the existing pilot editor into a live summary and five tabs with compatible part pickers and ten independent color channels. All pilot portraits use the existing Army Builder crop.
+
+## 2026-12-19 - Phase 4C AI heat and risk
+
+Added legal overheat evaluation and next-turn heat risk to enemy combat, cooling and escape evaluation to movement, configurable personality scaling, heat decision diagnostics and two playable fixtures.

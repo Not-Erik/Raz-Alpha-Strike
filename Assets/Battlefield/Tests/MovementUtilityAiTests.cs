@@ -85,17 +85,24 @@ namespace AlphaStrike.Battlefield
             Assert.That(MovementUtilityAi.InferRole(Definition("2", "2", "1")), Is.EqualTo(TacticalRole.Generalist));
         }
 
-        [Test]
-        public void LargeMapBenchmark()
+        [TestCase(24, true)]
+        [TestCase(48, true)]
+        [TestCase(80, true)]
+        [TestCase(80, false)]
+        public void LargeMapBenchmark(int count, bool heated)
+            => TestContext.WriteLine(BenchmarkMovement(count, heated));
+
+        private static string BenchmarkMovement(int count, bool heated)
         {
             var map = BattlefieldMap.Create(MapSize.Large, hex => hex.ToOffset().Column % 7 == 0 ? new Tile("woods", 0) : new Tile("clear", 0));
             var roster = new UnitRoster(map);
             var definition = Definition("3", "3", "2", mv: 16);
             UnitState unit = null;
-            for (int column = 1; column <= 40; column++)
+            for (int column = 1; column <= count / 2; column++)
             {
-                var allied = Place(roster, definition, Team.Allied, Hex.FromOffset(column, 3));
-                if (column == 21) unit = allied;
+                var focal = column == count / 4;
+                var allied = Place(roster, definition, Team.Allied, Hex.FromOffset(column, 3), focal && heated ? HeatStage.Two : HeatStage.Cool);
+                if (focal) unit = allied;
                 Place(roster, definition, Team.Enemy, Hex.FromOffset(column, 13));
             }
             var turn = new BattleTurn(roster, RollSequence(), sprintingEnabled: true);
@@ -110,7 +117,8 @@ namespace AlphaStrike.Battlefield
                 timings[i] = timer.Elapsed.TotalMilliseconds;
             }
             Array.Sort(timings);
-            TestContext.WriteLine(FormattableString.Invariant($"816 hexes, 80 units, 12 warmed decisions: median {timings[6]:F2} ms, worst {timings[^1]:F2} ms"));
+            return FormattableString.Invariant(
+                $"AI movement {count} units / 816 hexes, heat workload {heated}, 12 warmed decisions: median {(timings[5] + timings[6]) / 2:F2} ms, worst {timings[^1]:F2} ms");
         }
 
         private static (UnitRoster Roster, BattleTurn Turn, UnitState Unit, UnitState Rival) Battle(
@@ -132,9 +140,11 @@ namespace AlphaStrike.Battlefield
             return () => rolls[index++ % rolls.Length];
         }
 
-        private static UnitState Place(UnitRoster roster, UnitDefinition definition, Team team, Hex hex)
+        private static UnitState Place(UnitRoster roster, UnitDefinition definition, Team team, Hex hex, HeatStage heat = HeatStage.Cool)
         {
-            Assert.That(roster.TryPlace(definition, team, hex, team == Team.Allied ? HexDirection.North : HexDirection.South, out var unit), Is.True);
+            var profile = definition.Profile;
+            Assert.That(roster.TryPlace(definition, team, hex, team == Team.Allied ? HexDirection.North : HexDirection.South,
+                out var unit, snapshot: new UnitReadout(profile, profile.Armor, profile.Structure, heat)), Is.True);
             return unit;
         }
 

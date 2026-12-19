@@ -23,6 +23,7 @@ namespace AlphaStrike.Battlefield
         private const string AiPersonalityPref = "AlphaStrike.MovementAiPersonality";
         private const string AiLogPref = "AlphaStrike.MovementAiLog";
         private MovementUtilityAi movementAi;
+        private HeatRiskWeights heatRiskWeights;
         private MovementAiSettings movementAiSettings;
         private bool enableEnemyMovement, logMovementAi;
         private MovementPersonality enemyPersonality;
@@ -40,13 +41,16 @@ namespace AlphaStrike.Battlefield
         private bool EnemyMovementPending => units?.Turn is { Phase: TurnPhase.Movement, ActiveTeam: Team.Enemy, Conclusion: BattleConclusion.Ongoing } turn &&
             (turn != aiPausedBattle || turn.Number != aiPausedTurn) &&
             (fixture is BattlefieldFixture.AiOpen or BattlefieldFixture.AiUrban or BattlefieldFixture.AiMixed or BattlefieldFixture.AiBridges ||
+             fixture == BattlefieldFixture.AiHeatCooling ||
              fixture == BattlefieldFixture.ConstructedArmy && enableEnemyMovement);
 
         private void ConfigureMovementAi()
         {
             var asset = Resources.Load<TextAsset>("MovementAi");
             movementAiSettings = (asset != null ? JsonUtility.FromJson<MovementAiSettings>(asset.text) : null) ?? new MovementAiSettings();
-            movementAi = new MovementUtilityAi(movementAiSettings.weights);
+            var heatAsset = Resources.Load<TextAsset>("HeatRiskAi");
+            heatRiskWeights = (heatAsset == null ? null : JsonUtility.FromJson<HeatRiskWeights>(heatAsset.text)) ?? new HeatRiskWeights();
+            movementAi = new MovementUtilityAi(movementAiSettings.weights, heatRiskWeights);
             enableEnemyMovement = PlayerPrefs.GetInt(EnemyAiPref, 1) != 0;
             logMovementAi = PlayerPrefs.GetInt(AiLogPref, 0) != 0;
             enemyPersonality = (MovementPersonality)Mathf.Clamp(PlayerPrefs.GetInt(AiPersonalityPref, 1), 0, 2);

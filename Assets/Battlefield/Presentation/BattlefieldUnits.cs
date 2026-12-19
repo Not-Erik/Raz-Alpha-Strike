@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted, ConstructedArmy, StaticTerrainShowcase, AiOpen, AiUrban, AiMixed, AiBridges, AiCombatPriority, AiCombatMixed }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted, ConstructedArmy, StaticTerrainShowcase, AiOpen, AiUrban, AiMixed, AiBridges, AiCombatPriority, AiCombatMixed, AiHeatCooling, AiHeatFinishing }
 
     internal sealed class BattlefieldUnits
     {
@@ -100,6 +100,36 @@ namespace AlphaStrike.Battlefield
                 Place(8, 7, 2, map, elevationStep, HexDirection.North, PrototypeUnitData.Load("PrototypeTracked"));
                 Place(5, 12, 1, map, elevationStep, HexDirection.South);
                 Place(8, 13, 3, map, elevationStep, HexDirection.South, PrototypeUnitData.Load("PrototypeHover"));
+                return;
+            }
+
+            if (fixture is BattlefieldFixture.AiHeatCooling or BattlefieldFixture.AiHeatFinishing)
+            {
+                bool cooling = fixture == BattlefieldFixture.AiHeatCooling;
+                var shooter = new UnitDefinition("heat-shooter", cooling ? "Heat-stressed Jumper" : "Finishing Mech", 10,
+                    new UnitProfile("AI-OV", UnitKind.BattleMech, true, 0, 3, 2, 2, "2", "2", "1", 2, 5, 4),
+                    jumpMove: cooling ? 10 : 0);
+                Place(5, 9, 11, map, elevationStep, HexDirection.South, shooter, heat: HeatStage.Two,
+                    initialReadout: (cooling ? 5 : 2, 4));
+                if (cooling)
+                {
+                    var pressure = new UnitDefinition("heat-pressure", "Allied Heat Pressure", 8,
+                        new UnitProfile("AI-HT", UnitKind.BattleMech, true, 0, 4, 2, 1, "2", "2", "1", 0, 5, 4,
+                            new[] { new AbilityTag("HT1/1/0", "") }));
+                    Place(5, 6, 10, map, elevationStep, HexDirection.North, pressure);
+                    var damaged = new UnitDefinition("heat-retreat", "Damaged Retreat Mech", 10, shooter.Profile, jumpMove: 10);
+                    var stopped = new UnitDefinition("heat-restart", "Shutdown Restart Mech", 10, shooter.Profile, jumpMove: 10);
+                    Place(7, 10, 13, map, elevationStep, HexDirection.South, damaged, heat: HeatStage.Three, initialReadout: (0, 2));
+                    Place(10, 12, 15, map, elevationStep, HexDirection.South, stopped, heat: HeatStage.Shutdown, initialReadout: (5, 4));
+                    Place(8, 6, 14, map, elevationStep, HexDirection.North, PrototypeUnitData.Load("PrototypeTracked"));
+                }
+                else
+                {
+                    Place(5, 6, 10, map, elevationStep, HexDirection.North,
+                        PrototypeUnitData.Load("PrototypeTracked"), initialReadout: (1, 3));
+                    Place(8, 6, 12, map, elevationStep, HexDirection.North);
+                    Place(9, 10, 13, map, elevationStep, HexDirection.South, shooter, initialReadout: (5, 4));
+                }
                 return;
             }
 
