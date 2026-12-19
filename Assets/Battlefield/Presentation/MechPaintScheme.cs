@@ -88,7 +88,7 @@ namespace AlphaStrike.Battlefield
 
         private void PaintFace(int face, Color32 color, List<PixelChange> changes)
         {
-            foreach (int pixel in Surface.Texels(face)) Set(pixel, color, changes);
+            foreach (int pixel in Surface.TexelSpan(face)) Set(pixel, color, changes);
         }
 
         internal bool Replace(Color32[] colors)

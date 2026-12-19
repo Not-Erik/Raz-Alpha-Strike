@@ -18,12 +18,12 @@ namespace AlphaStrike.Battlefield
 
         internal static readonly Definition[] Definitions =
         {
-            new() { id = 0, name = "Unassigned", color = "#000000" },
+            new() { id = 0, name = "Unassigned", color = "#808080" },
             new() { id = 1, name = "Primary armor", color = "#FF0000" },
             new() { id = 2, name = "Secondary armor", color = "#00FF00" },
             new() { id = 3, name = "Cockpit", color = "#0000FF" },
             new() { id = 4, name = "Weapons", color = "#FFFF00" },
-            new() { id = 5, name = "Mechanical components", color = "#808080" },
+            new() { id = 5, name = "Mechanical components", color = "#8000FF" },
             new() { id = 6, name = "Exhausts/vents", color = "#FF8000" }
         };
 
@@ -197,7 +197,7 @@ namespace AlphaStrike.Battlefield
         {
             var expected = MechRegionDocument.Definitions;
             return regions != null && regions.Length == expected.Length &&
-                regions.Zip(expected, (a, b) => a != null && a.id == b.id && a.name == b.name && a.color == b.color).All(match => match);
+                regions.Zip(expected, (a, b) => a != null && a.id == b.id && a.name == b.name).All(match => match);
         }
 
         private static bool ValidatePng(byte[] png)

@@ -150,6 +150,40 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        [Test]
+        public void ThinUvSliverCoversEveryIntersectedCellWithoutPaintingItsNeighbor()
+        {
+            float size = MechPaintSurface.Size;
+            var mesh = new Mesh
+            {
+                vertices = new[] { Vector3.zero, Vector3.right, Vector3.up,
+                    Vector3.forward, Vector3.forward + Vector3.right, Vector3.forward + Vector3.up },
+                uv = new[]
+                {
+                    new Vector2(100.1f, 100.1f) / size, new Vector2(100.4f, 100.1f) / size, new Vector2(100.1f, 112.8f) / size,
+                    new Vector2(102.1f, 100.1f) / size, new Vector2(102.4f, 100.1f) / size, new Vector2(102.1f, 112.8f) / size
+                },
+                triangles = new[] { 0, 1, 2, 5, 4, 3 }
+            };
+            try
+            {
+                var surface = new MechPaintSurface(mesh);
+                var sliver = Enumerable.Range(100, 13).Select(y => y * (int)size + 100).ToArray();
+                var neighbor = sliver.Select(pixel => pixel + 2).ToArray();
+                Assert.That(surface.Texels(0), Is.EqualTo(sliver));
+                Assert.That(surface.Texels(1), Is.EqualTo(neighbor));
+                using var paint = new MechPaintDocument(surface);
+                using var mask = new MechPaintDocument(surface, categorical: true);
+                paint.Apply(new[] { 0 }, false, new Color32(37, 75, 150, 255));
+                mask.Apply(new[] { 0 }, false, MechRegionDocument.Encode(5));
+                var coverage = paint.Texture.GetPixels32();
+                var ids = mask.Texture.GetPixels32();
+                Assert.That(sliver.All(pixel => coverage[pixel].a == 255 && ids[pixel].r == 5), Is.True);
+                Assert.That(neighbor.All(pixel => coverage[pixel].a == 0 && ids[pixel].r == 0), Is.True);
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
         [UnityTest]
         public IEnumerator ChassisPickerAndColorControlsStayInSync()
         {

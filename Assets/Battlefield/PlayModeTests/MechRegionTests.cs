@@ -73,6 +73,9 @@ namespace AlphaStrike.Battlefield
                     templates.Save("Combat test", mask);
                     templates.Save(MechRegionTemplates.DefaultName, mask);
                     Assert.That(templates.HasDefault, Is.True);
+                    string metadataPath = Path.Combine(templates.Folder, "template-combat test", "regions.json");
+                    string metadata = File.ReadAllText(metadataPath).Replace("#808080", "#000000").Replace("#8000FF", "#808080");
+                    File.WriteAllText(metadataPath, metadata); // Legacy display colors must not invalidate exact IDs.
                     using (var restored = new MechPaintDocument(surface, categorical: true))
                     {
                         restored.Replace(new MechRegionTemplates(scheme.Folder, id, assetId).Load("Combat test"));
@@ -81,6 +84,9 @@ namespace AlphaStrike.Battlefield
                     }
                     Assert.Throws<InvalidDataException>(() => new MechRegionTemplates(scheme.Folder, id, "other").Load("Combat test"));
                     Assert.That(mask.Texture.isDataSRGB, Is.False);
+                    Assert.That(mask.Texture.format, Is.EqualTo(TextureFormat.RGBA32));
+                    Assert.That(MechRegionDocument.LegendColor(0), Is.EqualTo(new Color32(128, 128, 128, 255)));
+                    Assert.That(MechRegionDocument.LegendColor(5), Is.EqualTo(new Color32(128, 0, 255, 255)));
                     Assert.That(mask.Texture.filterMode, Is.EqualTo(FilterMode.Point));
                     Assert.That(mask.Texture.mipmapCount, Is.EqualTo(1));
 
@@ -132,9 +138,19 @@ namespace AlphaStrike.Battlefield
                         {
                             yield return null;
                             var diagnostic = renderer.Pixels();
-                            Assert.That(diagnostic.Count(pixel => pixel.r > 240 && pixel.g < 12 && pixel.b < 12),
+                            Assert.That(diagnostic.Count(pixel => pixel.r > 65 && pixel.r > pixel.g + 25 && pixel.r > pixel.b + 25),
                                 Is.GreaterThan(50), $"{chassis} LOD{level} region render");
                         }
+                    }
+                    if (renderer.Available)
+                    {
+                        var shaded = renderer.Pixels();
+                        float ao = material.GetFloat("_AOStrength");
+                        material.SetFloat("_AOStrength", 0);
+                        var flatAo = renderer.Pixels();
+                        material.SetFloat("_AOStrength", ao);
+                        Assert.That(shaded.Where((pixel, i) => Math.Abs(pixel.r - flatAo[i].r) > 2).Count(),
+                            Is.GreaterThan(25), $"{chassis} region AO");
                     }
                     regions.SetView(false, false);
                     mask.Replace(initialMask);

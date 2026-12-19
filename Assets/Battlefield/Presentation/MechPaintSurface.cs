@@ -9,7 +9,7 @@ namespace AlphaStrike.Battlefield
         internal const int Size = 512;
         internal const int PixelCount = Size * Size;
         private const int Empty = -1;
-        private const int Ambiguous = -2;
+        private const int GutterRadius = 2;
         private readonly Vector3[] vertices;
         private readonly Vector2[] pixels;
         private readonly int[] triangles;
@@ -18,6 +18,8 @@ namespace AlphaStrike.Battlefield
         private readonly int[] islands;
         private readonly int[] visits;
         private int visit;
+        private readonly int[] texelStarts;
+        private readonly int[] faceTexels;
         internal readonly int[] Owners = new int[PixelCount];
         internal readonly int[] Padding = new int[PixelCount];
 
@@ -35,7 +37,7 @@ namespace AlphaStrike.Battlefield
             islands = new int[TriangleCount];
             visits = new int[TriangleCount];
             BuildTopology();
-            BuildAtlas();
+            (texelStarts, faceTexels) = BuildAtlas();
         }
 
         private void BuildTopology()
@@ -196,96 +198,138 @@ namespace AlphaStrike.Battlefield
             for (int i = face * 3; i < face * 3 + 3; i++) destination.Add(vertices[triangles[i]]);
         }
 
+        internal ReadOnlySpan<int> TexelSpan(int face) =>
+            faceTexels.AsSpan(texelStarts[face], texelStarts[face + 1] - texelStarts[face]);
+
         internal IEnumerable<int> Texels(int face)
         {
-            bool covered = false;
-            foreach (int pixel in Raster(face))
-            {
-                covered = true;
-                if (Owners[pixel] == islands[face]) yield return pixel;
-            }
-            if (!covered)
-            {
-                int center = CenterPixel(face);
-                if (Owners[center] == islands[face]) yield return center;
-            }
+            for (int i = texelStarts[face]; i < texelStarts[face + 1]; i++) yield return faceTexels[i];
         }
 
-        private void BuildAtlas()
+        private (int[] Starts, int[] Texels) BuildAtlas()
         {
             Array.Fill(Owners, Empty);
             Array.Fill(Padding, Empty);
-            var tiny = new List<int>();
+            var faces = new int[PixelCount];
+            Array.Fill(faces, Empty);
+            var coverage = new float[PixelCount];
+            var strongestSamples = new int[TriangleCount];
+            Array.Fill(strongestSamples, Empty);
             for (int face = 0; face < TriangleCount; face++)
             {
-                bool covered = false;
-                foreach (int pixel in Raster(face))
-                {
-                    covered = true;
-                    Owners[pixel] = Owners[pixel] == Empty || Owners[pixel] == islands[face] ? islands[face] : Ambiguous;
-                }
-                if (!covered && normals[face].sqrMagnitude > 0) tiny.Add(face);
+                int at = face * 3;
+                Vector2 a = pixels[triangles[at]], b = pixels[triangles[at + 1]], c = pixels[triangles[at + 2]];
+                if (normals[face].sqrMagnitude == 0 || Mathf.Abs(Cross(b - a, c - a)) < 1e-10f) continue;
+                int x0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.x, Mathf.Min(b.x, c.x))));
+                int x1 = Mathf.Min(Size - 1, Mathf.CeilToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x))) - 1);
+                int y0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.y, Mathf.Min(b.y, c.y))));
+                int y1 = Mathf.Min(Size - 1, Mathf.CeilToInt(Mathf.Max(a.y, Mathf.Max(b.y, c.y))) - 1);
+                float strongestArea = 0;
+                for (int y = y0; y <= y1; y++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        var origin = new Vector2(x, y);
+                        float area = Coverage(a - origin, b - origin, c - origin);
+                        int pixel = y * Size + x;
+                        if (area > strongestArea)
+                        {
+                            strongestArea = area;
+                            strongestSamples[face] = pixel;
+                        }
+                        // Single-channel ID maps can store one owner. Use the face with
+                        // greatest coverage and keep mesh index order to break exact ties.
+                        if (area <= coverage[pixel]) continue;
+                        coverage[pixel] = area;
+                        faces[pixel] = face;
+                        Owners[pixel] = islands[face];
+                    }
             }
-            // Represent sub-texel islands when no other island already owns the sample.
-            foreach (int face in tiny)
+
+            var starts = new int[TriangleCount + 1];
+            foreach (int face in faces)
+                if (face >= 0) starts[face + 1]++;
+            for (int face = 0; face < TriangleCount; face++)
             {
-                int sample = CenterPixel(face);
-                if (Owners[sample] == Empty) Owners[sample] = islands[face];
+                // A sub-texel face may have to share a sample with a neighbor on its
+                // own chart. Never assign it a sample that belongs to a separate seam.
+                int sample = strongestSamples[face];
+                if (starts[face + 1] > 0 || sample < 0 || Owners[sample] != islands[face])
+                    strongestSamples[face] = Empty;
+                else starts[face + 1]++;
             }
+            for (int i = 1; i < starts.Length; i++) starts[i] += starts[i - 1];
+            var cursors = (int[])starts.Clone();
+            var texels = new int[starts[^1]];
             for (int pixel = 0; pixel < PixelCount; pixel++)
             {
-                if (Owners[pixel] != Empty) continue;
-                int best = Empty;
-                int distance = 3;
-                int island = Empty;
-                bool contested = false;
-                for (int dy = -1; dy <= 1; dy++)
-                    for (int dx = -1; dx <= 1; dx++)
-                    {
-                        int candidate = Offset(pixel, dx, dy);
-                        int square = dx * dx + dy * dy;
-                        if (candidate < 0 || Owners[candidate] == Empty) continue;
-                        if (Owners[candidate] == Ambiguous || (island >= 0 && Owners[candidate] != island))
-                        {
-                            contested = true;
-                            continue;
-                        }
-                        island = Owners[candidate];
-                        if (square < distance)
-                        {
-                            best = candidate;
-                            distance = square;
-                        }
-                    }
-                if (!contested) Padding[pixel] = best;
+                int face = faces[pixel];
+                if (face >= 0) texels[cursors[face]++] = pixel;
+                else Padding[pixel] = NearestCoveredPixel(pixel, coverage);
             }
+            for (int face = 0; face < TriangleCount; face++)
+                if (strongestSamples[face] >= 0) texels[cursors[face]] = strongestSamples[face];
+            return (starts, texels);
         }
 
-        private IEnumerable<int> Raster(int face)
+        private int NearestCoveredPixel(int pixel, float[] coverage)
         {
-            int at = face * 3;
-            Vector2 a = pixels[triangles[at]], b = pixels[triangles[at + 1]], c = pixels[triangles[at + 2]];
-            float area = Cross(b - a, c - a);
-            if (Mathf.Abs(area) < 1e-9f) yield break;
-            if (area < 0) (b, c) = (c, b);
-            int x0 = Mathf.Max(0, Mathf.CeilToInt(Mathf.Min(a.x, Mathf.Min(b.x, c.x)) - .5f));
-            int x1 = Mathf.Min(Size - 1, Mathf.FloorToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x)) - .5f));
-            int y0 = Mathf.Max(0, Mathf.CeilToInt(Mathf.Min(a.y, Mathf.Min(b.y, c.y)) - .5f));
-            int y1 = Mathf.Min(Size - 1, Mathf.FloorToInt(Mathf.Max(a.y, Mathf.Max(b.y, c.y)) - .5f));
-            for (int y = y0; y <= y1; y++)
-                for (int x = x0; x <= x1; x++)
+            int closest = Empty;
+            int bestDistance = GutterRadius * GutterRadius + 1;
+            for (int dy = -GutterRadius; dy <= GutterRadius; dy++)
+                for (int dx = -GutterRadius; dx <= GutterRadius; dx++)
                 {
-                    var sample = new Vector2(x + .5f, y + .5f);
-                    if (Cross(b - a, sample - a) >= 0 && Cross(c - b, sample - b) >= 0 &&
-                        Cross(a - c, sample - c) >= 0) yield return y * Size + x;
+                    int distance = dx * dx + dy * dy;
+                    if (distance > bestDistance || distance > GutterRadius * GutterRadius) continue;
+                    int candidate = Offset(pixel, dx, dy);
+                    if (candidate < 0 || Owners[candidate] < 0) continue;
+                    if (distance == bestDistance && coverage[candidate] <= coverage[closest]) continue;
+                    closest = candidate;
+                    bestDistance = distance;
                 }
+            return closest;
         }
 
-        private int CenterPixel(int face)
+        private static float Coverage(Vector2 a, Vector2 b, Vector2 c)
         {
-            int at = face * 3;
-            Vector2 p = (pixels[triangles[at]] + pixels[triangles[at + 1]] + pixels[triangles[at + 2]]) / 3;
-            return Mathf.Clamp((int)p.y, 0, Size - 1) * Size + Mathf.Clamp((int)p.x, 0, Size - 1);
+            Span<Vector2> input = stackalloc Vector2[8];
+            Span<Vector2> output = stackalloc Vector2[8];
+            input[0] = a;
+            input[1] = b;
+            input[2] = c;
+            int count = 3;
+            for (int edge = 0; edge < 4; edge++)
+            {
+                int nextCount = 0;
+                Vector2 previous = input[count - 1];
+                float previousDistance = Distance(previous, edge);
+                for (int i = 0; i < count; i++)
+                {
+                    Vector2 point = input[i];
+                    float distance = Distance(point, edge);
+                    if ((distance > 0 && previousDistance < 0) || (distance < 0 && previousDistance > 0))
+                        output[nextCount++] = previous + (point - previous) * (previousDistance / (previousDistance - distance));
+                    if (distance >= 0) output[nextCount++] = point;
+                    previous = point;
+                    previousDistance = distance;
+                }
+                if (nextCount < 3) return 0;
+                var scratch = input;
+                input = output;
+                output = scratch;
+                count = nextCount;
+            }
+            float area = 0;
+            for (int i = 1; i < count - 1; i++)
+                area += Cross(input[i] - input[0], input[i + 1] - input[0]);
+            return Mathf.Abs(area) * .5f;
+
+            static float Distance(Vector2 p, int edge) => edge switch
+            {
+                0 => p.x,
+                1 => 1 - p.x,
+                2 => p.y,
+                _ => 1 - p.y
+            };
         }
 
         internal static int Offset(int pixel, int dx, int dy)

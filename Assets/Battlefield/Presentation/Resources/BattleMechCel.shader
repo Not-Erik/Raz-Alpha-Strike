@@ -148,21 +148,30 @@ Shader "AlphaStrike/BattleMech Cel"
                 #endif
 
                 half3 baseColor = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, TRANSFORM_TEX(input.uv, _BaseMap)).rgb * _BaseColor.rgb;
+                half4 paint = SAMPLE_TEXTURE2D(_PaintMap, sampler_PaintMap, input.uv);
+                half3 albedo = lerp(baseColor, paint.rgb, saturate(paint.a * _PaintStrength));
                 if (_RegionsEnabled > 0.5h)
                 {
                     float id = min(6.0, round(SAMPLE_TEXTURE2D_LOD(_RegionIdMap, sampler_RegionIdMap, input.uv, 0).r * 255.0));
                     float column = (id + 0.5) / 7.0;
-                    if (_RegionView >= 2.0h && id == 0)
-                        return half4(1, 0, 1, 1);
-                    if (_RegionView == 1.0h || _RegionView == 3.0h)
-                        return half4(SAMPLE_TEXTURE2D_LOD(_RegionPalette, sampler_RegionPalette, float2(column, 0.75), 0).rgb, 1);
-                    half4 region = SAMPLE_TEXTURE2D_LOD(_RegionPalette, sampler_RegionPalette, float2(column, 0.25), 0);
-                    baseColor = lerp(baseColor, region.rgb, region.a);
+                    bool highlightUnassigned = _RegionView >= 2.0h;
+                    bool showLegend = _RegionView == 1.0h || _RegionView == 3.0h;
+                    if (showLegend || (highlightUnassigned && id == 0))
+                    {
+                        albedo = SAMPLE_TEXTURE2D_LOD(_RegionPalette, sampler_RegionPalette, float2(column, 0.75), 0).rgb;
+                        if (highlightUnassigned && id != 0)
+                            albedo *= 0.65h;
+                    }
+                    else
+                    {
+                        half4 region = SAMPLE_TEXTURE2D_LOD(_RegionPalette, sampler_RegionPalette, float2(column, 0.25), 0);
+                        baseColor = lerp(baseColor, region.rgb, region.a);
+                        albedo = lerp(baseColor, paint.rgb, saturate(paint.a * _PaintStrength));
+                    }
                 }
-                half4 paint = SAMPLE_TEXTURE2D(_PaintMap, sampler_PaintMap, input.uv);
-                half3 albedo = lerp(baseColor, paint.rgb, saturate(paint.a * _PaintStrength));
                 half ao = lerp(1.0h, SAMPLE_TEXTURE2D(_AOMap, sampler_AOMap, input.uv).r, _AOStrength);
-                return half4(albedo * lighting * ao + _EmissionColor.rgb, 1);
+                half3 emission = _RegionView > 0.0h ? 0 : _EmissionColor.rgb;
+                return half4(albedo * lighting * ao + emission, 1);
             }
             ENDHLSL
         }
