@@ -290,8 +290,11 @@ namespace AlphaStrike.Battlefield
                 Assert.That(armor.RowCount, Is.EqualTo(1));
                 Assert.That(armor.rectTransform.rect.width, Is.LessThan(stats.rectTransform.rect.width));
                 var pane = (RectTransform)sua.transform.parent;
-                Assert.That(pane.anchoredPosition.x,
+                var portrait = cards[0].GetComponentsInChildren<RectTransform>().Single(rect => rect.name == "Pilot portrait");
+                Assert.That(portrait.rect.width, Is.EqualTo(portrait.rect.height).Within(.01f));
+                Assert.That(portrait.anchoredPosition.x,
                     Is.GreaterThan(stats.rectTransform.anchoredPosition.x + stats.rectTransform.rect.width));
+                Assert.That(pane.anchoredPosition.x, Is.GreaterThan(portrait.anchoredPosition.x + portrait.rect.width));
                 var structure = cards[0].GetComponentsInChildren<HudText>().Single(label => label.name == "Army Structure value");
                 float Bottom(RectTransform rect) => rect.TransformPoint(new Vector3(0, rect.rect.yMin, 0)).y;
                 Assert.That(Bottom(pane), Is.EqualTo(Bottom(firstPreview.rectTransform)).Within(.01f));
@@ -301,9 +304,10 @@ namespace AlphaStrike.Battlefield
                 Assert.That(cards[0].rect.height, Is.EqualTo(ArmyUnitCard.HeaderHeight));
                 Assert.That(cards[0].rect.width, Is.EqualTo(cardWidth));
                 Assert.That(firstPreview.gameObject.activeInHierarchy, Is.False);
-                Click(cards[0], "Select army unit");
-                Assert.That(picked, Is.SameAs(first));
+                Assert.That(cards[0].GetComponentsInChildren<Button>().Any(button => button.name == "Select army unit"), Is.False);
                 Click(cards[0], "Toggle unit card");
+                Click(cards[0], "Unit card body");
+                Assert.That(picked, Is.SameAs(first));
                 Click(cards[0], "Edit card pilot");
                 Assert.That(edited, Is.SameAs(first));
                 Assert.That(cards[0].rect.height, Is.EqualTo(ArmyUnitCard.ExpandedHeight));
@@ -433,7 +437,7 @@ namespace AlphaStrike.Battlefield
                 Start(blue.GetComponentInChildren<ArmyDragHandle>());
                 Drop(Point(Find<RectTransform>("Battle configuration and Unit Browser")));
                 Assert.That(blue.GetComponentsInChildren<ArmyDragHandle>(), Is.Empty);
-                Click("Undo unit removal");
+                Click("Undo roster change");
                 Assert.That(Pilot(blue.GetComponentInChildren<ArmyDragHandle>()), Is.EqualTo(incomingPilot));
             }
             finally
@@ -470,6 +474,55 @@ namespace AlphaStrike.Battlefield
                 UnityEngine.Object.DestroyImmediate(events);
                 UnityEngine.Object.DestroyImmediate(canvas);
             }
+        }
+
+        [Test]
+        public void QuickForceGenerationUsesConfiguredCountAndCurrentCapAndRestoresOnlyItsSide()
+        {
+            var canvas = new GameObject("Quick force canvas", typeof(Canvas));
+            try
+            {
+                var builder = new ArmyBuilderView((RectTransform)canvas.transform, Catalog(35, lockSecond: true),
+                    () => Rules, _ => true, () => { }, library);
+                builder.Open(1920, 1080, 42);
+                T Find<T>(string name) where T : Component =>
+                    canvas.GetComponentsInChildren<T>().First(item => item.name == name);
+                void Click(string name) => Find<Button>(name).onClick.Invoke();
+                RectTransform Column(string side) => Find<RectTransform>(side + " column");
+                string[] Names(string side) => Column(side).GetComponentsInChildren<HudText>()
+                    .Where(text => text.name == "Army pilot name").Select(text => text.text).ToArray();
+
+                Click("Selection mode");
+                Click("BLUFOR quick random force");
+                Click("REDFOR quick random force");
+                var blue = Names("BLUFOR");
+                var red = Names("REDFOR");
+                Assert.That(blue.Length, Is.EqualTo(4));
+                Assert.That(red.Length, Is.EqualTo(4));
+                Assert.That(red, Has.None.EqualTo("Unnamed pilot"));
+
+                Click("REDFOR random force");
+                Find<TMP_InputField>("Unit count").text = "2";
+                Click("Preview random force");
+                builder.Tick(true);
+                var cap = Find<TMP_InputField>("PV budget");
+                cap.text = "69";
+                Click("REDFOR quick random force");
+                Assert.That(Names("REDFOR"), Is.EqualTo(red), "A failed generation must leave the roster intact.");
+                cap.text = "70";
+                Click("REDFOR quick random force");
+                Assert.That(Names("REDFOR").Length, Is.EqualTo(2));
+                Assert.That(Find<HudText>("REDFOR PV").text, Is.EqualTo("70/70 PV"));
+                Assert.That(Names("BLUFOR"), Is.EqualTo(blue));
+                Click("Undo roster change");
+                Assert.That(Names("REDFOR"), Is.EqualTo(red));
+                Assert.That(Names("BLUFOR"), Is.EqualTo(blue));
+
+                var name = Find<TMP_InputField>("REDFOR force name");
+                name.onEndEdit.Invoke("Vanguard");
+                Assert.That(name.text, Is.EqualTo("Vanguard"));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(canvas); }
         }
 
         [Test]

@@ -236,9 +236,9 @@ namespace AlphaStrike.Battlefield
                 Assert.That(b.Texture, Is.Not.SameAs(a.Texture));
                 var first = Pixels(a.Texture);
                 var second = Pixels(b.Texture);
-                Assert.That(first[^1].r, Is.EqualTo(56).Within(2));
-                Assert.That(first[^1].g, Is.EqualTo(60).Within(2));
-                Assert.That(first[^1].b, Is.EqualTo(66).Within(2));
+                Assert.That(first[^1].r, Is.EqualTo(0x20).Within(2));
+                Assert.That(first[^1].g, Is.EqualTo(0x20).Within(2));
+                Assert.That(first[^1].b, Is.EqualTo(0x24).Within(2));
                 Assert.That(first.All(pixel => pixel.a == 255), Is.True, "A composited portrait has an opaque background.");
                 int left = 0, right = 0;
                 for (int i = 0; i < first.Length; i++)

@@ -154,14 +154,14 @@ namespace AlphaStrike.Battlefield
             const float padding = 5, portraitMargin = 3, nameHeight = 22 * PrototypeHud.ButtonScale, pilotHeight = 16, statRowHeight = 15;
             bool hasPilot = portrait.Root.gameObject.activeSelf;
             float header = portraitMargin + nameHeight + (hasPilot ? pilotHeight : 0);
-            float portraitSize = hasPilot ? nameHeight + pilotHeight + statRowHeight : 0;
+            float portraitSize = hasPilot ? Mathf.Min(64, width * .27f) : 0;
             float inner = width - 2 * padding;
-            HudWidgets.Place(stats.rectTransform, 0, 0, inner - portraitSize + padding, statRowHeight);
-            // The damage row starts below the portrait and follows the measured movement row.
+            float textWidth = inner - portraitSize + (hasPilot ? padding - portraitMargin - 2 : 0);
+            HudWidgets.Place(stats.rectTransform, 0, 0, textWidth, statRowHeight);
             float firstRowHeight = stats.MeasureCompactHeight(statRowHeight);
-            if (hasPilot) portraitSize = nameHeight + pilotHeight + firstRowHeight;
-            HudWidgets.Place(stats.rectTransform, 0, 0, inner - portraitSize + padding, firstRowHeight);
-            HudWidgets.Place(damageStats.rectTransform, 0, firstRowHeight, inner, statRowHeight);
+            HudWidgets.Place(stats.rectTransform, 0, 0, textWidth, firstRowHeight);
+            float damageWidth = header + firstRowHeight < portraitMargin + portraitSize ? textWidth : inner;
+            HudWidgets.Place(damageStats.rectTransform, 0, firstRowHeight, damageWidth, statRowHeight);
             float damageHeight = damageStats.MeasureCompactHeight(statRowHeight);
             damageStats.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, damageHeight);
             float cursor = firstRowHeight + damageHeight;
@@ -201,6 +201,7 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(pilot.rectTransform, padding + 2, portraitMargin + nameHeight, inner - portraitSize - padding, pilotHeight);
             HudWidgets.Place(portrait.Root, width - portraitMargin - portraitSize, portraitMargin, portraitSize, portraitSize);
             FitTitle();
+            portrait.Root.SetAsLastSibling();
             HudWidgets.Place(body, padding, header, inner, bodyViewport);
             HudWidgets.Place(abilities.Root, padding, header + bodyViewport + footerGap, inner, AbilityViewportHeight);
         }

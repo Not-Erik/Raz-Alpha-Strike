@@ -11,7 +11,7 @@ namespace AlphaStrike.Battlefield
         private readonly RectTransform header, budgetBar, messages, messageContent;
         private readonly Image fill, dropTint;
         private readonly TMP_InputField name;
-        private readonly Button rename, shuffle, save, load, status, faction, options;
+        private readonly Button shuffle, dice, save, load, status, faction, options;
         private readonly RawImage statusMark;
         private readonly ArmyUiIcon warningMark;
         private readonly Texture check, error;
@@ -34,14 +34,12 @@ namespace AlphaStrike.Battlefield
             name = HudWidgets.Input(header, side + " force name", side);
             name.characterLimit = 60;
             name.onEndEdit.AddListener(value => builder.Rename(team, value));
-            rename = ArmyUiIcon.Button(header, side + " edit force name", ArmyGlyph.Pencil, () =>
-            {
-                name.Select();
-                name.ActivateInputField();
-            });
-            HudIcons.Hint(rename.targetGraphic, "Edit force name", builder.ShowHint);
-            shuffle = ArmyUiIcon.Button(header, side + " random force", ArmyGlyph.Shuffle, () => builder.OpenRandomForce(team));
-            HudIcons.Hint(shuffle.targetGraphic, "Generate a random force", builder.ShowHint);
+            HudIcons.Hint(name.targetGraphic, "Edit force name", builder.ShowHint);
+            shuffle = ArmyUiIcon.Button(Root, side + " random force", ArmyGlyph.Shuffle, () => builder.OpenRandomForce(team));
+            HudIcons.Hint(shuffle.targetGraphic, "Configure and preview a random force", builder.ShowHint);
+            dice = HudWidgets.Button(Root, side + " quick random force", "", () => builder.QuickRandomForce(team), label: false);
+            HudIconGraphic.Create((RectTransform)dice.transform, HudIcon.Initiative, 16).raycastTarget = false;
+            HudIcons.Hint(dice.targetGraphic, "Generate and replace this force. Undo restores the previous roster.", builder.ShowHint);
             pv = HudWidgets.Label(header, side + " PV", "", 14, Color.white);
             pv.alignment = TextAlignmentOptions.Midline;
             budgetBar = HudWidgets.Rect(header, "PV progress");
@@ -90,7 +88,7 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(Root, x, y, w, h);
             HudWidgets.Place(header, 0, 0, w, bar + 8);
             float scale = Mathf.Min(1, w / 445);
-            float icon = 31 * scale, button = 49 * scale, budget = 99 * scale;
+            float icon = 31 * scale, button = 49 * scale, budget = Mathf.Clamp(w * .24f, 76, 170);
             float right = w - Pad;
             PlaceFromRight(status, icon);
             PlaceFromRight(load, button);
@@ -98,16 +96,12 @@ namespace AlphaStrike.Battlefield
             right -= budget;
             HudWidgets.Place(pv.rectTransform, right - 2, 1, budget, bar - 3);
             HudWidgets.Place(budgetBar, right, bar - 2, budget - 5, 4);
-            right -= icon + Pad;
-            Put(shuffle, right, 4, icon, bar);
-            right -= icon + Pad;
-            Put(rename, right, 4, icon, bar);
             HudWidgets.Place((RectTransform)name.transform, Pad, 4, Mathf.Max(35, right - 2 * Pad), bar);
 
             float optionsWidth = Mathf.Min(100, w * .26f);
-            float factionWidth = w * .37f;
+            float factionWidth = w * .34f;
             float factionX = w - optionsWidth - factionWidth - 2 * Pad;
-            HudWidgets.Place(tally.rectTransform, Pad + 2, bar + 11, factionX - 2 * Pad, 29);
+            PlaceGenerationButtons();
             Put(faction, factionX, bar + 11, factionWidth, 29);
             Put(options, w - optionsWidth - Pad, bar + 11, optionsWidth, 29);
             LayoutRoster();
@@ -120,15 +114,29 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        private void PlaceGenerationButtons()
+        {
+            if (width <= 0) return;
+            float icon = 31 * Mathf.Min(1, width / 445);
+            float right = width - Mathf.Min(100, width * .26f) - width * .34f - 3 * Pad;
+            float tallyWidth = Mathf.Clamp(Mathf.Ceil(tally.GetPreferredValues().x) + Pad, 0,
+                Mathf.Max(0, right - 2 * icon - 2 * Pad - 2));
+            float x = Pad + 2 + tallyWidth;
+            HudWidgets.Place(tally.rectTransform, Pad + 2, bar + 11, Mathf.Max(0, tallyWidth), 29);
+            Put(shuffle, x, bar + 11, icon, 29);
+            Put(dice, x + icon + Pad, bar + 11, icon, 29);
+        }
+
         internal void Bind(ArmyDraft draft, ArmySlot selected, bool pilots, bool reset, string forceName, string factionLabel,
             bool catalogAvailable, IReadOnlyList<string> blockers, IReadOnlyList<string> notices)
         {
             if (!name.isFocused) name.SetTextWithoutNotify(forceName);
             int count = draft.Slots.Count;
-            tally.text = (forceName == side ? "" : side + " · ") + $"{count} {(count == 1 ? "unit" : "units")}   ·   {draft.SupportBudget - draft.SpentBsp:0.#} BSP";
+            tally.text = $"{count} {(count == 1 ? "unit" : "units")} · {draft.SupportBudget - draft.SpentBsp:0.#} BSP";
+            PlaceGenerationButtons();
             faction.GetComponentInChildren<HudText>().text = factionLabel;
             faction.interactable = catalogAvailable;
-            shuffle.interactable = catalogAvailable;
+            shuffle.interactable = dice.interactable = catalogAvailable;
             long cost = draft.TotalPv;
             int? max = draft.Budget;
             pv.text = $"{cost}{(draft.HasUnpricedUnits ? "+?" : "")}/{max?.ToString() ?? "∞"} PV";

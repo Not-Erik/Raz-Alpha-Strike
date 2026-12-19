@@ -26,7 +26,6 @@ namespace AlphaStrike.Battlefield
 
         [Serializable] private sealed class Manifest
         {
-            public string background;
             public string[] colorSlots;
             public Asset[] assets;
         }
@@ -46,7 +45,7 @@ namespace AlphaStrike.Battlefield
 
         private readonly Dictionary<string, Asset> assets;
         internal PortraitCatalog.Layer[] Layers { get; }
-        internal Color Background { get; }
+        internal static readonly Color32 Background = new(0x20, 0x20, 0x24, 255);
         internal IEnumerable<Asset> Assets => assets.Values;
 
         internal static PortraitCollection Load()
@@ -68,7 +67,6 @@ namespace AlphaStrike.Battlefield
         private PortraitCollection(Manifest manifest)
         {
             assets = manifest.assets.ToDictionary(asset => asset.id, StringComparer.Ordinal);
-            Background = ColorUtility.TryParseHtmlString(manifest.background, out var background) ? background : new Color32(56, 60, 66, 255);
             var layers = new List<PortraitCatalog.Layer>();
             foreach (var (category, label, optional) in Categories)
             {

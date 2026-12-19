@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
@@ -90,20 +91,25 @@ namespace AlphaStrike.Battlefield
         private string activeName;
         internal RectTransform Root { get; }
 
-        internal PilotPortraitView(Transform parent, Rect? crop = null)
+        internal PilotPortraitView(Transform parent)
         {
             Root = HudWidgets.Rect(parent, "Pilot portrait");
-            HudWidgets.Surface(Root, Color.white).raycastTarget = false;
+            HudWidgets.Surface(Root, PortraitCollection.Background).raycastTarget = false;
             fallback = HudWidgets.Rect(Root, "Portrait unavailable").gameObject.AddComponent<ActionGlyph>();
             HudWidgets.Fill(fallback.rectTransform);
             fallback.raycastTarget = false;
             fallback.Icon = BattleAction.Pilot;
             fallback.color = HudWidgets.Secondary;
-            var image = HudWidgets.Rect(Root, "Composited portrait");
+            var frame = HudWidgets.Rect(Root, "Square portrait frame");
+            var aspect = frame.gameObject.AddComponent<AspectRatioFitter>();
+            aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            var image = HudWidgets.Rect(frame, "Composited portrait");
             HudWidgets.Fill(image);
+            // Keep every source layer in view and anchor the clothing at the bottom.
+            image.anchorMin = new Vector2(.135f, 0);
+            image.anchorMax = new Vector2(.865f, .73f);
             composite = image.gameObject.AddComponent<PilotPortraitImage>();
             composite.raycastTarget = false;
-            if (crop.HasValue) composite.uvRect = crop.Value;
             composite.gameObject.SetActive(false);
         }
 

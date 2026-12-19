@@ -24,6 +24,7 @@ namespace AlphaStrike.Battlefield
         private readonly ArmyLibrary.Entry?[] libraryEntries = new ArmyLibrary.Entry?[2];
         private readonly string[] armyNames = { "BLUFOR", "REDFOR" };
         private readonly ArmySlot[] selection = new ArmySlot[2];
+        private readonly ArmyDraft.RandomSettings?[] generationSettings = new ArmyDraft.RandomSettings?[2];
         private (int Year, int? Budget, bool Historical, bool AllowSandboxPvOverage) battle;
         private bool invalidYear, invalidBudget;
         private readonly RectTransform root, header, left, hintPanel, notice, dragShield;
@@ -100,7 +101,7 @@ namespace AlphaStrike.Battlefield
             noticeText = HudWidgets.Label(notice, "Message", "", 14);
             noticeText.richText = false;
             noticeText.textWrappingMode = TextWrappingModes.Normal;
-            undo = HudWidgets.Button(notice, "Undo unit removal", "Undo", UndoRemoval, HudWidgets.Amber);
+            undo = HudWidgets.Button(notice, "Undo roster change", "Undo", UndoRosterChange, HudWidgets.Amber);
             notice.gameObject.SetActive(false);
             dragShield = Panel(root, "Army drag input shield", Color.clear);
             HudWidgets.Fill(dragShield);
@@ -180,7 +181,7 @@ namespace AlphaStrike.Battlefield
                 else UpdateDrag(true);
                 return;
             }
-            if (notice.gameObject.activeSelf && removal == null && Time.unscaledTime >= noticeUntil)
+            if (notice.gameObject.activeSelf && rosterUndo == null && Time.unscaledTime >= noticeUntil)
                 notice.gameObject.SetActive(false);
             if (libraryView.IsOpen)
             {
@@ -260,33 +261,76 @@ namespace AlphaStrike.Battlefield
 
         internal void OpenRandomForce(Team team)
         {
-            if (invalidYear && battle.Historical || invalidBudget)
-            {
-                Changed("Correct the shared battle year and PV settings first.");
-                return;
-            }
+            if (!CanGenerateForce()) return;
             SetNoFocus();
             ShowHint(null);
             browser.DismissPopup();
             ClosePopup();
             int side = (int)team;
             var draft = drafts[side];
-            randomForce.Open(SideName(team), draft, rules, roster =>
-            {
-                if (drafts[side] != draft || !draft.ApplyGeneratedRoster(roster))
-                {
-                    Changed("Force restrictions changed. Generate a new preview.");
-                    return;
-                }
-                selection[side] = null;
-                if (removal is { } old && old.Draft == draft)
-                {
-                    removal = null;
-                    notice.gameObject.SetActive(false);
-                }
-                Refresh(team);
-            }, width, height, touch);
+            randomForce.Open(SideName(team), draft, rules, generationSettings[side] ?? ArmyRandomForceView.DefaultSettings(draft),
+                settings => generationSettings[side] = settings,
+                roster => ApplyGeneratedForce(team, draft, roster, quick: false), width, height, touch);
         }
+
+        internal void QuickRandomForce(Team team)
+        {
+            if (!CanGenerateForce()) return;
+            int side = (int)team;
+            var draft = drafts[side];
+            var settings = generationSettings[side] ?? ArmyRandomForceView.DefaultSettings(draft);
+            var quick = new ArmyDraft.RandomSettings(draft.Budget ?? settings.Target, settings.Count, settings.Skill,
+                settings.Classes, settings.SizeWeights, true, settings.Training);
+            var error = draft.Generate(quick, rules(), PilotRandomizer.CreateRandom(), out var roster);
+            if (error != null) Changed(error);
+            else ApplyGeneratedForce(team, draft, roster, quick: true);
+        }
+
+        private bool CanGenerateForce()
+        {
+            if ((!invalidYear || !battle.Historical) && !invalidBudget) return true;
+            Changed("Correct the shared battle year and PV settings first.");
+            return false;
+        }
+
+        private void ApplyGeneratedForce(Team team, ArmyDraft draft, ArmySlot[] roster, bool quick)
+        {
+            int side = (int)team;
+            var previous = quick ? draft.Slots.ToArray() : null;
+            var selected = selection[side];
+            if (drafts[side] != draft || !draft.ApplyGeneratedRoster(roster))
+            {
+                Changed("Force restrictions changed. Generate a new force.");
+                return;
+            }
+            selection[side] = null;
+            if (quick)
+            {
+                var generated = roster.Select(RosterFingerprint).ToArray();
+                rosterUndo = (draft, () =>
+                {
+                    if (!draft.Slots.Select(RosterFingerprint).SequenceEqual(generated))
+                    {
+                        rosterUndo = null;
+                        Notify("This roster changed after generation. Undo is unavailable.");
+                        return;
+                    }
+                    rosterUndo = null;
+                    draft.RestoreRoster(previous);
+                    selection[side] = selected;
+                    Refresh(team);
+                    Notify("Restored " + SideName(team) + ".");
+                });
+                Notify($"Generated {roster.Length} units for {SideName(team)}.");
+            }
+            else ClearRosterUndo(draft);
+            ShowHint(null);
+            Refresh(team);
+        }
+
+        private static (ArmySlot Slot, BattlePilot Pilot, UnitDefinition Definition, ArmyOfficer Officer,
+            SpecialMunitions Munitions, ArtilleryAmmo Artillery) RosterFingerprint(ArmySlot slot) =>
+            (slot, slot.Pilot, slot.Definition, slot.Officer, slot.Munitions, slot.Artillery);
 
         internal void SaveForce(Team team)
         {
@@ -339,11 +383,7 @@ namespace AlphaStrike.Battlefield
         private void SetDraft(Team team, ArmyDraft draft, string name, ArmyLibrary.Entry? entry)
         {
             int side = (int)team;
-            if (removal is { } removed && removed.Draft == drafts[side])
-            {
-                removal = null;
-                notice.gameObject.SetActive(false);
-            }
+            ClearRosterUndo(drafts[side]);
             drafts[side] = draft;
             libraryEntries[side] = entry;
             armyNames[side] = name;

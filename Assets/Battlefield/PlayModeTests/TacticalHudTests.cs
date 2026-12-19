@@ -151,7 +151,8 @@ namespace AlphaStrike.Battlefield
             Assert.That(pilot.text, Is.EqualTo("Vale"));
             Assert.That(pilot.fontStyle, Is.EqualTo(FontStyles.Normal));
             Assert.That(pilot.fontSize, Is.EqualTo(GameObject.Find("Unit statistics").GetComponent<TMP_Text>().fontSize));
-            Assert.That(GameObject.Find("Pilot portrait").GetComponent<Image>().color, Is.EqualTo(Color.white));
+            Assert.That((Color32)GameObject.Find("Pilot portrait").GetComponent<Image>().color,
+                Is.EqualTo(new Color32(0x20, 0x20, 0x24, 255)));
             Assert.That(GameObject.Find("Information"), Is.Null);
             Assert.That(GameObject.Find("SPA"), Is.Null);
             Assert.That(TextAt("Unit statistics"), Does.Contain($"{HudIcons.Mark(HudIcon.Movement)} 6{TacticalUnitCard.MovementSymbol}j"));
@@ -170,7 +171,12 @@ namespace AlphaStrike.Battlefield
             Assert.That(portrait.anchoredPosition.y, Is.EqualTo(heading.anchoredPosition.y));
             Assert.That(selectedCard.rect.width - portrait.anchoredPosition.x - portrait.rect.width,
                 Is.EqualTo(-portrait.anchoredPosition.y).Within(0.01f));
-            Assert.That(portrait.rect.height, Is.EqualTo(heading.rect.height + pilot.rectTransform.rect.height + stats.rect.height));
+            Assert.That(portrait.rect.height, Is.GreaterThan(heading.rect.height + pilot.rectTransform.rect.height + stats.rect.height));
+            var art = (RectTransform)GameObject.Find("Composited portrait").transform;
+            Assert.That(art.rect.width, Is.EqualTo(art.rect.height).Within(.01f));
+            Assert.That(art.rect.height / portrait.rect.height, Is.EqualTo(.73f).Within(.01f));
+            Assert.That(stats.TransformPoint(new Vector2(stats.rect.xMax, 0)).x,
+                Is.LessThanOrEqualTo(portrait.TransformPoint(new Vector2(portrait.rect.xMin, 0)).x));
             AssertUiHit(identity);
             VerifyNameHover(identity);
             AssertUiHit(GameObject.Find("Engine"));

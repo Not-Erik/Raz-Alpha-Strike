@@ -15,7 +15,7 @@ namespace AlphaStrike.Battlefield
         private float ghostWidth;
         private Vector2 dragPointer;
         private readonly string[] dropBlock = new string[2];
-        private (ArmyDraft Draft, Team Side, ArmySlot Slot, int Index)? removal;
+        private (ArmyDraft Draft, System.Action Apply)? rosterUndo;
         private bool Dragging => rosterDrag != null || catalogDrag.Id != null;
 
         private bool BeginCatalogDrag(CatalogUnit unit, PointerEventData data)
@@ -127,7 +127,17 @@ namespace AlphaStrike.Battlefield
                 int previous = source.Slots.ToList().IndexOf(slot);
                 if (!source.Remove(slot)) return;
                 if (selection[(int)from] == slot) selection[(int)from] = null;
-                removal = (source, from, slot, previous);
+                rosterUndo = (source, () =>
+                {
+                    if (!source.Restore(slot, previous))
+                    {
+                        Notify("Free a force slot or remove the duplicate before undoing.");
+                        return;
+                    }
+                    rosterUndo = null;
+                    Select(from, slot);
+                    Notify("Restored " + slot.DisplayName + ".");
+                });
                 Changed("Removed " + slot.DisplayName + " from " + SideName(from) + ".");
                 return;
             }
@@ -156,17 +166,17 @@ namespace AlphaStrike.Battlefield
             foreach (var column in columns) column.ShowDrop(null, null);
         }
 
-        private void UndoRemoval()
+        private void UndoRosterChange()
         {
-            if (removal is not { } last) return;
-            if (!last.Draft.Restore(last.Slot, last.Index))
-            {
-                Notify("Free a force slot or remove the duplicate before undoing.");
-                return;
-            }
-            removal = null;
-            Select(last.Side, last.Slot);
-            Notify("Restored " + last.Slot.DisplayName + ".");
+            if (rosterUndo is not { } change) return;
+            change.Apply();
+        }
+
+        private void ClearRosterUndo(ArmyDraft draft)
+        {
+            if (rosterUndo is not { } change || change.Draft != draft) return;
+            rosterUndo = null;
+            notice.gameObject.SetActive(false);
         }
 
         private void Notify(string message)
@@ -180,10 +190,10 @@ namespace AlphaStrike.Battlefield
 
         private void LayoutNotice()
         {
-            float w = Mathf.Min(405, width * .42f), h = 40, button = removal.HasValue ? 64 : 0;
+            float w = Mathf.Min(405, width * .42f), h = 40, button = rosterUndo.HasValue ? 64 : 0;
             HudWidgets.Place(notice, (width - w) * .5f, height - Gutter - h, w, h);
             HudWidgets.Place(noticeText.rectTransform, 7, 0, w - button - 14, h);
-            undo.gameObject.SetActive(removal.HasValue);
+            undo.gameObject.SetActive(rosterUndo.HasValue);
             Put(undo, w - button - 4, 4, button, h - 8);
         }
     }

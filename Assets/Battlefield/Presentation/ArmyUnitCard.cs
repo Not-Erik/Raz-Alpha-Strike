@@ -15,9 +15,8 @@ namespace AlphaStrike.Battlefield
         internal const float ExpandedHeight = HeaderHeight + BodyHeight;
 
         private readonly RectTransform body, abilityPanel;
-        private readonly Button header, selectHeader, edit;
-        private readonly RawImage chevron, check, picture;
-        private readonly RectTransform selectionBox;
+        private readonly Button header, edit;
+        private readonly RawImage chevron, picture;
         private readonly HudText designation, pv, pilot, type, movement, damage, spa;
         private readonly UnitAbilityTags abilities;
         private readonly CatalogModelPreview preview;
@@ -53,19 +52,6 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Anchor(chevron.rectTransform, 1, 0.5f);
             chevron.rectTransform.anchoredPosition = new Vector2(-13, 0);
 
-            selectHeader = HudWidgets.Button(Root, "Select army unit", "", () => this.choose(Slot), label: false);
-            Hints(selectHeader.targetGraphic, "Select unit for roster changes");
-            var border = HudWidgets.Rect(selectHeader.transform, "Select unit box");
-            HudWidgets.Anchor(border, 0.5f, 0.5f);
-            border.sizeDelta = Vector2.one * 13;
-            selectionBox = border;
-            HudWidgets.Surface(border, HudWidgets.Secondary).raycastTarget = false;
-            var inset = HudWidgets.Rect(border, "Select unit box interior");
-            HudWidgets.Fill(inset, 1);
-            HudWidgets.Surface(inset, HudWidgets.Background).raycastTarget = false;
-            check = HudWidgets.Lucide(selectHeader.transform, "check");
-            check.rectTransform.sizeDelta = new Vector2(16, 16);
-
             var bodySelection = HudWidgets.Button(Root, "Unit card body", "", () => this.choose(Slot), label: false);
             body = (RectTransform)bodySelection.transform;
             bodySelection.transition = Selectable.Transition.None;
@@ -80,9 +66,7 @@ namespace AlphaStrike.Battlefield
             var pencil = edit.transform.GetChild(0).GetComponent<RectTransform>();
             HudWidgets.Anchor(pencil, 1, .5f);
             pencil.anchoredPosition = new Vector2(-13, 0);
-            var thumbnailCrop = new Rect(.055f, .15f, .89f, .85f);
-            pilotPortrait = new PilotPortraitView(edit.transform, thumbnailCrop);
-            HudWidgets.Place(pilotPortrait.Root, 2, 1, 24 * thumbnailCrop.width / thumbnailCrop.height, 24);
+            pilotPortrait = new PilotPortraitView(body);
             pilot = Label(edit.transform, "Army pilot name", 15);
             type = Label(body, "Unit type and assignment", 13, HudWidgets.Secondary);
             movement = StatLine("Army movement statistics", "Skill, target movement modifier and movement allowance");
@@ -111,10 +95,6 @@ namespace AlphaStrike.Battlefield
             designation.text = slot.DisplayName;
             designation.color = blocked == null ? HudWidgets.Ink : HudWidgets.Damage;
             header.targetGraphic.color = selected ? HudWidgets.Title : HudWidgets.Graphite;
-            selectHeader.targetGraphic.color = selected ? HudWidgets.Title : HudWidgets.Background;
-            selectionBox.gameObject.SetActive(!selected);
-            check.enabled = selected;
-            check.color = HudWidgets.Amber;
             header.GetComponent<HudHint>().Explanation = blocked == null ? slot.DisplayName + "\nDrag to move this unit." : slot.DisplayName + "\n" + blocked;
             pv.text = slot.Pv is long value ? $"{value} PV" : "— PV";
             chevron.rectTransform.localRotation = Quaternion.Euler(0, 0, expanded ? 90 : -90);
@@ -187,15 +167,17 @@ namespace AlphaStrike.Battlefield
         private void Layout(float width, bool expanded)
         {
             HudWidgets.Place((RectTransform)header.transform, 0, 0, width, HeaderHeight);
-            HudWidgets.Place((RectTransform)selectHeader.transform, 4, 4, 29, HeaderHeight - 8);
-            HudWidgets.Place(designation.rectTransform, 39, 0, width - 125, HeaderHeight);
+            HudWidgets.Place(designation.rectTransform, CardPadding, 0, width - 93, HeaderHeight);
             HudWidgets.Place(pv.rectTransform, width - 83, 0, 58, HeaderHeight);
             if (!expanded) return;
             HudWidgets.Place(body, 0, HeaderHeight, width, ExpandedHeight - HeaderHeight);
             float left = PictureWidth(width), x = StatsX(width), details = width - x - CardPadding, stats = StatsWidth(width);
             HudWidgets.Place(picture.rectTransform, CardPadding, PreviewBottom - left, left, left);
             HudWidgets.Place((RectTransform)edit.transform, x, 5, details, 26);
-            HudWidgets.Place(pilot.rectTransform, 31, 0, details - 56, 26);
+            HudWidgets.Place(pilot.rectTransform, CardPadding, 0, details - 31, 26);
+            float portrait = PortraitSize(width);
+            HudWidgets.Place(pilotPortrait.Root, x + stats + ColumnGap, DetailTop + (PreviewBottom - DetailTop - portrait) / 2,
+                portrait, portrait);
             HudWidgets.Place(type.rectTransform, x, StatTop(0), stats, StatRowHeight);
             HudWidgets.Place(movement.rectTransform, x, StatTop(1), stats, StatRowHeight);
             HudWidgets.Place(damage.rectTransform, x, StatTop(2), stats, StatRowHeight);
@@ -204,7 +186,7 @@ namespace AlphaStrike.Battlefield
 
         private void LayoutAbilities(float width)
         {
-            float x = StatsX(width) + StatsWidth(width) + ColumnGap;
+            float x = StatsX(width) + StatsWidth(width) + PortraitSize(width) + 2 * ColumnGap;
             float pane = Mathf.Max(1, width - x - CardPadding);
             float height = PreviewBottom - DetailTop;
             HudWidgets.Place(abilityPanel, x, DetailTop, pane, height);
@@ -217,7 +199,9 @@ namespace AlphaStrike.Battlefield
         private static float StatTop(int row) => DetailTop + row * (PreviewBottom - DetailTop - StatRowHeight) / 4;
         private static float PictureWidth(float width) => Mathf.Clamp(width * .24f, 72, 128);
         private static float StatsX(float width) => CardPadding + PictureWidth(width) + ColumnGap;
-        private static float StatsWidth(float width) => Mathf.Min(226, (width - StatsX(width) - CardPadding - ColumnGap) * .57f);
+        private static float DetailWidth(float width) => Mathf.Max(1, width - StatsX(width) - CardPadding - 2 * ColumnGap);
+        private static float PortraitSize(float width) => Mathf.Min(67, DetailWidth(width) * .25f);
+        private static float StatsWidth(float width) => Mathf.Min(226, (DetailWidth(width) - PortraitSize(width)) * .57f);
 
         private (RectTransform Icon, SegmentTrack Track, HudText Value) Health(HudIcon icon, Color color)
         {

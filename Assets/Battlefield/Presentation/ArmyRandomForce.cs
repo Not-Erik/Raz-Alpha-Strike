@@ -103,9 +103,14 @@ namespace AlphaStrike.Battlefield
                 roster.Any(slot => EntryBlock(slot) != null) ||
                 Budget.HasValue && !PvLimitWaived && roster.Sum(slot => slot.Pv.GetValueOrDefault()) > Budget)
                 return false;
+            RestoreRoster(roster);
+            return true;
+        }
+
+        internal void RestoreRoster(IReadOnlyList<ArmySlot> roster)
+        {
             slots.Clear();
             slots.AddRange(roster);
-            return true;
         }
     }
 }

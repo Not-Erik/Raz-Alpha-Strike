@@ -28,6 +28,7 @@ namespace AlphaStrike.Battlefield
         private ArmyDraft draft;
         private Func<ArmySetupRules> rules;
         private Action<ArmySlot[]> commit;
+        private Action<ArmyDraft.RandomSettings> remember;
         private bool pilots, spas, confirmReplace;
 
         internal bool IsOpen => root.gameObject.activeSelf;
@@ -82,22 +83,27 @@ namespace AlphaStrike.Battlefield
             return input;
         }
 
-        internal void Open(string side, ArmyDraft source, Func<ArmySetupRules> options, Action<ArmySlot[]> accepted,
-            float width, float height, float touch)
+        internal static ArmyDraft.RandomSettings DefaultSettings(ArmyDraft draft) =>
+            new(draft.Budget ?? 200, draft.Slots.Count > 0 ? draft.Slots.Count : 4, 4,
+                new[] { Types[0].Key }, new[] { 1, 1, 1, 1, 0 }, true, false);
+
+        internal void Open(string side, ArmyDraft source, Func<ArmySetupRules> options, ArmyDraft.RandomSettings settings,
+            Action<ArmyDraft.RandomSettings> remember, Action<ArmySlot[]> accepted, float width, float height, float touch)
         {
             draft = source;
             rules = options;
             commit = accepted;
-            pilots = true;
-            spas = false;
+            this.remember = remember;
+            pilots = settings.Pilots;
+            spas = settings.Training;
             title.text = "Random force · " + side;
-            target.SetTextWithoutNotify((source.Budget ?? 200).ToString());
-            count.SetTextWithoutNotify((source.Slots.Count > 0 ? source.Slots.Count : 4).ToString());
-            skill.SetTextWithoutNotify("4");
-            for (int i = 0; i < weights.Length; i++) weights[i].SetTextWithoutNotify(i == 4 ? "0" : "1");
+            target.SetTextWithoutNotify(settings.Target.ToString());
+            count.SetTextWithoutNotify(settings.Count.ToString());
+            skill.SetTextWithoutNotify(settings.Skill.ToString());
+            for (int i = 0; i < weights.Length; i++) weights[i].SetTextWithoutNotify(settings.SizeWeights[i].ToString());
             for (int i = 0; i < types.Length; i++)
             {
-                selected[i] = i == 0;
+                selected[i] = settings.Classes.Contains(Types[i].Key);
                 Accent(types[i], selected[i]);
             }
             root.gameObject.SetActive(true);
@@ -186,6 +192,7 @@ namespace AlphaStrike.Battlefield
             var settings = new ArmyDraft.RandomSettings(cap, units, rating, classes, sizes, pilots, spas);
             var error = draft.Generate(settings, rules(), PilotRandomizer.CreateRandom(), out roster);
             if (error != null) { summary.text = error; return; }
+            remember(settings);
             list.SetCount(roster.Length, true);
             ShowPreview();
         }

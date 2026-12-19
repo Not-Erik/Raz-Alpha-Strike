@@ -126,7 +126,7 @@ namespace AlphaStrike.Battlefield
             {
                 RenderTexture.active = target;
                 GL.sRGBWrite = linear;
-                Color background = catalog.Collection.Background;
+                Color background = PortraitCollection.Background;
                 GL.Clear(false, true, linear ? background.linear : background);
                 if (compositor == null)
                 {
