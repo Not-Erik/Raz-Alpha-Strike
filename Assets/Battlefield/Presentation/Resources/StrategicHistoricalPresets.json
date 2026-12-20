@@ -1,0 +1,194 @@
+[
+  {
+    "Date": 25710709,
+    "Label": "Founding of the Star League",
+    "Note": "Star League Accords signed, Era Report: 2750.",
+    "Corrected": false
+  },
+  {
+    "Date": 27501231,
+    "Label": "Late Star League",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 27661227,
+    "Label": "Amaris Coup",
+    "Note": "Richard Cameron assassinated; wider action began the previous day.",
+    "Corrected": false
+  },
+  {
+    "Date": 27861231,
+    "Label": "First Succession War",
+    "Note": "Late-2786 snapshot; formal start appears as 2787 in some sources.",
+    "Corrected": false
+  },
+  {
+    "Date": 28301231,
+    "Label": "Second Succession War",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 28661231,
+    "Label": "Third Succession War",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 30251231,
+    "Label": "Classic BattleTech",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 30281231,
+    "Label": "Fourth Succession War",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 30301231,
+    "Label": "Post-Fourth Succession War",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 30390416,
+    "Label": "War of 3039",
+    "Note": "Start of the offensive.",
+    "Corrected": false
+  },
+  {
+    "Date": 30491231,
+    "Label": "Eve of the Clan Invasion",
+    "Note": "Before the March 3050 Inner Sphere offensive; Periphery operations had begun.",
+    "Corrected": false
+  },
+  {
+    "Date": 30500307,
+    "Label": "Clan Invasion",
+    "Note": "Opening of the Inner Sphere offensive.",
+    "Corrected": false
+  },
+  {
+    "Date": 30520501,
+    "Label": "Battle of Tukayyid",
+    "Note": "Opening of the battle.",
+    "Corrected": false
+  },
+  {
+    "Date": 30551231,
+    "Label": "Post-Tukayyid",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 30571231,
+    "Label": "Operation GUERRERO",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 30581231,
+    "Label": "Pre-BULLDOG",
+    "Note": "BULLDOG launched in May 3059. 3058 is a lead-up snapshot.",
+    "Corrected": true
+  },
+  {
+    "Date": 30601231,
+    "Label": "Post-Great Refusal",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 30611231,
+    "Label": "Eve of the FedCom Civil War",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 30621231,
+    "Label": "FedCom Civil War",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 30671231,
+    "Label": "End of the Civil War / pre-Jihad",
+    "Note": "Era boundary; the MUL Jihad era starts in 3068.",
+    "Corrected": false
+  },
+  {
+    "Date": 30701231,
+    "Label": "Jihad",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 30751231,
+    "Label": "Coalition counteroffensive",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 30811231,
+    "Label": "End of Jihad / early Republic",
+    "Note": "Post-Jihad snapshot. The MUL Jihad era ends in 3080.",
+    "Corrected": false
+  },
+  {
+    "Date": 30851231,
+    "Label": "Early Republic",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 31001231,
+    "Label": "Republic consolidation",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 31301231,
+    "Label": "Eve of HPG blackout",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 31320807,
+    "Label": "HPG blackout",
+    "Note": "Commonly cited blackout date. Atlas ownership is not evidence of local HPG outages.",
+    "Corrected": false
+  },
+  {
+    "Date": 31351231,
+    "Label": "Dark Age conflicts",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 31451231,
+    "Label": "Late Dark Age",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 31501231,
+    "Label": "Eve of ilClan",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  },
+  {
+    "Date": 31510101,
+    "Label": "Battle for Terra",
+    "Note": "Opening of the offensive.",
+    "Corrected": false
+  },
+  {
+    "Date": 31521231,
+    "Label": "Post-Battle for Terra",
+    "Note": "Representative year-end snapshot.",
+    "Corrected": false
+  }
+]

@@ -42,6 +42,9 @@ namespace AlphaStrike.Battlefield
         internal StrategicMapView(Transform parent, Action returnToMenu)
         {
             back = returnToMenu;
+            var assumptions = StrategicLocalSettings.Load();
+            historyPolicy = new() { LatestCampaignStart = assumptions.LatestCampaignStart };
+            daysPerJump = assumptions.DaysPerJump;
             root = HudWidgets.Rect(parent, "Strategic Map");
             HudWidgets.Fill(root);
             HudWidgets.Surface(root, new Color32(17, 20, 25, 255));
@@ -76,15 +79,17 @@ namespace AlphaStrike.Battlefield
             date.characterLimit = 10;
             date.SetTextWithoutNotify(StrategicDate.Label(DefaultDate));
             date.onEndEdit.AddListener(SetDate);
-            InRow((RectTransform)date.transform, 44, 31, 0, .55f);
-            Button(sidebar, "Frame atlas", "Frame atlas", Fit, 44, .56f, 1);
+            InRow((RectTransform)date.transform, 44, 29, 0, .41f);
+            Button(sidebar, "Historical presets", "Presets", ShowPresets, 44, .42f, .72f);
+            Button(sidebar, "Frame atlas", "Frame", Fit, 44, .73f, 1);
             Toggle("Borders", () => borders, () => { borders = !borders; RefreshTerritory(); }, 80, 0, .5f);
             Toggle("Faction names", () => factionNames, () => factionNames = !factionNames, 80, .5f, 1);
             Toggle("Systems", () => systemNames, () => systemNames = !systemNames, 110, 0, .5f);
             Toggle("Capitals", () => capitals, () => capitals = !capitals, 110, .5f, 1);
             Toggle("Hex grid", () => grid, () => grid = !grid, 140, 0, .5f);
             Toggle("Connectors", () => connectors, () => connectors = !connectors, 140, .5f, 1);
-            status = RowLabel(sidebar, "Loading external atlas…", 15, 175, 62);
+            CreateNavigationControls();
+            status = RowLabel(sidebar, "Loading external atlas…", 15, 239, 55);
             status.textWrappingMode = TextWrappingModes.Normal;
             status.alignment = TextAlignmentOptions.TopLeft;
             var scroll = HudWidgets.Scroll(sidebar, "Strategic details scroll", out var content);
@@ -122,13 +127,18 @@ namespace AlphaStrike.Battlefield
         {
             if (!IsOpen) return;
             if (input && !EditorHistoryInput.Typing && UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame == true)
-            { Close(); return; }
+            {
+                if (presetPanel != null) ClosePresets();
+                else Close();
+                return;
+            }
             if (atlas == null && loading.IsCompleted && !settled)
             {
                 settled = true;
                 if (loading.IsCompletedSuccessfully)
                 {
                     atlas = loading.Result;
+                    BeginNavigation();
                     Fit();
                     ApplyDate(currentDate);
                     Search();
@@ -141,6 +151,7 @@ namespace AlphaStrike.Battlefield
                         : loading.Exception?.GetBaseException().Message) + "\n\n" + StrategicCatalogFile.Folder;
                 }
             }
+            TickNavigation();
             if (snapshot == null) return;
             var rect = viewport.rect.size;
             if (rect != size) { size = rect; markersDirty = true; }
@@ -206,10 +217,13 @@ namespace AlphaStrike.Battlefield
             currentDate = value;
             snapshot = atlas.Snapshot(value);
             date.SetTextWithoutNotify(StrategicDate.Label(value));
-            status.text = $"{atlas.Named.Count:N0} systems · {StrategicDate.Label(value)}";
+            var availability = value < 20861031 || value > 31521231 ? " · Outside recorded ownership" :
+                historyPolicy.CanStart(value) ? "" : " · Campaign start locked";
+            status.text = $"{atlas.Named.Count:N0} systems · {StrategicDate.Label(value)}{availability}";
             search.transform.SetAsLastSibling();
             foreach (var button in matches) button.transform.SetAsLastSibling();
             RefreshTerritory();
+            RefreshRoute();
             ShowSystem();
         }
 
@@ -310,6 +324,7 @@ namespace AlphaStrike.Battlefield
         {
             selected = system;
             markersDirty = true;
+            RefreshRoute();
             ShowSystem();
         }
 
@@ -318,7 +333,8 @@ namespace AlphaStrike.Battlefield
             if (snapshot == null) return;
             if (selected == null)
             {
-                readout.text = "Select a system on the map or search by name.\n\nDrag to pan. Scroll to zoom.\n\nTerritory is an approximation of dated ownership.\n\nContested · Purple\nIndependent · Olive\nAbandoned · Dark grey\nUnknown / unclaimed · Slate";
+                readout.text = "Select a system on the map or search by name.\n\nDrag to pan. Scroll to zoom.\n\nTerritory is an approximation of dated ownership.\n\nContested · Purple\nIndependent · Olive\nAbandoned · Dark grey\nUnknown / unclaimed · Slate" +
+                    (routeOrigin == null ? "" : "\n\nRoute from " + routeOrigin.NameAt(currentDate) + ". Select a destination.");
                 return;
             }
             var claims = snapshot.Ownership[selected.Id];
@@ -334,10 +350,12 @@ namespace AlphaStrike.Battlefield
         private string OwnerName(string owner) => atlas.Factions.TryGetValue(owner, out var faction)
             ? faction.ValueAt("name", currentDate, faction.Name) : owner;
 
-        private void AddDetails(List<string> rows) => AppendStrategicDetails(rows);
+        private void AddDetails(List<string> rows)
+        {
+            AppendStrategicDetails(rows);
+            AppendRoute(rows);
+        }
         partial void AppendStrategicDetails(List<string> rows);
-        partial void DrawNavigation();
-        partial void VisibleControls(RectTransform controls);
 
         private bool Local(Vector2 screen, Camera camera, out Vector2 result)
         {
@@ -421,7 +439,7 @@ namespace AlphaStrike.Battlefield
             for (var r = low.R - span - 2; r <= high.R + span + 2; r++)
             {
                 var center = Screen(StrategicMapGeometry.Center(q, r));
-                if (!Inside(center, 2 * zoom) || lines.Count > 12500) continue;
+                if (!Inside(center, 2 * zoom) || lines.Count > 6500) continue;
                 for (var i = 0; i < 3; i++)
                 {
                     var a = i * Mathf.PI / 3;
@@ -527,7 +545,7 @@ namespace AlphaStrike.Battlefield
             text.color = value() ? HudWidgets.Amber : HudWidgets.Ink;
         }
 
-        private static int DetailsTop() => 240;
+        private static int DetailsTop() => 301;
     }
 
     internal sealed class StrategicViewportInput : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler,
