@@ -22,28 +22,35 @@ namespace AlphaStrike.Battlefield
 
         private readonly List<PixelChange[]> undo = new();
         private readonly Stack<PixelChange[]> redo = new();
-        private readonly Color32[] paint = new Color32[MechPaintSurface.PixelCount];
-        private readonly Color32[] display = new Color32[MechPaintSurface.PixelCount];
+        private readonly Color32[] paint;
+        private Color32[] display;
         private readonly List<PixelChange> stroke = new();
         private readonly HashSet<int> strokeFaces = new();
         private readonly bool categorical;
         private Color32 strokeColor;
-        internal MechPaintSurface Surface { get; }
-        internal Texture2D Texture { get; }
+        internal MechPaintSurface Surface { get; private set; }
+        internal Texture2D Texture { get; private set; }
         internal bool CanUndo => undo.Count > 0;
         internal bool CanRedo => redo.Count > 0;
 
         internal MechPaintDocument(MechPaintSurface surface, bool categorical = false)
         {
-            Surface = surface;
             this.categorical = categorical;
-            Texture = NewTexture(categorical);
+            paint = new Color32[surface.Owners.Length];
+            Attach(surface);
+        }
+
+        internal void Attach(MechPaintSurface surface)
+        {
+            Surface = surface;
+            display = new Color32[paint.Length];
+            Texture = NewTexture(surface.Resolution, categorical);
             Texture.name = categorical ? "Runtime region IDs" : "Runtime miniature paint";
             Upload();
         }
 
-        internal static Texture2D NewTexture(bool categorical = false) =>
-            new(MechPaintSurface.Size, MechPaintSurface.Size, TextureFormat.RGBA32, false, categorical)
+        internal static Texture2D NewTexture(int resolution, bool categorical = false) =>
+            new(resolution, resolution, TextureFormat.RGBA32, false, categorical)
             {
                 filterMode = categorical ? FilterMode.Point : FilterMode.Bilinear,
                 wrapMode = TextureWrapMode.Clamp
@@ -167,14 +174,22 @@ namespace AlphaStrike.Battlefield
                 for (int dy = -1; dy <= 1; dy++)
                     for (int dx = -1; dx <= 1; dx++)
                     {
-                        int other = MechPaintSurface.Offset(pixel, dx, dy);
+                        int other = Surface.Offset(pixel, dx, dy);
                         if (other >= 0 && paint[other].a == 0 && Surface.Owners[other] == Surface.Owners[pixel])
                             display[other] = transparent;
                     }
             }
         }
 
-        public void Dispose() => UnityEngine.Object.Destroy(Texture);
+        internal void Detach()
+        {
+            UnityEngine.Object.Destroy(Texture);
+            Texture = null;
+            Surface = null;
+            display = null;
+        }
+
+        public void Dispose() => Detach();
     }
 
     internal sealed class MechPaintSchemes
@@ -196,12 +211,14 @@ namespace AlphaStrike.Battlefield
         private static readonly Regex NameRule = new(@"\A[A-Za-z0-9][A-Za-z0-9 _-]{0,39}\z", RegexOptions.CultureInvariant);
         private readonly string chassisId;
         private readonly string assetId;
+        private readonly int resolution;
         internal string Folder { get; }
 
-        internal MechPaintSchemes(string root, string chassisId, string assetId)
+        internal MechPaintSchemes(string root, string chassisId, string assetId, int resolution = MechPaintSurface.Size)
         {
             this.chassisId = chassisId;
             this.assetId = assetId;
+            this.resolution = resolution;
             Folder = Path.Combine(root, chassisId);
         }
 
@@ -218,7 +235,7 @@ namespace AlphaStrike.Battlefield
             var meta = new Metadata
             {
                 version = regionColors == null ? 1 : 2, name = name, chassisId = chassisId, assetId = assetId,
-                pngSha256 = Hash(png), width = MechPaintSurface.Size, height = MechPaintSurface.Size, colorSpace = "sRGB",
+                pngSha256 = Hash(png), width = resolution, height = resolution, colorSpace = "sRGB",
                 regionColors = regionColors == null ? null : Array.ConvertAll(regionColors, value => ColorUtility.ToHtmlStringRGBA(value))
             };
             WritePair(destination, "paint.png", png, "scheme.json", JsonUtility.ToJson(meta, true));
@@ -259,11 +276,11 @@ namespace AlphaStrike.Battlefield
             string directory = SchemeFolder(input.Trim());
             string json = Path.Combine(directory, "scheme.json");
             string file = Path.Combine(directory, "paint.png");
-            if (new FileInfo(json).Length > 4096 || new FileInfo(file).Length > 4 * 1024 * 1024)
+            if (new FileInfo(json).Length > 4096 || new FileInfo(file).Length > 4L * resolution * resolution + 2 * 1024 * 1024)
                 throw new InvalidDataException("Scheme files exceed the supported size.");
             var meta = JsonUtility.FromJson<Metadata>(File.ReadAllText(json));
             if (meta == null || (meta.version != 1 && meta.version != 2) || meta.chassisId != chassisId || meta.assetId != assetId ||
-                meta.width != MechPaintSurface.Size || meta.height != MechPaintSurface.Size || meta.colorSpace != "sRGB")
+                meta.width != resolution || meta.height != resolution || meta.colorSpace != "sRGB")
                 throw new InvalidDataException("This scheme does not match this chassis and paint asset.");
 
             if (meta.version == 2)
@@ -279,10 +296,10 @@ namespace AlphaStrike.Battlefield
             }
             byte[] png = File.ReadAllBytes(file);
             if (png.Length < 33 || png[0] != 137 || png[1] != 80 || png[2] != 78 || png[3] != 71 ||
-                BigEndian(16) != MechPaintSurface.Size || BigEndian(20) != MechPaintSurface.Size ||
+                BigEndian(16) != resolution || BigEndian(20) != resolution ||
                 png[24] != 8 || png[25] != 6 || Hash(png) != meta.pngSha256)
                 throw new InvalidDataException("The paint PNG does not match the scheme metadata.");
-            var decoded = MechPaintDocument.NewTexture();
+            var decoded = MechPaintDocument.NewTexture(resolution);
             try
             {
                 if (!ImageConversion.LoadImage(decoded, png)) throw new InvalidDataException("Could not decode paint PNG.");

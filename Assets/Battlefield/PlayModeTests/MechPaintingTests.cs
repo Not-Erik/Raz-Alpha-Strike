@@ -185,6 +185,64 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
+        public IEnumerator CollectionBuildsAdjacencyAndEditsOnlyForSelectedChassis()
+        {
+            var entries = MechPaintCatalog.Load().Where(entry =>
+                entry.assetId?.StartsWith("painting-collection/", StringComparison.Ordinal) == true).ToArray();
+            if (entries.Length == 0) Assert.Ignore("Import prepared painting collection assets to run this check.");
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/MechCelPreview.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null;
+            var preview = Object.FindAnyObjectByType<MechCelPreview>();
+            foreach (var entry in entries)
+            {
+                preview.SelectAsset(entry.assetId);
+                preview.SetPainting(true);
+                var panel = preview.Painting;
+                var paint = panel.Document;
+                Assert.That(paint, Is.Not.Null, entry.chassis);
+                Assert.That(paint.Texture.width, Is.EqualTo(entry.Resolution), entry.chassis);
+                var region = panel.Regions.Mask;
+                Assert.That(region.Texture.width, Is.EqualTo(entry.Resolution), entry.chassis);
+                int face = Enumerable.Range(0, paint.Surface.TriangleCount)
+                    .First(i => paint.Surface.Texels(i).Any());
+                var color = new Color32(49, 113, 179, 255);
+                paint.Apply(new[] { face }, false, color);
+                region.Apply(new[] { face }, false, MechRegionDocument.Encode(3));
+                int pixel = paint.Surface.Texels(face).First();
+                Assert.That(paint.Texture.GetPixels32()[pixel], Is.EqualTo(color), entry.chassis);
+                Assert.That(region.Texture.GetPixels32()[pixel].r, Is.EqualTo(3), entry.chassis);
+                var levels = preview.SelectedModel.GetLODs();
+                Assert.That(levels, Has.Length.EqualTo(3), entry.chassis);
+                foreach (var level in levels)
+                {
+                    var material = level.renderers[0].sharedMaterial;
+                    Assert.That(material.GetTexture("_PaintMap"), Is.SameAs(paint.Texture), entry.chassis);
+                    Assert.That(material.GetTexture("_RegionIdMap"), Is.SameAs(region.Texture), entry.chassis);
+                }
+                if (entry.Resolution > MechPaintSurface.Size)
+                {
+                    string root = Path.Combine(Path.GetTempPath(), "AlphaStrikeDense-" + Guid.NewGuid().ToString("N"));
+                    try
+                    {
+                        var schemes = new MechPaintSchemes(root, entry.chassisId, entry.assetId, entry.Resolution);
+                        var templates = new MechRegionTemplates(schemes.Folder, entry.chassisId, entry.assetId, entry.Resolution);
+                        schemes.Save("Dense", paint);
+                        templates.Save("Dense", region);
+                        Assert.That(schemes.Load("Dense")[pixel], Is.EqualTo(color), entry.chassis);
+                        Assert.That(templates.Load("Dense")[pixel], Is.EqualTo(MechRegionDocument.Encode(3)), entry.chassis);
+                    }
+                    finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+                }
+                Assert.That(paint.Undo(), Is.True, entry.chassis);
+                Assert.That(region.Undo(), Is.True, entry.chassis);
+                yield return null;
+                Assert.That(preview.GetComponentsInChildren<LODGroup>(true), Has.Length.EqualTo(1), entry.chassis);
+            }
+            Debug.Log($"Collection run validated paint and regions on {entries.Length} chassis.");
+        }
+
+        [UnityTest]
         public IEnumerator ChassisPickerAndColorControlsStayInSync()
         {
             var (first, model) = MechCelPreview.Pilot[0];
@@ -196,9 +254,11 @@ namespace AlphaStrike.Battlefield
             var preview = Object.FindAnyObjectByType<MechCelPreview>();
             Find<Button>("Change BattleMech").onClick.Invoke();
             var results = Find<ScrollRect>("Chassis results");
-            Assert.That(VisibleRows(), Is.EqualTo(new[] { "Atlas", "Hunchback", "King Crab", "Locust", "Timber Wolf" }));
+            Assert.That(VisibleRows(), Is.Ordered.Using<string>(StringComparer.OrdinalIgnoreCase));
+            Assert.That(VisibleRows(), Does.Contain("King Crab"));
             Find<TMP_InputField>("Search chassis").text = "crab";
-            Assert.That(VisibleRows(), Is.EqualTo(new[] { "King Crab" }));
+            Assert.That(VisibleRows(), Does.Contain("King Crab"));
+            Assert.That(VisibleRows().Length, Is.LessThan(preview.ModelCount));
             Find<Button>("King Crab").onClick.Invoke();
             Assert.That(preview.GetComponentsInChildren<LODGroup>().Single().name, Is.EqualTo("King Crab"));
 
@@ -229,9 +289,19 @@ namespace AlphaStrike.Battlefield
             Assert.That((Color32)swatch.color, Is.EqualTo(new Color32(1, 64, 254, 255)));
             preview.Painting.SelectEntire();
             Find<Button>("Apply paint").onClick.Invoke();
+            var paintedDocument = preview.Painting.Document;
+            var painted = paintedDocument.Texture.GetPixels32();
             Find<Button>("Change BattleMech").onClick.Invoke();
             Find<Button>("Atlas").onClick.Invoke();
             Assert.That((Color32)Find<Button>("Recent 1").image.color, Is.EqualTo(new Color32(1, 64, 254, 255)));
+            yield return null;
+            Assert.That(preview.GetComponentsInChildren<LODGroup>(true), Has.Length.EqualTo(1));
+            Assert.That(paintedDocument.Surface, Is.Null);
+            Assert.That(paintedDocument.Texture, Is.Null);
+            preview.SelectChassis("King Crab");
+            Assert.That(preview.Painting.Document.Texture.GetPixels32(), Is.EqualTo(painted));
+            Assert.That(preview.Painting.Document.Undo(), Is.True);
+            Assert.That(preview.Painting.Document.Redo(), Is.True);
 
             T Find<T>(string name) where T : Component =>
                 preview.GetComponentsInChildren<T>().Single(component => component.name == name);
@@ -460,7 +530,7 @@ namespace AlphaStrike.Battlefield
                 new LoadSceneParameters(LoadSceneMode.Single));
             yield return null;
             var preview = Object.FindAnyObjectByType<MechCelPreview>();
-            Assert.That(preview.ModelCount, Is.EqualTo(5));
+            Assert.That(preview.ModelCount, Is.GreaterThanOrEqualTo(MechCelPreview.Pilot.Count));
             string root = Path.Combine(Path.GetTempPath(), "AlphaStrikePaintTest-" + Guid.NewGuid().ToString("N"));
             var red = new Color32(220, 38, 40, 255);
             var blue = new Color32(30, 75, 220, 255);

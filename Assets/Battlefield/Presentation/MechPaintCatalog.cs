@@ -18,6 +18,8 @@ namespace AlphaStrike.Battlefield
             public string chassisId;
             public string modelPath;
             public string assetId;
+            public int textureSize;
+            internal int Resolution => textureSize > 0 ? textureSize : MechPaintSurface.Size;
             public string AssetFolder => modelPath.Substring(0, modelPath.LastIndexOf('/'));
         }
 

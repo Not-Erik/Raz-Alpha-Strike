@@ -56,6 +56,8 @@ namespace AlphaStrike.Battlefield
         private bool orbiting;
         private int focus = -1;
         private int lod;
+        private AsyncOperation assetCleanup;
+        private bool cleanupPending;
 
         public int ModelCount => models.Count;
         public int SelectedLod => lod;
@@ -151,6 +153,8 @@ namespace AlphaStrike.Battlefield
 
         internal void SelectChassis(string chassis) => SelectFocus(models.FindIndex(model => model.Entry.chassis == chassis));
 
+        internal void SelectAsset(string assetId) => SelectFocus(models.FindIndex(model => model.Entry.assetId == assetId));
+
         private void SelectFocus(int index)
         {
             if (index < 0 || index >= models.Count || index == focus) return;
@@ -161,7 +165,19 @@ namespace AlphaStrike.Battlefield
                 return;
             }
             bool paintMode = painting?.Active == true;
-            if (focus >= 0) models[focus].Group.gameObject.SetActive(false);
+            if (focus >= 0)
+            {
+                var previous = models[focus];
+                painting.ReleaseChassis();
+                previous.Group.gameObject.SetActive(false);
+                var old = previous.Group;
+                silhouettes.RemoveAll(renderer => renderer.transform.IsChildOf(old.transform));
+                Destroy(old.gameObject);
+                Destroy(previous.Material);
+                previous.Group = null;
+                previous.Material = null;
+                cleanupPending = true;
+            }
             focus = index;
             zoom = 1;
             next.Group.gameObject.SetActive(true);
@@ -180,7 +196,7 @@ namespace AlphaStrike.Battlefield
                 var model = models[focus];
                 try
                 {
-                    painting.Show(model.Group, model.Entry.chassisId, model.Entry.assetId);
+                    painting.Show(model.Group, model.Entry.chassisId, model.Entry.assetId, model.Entry.Resolution);
                 }
                 catch (InvalidOperationException error)
                 {
@@ -227,6 +243,11 @@ namespace AlphaStrike.Battlefield
 
         private void Update()
         {
+            if (cleanupPending && (assetCleanup == null || assetCleanup.isDone))
+            {
+                cleanupPending = false;
+                assetCleanup = Resources.UnloadUnusedAssets();
+            }
             if (painting.PaletteOpen)
             {
                 orbiting = false;

@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    public sealed class MechCelPilotImport : AssetPostprocessor
+    public sealed partial class MechCelPilotImport : AssetPostprocessor
     {
         public const string ScenePath = "Assets/Scenes/MechCelPreview.unity";
         private const string ImportRoot = "Assets/PrivateUnitAssets/Resources/" + MechCelPreview.ResourceRoot + "/";
@@ -114,6 +114,12 @@ namespace AlphaStrike.Battlefield
             var entries = models.Select(path =>
             {
                 string folder = DirectoryOf(path);
+                if (path.StartsWith(ImportRoot + "Collection/", StringComparison.Ordinal))
+                {
+                    string metadata = $"{folder}/{CollectionEntryName}";
+                    return File.Exists(metadata) && IsCollectionModel(path, out _) ?
+                        JsonUtility.FromJson<MechPaintCatalog.Entry>(File.ReadAllText(metadata)) : null;
+                }
                 string model = Path.GetFileNameWithoutExtension(path);
                 string chassis = Path.GetFileName(folder);
                 bool variant = folder == directory || folders[folder] > 1;
@@ -127,7 +133,7 @@ namespace AlphaStrike.Battlefield
                     modelPath = $"{MechCelPreview.ResourceRoot}/{path[ImportRoot.Length..^4]}",
                     assetId = $"painting-pilot/{model.ToLowerInvariant()}:{digest}"
                 };
-            }).ToArray();
+            }).Where(entry => entry != null).ToArray();
             string json = JsonUtility.ToJson(new MechPaintCatalog { entries = entries }, true);
             if (File.Exists(CatalogPath) && File.ReadAllText(CatalogPath) == json) return;
             File.WriteAllText(CatalogPath, json);
@@ -166,7 +172,7 @@ namespace AlphaStrike.Battlefield
             var importer = (TextureImporter)assetImporter;
             string name = Path.GetFileName(assetPath);
             importer.textureType = TextureImporterType.Default;
-            importer.maxTextureSize = 512;
+            importer.maxTextureSize = assetPath.StartsWith(ImportRoot + "Collection/", StringComparison.Ordinal) ? 2048 : 512;
             importer.npotScale = TextureImporterNPOTScale.None;
             importer.sRGBTexture = name == "Paint.png";
             importer.alphaSource = name == "Paint.png"

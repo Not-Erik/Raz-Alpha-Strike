@@ -29,17 +29,23 @@ namespace AlphaStrike.Battlefield
 
         private readonly List<Color32[]> undo = new();
         private readonly Stack<Color32[]> redo = new();
-        private readonly Material material;
+        private Material material;
         internal readonly MechPaintDocument Mask;
-        internal readonly Texture2D Palette;
+        internal Texture2D Palette { get; private set; }
         internal Color32[] Colors { get; private set; } = new Color32[Definitions.Length];
         internal bool CanUndoColor => undo.Count > 0;
         internal bool CanRedoColor => redo.Count > 0;
 
         internal MechRegionDocument(MechPaintSurface surface, Material material)
         {
-            this.material = material;
             Mask = new MechPaintDocument(surface, categorical: true);
+            Attach(surface, material);
+        }
+
+        internal void Attach(MechPaintSurface surface, Material target)
+        {
+            if (Mask.Surface == null) Mask.Attach(surface);
+            material = target;
             Palette = new Texture2D(Definitions.Length, 2, TextureFormat.RGBA32, false)
             {
                 name = "Region colors and legend",
@@ -109,18 +115,22 @@ namespace AlphaStrike.Battlefield
             Palette.Apply(false);
         }
 
-        public void Dispose()
+        internal void Detach()
         {
-            Mask.Dispose();
+            Mask.Detach();
             UnityEngine.Object.Destroy(Palette);
+            Palette = null;
+            material = null;
         }
+
+        public void Dispose() => Detach();
     }
 
     internal sealed class MechRegionTemplates
     {
         internal const string DefaultName = "default";
         private const string Encoding = "RGBA8-red-byte-linear";
-        private const string UvVersion = "lod0-uv0-512-v1";
+        private string UvVersion => $"lod0-uv0-{resolution}-v1";
 
         [Serializable]
         private sealed class Metadata
@@ -138,13 +148,15 @@ namespace AlphaStrike.Battlefield
 
         private readonly string chassisId;
         private readonly string assetId;
+        private readonly int resolution;
         internal string Folder { get; }
 
-        internal MechRegionTemplates(string paintFolder, string chassisId, string assetId)
+        internal MechRegionTemplates(string paintFolder, string chassisId, string assetId, int resolution = MechPaintSurface.Size)
         {
             Folder = Path.Combine(paintFolder, "Regions");
             this.chassisId = chassisId;
             this.assetId = assetId;
+            this.resolution = resolution;
         }
 
         internal bool HasDefault => Directory.Exists(TemplateFolder(DefaultName));
@@ -155,7 +167,7 @@ namespace AlphaStrike.Battlefield
             var meta = new Metadata
             {
                 version = 1, chassisId = chassisId, assetId = assetId, uvVersion = UvVersion, encoding = Encoding,
-                pngSha256 = MechPaintSchemes.Hash(bytes), width = MechPaintSurface.Size, height = MechPaintSurface.Size,
+                pngSha256 = MechPaintSchemes.Hash(bytes), width = resolution, height = resolution,
                 regions = MechRegionDocument.Definitions
             };
             MechPaintSchemes.WritePair(TemplateFolder(name), "regions.png", bytes, "regions.json", JsonUtility.ToJson(meta, true));
@@ -166,18 +178,18 @@ namespace AlphaStrike.Battlefield
             string directory = TemplateFolder(name);
             string json = Path.Combine(directory, "regions.json");
             string file = Path.Combine(directory, "regions.png");
-            if (new FileInfo(json).Length > 8192 || new FileInfo(file).Length > 4 * 1024 * 1024)
+            if (new FileInfo(json).Length > 8192 || new FileInfo(file).Length > 4L * resolution * resolution + 2 * 1024 * 1024)
                 throw new InvalidDataException("Region template files exceed the supported size.");
             var meta = JsonUtility.FromJson<Metadata>(File.ReadAllText(json));
             if (meta == null || meta.version != 1 || meta.chassisId != chassisId || meta.assetId != assetId ||
-                meta.uvVersion != UvVersion || meta.encoding != Encoding || meta.width != MechPaintSurface.Size ||
-                meta.height != MechPaintSurface.Size || !MatchDefinitions(meta.regions))
+                meta.uvVersion != UvVersion || meta.encoding != Encoding || meta.width != resolution ||
+                meta.height != resolution || !MatchDefinitions(meta.regions))
                 throw new InvalidDataException("This region template does not match this chassis, UV version or region definitions.");
 
             byte[] png = File.ReadAllBytes(file);
             if (MechPaintSchemes.Hash(png) != meta.pngSha256 || !ValidatePng(png))
                 throw new InvalidDataException("Expected an RGBA8 region PNG with no color-space chunks.");
-            var decoded = MechPaintDocument.NewTexture(categorical: true);
+            var decoded = MechPaintDocument.NewTexture(resolution, categorical: true);
             try
             {
                 if (!ImageConversion.LoadImage(decoded, png)) throw new InvalidDataException("Could not decode region PNG.");
@@ -200,10 +212,10 @@ namespace AlphaStrike.Battlefield
                 regions.Zip(expected, (a, b) => a != null && a.id == b.id && a.name == b.name).All(match => match);
         }
 
-        private static bool ValidatePng(byte[] png)
+        private bool ValidatePng(byte[] png)
         {
             if (png.Length < 45 || Read(0) != 0x89504e47 || Read(4) != 0x0d0a1a0a || Read(8) != 13 ||
-                Read(12) != 0x49484452 || Read(16) != MechPaintSurface.Size || Read(20) != MechPaintSurface.Size ||
+                Read(12) != 0x49484452 || Read(16) != resolution || Read(20) != resolution ||
                 png[24] != 8 || png[25] != 6) return false;
             bool imageData = false;
             for (int offset = 33; offset <= png.Length - 12;)

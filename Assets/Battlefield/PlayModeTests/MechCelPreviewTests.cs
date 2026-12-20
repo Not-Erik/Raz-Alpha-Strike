@@ -30,7 +30,7 @@ namespace AlphaStrike.Battlefield
             yield return Open();
             yield return null;
             var preview = Object.FindAnyObjectByType<MechCelPreview>();
-            Assert.That(preview.ModelCount, Is.EqualTo(5));
+            Assert.That(preview.ModelCount, Is.GreaterThanOrEqualTo(MechCelPreview.Pilot.Count));
             var defaults = new Material(Resources.Load<Shader>(MechCelPreview.ShaderResource));
             try
             {

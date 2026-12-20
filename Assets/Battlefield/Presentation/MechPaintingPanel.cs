@@ -14,8 +14,9 @@ namespace AlphaStrike.Battlefield
         internal enum Mode { Paint, Regions, Recolor }
         private static readonly IReadOnlyList<int> NoFaces = Array.Empty<int>();
         private readonly RectTransform panel;
-        private readonly Dictionary<LODGroup, (Renderer Renderer, MechPaintDocument Paint, MechPaintSchemes Schemes,
+        private readonly Dictionary<(string Chassis, string Asset), (MechPaintDocument Paint, MechPaintSchemes Schemes,
             MechRegionDocument Regions, MechRegionTemplates Templates)> sessions = new();
+        private (string Chassis, string Asset) activeSession;
         private readonly RectTransform modeTabs;
         private readonly RectTransform paletteControls;
         private readonly RectTransform toolControls;
@@ -222,35 +223,42 @@ namespace AlphaStrike.Battlefield
             Hide();
         }
 
-        internal void Show(LODGroup group, string chassisId, string assetId)
+        internal void Show(LODGroup group, string chassisId, string assetId, int resolution)
         {
             EndBrushStroke();
             ClearSelection();
             regions?.SetView(false, false);
             status.text = "";
-            if (!sessions.TryGetValue(group, out var session))
+            var key = (chassisId, assetId);
+            var source = group.GetLODs()[0].renderers[0];
+            var sharedMaterial = source.sharedMaterial;
+            if (!sessions.TryGetValue(key, out var session))
             {
-                var source = group.GetLODs()[0].renderers[0];
                 var mesh = source.GetComponent<MeshFilter>().sharedMesh;
                 if (!mesh.isReadable || string.IsNullOrEmpty(assetId))
                     throw new InvalidOperationException("Import an editable painting model through Tools.");
-                var paint = new MechPaintDocument(new MechPaintSurface(mesh));
+                var paint = new MechPaintDocument(new MechPaintSurface(mesh, resolution));
                 var store = new MechPaintSchemes(Path.Combine(Application.persistentDataPath, "MiniaturePaint"),
-                    chassisId, assetId);
-                var sharedMaterial = source.sharedMaterial;
-                sharedMaterial.SetTexture("_PaintMap", paint.Texture);
-                foreach (var level in group.GetLODs())
-                    level.renderers[0].sharedMaterial = sharedMaterial;
+                    chassisId, assetId, resolution);
                 var regionDocument = new MechRegionDocument(paint.Surface, sharedMaterial);
-                var regionStore = new MechRegionTemplates(store.Folder, chassisId, assetId);
-                session = (source, paint, store, regionDocument, regionStore);
-                sessions.Add(group, session);
+                var regionStore = new MechRegionTemplates(store.Folder, chassisId, assetId, resolution);
+                session = (paint, store, regionDocument, regionStore);
+                sessions.Add(key, session);
                 FileAction(() =>
                 {
                     if (regionStore.HasDefault) regionDocument.Mask.Replace(regionStore.Load(MechRegionTemplates.DefaultName));
                 });
             }
-            (target, document, schemes, regions, templates) = session;
+            else if (session.Paint.Surface == null)
+            {
+                var surface = new MechPaintSurface(source.GetComponent<MeshFilter>().sharedMesh, resolution);
+                session.Paint.Attach(surface);
+                session.Regions.Attach(surface, sharedMaterial);
+            }
+            sharedMaterial.SetTexture("_PaintMap", session.Paint.Texture);
+            target = source;
+            activeSession = key;
+            (document, schemes, regions, templates) = session;
             brush = null;
             highlight.transform.SetParent(target.transform, false);
             panel.gameObject.SetActive(true);
@@ -267,6 +275,25 @@ namespace AlphaStrike.Battlefield
             regions?.SetView(false, false);
             modeTabs.gameObject.SetActive(false);
             panel.gameObject.SetActive(false);
+        }
+
+        internal void ReleaseChassis()
+        {
+            if (document == null) return;
+            Hide();
+            highlight.transform.SetParent(null, false);
+            highlight.GetComponent<MeshFilter>().sharedMesh = highlightMesh;
+            if (!document.CanUndo && !document.CanRedo && !regions.Mask.CanUndo &&
+                !regions.Mask.CanRedo && !regions.CanUndoColor && !regions.CanRedoColor)
+                sessions.Remove(activeSession);
+            document.Detach();
+            regions.Detach();
+            target = null;
+            document = null;
+            schemes = null;
+            regions = null;
+            templates = null;
+            brush = null;
         }
 
         internal void Pick(Ray ray)

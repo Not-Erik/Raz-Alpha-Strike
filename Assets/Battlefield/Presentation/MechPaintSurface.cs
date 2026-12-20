@@ -7,7 +7,7 @@ namespace AlphaStrike.Battlefield
     internal sealed class MechPaintSurface
     {
         internal const int Size = 512;
-        internal const int PixelCount = Size * Size;
+        internal int Resolution { get; }
         private const int Empty = -1;
         private const int GutterRadius = 2;
         private readonly Vector3[] vertices;
@@ -20,18 +20,21 @@ namespace AlphaStrike.Battlefield
         private int visit;
         private readonly int[] texelStarts;
         private readonly int[] faceTexels;
-        internal readonly int[] Owners = new int[PixelCount];
-        internal readonly int[] Padding = new int[PixelCount];
+        internal readonly int[] Owners;
+        internal readonly int[] Padding;
 
         internal int TriangleCount => triangles.Length / 3;
 
-        internal MechPaintSurface(Mesh mesh)
+        internal MechPaintSurface(Mesh mesh, int resolution = Size)
         {
+            Resolution = resolution;
+            Owners = new int[resolution * resolution];
+            Padding = new int[Owners.Length];
             vertices = mesh.vertices;
             triangles = mesh.triangles;
             pixels = mesh.uv;
             if (pixels.Length != vertices.Length) throw new ArgumentException("The painting mesh needs UV0.");
-            for (int i = 0; i < pixels.Length; i++) pixels[i] *= Size;
+            for (int i = 0; i < pixels.Length; i++) pixels[i] *= Resolution;
             normals = new Vector3[TriangleCount];
             neighbors = new int[triangles.Length];
             islands = new int[TriangleCount];
@@ -210,9 +213,9 @@ namespace AlphaStrike.Battlefield
         {
             Array.Fill(Owners, Empty);
             Array.Fill(Padding, Empty);
-            var faces = new int[PixelCount];
+            var faces = new int[Owners.Length];
             Array.Fill(faces, Empty);
-            var coverage = new float[PixelCount];
+            var coverage = new float[Owners.Length];
             var strongestSamples = new int[TriangleCount];
             Array.Fill(strongestSamples, Empty);
             for (int face = 0; face < TriangleCount; face++)
@@ -221,16 +224,16 @@ namespace AlphaStrike.Battlefield
                 Vector2 a = pixels[triangles[at]], b = pixels[triangles[at + 1]], c = pixels[triangles[at + 2]];
                 if (normals[face].sqrMagnitude == 0 || Mathf.Abs(Cross(b - a, c - a)) < 1e-10f) continue;
                 int x0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.x, Mathf.Min(b.x, c.x))));
-                int x1 = Mathf.Min(Size - 1, Mathf.CeilToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x))) - 1);
+                int x1 = Mathf.Min(Resolution - 1, Mathf.CeilToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x))) - 1);
                 int y0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.y, Mathf.Min(b.y, c.y))));
-                int y1 = Mathf.Min(Size - 1, Mathf.CeilToInt(Mathf.Max(a.y, Mathf.Max(b.y, c.y))) - 1);
+                int y1 = Mathf.Min(Resolution - 1, Mathf.CeilToInt(Mathf.Max(a.y, Mathf.Max(b.y, c.y))) - 1);
                 float strongestArea = 0;
                 for (int y = y0; y <= y1; y++)
                     for (int x = x0; x <= x1; x++)
                     {
                         var origin = new Vector2(x, y);
                         float area = Coverage(a - origin, b - origin, c - origin);
-                        int pixel = y * Size + x;
+                        int pixel = y * Resolution + x;
                         if (area > strongestArea)
                         {
                             strongestArea = area;
@@ -260,7 +263,7 @@ namespace AlphaStrike.Battlefield
             for (int i = 1; i < starts.Length; i++) starts[i] += starts[i - 1];
             var cursors = (int[])starts.Clone();
             var texels = new int[starts[^1]];
-            for (int pixel = 0; pixel < PixelCount; pixel++)
+            for (int pixel = 0; pixel < Owners.Length; pixel++)
             {
                 int face = faces[pixel];
                 if (face >= 0) texels[cursors[face]++] = pixel;
@@ -332,10 +335,10 @@ namespace AlphaStrike.Battlefield
             };
         }
 
-        internal static int Offset(int pixel, int dx, int dy)
+        internal int Offset(int pixel, int dx, int dy)
         {
-            int x = pixel % Size + dx, y = pixel / Size + dy;
-            return (uint)x < Size && (uint)y < Size ? y * Size + x : -1;
+            int x = pixel % Resolution + dx, y = pixel / Resolution + dy;
+            return (uint)x < Resolution && (uint)y < Resolution ? y * Size + x : -1;
         }
 
         private static int Next(int slot) => slot % 3 == 2 ? slot - 2 : slot + 1;
