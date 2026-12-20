@@ -1,0 +1,25 @@
+# Strategic map
+
+## Local MekHQ conversion
+
+Unity **Tools → AlphaStrike → Convert local MekHQ strategic data** reads a MekHQ 0.51.0 installation as an immutable source. The converter opens ZIP entries and faction files for reading. It uses the installed Unity C# runtime and existing Newtonsoft package. It never starts MekHQ or Java. For an unattended conversion close the live Editor and use the installed Editor with:
+
+```powershell
+& $unity -batchmode -quit -projectPath D:\UnityDev\AlphaStrike -executeMethod AlphaStrike.Battlefield.StrategicMekHqImport.ConvertFromCommandLine -mekhq-source D:\Games\MekHQ-0.51.0\MekHQ-0.51.00 -logFile D:\UnityDev\Reports\StrategicImport.log
+```
+
+Optional arguments are `-strategic-data <external-folder>` and `-mekbay-catalog <local-v3-JSON>`. Live Pipeline can call the same public `Convert(source, destination, mekBay)` method in the open Editor. The interactive menu uses `ALPHASTRIKE_MEK_BAY` for the optional crosswalk. The default dataset directory is `%LOCALAPPDATA%\AlphaStrike\StrategicData`. Set `ALPHASTRIKE_STRATEGIC_DATA` before launching Unity or the game to use a different external directory.
+
+## Schema v1
+
+`strategic-mekhq-v1.json.gz` is gzip-compressed UTF-8 JSON. It has attribution, revision, source hashes, systems and faction definitions. System IDs are namespaced source IDs. Numeric SUCS keys are supplementary and optional. Coordinates are doubles in light-years. Q/R are Terra-centered, flat-top display cells at 2 LY pitch. Connector IDs, including co-located pairs, are retained separately from named occupancy. Each record carries its archive/member or faction-file locator.
+
+System facts are compact dated changes, sorted by date and original order within a date. Date 0 denotes undated input. Body −1 denotes system-level data. Other body indices identify source orbital bodies, with a separate primary-body index for planetary information. Date precision follows source data. Faction name/capital changes supplied only by year have year precision and become visible on January 1 in the browser. Dated changes overlay each body and field independently. Same-day rows remain available and the last explicit field wins on that body. More than one active claim is displayed as contested even when claims are on distinct bodies. Unclaimed, unknown, abandoned and undiscovered remain distinct. A last dated claim persists until another recorded change. Sparse records and inherited values do not establish verified continuous sovereignty.
+
+Facts carry Source, Inferred, Procedural or Override provenance. Source may itself contain generated MekHQ data. Missing citations and values remain missing. Technology and industry can show independent inferred ratings from the corresponding socio-industrial grades. An explicit caller opt-in can obtain deterministic noncanonical defaults for missing ratings. Exact founding is not inferred from first claim. Narrative production claims, facility prose, generated markets, biome rules and calculated MekHQ travel are outside automated extraction. Infrastructure facts such as HPG and recharge station flags are evidence, with no campaign service or access guarantee. Do not derive wealth, military production, contracts or services from sparse source flags.
+
+Faction records preserve source and historical identifiers, dates, colors, names, capitals, and structured active years and leadership records. Optional reconciliation uses exact historical code, falling back to unambiguous name; native MUL IDs remain distinct from MekHQ political identities. Source owner codes without a faction record remain visible as codes.
+
+## Data handling
+
+MegaMek Data © 2025 The MegaMek Team, CC BY-NC-SA 4.0 according to the local legal text and file notices. The underlying BattleTech rights and redistribution scope remain unresolved. Keep all original and derived datasets external to Git and distributable builds, including exported overrides that contain local source data. This project contains converter code and original synthetic tests. [License text](https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en) · [Upstream data-format notes](https://megamek.org/development/2025/02/17/Planetary-System-File-Rework.html)

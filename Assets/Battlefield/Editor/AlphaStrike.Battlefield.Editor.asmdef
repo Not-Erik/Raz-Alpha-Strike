@@ -1,1 +1,1 @@
-{"name":"AlphaStrike.Battlefield.Editor","references":["AlphaStrike.Battlefield.Presentation"],"includePlatforms":["Editor"]}
+{"name":"AlphaStrike.Battlefield.Editor","references":["AlphaStrike.Battlefield.Presentation","AlphaStrike.Battlefield.Core"],"includePlatforms":["Editor"]}
