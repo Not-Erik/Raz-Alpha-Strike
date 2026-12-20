@@ -49,7 +49,7 @@ namespace AlphaStrike.Battlefield
                                     priority * .77, latestTurn: Math.Min(4, mission.Definition.TurnLimit)));
                             }
                             foreach (var target in foes.Where(unit => !mission.AlreadyScanned(side, unit) &&
-                                !mission.ScanReserved(side, unit)).OrderBy(unit => DistanceToForce(unit.Position)).Take(limit))
+                                !mission.ScanReserved(side, unit) && Qualifies(unit)).OrderBy(unit => DistanceToForce(unit.Position)).Take(limit))
                                 Add(MissionDuty.Scan, target.Position, 2, 1, target);
                         }
                         break;
@@ -64,7 +64,7 @@ namespace AlphaStrike.Battlefield
                             Add(MissionDuty.Recover, cargo.Hex, 1, 1);
                         break;
                     case ObjectiveKind.CaptureUnit:
-                        var captive = Nearest(foes, Center, BattleTurn.Crippled);
+                        var captive = Nearest(foes, Center, unit => BattleTurn.Crippled(unit) && Qualifies(unit));
                         if (captive != null) Add(MissionDuty.Capture, captive.Position, 1, 1, captive);
                         break;
                     case ObjectiveKind.DestroyAsset:
@@ -110,7 +110,7 @@ namespace AlphaStrike.Battlefield
                         break;
                     default:
                         var targetUnit = rule.Kind == ObjectiveKind.Commander ? mission.Commander(BattleTurn.Other(side)) :
-                            Nearest(foes, Center, unit => mission.CargoOn(unit) > 0) ?? Nearest(foes, Center);
+                            Nearest(foes, Center, unit => mission.CargoOn(unit) > 0 && Qualifies(unit)) ?? Nearest(foes, Center, Qualifies);
                         if (targetUnit != null && foes.Contains(targetUnit))
                             Add(rule.Kind == ObjectiveKind.Engage ? MissionDuty.Advance : MissionDuty.Intercept,
                                 targetUnit.Position, rule.Radius > 0 ? Math.Min(6, rule.Radius) : 3, slots, targetUnit);
@@ -118,8 +118,12 @@ namespace AlphaStrike.Battlefield
                 }
 
                 void Add(MissionDuty duty, Hex point, int radius, int quantity, UnitState partner = null, bool siteScan = false) =>
-                    work.Add(new Task(id, duty, point, radius, quantity, priority, partner, siteScan, rule.UnitType,
+                    work.Add(new Task(id, duty, point, radius, quantity, priority, partner, siteScan,
+                        mission.Definition.Layout?.CustomObjectives == true && rule.CountsOpponents ? null : rule.UnitType,
                         round + until - (duty == MissionDuty.Scan ? 1 : 0)));
+
+                bool Qualifies(UnitState target) => mission.Definition.Layout?.CustomObjectives != true ||
+                    !rule.CountsOpponents || rule.Includes(target.Definition.Profile?.Kind, target.Pilot?.Id);
             }
         }
 
@@ -127,6 +131,9 @@ namespace AlphaStrike.Battlefield
         {
             var profile = unit.Definition.Profile;
             if (task.Type.HasValue && task.Type.Value != profile.Kind) return double.NegativeInfinity;
+            if (mission.Definition.Layout?.CustomObjectives == true &&
+                mission.Definition.Objectives.FirstOrDefault(goal => goal.Id == task.Id) is { CountsOpponents: false } objective &&
+                !objective.Includes(profile.Kind, unit.Pilot?.Id)) return double.NegativeInfinity;
             int mv = Math.Max(unit.GroundMove, unit.JumpMove);
             int acceptable = task.Duty == MissionDuty.Scan ? mission.ScanRange(unit) : task.Radius;
             int optimisticTravel = Math.Max(mv, turn.SprintingEnabled ? unit.SprintAllowance : 0) / 2 + 1;
@@ -216,16 +223,12 @@ namespace AlphaStrike.Battlefield
             exit = default;
             int end = Math.Min(mission.Definition.TurnLimit, mission.Definition.Kind == MissionKind.Pushback ? 8 : mission.Definition.TurnLimit);
             if (end < round) return false;
-            foreach (var edge in (HomeEdge[])Enum.GetValues(typeof(HomeEdge)))
+            foreach (var point in mission.Definition.ExitCells(map, side, round, end))
             {
-                if (!mission.Definition.CanExit(side, edge, end)) continue;
-                foreach (var point in MissionBattle.DeploymentCells(map, new MissionDeployment(edge, turn.Number)))
-                {
-                    if (entryLanes.Contains(point) || reservations.ContainsKey(point)) continue;
-                    int d = point.Distance(origin);
-                    if (d >= minimum) continue;
-                    exit = point; minimum = d;
-                }
+                if (entryLanes.Contains(point) || reservations.ContainsKey(point)) continue;
+                int d = point.Distance(origin);
+                if (d >= minimum) continue;
+                exit = point; minimum = d;
             }
             return minimum < int.MaxValue;
         }

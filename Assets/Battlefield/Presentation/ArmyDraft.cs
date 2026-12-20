@@ -522,6 +522,7 @@ namespace AlphaStrike.Battlefield
         internal MissionDefinition Mission { get; }
         internal ArmyAutomation Automation { get; }
         internal ProceduralBoard Generated { get; set; }
+        internal ScenarioFile Scenario { get; set; }
 
         internal ArmyBattleSetup(ArmyDraft allied, ArmyDraft enemy, MissionDefinition mission = null, ArmyAutomation automation = default)
         {

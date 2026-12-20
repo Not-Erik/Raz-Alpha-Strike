@@ -34,13 +34,16 @@ namespace AlphaStrike.Battlefield
         public MissionRace Race { get; }
         public string RaceGroup { get; }
         public UnitKind? UnitType { get; }
+        public IReadOnlyList<Guid> EligiblePilots { get; }
         public bool AtDeadline { get; }
+        public bool CountsOpponents => Kind is ObjectiveKind.Eliminate or ObjectiveKind.Damage or ObjectiveKind.Scan or ObjectiveKind.CaptureUnit or ObjectiveKind.Commander ||
+            Kind == ObjectiveKind.Engage && Site == "targets";
 
         public MissionObjective(string id, string name, Team side, ObjectiveKind kind, int required, int vp,
             ObjectiveMeasure measure = ObjectiveMeasure.Count, int firstTurn = 1, int deadline = 0, int consecutive = 1,
             bool hidden = false, bool repeatable = false, string site = null, int radius = 0, string dependency = null,
             MissionRace race = MissionRace.None, string raceGroup = null, UnitKind? unitType = null,
-            bool atDeadline = false, string alternative = null)
+            bool atDeadline = false, string alternative = null, IEnumerable<Guid> eligiblePilots = null)
         {
             if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(name) || required < 1 || vp < 0 ||
                 firstTurn < 1 || deadline < 0 || deadline > 0 && deadline < firstTurn || consecutive < 1 || radius < 0 ||
@@ -50,7 +53,13 @@ namespace AlphaStrike.Battlefield
             FirstTurn = firstTurn; Deadline = deadline; ConsecutiveTurns = consecutive; Hidden = hidden;
             Repeatable = repeatable; Site = site; Radius = radius; Dependency = dependency; Race = race;
             RaceGroup = raceGroup; UnitType = unitType; AtDeadline = atDeadline; Alternative = alternative;
+            EligiblePilots = Array.AsReadOnly((eligiblePilots ?? Array.Empty<Guid>()).Distinct().ToArray());
+            if (EligiblePilots.Contains(Guid.Empty)) throw new ArgumentException("An eligible roster identity is invalid.");
         }
+
+        public bool Includes(UnitKind? kind, Guid? pilot) =>
+            (!UnitType.HasValue || kind == UnitType.Value) &&
+            (EligiblePilots.Count == 0 || pilot.HasValue && EligiblePilots.Contains(pilot.Value));
     }
 
     public sealed class MissionSite
@@ -87,15 +96,20 @@ namespace AlphaStrike.Battlefield
         public ForceScale Scale { get; }
         public int TurnLimit { get; }
         public int Seed { get; }
-        public bool Duel => Kind is MissionKind.IndividualDuel or MissionKind.TeamDuel;
-        public string Title => MissionTemplates.Title(Kind);
+        public bool Duel => Layout?.Victory == ScenarioVictory.Elimination ||
+            Layout?.Victory is (null or ScenarioVictory.Template) && Kind is (MissionKind.IndividualDuel or MissionKind.TeamDuel);
+        public string Title => title ?? MissionTemplates.Title(Kind);
+        private readonly string title;
         public IReadOnlyList<MissionObjective> Objectives { get; }
+        public ScenarioLayout Layout { get; }
 
         public MissionDefinition(MissionKind kind, Team attacker, ForceScale scale, int turns,
-            IEnumerable<MissionObjective> objectives, int seed = 1)
+            IEnumerable<MissionObjective> objectives, int seed = 1, ScenarioLayout layout = null, string title = null)
         {
             if (turns is < 1 or > 50) throw new ArgumentOutOfRangeException(nameof(turns));
             Kind = kind; Attacker = attacker; Scale = scale; TurnLimit = turns; Seed = seed;
+            Layout = layout;
+            this.title = title;
             var list = objectives.ToArray();
             var ids = new HashSet<string>(StringComparer.Ordinal);
             if (list.Length == 0 || list.Any(objective => !ids.Add(objective.Id)))
@@ -118,6 +132,8 @@ namespace AlphaStrike.Battlefield
 
         public HomeEdge Home(Team side)
         {
+            var authored = side == Team.Allied ? Layout?.AlliedHome : Layout?.EnemyHome;
+            if (authored.HasValue) return authored.Value;
             bool shortEdges = Kind is MissionKind.Defend or MissionKind.MeetingEngagement or MissionKind.ObjectiveRaid or
                 MissionKind.Pursuit or MissionKind.Pushback or MissionKind.Retreat or MissionKind.Escort or MissionKind.ConvoyInterception;
             return shortEdges ? side == Attacker ? HomeEdge.LowColumn : HomeEdge.HighColumn :
@@ -147,6 +163,32 @@ namespace AlphaStrike.Battlefield
             return edge == Home(side) && Kind is (MissionKind.ObjectiveRaid or MissionKind.Pursuit or MissionKind.Pushback or
                 MissionKind.Recon or MissionKind.Retreat or MissionKind.Flank or MissionKind.Escort or MissionKind.ConvoyInterception);
         }
+
+        public bool CanExitAt(BattlefieldMap map, Team side, Hex hex, int turn)
+        {
+            if (Layout?.HasExtractions(side) == true) return Layout.Exits(side, turn, turn).Contains(hex);
+            foreach (var edge in ExitEdges)
+                if (CanExit(side, edge, turn) && MissionBoard.EdgeDistance(map, hex, edge) == 0) return true;
+            return false;
+        }
+
+        public IEnumerable<Hex> ExitCells(BattlefieldMap map, Team side, int first, int last)
+        {
+            if (Layout?.HasExtractions(side) == true) return Layout.Exits(side, first, last);
+            return ExitEdges.Where(edge => Enumerable.Range(first, Math.Max(0, last - first + 1)).Any(turn => CanExit(side, edge, turn)))
+                .SelectMany(edge => MissionBattle.DeploymentCells(map, new MissionDeployment(edge, 1))).Distinct();
+        }
+
+        private static readonly HomeEdge[] ExitEdges = (HomeEdge[])Enum.GetValues(typeof(HomeEdge));
+
+        internal bool AllowsCargo(Team side) => Layout?.CustomObjectives == true
+            ? Objectives.Any(rule => rule.Side == side && rule.Kind is ObjectiveKind.RecoverCargo or ObjectiveKind.DeliverCargo)
+            : side == (Kind == MissionKind.ConvoyInterception ? Defender : Attacker) &&
+                Kind is MissionKind.ObjectiveRaid or MissionKind.Escort or MissionKind.ConvoyInterception;
+
+        internal bool AllowsCapture(Team side) => Layout?.CustomObjectives == true
+            ? Objectives.Any(rule => rule.Side == side && rule.Kind == ObjectiveKind.CaptureUnit)
+            : Kind == MissionKind.AssetCapture && side == Attacker;
 
         public bool AllowsSupport(Team side, BattlefieldSupport kind)
         {

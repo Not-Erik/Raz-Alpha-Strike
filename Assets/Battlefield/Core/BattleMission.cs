@@ -51,7 +51,7 @@ namespace AlphaStrike.Battlefield
 
         private UnitState MissionCaptureTarget(UnitState captor, Hex destination)
         {
-            if (Mission.Definition.Kind != MissionKind.AssetCapture || captor.Team != Mission.Definition.Attacker ||
+            if (!Mission.Definition.AllowsCapture(captor.Team) ||
                 captor.Definition.Profile?.IsInfantry != true || captor.Airborne) return null;
             foreach (var enemy in roster.Units)
             {

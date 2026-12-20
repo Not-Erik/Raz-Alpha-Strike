@@ -67,14 +67,12 @@ namespace AlphaStrike.Battlefield
             .Where(entry => entry.Team == side && entry.Deployment.Turn <= byTurn)
             .Select(entry => entry.Deployment.Edge).Distinct();
 
-        internal bool ExitAt(Team side, Hex position, int turn)
-        {
-            foreach (var edge in exits)
-                if (battle.MissionEdgeDistance(position, edge) == 0 && Definition.CanExit(side, edge, turn)) return true;
-            return false;
-        }
+        internal IEnumerable<Hex> FriendlyArrivalCells(Team side, int byTurn) => reserves
+            .Where(entry => entry.Team == side && entry.Deployment.Turn <= byTurn)
+            .SelectMany(entry => entry.Cells ?? MissionBoard.DeploymentCells(map, Definition, side, entry.Deployment, sites).Take(3))
+            .Distinct();
 
-        private static readonly HomeEdge[] exits = (HomeEdge[])Enum.GetValues(typeof(HomeEdge));
+        internal bool ExitAt(Team side, Hex position, int turn) => Definition.CanExitAt(map, side, position, turn);
 
         private static int TrackProbeRange(UnitState unit)
         {

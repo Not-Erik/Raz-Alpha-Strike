@@ -23,21 +23,21 @@ namespace AlphaStrike.Battlefield
             if (root != null) root.SetActive(false);
         }
 
-        internal void Draw(Transform host, BattlefieldMap board, IReadOnlyCollection<Hex> cells, Hex anchor, bool legal,
+        internal void Draw(Transform host, BattlefieldMap board, IReadOnlyCollection<Hex> cells, Hex? anchor, bool legal,
             GameObject prefab, Vector3 position, Quaternion rotation, Vector3 scale, bool proxy,
-            GameObject extension, float extensionHeight, Shader ghostShader)
+            GameObject extension, float extensionHeight, Shader ghostShader, Color? overrideColor = null)
         {
             Ensure(host, ghostShader);
             root.SetActive(true);
-            var color = legal ? Amber : Red;
+            var color = overrideColor ?? (legal ? Amber : Red);
             transparent.SetColor("_BaseColor", new Color(color.r, color.g, color.b, .38f));
             vertices.Clear();
             indices.Clear();
             foreach (var cell in cells)
                 if (board.Contains(cell))
-                    HexBorder(cell, cell.Equals(anchor) ? .045f : .026f, 0);
-            if (board.Contains(anchor))
-                HexBorder(anchor, .025f, .08f);
+                    HexBorder(cell, anchor is { } a && cell.Equals(a) ? .045f : .026f, 0);
+            if (anchor is { } point && board.Contains(point))
+                HexBorder(point, .025f, .08f);
             mesh.Clear(false);
             mesh.SetVertices(vertices);
             colors.Clear();

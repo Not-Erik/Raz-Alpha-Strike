@@ -49,7 +49,9 @@ namespace AlphaStrike.Battlefield
             internal Hex Position;
             internal UnitState Carrier;
             internal Team? Delivered;
+            internal UnitState DeliveredBy;
             internal readonly HashSet<Team> Recovered = new();
+            internal readonly HashSet<UnitState> RecoveredBy = new();
         }
 
         private sealed class PendingScan
@@ -75,7 +77,7 @@ namespace AlphaStrike.Battlefield
         private readonly Dictionary<(string, UnitState), int> lastQualified = new();
         private readonly HashSet<(string, UnitState)> reached = new();
         private readonly List<(UnitDefinition Definition, Team Team, HexDirection Facing, BattlePilot Pilot,
-            MissionDeployment Deployment, bool Commander, Action<UnitState> Placed)> reserves = new();
+            MissionDeployment Deployment, bool Commander, Action<UnitState> Placed, IReadOnlyList<Hex> Cells, UnitReadout? Readout)> reserves = new();
         private readonly Action[] updateCommand = new Action[2];
         private readonly int[] score = new int[2], completed = new int[2];
         private readonly IReadOnlyList<MissionSite> sites;
@@ -142,12 +144,13 @@ namespace AlphaStrike.Battlefield
         }
 
         public bool Queue(UnitDefinition definition, Team team, HexDirection facing, BattlePilot pilot,
-            MissionDeployment deployment, bool commander = false, Action<UnitState> placed = null)
+            MissionDeployment deployment, bool commander = false, Action<UnitState> placed = null,
+            IReadOnlyList<Hex> cells = null, UnitReadout? readout = null)
         {
             if (battle.Number != 1 || battle.Phase != TurnPhase.Initiative || deployment.Turn < 1 ||
                 deployment.Turn > Definition.TurnLimit || deployment.ZoneDepth < 1 ||
                 definition?.Profile?.SupportsGroundBattle != true) return false;
-            reserves.Add((definition, team, facing, pilot, deployment, commander, placed));
+            reserves.Add((definition, team, facing, pilot, deployment, commander, placed, cells, readout));
             return true;
         }
 
@@ -159,9 +162,9 @@ namespace AlphaStrike.Battlefield
                 if (order.Deployment.Turn > battle.Number || order.Deployment.Standstill != standstill)
                 { index++; continue; }
                 UnitState unit = null;
-                foreach (var hex in MissionBoard.DeploymentCells(map, Definition, order.Team, order.Deployment, sites))
-                    if (map.BuildingAt(hex) == null && battle.Roster.TryPlace(order.Definition, order.Team, hex, order.Facing,
-                        out unit, pilot: order.Pilot)) break;
+                foreach (var hex in order.Cells ?? MissionBoard.DeploymentCells(map, Definition, order.Team, order.Deployment, sites))
+                    if (map.Contains(hex) && map.BuildingAt(hex) == null && battle.Roster.TryPlace(order.Definition, order.Team, hex, order.Facing,
+                        out unit, snapshot: order.Readout, pilot: order.Pilot)) break;
                 if (unit == null) { index++; continue; }
                 reserves.RemoveAt(index);
                 Register(unit, order.Deployment.StartingForce);
@@ -227,7 +230,7 @@ namespace AlphaStrike.Battlefield
                 if (item.Carrier != unit) continue;
                 item.Carrier = null;
                 item.Position = unit.Position;
-                if (kind == MissionDeparture.Extracted) item.Delivered = unit.Team;
+                if (kind == MissionDeparture.Extracted) { item.Delivered = unit.Team; item.DeliveredBy = unit; }
                 battle.MissionLog(kind == MissionDeparture.Extracted
                     ? $"{unit.Team} extracted a cargo component." : $"Cargo dropped at {unit.Position.ToOffset()}.");
             }
@@ -323,9 +326,7 @@ namespace AlphaStrike.Battlefield
         {
             shipment = null;
             if (unit == null || unit.Definition.Profile == null || unit.Airborne) return null;
-            Team handler = Definition.Kind == MissionKind.ConvoyInterception ? Definition.Defender : Definition.Attacker;
-            if (unit.Team != handler || Definition.Kind is not (MissionKind.ObjectiveRaid or MissionKind.Escort or MissionKind.ConvoyInterception))
-                return null;
+            if (!Definition.AllowsCargo(unit.Team)) return null;
             foreach (var item in cargo)
             {
                 if (item.Delivered != null || item.Carrier != null || item.Position.Distance(hex) > 1) continue;
@@ -359,6 +360,7 @@ namespace AlphaStrike.Battlefield
             if (recipient == null) return false;
             item.Carrier = recipient;
             item.Recovered.Add(unit.Team);
+            item.RecoveredBy.Add(unit);
             TacticalChanged();
             battle.MissionLog($"{unit.Definition.DisplayName} loaded a cargo component onto {recipient.Definition.DisplayName}.");
             return true;
@@ -371,7 +373,7 @@ namespace AlphaStrike.Battlefield
             item.Carrier = null;
             item.Position = unit.Position;
             bool delivered = sites.Any(site => site.Id == "delivery" && site.Hex.Equals(unit.Position));
-            if (delivered) item.Delivered = unit.Team;
+            if (delivered) { item.Delivered = unit.Team; item.DeliveredBy = unit; }
             TacticalChanged();
             battle.MissionLog($"{unit.Definition.DisplayName} {(delivered ? "delivered" : "unloaded")} cargo at {unit.Position.ToOffset()}.");
             return true;
@@ -470,7 +472,10 @@ namespace AlphaStrike.Battlefield
                 if (!allied || !enemy) return allied ? BattleConclusion.AlliedVictory : enemy ? BattleConclusion.EnemyVictory : BattleConclusion.Draw;
             }
             if (battle.Number < Definition.TurnLimit && (HasForce(Team.Allied) || HasForce(Team.Enemy))) return BattleConclusion.Ongoing;
+            if (Definition.Layout?.Victory == ScenarioVictory.Elimination) return BattleConclusion.Draw;
             if (score[0] == score[1]) return BattleConclusion.Draw;
+            if (Definition.Layout?.Victory == ScenarioVictory.Points)
+                return score[0] > score[1] ? BattleConclusion.AlliedVictory : BattleConclusion.EnemyVictory;
             return score[0] > score[1] && completed[0] > 0 ? BattleConclusion.AlliedVictory :
                 score[1] > score[0] && completed[1] > 0 ? BattleConclusion.EnemyVictory : BattleConclusion.Draw;
         }
@@ -493,10 +498,9 @@ namespace AlphaStrike.Battlefield
         private (int, int) Measure(MissionObjective rule)
         {
             Team other = BattleTurn.Other(rule.Side);
-            bool opposing = rule.Kind is ObjectiveKind.Eliminate or ObjectiveKind.Damage or ObjectiveKind.Scan or ObjectiveKind.CaptureUnit ||
-                rule.Kind == ObjectiveKind.Engage && rule.Site == "targets";
+            bool opposing = rule.CountsOpponents;
             var eligible = results.Where(entry => entry.Unit.Team == (opposing ? other : rule.Side) &&
-                (rule.UnitType == null || entry.Unit.Definition.Profile?.Kind == rule.UnitType)).ToArray();
+                Includes(entry.Unit)).ToArray();
             bool byPv = rule.Measure is ObjectiveMeasure.StartingPvPercent or ObjectiveMeasure.SurvivingPvPercent;
             bool surviving = rule.Measure is ObjectiveMeasure.SurvivingCountPercent or ObjectiveMeasure.SurvivingPvPercent;
             long Weight(MissionUnitResult entry) => byPv ? entry.StartingPv : 1;
@@ -527,12 +531,17 @@ namespace AlphaStrike.Battlefield
                     (!rule.Hidden || revealed.Contains((rule.Side, site)))), required);
             if (rule.Kind == ObjectiveKind.ProtectAsset)
                 return (Sites(rule.Site).Count(site => site.Structure is { Collapsed: false }), required);
-            if (rule.Kind == ObjectiveKind.DeliverCargo) return (ExtractedCargo(rule.Side), required);
-            if (rule.Kind == ObjectiveKind.RecoverCargo) return (cargo.Count(item => item.Recovered.Contains(rule.Side)), required);
+            if (rule.Kind == ObjectiveKind.DeliverCargo)
+                return (cargo.Count(item => item.Delivered == rule.Side && Includes(item.DeliveredBy)), required);
+            if (rule.Kind == ObjectiveKind.RecoverCargo)
+                return (cargo.Count(item => item.Recovered.Contains(rule.Side) &&
+                    (rule.EligiblePilots.Count == 0 && rule.UnitType == null ||
+                        item.RecoveredBy.Any(unit => unit.Team == rule.Side && Includes(unit)))), required);
             if (rule.Kind == ObjectiveKind.Commander)
             {
                 var commander = Commander(other);
-                return (commander != null && (commander.IsDestroyed || rule.Site != "destroyed" && BattleTurn.Crippled(commander)) ? 1 : 0, required);
+                return (commander != null && (Definition.Layout?.CustomObjectives != true || Includes(commander)) &&
+                    (commander.IsDestroyed || rule.Site != "destroyed" && BattleTurn.Crippled(commander)) ? 1 : 0, required);
             }
             if (rule.Kind == ObjectiveKind.Hold)
             {
@@ -569,6 +578,8 @@ namespace AlphaStrike.Battlefield
                 if (qualifies) count += Weight(entry);
             }
             return (Display(count), required);
+
+            bool Includes(UnitState unit) => rule.Includes(unit?.Definition.Profile?.Kind, unit?.Pilot?.Id);
         }
 
         private static int Display(long value) => (int)Math.Min(int.MaxValue, value);

@@ -192,6 +192,9 @@ namespace AlphaStrike.Battlefield
                 else foreach (var other in foes)
                 {
                     if (mission.ScanReserved(side, other) || !mission.CanScan(unit, other)) continue;
+                    if (mission.Definition.Layout?.CustomObjectives == true &&
+                        mission.Definition.Objectives.FirstOrDefault(goal => goal.Id == assignment.Task.Id) is { } objective &&
+                        !objective.Includes(other.Definition.Profile?.Kind, other.Pilot?.Id)) continue;
                     double rank = assignment.Task.Priority - unit.Position.Distance(other.Position) * 0.18 +
                         (other == assignment.Task.Partner ? 0.4 : 0);
                     if (rank <= best) continue;
@@ -278,9 +281,13 @@ namespace AlphaStrike.Battlefield
                 else if (visible == null || visible(unit)) foes.Add(unit);
             }
             if (friends.Count == 0) { assignments.Clear(); previousAssignments.Clear(); return; }
-            foreach (var edge in mission.FriendlyArrivals(side, round + 1))
-                foreach (var hex in MissionBattle.DeploymentCells(map, new MissionDeployment(edge, round)).Take(3))
+            if (mission.Definition.Layout != null)
+                foreach (var hex in mission.FriendlyArrivalCells(side, round + 1))
                     entryLanes.Add(hex);
+            else
+                foreach (var edge in mission.FriendlyArrivals(side, round + 1))
+                    foreach (var hex in MissionBattle.DeploymentCells(map, new MissionDeployment(edge, round)).Take(3))
+                        entryLanes.Add(hex);
             AddWork();
             (assignments, previousAssignments) = (previousAssignments, assignments);
             assignments.Clear();

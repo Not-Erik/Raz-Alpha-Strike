@@ -10,7 +10,8 @@ namespace AlphaStrike.Battlefield
         private MissionAiWeights missionAiWeights;
         private int fixtureMissionAi;
 
-        private Team AiSide => fixture == BattlefieldFixture.Mission && fixtureMissionAi == 2 ? Team.Allied : Team.Enemy;
+        private Team AiSide => ActiveScenario?.AlliedAi == true && ActiveScenario.EnemyAi == false ||
+            fixture == BattlefieldFixture.Mission && fixtureMissionAi == 2 ? Team.Allied : Team.Enemy;
         private bool MissionFixtureAutomated => fixture == BattlefieldFixture.Mission && fixtureMissionAi > 0;
 
         private void ConfigureMissionAi()
@@ -43,6 +44,10 @@ namespace AlphaStrike.Battlefield
 
     internal sealed partial class PrototypeHud
     {
+        private System.Action openScenarioEditor;
+        private System.Func<bool> resumeScenarioEditor;
+        internal void ConfigureScenarioEditor(System.Action open, System.Func<bool> resume) =>
+            (openScenarioEditor, resumeScenarioEditor) = (open, resume);
         private System.Func<bool> showMissionAi;
         private (System.Func<string> Label, System.Action Change) missionAiSetting;
         private Team missionViewer;

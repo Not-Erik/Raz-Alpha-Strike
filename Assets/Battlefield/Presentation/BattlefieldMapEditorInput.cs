@@ -71,12 +71,17 @@ namespace AlphaStrike.Battlefield
                 var hex = hovered.Value;
                 var tile = editorHistory.Document.cells[editorHistory.Document.Index(hex)].Tile;
                 string value = tile.TerrainId == "water" ? $"{tile.WaterDepth}″ depth" : $"Level {tile.Elevation}";
-                UpdateEditorPreview(hex);
+                if (scenarioMode) PreviewScenarioHex(hex);
+                else UpdateEditorPreview(hex);
                 mapEditor.Hover($"{hex.ToOffset()}  {terrains[tile.TerrainId].label}  ·  {value}" +
                     (editorPreviewLegal ? "" : "  ·  Blocked"));
             }
             else { mapEditor.Hover(""); HideEditorPreview(); }
-            if (pointer?.press.wasPressedThisFrame == true && hovered.HasValue) PressEditorHex(hovered.Value, pointer.deviceId);
+            if (pointer?.press.wasPressedThisFrame == true && hovered.HasValue)
+            {
+                if (scenarioMode) PressScenarioHex(hovered.Value);
+                else PressEditorHex(hovered.Value, pointer.deviceId);
+            }
             if (editorHistory.Editing)
             {
                 if (pointer == null || pointer.deviceId != editorPointer || !pointer.press.isPressed) FinishEditorStroke();
@@ -102,7 +107,7 @@ namespace AlphaStrike.Battlefield
             else if (keyboard.hKey.wasPressedThisFrame) ChooseMapEditorCommand(MapEditorCommand.Elevation);
             else if (keyboard.rKey.wasPressedThisFrame)
             {
-                if (editorTool == MapEditorCommand.Draw) { assetFacing = (assetFacing + 1) % 6; SyncMapEditor(); }
+                if (!scenarioMode && editorTool == MapEditorCommand.Draw) { assetFacing = (assetFacing + 1) % 6; SyncMapEditor(); }
                 else ChooseMapEditorCommand(MapEditorCommand.Rotate);
             }
             else if (keyboard.vKey.wasPressedThisFrame) ChooseMapEditorCommand(MapEditorCommand.Select);
@@ -113,6 +118,7 @@ namespace AlphaStrike.Battlefield
         {
             if (mapEditor.Modal) { mapEditor.Dismiss(); return; }
             if (mapEditor.MenuOpen) { mapEditor.CloseMenu(); return; }
+            if (scenarioMode) { scenarioMoving = null; SyncScenarioEditor(); return; }
             bridgeStart = null;
             movingFeature = -1;
             if (editorHistory.Editing)

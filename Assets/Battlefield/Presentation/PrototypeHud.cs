@@ -1075,6 +1075,8 @@ namespace AlphaStrike.Battlefield
                     drawerCursor += touch + 4;
                     AddButton("Army Builder", "Army Builder", OpenArmyBuilder);
                     drawerCursor += touch + 4;
+                    if (openScenarioEditor != null)
+                        AddScenario(resumeScenarioEditor?.Invoke() == true ? "Return to Scenario Editor" : "Scenario Editor", openScenarioEditor);
                     if (openMapEditor != null) AddScenario("Map Editor", openMapEditor);
                     AddButton("Objectives", "Objectives", () => SetDrawer(Drawer.Objectives));
                     drawerCursor += touch + 4;

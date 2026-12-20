@@ -27,12 +27,20 @@ namespace AlphaStrike.Battlefield
         private string editorTerrain = "clear";
         private int brushRadius, editorHeight = 1, editorDepth = 2, assetFacing, buildingHeight = 1;
         private Hex? bridgeStart;
+        private string editorMapSource = "Existing";
 
         private void OpenMapEditor()
+        {
+            if (scenarioMode && editorHistory != null) { SwitchScenarioEditor(false); return; }
+            OpenTerrainEditor();
+        }
+
+        private void OpenTerrainEditor()
         {
             if (animation.Busy) return;
             if (editorHistory == null)
             {
+                editorMapSource = generatedBoard != null ? "Generated" : editedBoard != null ? "Custom" : "Existing";
                 var document = editedBoard?.Copy() ?? MapDocument.Capture(map, generatedBoard?.RoadPorts ??
                     streetLayout.ToDictionary(pair => pair.Key, pair => pair.Value.Ports));
                 if (editedBoard == null && generatedBoard != null) AddGeneratedAssets(document, generatedBoard);
@@ -44,14 +52,15 @@ namespace AlphaStrike.Battlefield
                 editorReturnRules = constructedRules;
             }
             proceduralCatalog ??= Resources.Load<RazgrizTerrainCatalog>(RazgrizTerrainCatalog.ResourcePath);
-            if (mapEditor == null)
+            if (terrainEditorView == null)
             {
                 editorCatalog = new MapEditorAssets(terrains.Select(item => (item.Key, item.Value.label,
                     new Color(item.Value.color[0], item.Value.color[1], item.Value.color[2]))), proceduralCatalog);
                 editorAsset = editorCatalog.Find("clear");
-                mapEditor = hud.CreateMapEditor(editorCatalog, ChooseMapEditorCommand,
+                terrainEditorView = hud.CreateMapEditor(editorCatalog, ChooseMapEditorCommand,
                     SelectMapAsset, EditMapName, SyncMapEditor);
             }
+            mapEditor = terrainEditorView;
             mapLibrary ??= new MapLibrary(Path.Combine(Application.persistentDataPath, "Maps"), terrains.Keys);
             mapEditorSuspended = false;
             hud.SetMapEditor(mapEditor, true);
@@ -60,9 +69,9 @@ namespace AlphaStrike.Battlefield
 
         private bool ConfirmMapQuit()
         {
-            if (allowEditorQuit || editorHistory?.Dirty != true) return true;
+            if (allowEditorQuit || editorHistory?.Dirty != true && !ScenarioDirty) return true;
             mapEditor.Visible(true);
-            mapEditor.Confirm("Unsaved map", "Quit the game and discard edits to this map?", "Quit", () =>
+            mapEditor.Confirm("Unsaved editor work", "Quit the game and discard unsaved editor changes?", "Quit", () =>
             {
                 allowEditorQuit = true;
                 Application.Quit();
@@ -86,10 +95,12 @@ namespace AlphaStrike.Battlefield
                 UpdateCamera();
             }
             SyncMapEditor();
+            if (scenarioMode) DrawScenarioMarkers();
         }
 
         private void SyncMapEditor()
         {
+            if (scenarioMode) { SyncScenarioEditor(); return; }
             ResetEditorPreview();
             var active = mapEditor.Current?.Name ?? "No asset";
             string caption = editorTool == MapEditorCommand.Draw ? "Draw / Place" :
@@ -128,7 +139,14 @@ namespace AlphaStrike.Battlefield
 
         private void ChooseMapEditorCommand(MapEditorCommand command)
         {
+            if (scenarioMode) { ChooseScenarioCommand(command); return; }
             if (editorHistory.Editing) FinishEditorStroke();
+            if (scenarioFile != null && command is (MapEditorCommand.New or MapEditorCommand.Generate or MapEditorCommand.Load))
+            {
+                SwitchScenarioEditor(true);
+                ChooseScenarioMap();
+                return;
+            }
             switch (command)
             {
                 case MapEditorCommand.New:
@@ -168,6 +186,7 @@ namespace AlphaStrike.Battlefield
                     hud.OpenEditedMapArmyBuilder(editorHistory.Document.Copy(), ReturnFromMapArmyBuilder);
                     return;
                 case MapEditorCommand.Return:
+                    if (scenarioFile != null) { SwitchScenarioEditor(true); return; }
                     BeforeReplacing(() =>
                     {
                         HideEditorPreview();
@@ -182,6 +201,9 @@ namespace AlphaStrike.Battlefield
                 case MapEditorCommand.Undo:
                 case MapEditorCommand.Redo:
                     if (command == MapEditorCommand.Undo ? editorHistory.Undo() : editorHistory.Redo()) RebuildMapEditor();
+                    return;
+                case MapEditorCommand.SwitchEditor:
+                    OpenScenarioEditor();
                     return;
                 case MapEditorCommand.Rotate:
                     assetFacing = (assetFacing + 1) % 6;
@@ -222,11 +244,13 @@ namespace AlphaStrike.Battlefield
             document.name = $"{settings.Biome} {settings.Seed}";
             AddGeneratedAssets(document, board);
             OpenDocument(document, false);
+            editorMapSource = "Generated";
         }
 
         private void OpenDocument(MapDocument document, bool clean)
         {
             editorHistory = new MapEditHistory(document, clean);
+            editorMapSource = "Custom";
             lastEditorHex = null;
             bridgeStart = null;
             mapEditor.Status(null);
@@ -296,9 +320,9 @@ namespace AlphaStrike.Battlefield
         internal void ConfigureMapEditor(Action open) => openMapEditor = open;
 
         internal MapEditorView CreateMapEditor(MapEditorAssets assets,
-            Action<MapEditorCommand> command, Action<MapEditorAsset> selected, Action<string> rename, Action sync)
+            Action<MapEditorCommand> command, Action<MapEditorAsset> selected, Action<string> rename, Action sync, bool scenario = false)
         {
-            mapEditorView = new MapEditorView(canvasRect, assets, command, selected, rename, sync, ShowHint);
+            mapEditorView = new MapEditorView(canvasRect, assets, command, selected, rename, sync, ShowHint, scenario);
             mapEditorView.Layout(width, height, touch);
             return mapEditorView;
         }
@@ -306,6 +330,7 @@ namespace AlphaStrike.Battlefield
         internal void SetMapEditor(MapEditorView editor, bool active)
         {
             SetDrawer(Drawer.None);
+            if (active) { mapEditorView = editor; editor.Layout(width, height, touch); }
             editor.Visible(active);
             turnPanel.gameObject.SetActive(!active);
             phaseAction.gameObject.SetActive(!active);

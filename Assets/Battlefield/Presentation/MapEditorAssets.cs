@@ -38,6 +38,14 @@ namespace AlphaStrike.Battlefield
         private readonly Dictionary<(EditorAssetTab Tab, string Family), string> selectedVariants = new();
         private readonly string[] selectedFamilies = new string[3];
 
+        internal MapEditorAssets() { }
+
+        internal void Replace(IEnumerable<MapEditorAsset> list)
+        {
+            assets.Clear();
+            assets.AddRange(list);
+        }
+
         internal MapEditorAssets(IEnumerable<(string Id, string Label, Color Color)> terrains, RazgrizTerrainCatalog catalog)
         {
             foreach (var (id, label, color) in terrains)

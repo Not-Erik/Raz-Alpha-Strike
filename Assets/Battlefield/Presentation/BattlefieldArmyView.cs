@@ -16,7 +16,15 @@ namespace AlphaStrike.Battlefield
         {
             if (setup == null || animation.Busy) return false;
             constructedBattle = setup;
-            constructedRules = (nextAttackMethod, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, nextOptionalRules);
+            var scenario = setup.Scenario;
+            constructedRules = scenario != null
+                ? (scenario.AttackMethod, scenario.Ammunition, scenario.PilotAbilities, scenario.BattlefieldSupport, scenario.Rules)
+                : (nextAttackMethod, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, nextOptionalRules);
+            if (scenario != null && scenario.AlliedAi != scenario.EnemyAi)
+            {
+                scenarioPriorDifficulty ??= manualAiDifficulty;
+                SetManualAiDifficulty(scenario.AlliedAi ? scenario.AlliedDifficulty : scenario.EnemyDifficulty);
+            }
             if (setup.Automation.Mode == ArmyPlayback.Headless)
             {
                 editingPreview = false;
@@ -30,10 +38,12 @@ namespace AlphaStrike.Battlefield
     internal sealed partial class PrototypeHud
     {
         private ArmyBuilderView armyBuilder;
+        private ArmyBuilderView regularArmyBuilder, scenarioArmyBuilder;
         private Func<ArmySetupRules> armyRules;
         private Func<ArmyBattleSetup, bool> playArmy;
 
         internal bool HasOpenArmyBuilder => armyBuilder?.IsOpen == true;
+        internal LocalUnitDatabase ScenarioCatalog => browserCatalog;
 
         internal void ConfigureArmyBuilder(Func<ArmySetupRules> rules, Func<ArmyBattleSetup, bool> start) =>
             (armyRules, playArmy) = (rules, start);
@@ -47,9 +57,28 @@ namespace AlphaStrike.Battlefield
             SetDrawer(Drawer.None);
             ShowHint(null);
             afterArmyBuilder = after;
-            armyBuilder ??= new ArmyBuilderView(canvasRect, browserCatalog, armyRules, playArmy, () => afterArmyBuilder?.Invoke(),
+            regularArmyBuilder ??= new ArmyBuilderView(canvasRect, browserCatalog, armyRules, playArmy, () => afterArmyBuilder?.Invoke(),
                 battleRules: ArmyBattleRuleOptions, mapRules: nextOptionalRules);
+            armyBuilder = regularArmyBuilder;
             armyBuilder.UsePlaytestMap(document);
+            armyBuilder.Open(width, height, touch);
+        }
+
+        private ScenarioFile armyScenario;
+        private Action<ScenarioFile> finishedScenarioForces;
+
+        internal void OpenScenarioArmyBuilder(ScenarioFile file, Action<ScenarioFile> complete)
+        {
+            SetDrawer(Drawer.None);
+            ShowHint(null);
+            armyScenario = file;
+            finishedScenarioForces = complete;
+            scenarioArmyBuilder ??= new ArmyBuilderView(canvasRect, browserCatalog, () => new ArmySetupRules(
+                armyScenario.PilotAbilities, armyScenario.Rules.HasFlag(OptionalBattleRules.SpecialCommand), armyScenario.BattlefieldSupport,
+                armyScenario.Rules.HasFlag(OptionalBattleRules.Minefields), armyScenario.Ammunition), playArmy,
+                () => finishedScenarioForces?.Invoke(null));
+            armyBuilder = scenarioArmyBuilder;
+            armyBuilder.EditScenarioForces(file, result => finishedScenarioForces?.Invoke(result));
             armyBuilder.Open(width, height, touch);
         }
 

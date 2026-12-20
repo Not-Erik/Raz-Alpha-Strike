@@ -45,7 +45,8 @@ namespace AlphaStrike.Battlefield
             (turn != aiPausedBattle || turn.Number != aiPausedTurn) &&
             (fixture is BattlefieldFixture.AiOpen or BattlefieldFixture.AiUrban or BattlefieldFixture.AiMixed or BattlefieldFixture.AiBridges ||
              fixture is BattlefieldFixture.AiHeatCooling or BattlefieldFixture.AiCombinedArms or BattlefieldFixture.AiAirlift ||
-             MissionFixtureAutomated || fixture == BattlefieldFixture.ConstructedArmy && enableEnemyMovement);
+             MissionFixtureAutomated || fixture == BattlefieldFixture.ConstructedArmy &&
+                 (ActiveScenario == null ? enableEnemyMovement : ActiveScenario.AlliedAi || ActiveScenario.EnemyAi));
 
         private void ConfigureMovementAi()
         {

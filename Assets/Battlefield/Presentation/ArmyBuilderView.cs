@@ -601,6 +601,7 @@ namespace AlphaStrike.Battlefield
 
         private void Launch()
         {
+            if (finishScenarioForces != null) { SaveScenarioForces(); return; }
             if (!CanLaunch())
             {
                 Changed("Resolve the force validation issues before starting.");
@@ -682,7 +683,7 @@ namespace AlphaStrike.Battlefield
                     FactionName(draft), catalog != null, blockers, notices);
                 ready &= blockers.Count == 0;
             }
-            launch.interactable = ready;
+            launch.interactable = finishScenarioForces != null ? !invalidBudget && !invalidYear && !invalidCapacity : ready;
             browser.SetBattleScope(battle.Historical, invalidYear ? null : battle.Year, drafts[0], drafts[1]);
             Caption(mode, battle.Historical ? "Historical selection" : "Unrestricted sandbox");
             Caption(budgetPolicy, scale != ForceScale.Custom ? "Track PV enforced" : !battle.Budget.HasValue ? "PV unlimited" :

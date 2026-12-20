@@ -80,23 +80,29 @@ namespace AlphaStrike.Battlefield
                     else
                     {
                         var plan = mission.Deployment(side, slot == commander ? -1 : ordinal++, force.Units.Count);
-                        var facing = MissionBoard.EntryFacing(plan.Edge);
+                        var start = mission.Layout?.Start(side, slot) ?? default;
+                        if (mission.Layout != null) plan = mission.Layout.Deployment(start, plan);
+                        var facing = start.Facing ?? MissionBoard.EntryFacing(plan.Edge);
+                        var cells = MissionBoard.DeploymentCells(map, mission, side, plan, sites);
+                        if (mission.Layout != null) cells = mission.Layout.Candidates(side, plan, start, cells);
+                        var readout = start.Readout(force.Units[slot]);
                         if (plan.Turn > 0)
                         {
                             if (!objectiveBattle.Queue(force.Units[slot], side, facing, force.Pilots[slot], plan,
-                                slot == commander, Assign)) throw new InvalidOperationException("Invalid mission reserve.");
+                                slot == commander, Assign, mission.Layout == null ? null : cells.ToArray(), readout))
+                                throw new InvalidOperationException("Invalid mission reserve.");
                             continue;
                         }
-                        foreach (var point in MissionBoard.DeploymentCells(map, mission, side, plan, sites))
-                            if (map.BuildingAt(point) == null && Place(point, facing)) break;
+                        foreach (var point in cells)
+                            if (map.Contains(point) && map.BuildingAt(point) == null && Place(point, facing, readout)) break;
                         if (slots[slot] != null) objectiveBattle.RegisterStarting(slots[slot], slot == commander);
                     }
                     if (slots[slot] == null) throw new InvalidOperationException("No legal force deployment space.");
 
-                    bool Place(Hex point, HexDirection facing)
+                    bool Place(Hex point, HexDirection facing, UnitReadout? readout = null)
                     {
                         var definition = force.Units[slot];
-                        if (!roster.TryPlace(definition, side, point, facing, out var unit, pilot: force.Pilots[slot],
+                        if (!roster.TryPlace(definition, side, point, facing, out var unit, snapshot: readout, pilot: force.Pilots[slot],
                             pilotName: definition.Profile.IsInfantry ? null : "Pilot")) return false;
                         Assign(unit);
                         return true;

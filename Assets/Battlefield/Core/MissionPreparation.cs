@@ -10,9 +10,10 @@ namespace AlphaStrike.Battlefield
         public readonly Team Side;
         public readonly Hex Hex;
         public readonly MissionDeployment Deployment;
+        public readonly Guid? PilotId;
 
-        internal MissionPlacement(UnitDefinition unit, Team side, Hex hex, MissionDeployment deployment)
-        { Unit = unit; Side = side; Hex = hex; Deployment = deployment; }
+        internal MissionPlacement(UnitDefinition unit, Team side, Hex hex, MissionDeployment deployment, Guid? pilotId = null)
+        { Unit = unit; Side = side; Hex = hex; Deployment = deployment; PilotId = pilotId; }
     }
 
     public static class MissionPreparation
@@ -39,19 +40,25 @@ namespace AlphaStrike.Battlefield
                 {
                     var unit = units[i];
                     var deployment = mission.Deployment(side, i == commander ? -1 : ordinal++, units.Count);
+                    var start = mission.Layout?.Start(side, i) ?? default;
+                    if (mission.Layout != null) deployment = mission.Layout.Deployment(start, deployment);
+                    try { start.Readout(unit); }
+                    catch (ArgumentException error) { return error.Message; }
                     if (deployment.Turn > mission.TurnLimit)
                         return $"{side}'s turn {deployment.Turn} reinforcement arrives after the mission ends.";
                     var key = (deployment.Turn, deployment.Standstill);
                     if (!occupied.TryGetValue(key, out var cells)) occupied[key] = cells = new HashSet<Hex>();
-                    var destination = MissionBoard.DeploymentCells(map, mission, side, deployment, sites)
-                        .Where(hex => map.BuildingAt(hex) == null && GroundMovement.CanOccupy(map[hex], unit.Profile) &&
-                            map.HasBridgeClearance(hex, GroundMovement.Level(map[hex], unit.Profile), unit.Profile.Height) &&
-                            !cells.Contains(hex))
+                    var candidates = MissionBoard.DeploymentCells(map, mission, side, deployment, sites);
+                    if (mission.Layout != null) candidates = mission.Layout.Candidates(side, deployment, start, candidates);
+                    var destination = candidates
+                        .Where(hex => MissionBoard.CanDeploy(map, hex, unit.Profile) && !cells.Contains(hex) &&
+                            (mission.Layout == null || deployment.Turn != 1 || deployment.Standstill ||
+                                !occupied.TryGetValue((0, false), out var initial) || !initial.Contains(hex)))
                         .Select(hex => (Hex?)hex).FirstOrDefault();
                     if (!destination.HasValue)
                         return $"{side} has no legal deployment space for {unit.DisplayName} (turn {deployment.Turn}).";
                     cells.Add(destination.Value);
-                    positions.Add(new MissionPlacement(unit, side, destination.Value, deployment));
+                    positions.Add(new MissionPlacement(unit, side, destination.Value, deployment, mission.Layout?.Pilot(side, i)));
                 }
             }
             return null;
@@ -62,7 +69,6 @@ namespace AlphaStrike.Battlefield
             IReadOnlyList<MissionSite> sites, IReadOnlyList<MissionPlacement> positions)
         {
             var warnings = new List<string>();
-            var exits = (HomeEdge[])Enum.GetValues(typeof(HomeEdge));
             var all = Enumerable.Range(0, map.Count).Select(i => Hex.FromOffset(i % map.Width, i / map.Width)).ToArray();
             var movement = positions.Select(position => new Transit(map, position)).ToArray();
             foreach (var rule in mission.Objectives.Where(item => !item.Hidden))
@@ -72,14 +78,14 @@ namespace AlphaStrike.Battlefield
                 int last = Math.Min(mission.TurnLimit, rule.Deadline == 0 ? mission.TurnLimit : rule.Deadline);
                 int by = last - rule.ConsecutiveTurns + 1;
                 var force = movement.Where(entry => entry.Position.Side == rule.Side &&
-                    (rule.UnitType == null || entry.Position.Unit.Profile.Kind == rule.UnitType)).ToArray();
+                    (mission.Layout?.CustomObjectives == true
+                        ? rule.CountsOpponents || rule.Includes(entry.Position.Unit.Profile.Kind, entry.Position.PilotId)
+                        : rule.UnitType == null || entry.Position.Unit.Profile.Kind == rule.UnitType)).ToArray();
                 if (force.Length == 0) continue;
                 var ownEdge = mission.Home(rule.Side);
                 var opposingEdge = mission.Home(BattleTurn.Other(rule.Side));
                 bool extracting = rule.Kind is ObjectiveKind.Extract or ObjectiveKind.DeliverCargo;
-                var exitCells = extracting ? all.Where(hex => exits.Any(edge => MissionBoard.EdgeDistance(map, hex, edge) == 0 &&
-                    Enumerable.Range(rule.FirstTurn, Math.Max(0, last - rule.FirstTurn + 1))
-                        .Any(turn => mission.CanExit(rule.Side, edge, turn)))).ToArray() : Array.Empty<Hex>();
+                var exitCells = extracting ? mission.ExitCells(map, rule.Side, rule.FirstTurn, last).ToArray() : Array.Empty<Hex>();
                 bool pv = rule.Measure is ObjectiveMeasure.StartingPvPercent or ObjectiveMeasure.SurvivingPvPercent;
                 bool useStarting = rule.Measure is ObjectiveMeasure.StartingPvPercent or ObjectiveMeasure.StartingCountPercent;
                 long total = force.Where(unit => !useStarting || unit.Position.Deployment.StartingForce).Sum(Weight);

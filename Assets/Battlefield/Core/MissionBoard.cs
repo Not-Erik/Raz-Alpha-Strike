@@ -29,6 +29,8 @@ namespace AlphaStrike.Battlefield
 
         internal static IReadOnlyList<MissionSite> PlaceSites(BattlefieldMap map, MissionDefinition mission)
         {
+            if (mission.Layout?.Sites is { } authored)
+                return PlaceAuthoredSites(map, authored);
             int cx = map.Width / 2, cy = map.Height / 2;
             int seed = mission.Seed;
             var placed = new List<MissionSite>();
@@ -112,6 +114,29 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        private static IReadOnlyList<MissionSite> PlaceAuthoredSites(BattlefieldMap map, IReadOnlyList<ScenarioSite> sites)
+        {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            var placed = new List<MissionSite>();
+            var occupied = new HashSet<Hex>();
+            foreach (var site in sites)
+            {
+                if (!map.Contains(site.Hex) || !ids.Add(site.Id) || !occupied.Add(site.Hex) ||
+                    map.LiveBridgeAt(site.Hex) != null || map[site.Hex].TerrainId is "water" or "magma-liquid" or "quicksand")
+                    throw new ArgumentException($"Invalid or duplicate objective site {site.Name}.");
+                var building = map.BuildingAt(site.Hex);
+                if (site.Height > 0 && building == null)
+                {
+                    building = new BattlefieldBuilding(site.Name, BuildingKind.Medium, site.Height, new[] { site.Hex },
+                        construction: site.Construction);
+                    map.AddBuilding(building);
+                }
+                if (building?.IsWall == true) throw new ArgumentException($"{site.Name} cannot use a wall as an objective building.");
+                placed.Add(new MissionSite(site.Id, site.Name, site.Hex, building, site.Hidden, site.Cargo > 0, site.Cargo));
+            }
+            return placed.AsReadOnly();
+        }
+
         public static IEnumerable<Hex> DeploymentCells(BattlefieldMap map, MissionDefinition mission, Team side,
             MissionDeployment deployment, IReadOnlyList<MissionSite> sites)
         {
@@ -141,10 +166,15 @@ namespace AlphaStrike.Battlefield
             HomeEdge.LowRow => HexDirection.North, _ => HexDirection.South
         };
 
+        public static bool CanDeploy(BattlefieldMap map, Hex hex, UnitProfile profile) =>
+            map.Contains(hex) && map.BuildingAt(hex) == null && GroundMovement.CanOccupy(map[hex], profile) &&
+            map.HasBridgeClearance(hex, GroundMovement.Level(map[hex], profile), profile.Height);
+
         internal static string ValidateComposition(MissionDefinition mission,
             IReadOnlyList<UnitDefinition> allied, IReadOnlyList<UnitDefinition> enemy)
         {
             if (allied.Count == 0 || enemy.Count == 0) return "Both forces need units.";
+            if (mission.Layout?.CustomObjectives == true) return null;
             if (mission.Kind == MissionKind.IndividualDuel && (allied.Count != 1 || enemy.Count != 1))
                 return "Individual duels require exactly one unit on each side.";
             if (mission.Kind == MissionKind.TeamDuel && (allied.Count < 2 || enemy.Count < 2))

@@ -8,7 +8,7 @@ using UnityEngine.UI;
 namespace AlphaStrike.Battlefield
 {
     internal enum MapEditorCommand { New, Generate, Load, Save, Duplicate, Playtest, Validate, Return, Draw, Erase, Fill,
-        Sample, Elevation, Rotate, Select, Undo, Redo }
+        Sample, Elevation, Rotate, Select, Undo, Redo, SwitchEditor, Import, Export }
 
     internal readonly struct EditorOption
     {
@@ -52,7 +52,7 @@ namespace AlphaStrike.Battlefield
         internal EditorAssetTab Tab => tab;
 
         internal MapEditorView(RectTransform canvas, MapEditorAssets catalog, Action<MapEditorCommand> command,
-            Action<MapEditorAsset> selected, Action<string> rename, Action refreshContext, Action<string> hint)
+            Action<MapEditorAsset> selected, Action<string> rename, Action refreshContext, Action<string> hint, bool scenario = false)
         {
             this.catalog = catalog;
             this.selected = selected;
@@ -71,8 +71,8 @@ namespace AlphaStrike.Battlefield
             familyPanel = Box(sidebar, "Asset families panel", HudWidgets.Graphite);
             variantPanel = Box(sidebar, "Asset variants panel", HudWidgets.Graphite);
             selection = Box(sidebar, "Current selection panel", HudWidgets.Graphite);
-            title = HudWidgets.Label(header, "Map editor title", "Map Editor", 17);
-            mapName = HudWidgets.Input(header, "Map name", "Map name");
+            title = HudWidgets.Label(header, "Map editor title", scenario ? "Scenario Editor" : "Map Editor", 17);
+            mapName = HudWidgets.Input(header, scenario ? "Scenario name" : "Map name", scenario ? "Scenario name" : "Map name");
             mapName.characterLimit = 60;
             CompactInput(mapName);
             mapName.onEndEdit.AddListener(value => rename(value));
@@ -83,11 +83,11 @@ namespace AlphaStrike.Battlefield
             validationIcon = HudIconGraphic.Create(validation.transform, HudIcon.Minus, 21);
             Tip(validation, "Unvalidated · click to validate terrain and connectivity");
             toolsButtons = new[] {
-                Tool("Draw", "Draw / Place (B)", MapEditorCommand.Draw, HudIcon.Woods),
+                Tool(scenario ? "Place" : "Draw", "Draw / Place (B)", MapEditorCommand.Draw, scenario ? HudIcon.Target : HudIcon.Woods),
                 Tool("Erase", "Erase (E)", MapEditorCommand.Erase, HudIcon.Miss),
-                Tool("Fill", "Fill connected terrain (F)", MapEditorCommand.Fill, HudIcon.Split),
+                Tool(scenario ? "Details" : "Fill", scenario ? "Edit selected details (F)" : "Fill connected terrain (F)", MapEditorCommand.Fill, HudIcon.Split),
                 Tool("Sample", "Sample terrain or a placed object (I)", MapEditorCommand.Sample, HudIcon.Target),
-                Tool("Elevate", "Elevation or water depth (H)", MapEditorCommand.Elevation, HudIcon.Altitude),
+                Tool(scenario ? "Force" : "Elevate", scenario ? "Open Army Builder (H)" : "Elevation or water depth (H)", MapEditorCommand.Elevation, HudIcon.Altitude),
                 Tool("Rotate", "Rotate the asset in 60° steps (R)", MapEditorCommand.Rotate, HudIcon.Tmm),
                 Tool("Move", "Select / Move facilities and scenery (V)", MapEditorCommand.Select, HudIcon.Movement),
                 Tool("Undo", "Undo (Ctrl+Z)", MapEditorCommand.Undo, HudIcon.Guide),
@@ -110,7 +110,8 @@ namespace AlphaStrike.Battlefield
                 options[i] = (label, value, minus, plus);
             }
             tabButtons = Enum.GetValues(typeof(EditorAssetTab)).Cast<EditorAssetTab>().Select(item =>
-                HudWidgets.Button(tabs, "Map tab " + item, item.ToString(), () => SelectTab(item))).ToArray();
+                HudWidgets.Button(tabs, "Map tab " + item, scenario && item == EditorAssetTab.Terrain ? "Forces" :
+                    scenario && item == EditorAssetTab.Objects ? "Markers" : item.ToString(), () => SelectTab(item))).ToArray();
             HudWidgets.Label(familyPanel, "Family heading", "Asset families", 15);
             search = HudWidgets.Input(familyPanel, "Map asset search", "Search names or categories",
                 _ => Rebind(true));
@@ -138,9 +139,12 @@ namespace AlphaStrike.Battlefield
             currentImage.raycastTarget = false;
 
             menu = Box(sidebar, "Map editor commands", HudWidgets.Title);
-            fileButtons = new[] { MapEditorCommand.New, MapEditorCommand.Generate, MapEditorCommand.Load, MapEditorCommand.Save,
-                MapEditorCommand.Duplicate, MapEditorCommand.Validate, MapEditorCommand.Playtest, MapEditorCommand.Return }
-                .Select(item => HudWidgets.Button(menu, "Map editor " + item, item.ToString(), () =>
+            var commands = new[] { MapEditorCommand.New, MapEditorCommand.Generate, MapEditorCommand.Load, MapEditorCommand.Save,
+                MapEditorCommand.Duplicate, MapEditorCommand.Validate, MapEditorCommand.Playtest, MapEditorCommand.SwitchEditor, MapEditorCommand.Return };
+            fileButtons = (scenario ? commands.Take(5).Concat(new[] { MapEditorCommand.Import, MapEditorCommand.Export }).Concat(commands.Skip(5)) : commands)
+                .Select(item => HudWidgets.Button(menu, "Map editor " + item,
+                    item == MapEditorCommand.SwitchEditor ? scenario ? "Terrain editor" : "Scenario editor" :
+                    scenario && item == MapEditorCommand.Generate ? "Choose map" : item.ToString(), () =>
                 { CloseMenu(); command(item); })).ToArray();
             CloseMenu();
             family = catalog.FamilyFor(tab);
@@ -161,6 +165,8 @@ namespace AlphaStrike.Battlefield
                 return button;
             }
         }
+
+        internal void ReloadAssets() => SelectTab(tab);
 
         internal void SelectAsset(string id)
         {
@@ -313,11 +319,15 @@ namespace AlphaStrike.Battlefield
         internal bool Contains(Vector2 position) => Modal || RectTransformUtility.RectangleContainsScreenPoint(sidebar, position);
 
         internal void Refresh(MapEditHistory history, MapEditorCommand tool, string optionSummary, EditorOption[] values)
+            => Refresh(history.Document.name, history.Dirty, history.CanUndo, history.CanRedo, tool, optionSummary, values);
+
+        internal void Refresh(string name, bool changed, bool canUndo, bool canRedo,
+            MapEditorCommand tool, string optionSummary, EditorOption[] values)
         {
-            if (!mapName.isFocused && mapName.text != history.Document.name) mapName.SetTextWithoutNotify(history.Document.name);
-            dirty.text = history.Dirty ? "●" : "";
-            undo.interactable = history.CanUndo;
-            redo.interactable = history.CanRedo;
+            if (!mapName.isFocused && mapName.text != name) mapName.SetTextWithoutNotify(name);
+            dirty.text = changed ? "●" : "";
+            undo.interactable = canUndo;
+            redo.interactable = canRedo;
             for (int i = 0; i < toolsButtons.Length; i++)
                 toolsButtons[i].targetGraphic.color = i == (int)tool - (int)MapEditorCommand.Draw ? HudWidgets.Title : HudWidgets.Background;
             for (int i = 0; i < options.Length; i++)

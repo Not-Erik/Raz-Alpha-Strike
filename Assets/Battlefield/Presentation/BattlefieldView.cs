@@ -144,6 +144,7 @@ namespace AlphaStrike.Battlefield
             hud.ConfigureAutomation(AutomationMenu, ToggleAutomationPause, TerminateAutomation);
             hud.ConfigureGeneratedShowcases(ShowGeneratedShowcase);
             hud.ConfigureMapEditor(OpenMapEditor);
+            hud.ConfigureScenarioEditor(OpenScenarioEditor, () => scenarioPlaytest);
             Application.wantsToQuit += ConfirmMapQuit;
             hud.CreateActions(ActionReason, ExecuteAction, IsActionSelected, () => SpeedLabel(animation.Speed), CycleSpeed);
             hud.ConfigureAttackMethod(() => nextAttackMethod, () =>
@@ -201,6 +202,7 @@ namespace AlphaStrike.Battlefield
             MapDocument editPreview = null)
         {
             if (animation.Busy) return;
+            RecoverScenarioDifficulty(scenario);
             StopAutomation();
             movement.Cancel();
             ResetTransportChoice();
@@ -215,7 +217,9 @@ namespace AlphaStrike.Battlefield
             }
             currentSize = size;
             fixture = scenario;
-            var normal = new BattlefieldEnvironment(nextEnvironmentEnabled);
+            var scenarioSetup = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle?.Scenario : null;
+            var normal = scenarioSetup == null ? new BattlefieldEnvironment(nextEnvironmentEnabled) :
+                new BattlefieldEnvironment(scenarioSetup.Environment, fireRules: scenarioSetup.Fire);
             var army = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle :
                 scenario == BattlefieldFixture.Mission ? missionFixture : null;
             generatedBoard = army?.Generated;
@@ -1780,6 +1784,7 @@ namespace AlphaStrike.Battlefield
             Destroy(editedExcavation);
             Destroy(fieldworkInk);
             Destroy(border);
+            Destroy(scenarioMarkerMaterial);
         }
     }
 }
