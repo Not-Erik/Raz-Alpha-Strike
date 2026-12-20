@@ -438,4 +438,4 @@ Run the complete Edit and Play Mode AlphaStrike.Battlefield suites using the ope
 
 ## Editor history conventions
 
-Use Ctrl+Z for undo and Ctrl+Y for redo in authoring views. The active editor owns its history. Focused text fields, camera drags and modal navigation retain their input. Keep continuous strokes and committed multi-field changes together as one history step. Use the same convention in future Scenario and Campaign interfaces. The miniature editors also bind Mouse 4 and Mouse 5. Explicit file exports remain separate from editing history.
+Use Ctrl+Z for undo and Ctrl+Y for redo in authoring views. The active editor owns its history. Focused text fields, camera drags and modal navigation retain their input. Keep continuous strokes and committed multi-field changes together as one history step. The Scenario Editor retains separate terrain and scenario histories. Replacing the map is one scenario history step. Use the convention in future Campaign interfaces. The miniature editors also bind Mouse 4 and Mouse 5. Explicit file exports remain separate from editing history.

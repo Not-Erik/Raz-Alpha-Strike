@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phase 5D scenario editor validation
+
+Added mission-aware generation, blank maps, stable saved-map references, undoable map replacement, Database Editor round trips and validation for impossible unit counts. Renumbered the roadmap after Phase 6 and retained the Retreat balance baseline.
+
 ## 2026-12-20 - Phase 5C.2 editor UI and history
 
 Replaced database JSON editing with forms, split catalog and technical model tools, and rebuilt both miniature sidebars. Added shared undo/redo for authoring and roster customization. See [Database Editor](Database_Editor.md) and [Miniature Painter](Miniature_Painter.md).

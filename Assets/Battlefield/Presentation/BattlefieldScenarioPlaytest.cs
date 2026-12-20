@@ -152,7 +152,11 @@ namespace AlphaStrike.Battlefield
                     throw new InvalidDataException($"{objective.Name} needs an extraction hex in its scoring window.");
                 if (objective.Kind is ObjectiveKind.RecoverCargo or ObjectiveKind.DeliverCargo && !sites.Any(site => site.Cargo))
                     throw new InvalidDataException($"{objective.Name} needs a cargo site.");
-                if (objective.UnitType != null || objective.EligiblePilots.Count > 0)
+                bool rosterGoal = objective.Kind is ObjectiveKind.Eliminate or ObjectiveKind.Damage or ObjectiveKind.Reach or
+                    ObjectiveKind.Hold or ObjectiveKind.Extract or ObjectiveKind.Survive or ObjectiveKind.CaptureUnit;
+                bool authoredCount = mission.Layout.CustomObjectives && rosterGoal && objective.Measure == ObjectiveMeasure.Count &&
+                    !(objective.Kind == ObjectiveKind.Hold && objective.Site == "centerLine");
+                if (authoredCount || objective.UnitType != null || objective.EligiblePilots.Count > 0)
                 {
                     if (objective.Kind is ObjectiveKind.ProtectAsset or ObjectiveKind.DestroyAsset or ObjectiveKind.Deny ||
                         objective.Kind == ObjectiveKind.Scan && objective.Site != null)
@@ -160,10 +164,12 @@ namespace AlphaStrike.Battlefield
                     Team side = objective.CountsOpponents
                         ? (objective.Side == Team.Allied ? Team.Enemy : Team.Allied) : objective.Side;
                     var force = forces[(int)side];
-                    if (objective.EligiblePilots.Any(id => !force.Pilots.Any(pilot => pilot?.Id == id)) ||
-                        !Enumerable.Range(0, force.Units.Count)
-                            .Any(i => objective.Includes(force.Units[i].Profile.Kind, force.Pilots[i]?.Id)))
+                    int eligible = Enumerable.Range(0, force.Units.Count)
+                        .Count(i => objective.Includes(force.Units[i].Profile.Kind, force.Pilots[i]?.Id));
+                    if (objective.EligiblePilots.Any(id => !force.Pilots.Any(pilot => pilot?.Id == id)) || eligible == 0)
                         throw new InvalidDataException($"{objective.Name} has missing or incompatible eligible roster entries.");
+                    if (authoredCount && objective.Required > eligible)
+                        throw new InvalidDataException($"{objective.Name} requires {objective.Required} units but only {eligible} are eligible.");
                 }
             }
         }

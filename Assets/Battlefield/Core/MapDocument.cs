@@ -47,6 +47,7 @@ namespace AlphaStrike.Battlefield
         public const int Version = 1;
         public int version = Version;
         public string name = "Untitled map";
+        public string id;
         public int width;
         public MapCell[] cells;
         public MapFeature[] features = Array.Empty<MapFeature>();
@@ -93,7 +94,7 @@ namespace AlphaStrike.Battlefield
 
         public MapDocument Copy() => new()
         {
-            version = version, name = name, width = width, cells = (MapCell[])cells.Clone(),
+            version = version, name = name, id = id, width = width, cells = (MapCell[])cells.Clone(),
             features = features.Select(feature => feature.Copy()).ToArray()
         };
 

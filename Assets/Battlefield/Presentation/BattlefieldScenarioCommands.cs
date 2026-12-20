@@ -70,7 +70,8 @@ namespace AlphaStrike.Battlefield
             scenarioFile = file;
             editorMapSource = file.MapSource;
             editorHistory = new MapEditHistory(file.GetMap());
-            savedScenario = clean ? file.Encode() : null;
+            if (clean) MarkScenarioSaved();
+            else { savedScenario = null; savedScenarioMap = null; savedScenarioMapName = null; }
             scenarioUndo.Clear(); scenarioRedo.Clear();
             RefreshScenarioAssets();
             RebuildMapEditor(false);
@@ -80,7 +81,7 @@ namespace AlphaStrike.Battlefield
         {
             var snapshot = scenarioFile.Copy();
             snapshot.SetMap(editorHistory.Document);
-            if (editorHistory.Dirty) snapshot.MapSource = "Custom";
+            if (!Newtonsoft.Json.Linq.JToken.DeepEquals(snapshot.Map, scenarioFile.Map)) snapshot.MapSource = "Custom";
             return snapshot;
         }
 
@@ -100,15 +101,15 @@ namespace AlphaStrike.Battlefield
         private void SaveScenario(ScenarioFile draft, string name, string expected, bool fork)
         {
             scenarioFile = scenarioLibrary.Save(draft, name, expected, fork || !string.Equals(draft.Name, name, StringComparison.OrdinalIgnoreCase));
-            savedScenario = scenarioFile.Encode();
             editorHistory.RenameSaved(editorHistory.Document.name);
+            MarkScenarioSaved();
             SyncScenarioEditor();
             mapEditor.Status($"Saved {scenarioFile.Name}.");
         }
 
         private void ChooseScenarioMap() => mapEditor.Choose("Scenario map source", new[]
         {
-            ("current", "Opening battlefield"), ("custom", "Saved custom map"), ("generated", "Generate tactical map")
+            ("current", "Opening battlefield"), ("custom", "Saved custom map"), ("blank", "Blank map"), ("generated", "Generate tactical map")
         }, key =>
         {
             switch (key)
@@ -120,13 +121,14 @@ namespace AlphaStrike.Battlefield
                     mapEditor.Choose("Saved custom maps", mapLibrary.List().Select(name => (name, name)),
                         name => ScenarioError(() => ReplaceScenarioMap(mapLibrary.Read(name).Document, "Custom")));
                     break;
+                case "blank":
+                    ChooseEnum<MapSize>("Blank map dimensions", size => ReplaceScenarioMap(MapDocument.Blank(size), "Custom"));
+                    break;
                 default:
                     ChooseEnum<MapSize>("Map dimensions", size => ChooseEnum<MapBiome>("Primary biome", biome =>
                         AskInt("Map seed", scenarioFile.LayoutSeed, int.MinValue, int.MaxValue, seed =>
                         {
-                            if (!ProceduralMapGenerator.TryGenerate(size, new MapGenerationSettings(seed, biome), null,
-                                out var board, out string error, optional: scenarioFile.Rules))
-                                throw new InvalidDataException(error);
+                            var board = GenerateScenarioBoard(scenarioFile, hud.ScenarioCatalog, size, new MapGenerationSettings(seed, biome));
                             var document = MapDocument.Capture(board.Create(null, null, out _), board.RoadPorts);
                             AddGeneratedAssets(document, board);
                             document.name = $"{biome} {seed}";
@@ -136,17 +138,37 @@ namespace AlphaStrike.Battlefield
             }
         });
 
+        internal static ProceduralBoard GenerateScenarioBoard(ScenarioFile file, LocalUnitDatabase catalog, MapSize size,
+            MapGenerationSettings settings)
+        {
+            // A replacement board clears authored positions, zones and sites. Reserve terrain for the retained template.
+            var template = MissionTemplates.Create(file.Template, file.Attacker, file.Scale, file.LayoutSeed,
+                file.Turns == 0 ? null : file.Turns);
+            var mission = new MissionDefinition(template.Kind, template.Attacker, template.Scale, template.TurnLimit,
+                template.Objectives, file.LayoutSeed, new ScenarioLayout(Array.Empty<ScenarioZone>(),
+                    Array.Empty<(Team, int, ScenarioUnitStart)>(), ScenarioVictory.Template, false,
+                    alliedHome: file.AlliedHome, enemyHome: file.EnemyHome));
+            var forces = file.Forces.Select(force => force == null || catalog == null ? null : ArmyDraft.FromFile(catalog, force)
+                .Slots.Where(slot => slot.Definition != null).ToArray()).ToArray();
+            if (!ProceduralMapGenerator.TryGenerate(size, settings, mission, out var board, out string error,
+                forces[0]?.Select(slot => slot.Definition).ToArray(), forces[1]?.Select(slot => slot.Definition).ToArray(),
+                Commander(0), Commander(1), file.Rules)) throw new InvalidDataException(error);
+            return board;
+
+            int Commander(int side) => forces[side] == null ? -1 : Array.FindIndex(forces[side], slot => slot.Officer == ArmyOfficer.Commander);
+        }
+
         private void ReplaceScenarioMap(MapDocument document, string source)
         {
             void Apply()
             {
+                RememberScenarioEdit(scenarioFile.Copy(), editorHistory);
                 scenarioFile.SetMap(document, source);
                 editorMapSource = source;
                 foreach (var unit in scenarioFile.Units) unit.Cell = null;
                 scenarioFile.Zones.Clear();
                 scenarioFile.Sites = null;
-                editorHistory = new MapEditHistory(document.Copy());
-                scenarioUndo.Clear(); scenarioRedo.Clear();
+                editorHistory = new MapEditHistory(document);
                 RefreshScenarioAssets();
                 RebuildMapEditor(false);
                 mapEditor.Status("Map changed. Review objective site references.");
@@ -163,6 +185,7 @@ namespace AlphaStrike.Battlefield
             HideEditorPreview();
             hud.SetMapEditor(mapEditor, false);
             scenarioFile = null; editorHistory = null; savedScenario = null; originalScenarioMap = null;
+            savedScenarioMap = null; savedScenarioMapName = null;
             scenarioMode = scenarioPlaytest = false;
             scenarioUndo.Clear(); scenarioRedo.Clear();
             constructedBattle = editorReturnArmy;
@@ -181,6 +204,21 @@ namespace AlphaStrike.Battlefield
                     throw new InvalidDataException($"Enter a whole number from {min} to {max}.");
                 accept(number);
             });
+
+        private void EditScenarioDatabase()
+        {
+            if (animation.Busy || painterOpen) return;
+            HideEditorPreview();
+            mapEditorSuspended = true;
+            hud.SetMapEditor(mapEditor, false);
+            OpenDatabaseEditor(() =>
+            {
+                ReturnFromMapArmyBuilder();
+                mapEditor.Validation(null);
+                RefreshScenarioAssets();
+                SyncScenarioEditor();
+            });
+        }
 
         private void EditScenarioForces()
         {

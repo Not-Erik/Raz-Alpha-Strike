@@ -139,6 +139,7 @@ namespace AlphaStrike.Battlefield
             if (record != null) properties.Merge(record.Properties);
             return new ScenarioSiteFile
             {
+                CatalogId = record?.Id ?? SiteId(name),
                 Name = (string)properties["name"], Height = (int)properties["height"], Construction = (int)properties["construction"],
                 Cargo = (int)properties["cargo"], Hidden = (bool)properties["hidden"]
             };

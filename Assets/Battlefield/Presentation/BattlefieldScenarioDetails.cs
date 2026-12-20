@@ -38,6 +38,7 @@ namespace AlphaStrike.Battlefield
         {
             var file = scenarioFile;
             mapEditor.Choose("Scenario settings", new[] {
+                ("database", "Open Database Editor"),
                 ("template", $"Template · {MissionTemplates.Title(file.Template)}"), ("attacker", $"Attacker · {file.Attacker}"),
                 ("year", $"Year · {file.Year}"), ("scale", $"Scale · {file.Scale}"),
                 ("historical", Flag("Historical availability", file.Historical)), ("victory", $"Victory · {file.Victory}"),
@@ -83,6 +84,7 @@ namespace AlphaStrike.Battlefield
                     case "rules": EditScenarioRules(); break;
                     case "objectives": ChooseScenarioObjectives(); break;
                     case "armies": EditScenarioForces(); break;
+                    case "database": EditScenarioDatabase(); break;
                 }
             });
         }

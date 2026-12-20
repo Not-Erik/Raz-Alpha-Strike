@@ -33,7 +33,9 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        private void OpenDatabaseEditor()
+        private void OpenDatabaseEditor() => OpenDatabaseEditor(null);
+
+        private void OpenDatabaseEditor(Action returnToEditor)
         {
             if (animation.Busy || painterOpen) return;
             if (databaseBaseline == null) OpenEmptyDatabaseCatalog();
@@ -41,7 +43,7 @@ namespace AlphaStrike.Battlefield
             {
                 historicalLineup = unrestrictedLineup = null;
                 usingMechShowcase = false;
-            });
+            }, returnToEditor);
         }
 
         private IEnumerable<(string Id, JObject Properties)> RegisteredDatabaseEntries(DatabaseOverrides.Kind kind)
@@ -75,20 +77,31 @@ namespace AlphaStrike.Battlefield
         private Action openDatabaseEditor;
         private Action<MechPaintingPanel.Access, string, string, string, Action<string>> openPaintEditor;
         private DatabaseEditorView databaseEditor;
+        private Action databaseReturn;
         internal bool HasOpenDatabaseEditor => databaseEditor?.IsOpen == true;
 
         internal void ConfigureDatabaseEditor(Action open, Action<MechPaintingPanel.Access, string, string, string, Action<string>> paint) =>
             (openDatabaseEditor, openPaintEditor) = (open, paint);
 
         internal void OpenDatabaseEditor(LocalUnitDatabase baseline, LocalUnitDatabase catalog,
-            Func<DatabaseOverrides.Kind, IEnumerable<(string Id, JObject Properties)>> registered, Action changed)
+            Func<DatabaseOverrides.Kind, IEnumerable<(string Id, JObject Properties)>> registered, Action changed, Action returnToEditor)
         {
             SetDrawer(Drawer.None);
+            databaseReturn = returnToEditor;
             databaseEditor ??= new DatabaseEditorView(canvasRect, baseline, catalog, DatabaseOverrides.Current,
-                registered, changed, () => { databaseEditor.Close(); SetDrawer(Drawer.Menu); },
+                registered, changed, ReturnFromDatabase,
                 asset => openPaintEditor?.Invoke(MechPaintingPanel.Access.Model, asset, null, null, null),
                 (asset, saved, scheme, apply) => openPaintEditor?.Invoke(MechPaintingPanel.Access.Catalog, asset, saved, scheme, apply));
             databaseEditor.Open();
+        }
+
+        private void ReturnFromDatabase()
+        {
+            databaseEditor.Close();
+            var resume = databaseReturn;
+            databaseReturn = null;
+            if (resume == null) SetDrawer(Drawer.Menu);
+            else resume();
         }
 
         internal void DatabaseBack() => databaseEditor.Back();

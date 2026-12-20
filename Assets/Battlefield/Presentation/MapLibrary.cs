@@ -31,6 +31,7 @@ namespace AlphaStrike.Battlefield
             if (json == null) throw new FileNotFoundException("This saved map no longer exists.");
             var document = JsonUtility.FromJson<MapDocument>(json);
             Check(document);
+            document.id = StableIdentity(document.id, name);
             if (!string.Equals(document.name, name, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Map name and filename differ.");
             return (document, json);
@@ -48,6 +49,8 @@ namespace AlphaStrike.Battlefield
         {
             var document = original.Copy();
             document.name = ArmyFile.CheckedSaveName(name);
+            document.id = expected == null ? Guid.NewGuid().ToString("N") :
+                StableIdentity(JsonUtility.FromJson<MapDocument>(expected).id, document.name);
             Check(document);
             Directory.CreateDirectory(directory);
             using var gate = new FileStream(Path.Combine(directory, ".library.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -61,11 +64,15 @@ namespace AlphaStrike.Battlefield
 
         internal void Check(MapDocument document)
         {
-            if (document?.cells == null || document.cells.Length > 816 || document.features == null || document.features.Length > 816 ||
+            if (document?.cells == null || !string.IsNullOrEmpty(document.id) &&
+                (!Guid.TryParseExact(document.id, "N", out var identity) || identity == Guid.Empty) || document.cells.Length > 816 || document.features == null || document.features.Length > 816 ||
                 document.cells.Any(cell => !terrainIds.Contains(cell.terrain)))
                 throw new InvalidDataException("Map data contains an unknown terrain or exceeds board limits.");
             document.Create(null, null, out _);
         }
+
+        private static string StableIdentity(string id, string name) => string.IsNullOrEmpty(id)
+            ? Hash128.Compute("AlphaStrike/MapLibrary/" + name.ToUpperInvariant()).ToString() : id;
 
         private string PathFor(string name) => Path.Combine(directory, ArmyFile.CheckedSaveName(name) + ".json");
     }

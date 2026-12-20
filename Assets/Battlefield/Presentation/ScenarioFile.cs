@@ -21,7 +21,8 @@ namespace AlphaStrike.Battlefield
         };
 
         public int Version = 1;
-        public Guid Id = Guid.NewGuid(), MapId = Guid.NewGuid();
+        [JsonProperty(Required = Required.Always)] public Guid Id = Guid.NewGuid();
+        [JsonProperty(Required = Required.Always)] public Guid MapId = Guid.NewGuid();
         public string Name = "Untitled scenario", MapSource = "Existing";
         [JsonProperty(Required = Required.Always)] public JObject Map;
         public MissionKind Template;
@@ -44,7 +45,11 @@ namespace AlphaStrike.Battlefield
 
         internal void SetMap(MapDocument document, string source = null)
         {
-            if (source != null) { MapSource = source; MapId = Guid.NewGuid(); }
+            if (source != null)
+            {
+                MapSource = source;
+                MapId = Guid.TryParseExact(document.id, "N", out var identity) && identity != Guid.Empty ? identity : Guid.NewGuid();
+            }
             Map = JObject.Parse(JsonUtility.ToJson(document));
         }
 
@@ -133,6 +138,7 @@ namespace AlphaStrike.Battlefield
     internal sealed class ScenarioSiteFile
     {
         public string Id = Guid.NewGuid().ToString("N"), Name = "Objective site";
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string CatalogId;
         public int Cell, Height, Construction = 6, Cargo;
         public bool Hidden;
         internal ScenarioSite Create(MapDocument map) => new(Id, Name, map.HexAt(Cell), Height, Construction, Cargo, Hidden);

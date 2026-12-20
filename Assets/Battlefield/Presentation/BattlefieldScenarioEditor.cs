@@ -12,13 +12,23 @@ namespace AlphaStrike.Battlefield
         private ScenarioLibrary scenarioLibrary;
         private MapEditorView terrainEditorView, scenarioEditorView;
         private MapEditorAssets scenarioAssets;
-        private readonly List<ScenarioFile> scenarioUndo = new(), scenarioRedo = new();
+        private readonly List<(ScenarioFile File, MapEditHistory Map)> scenarioUndo = new(), scenarioRedo = new();
         private bool scenarioMode, scenarioPlaytest;
-        private string savedScenario, scenarioMoving;
+        private string savedScenario, savedScenarioMapName, scenarioMoving;
+        private MapDocument savedScenarioMap;
         private int scenarioRadius;
         private MapEditorPreviewRender scenarioAllied, scenarioEnemy, scenarioSites;
         private bool ScenarioDirty => scenarioFile != null &&
-            (savedScenario != scenarioFile.Encode() || editorHistory?.Dirty == true);
+            (savedScenario != scenarioFile.Encode() || ScenarioMapChanged || editorHistory?.Editing == true);
+        private bool ScenarioMapChanged => editorHistory != null &&
+            (!ReferenceEquals(savedScenarioMap, editorHistory.Document) || savedScenarioMapName != editorHistory.Document.name);
+
+        private void MarkScenarioSaved()
+        {
+            savedScenario = scenarioFile.Encode();
+            savedScenarioMap = editorHistory.Document;
+            savedScenarioMapName = savedScenarioMap.name;
+        }
 
         internal void OpenScenarioEditor()
         {
@@ -31,7 +41,7 @@ namespace AlphaStrike.Battlefield
                 originalScenarioMap = editorHistory.Document.Copy();
                 scenarioFile = new ScenarioFile();
                 scenarioFile.SetMap(editorHistory.Document, editorHistory.Dirty && editorMapSource != "Generated" ? "Custom" : editorMapSource);
-                savedScenario = scenarioFile.Encode();
+                MarkScenarioSaved();
             }
             if (scenarioEditorView == null)
             {
@@ -67,13 +77,18 @@ namespace AlphaStrike.Battlefield
             var prior = scenarioFile.Copy();
             edit();
             if (prior.Encode() == scenarioFile.Encode()) return;
-            scenarioUndo.Add(prior);
-            if (scenarioUndo.Count > 32) scenarioUndo.RemoveAt(0);
-            scenarioRedo.Clear();
+            RememberScenarioEdit(prior, editorHistory);
             mapEditor.Validation(null);
             if (refresh) RefreshScenarioAssets();
             SyncScenarioEditor();
             DrawScenarioMarkers();
+        }
+
+        private void RememberScenarioEdit(ScenarioFile previousFile, MapEditHistory previousMap)
+        {
+            scenarioUndo.Add((previousFile, previousMap));
+            if (scenarioUndo.Count > 32) scenarioUndo.RemoveAt(0);
+            scenarioRedo.Clear();
         }
 
         private void RestoreScenarioStep(bool undo)
@@ -81,11 +96,16 @@ namespace AlphaStrike.Battlefield
             var source = undo ? scenarioUndo : scenarioRedo;
             var destination = undo ? scenarioRedo : scenarioUndo;
             if (source.Count == 0) return;
-            destination.Add(scenarioFile);
-            scenarioFile = source[^1];
+            destination.Add((scenarioFile, editorHistory));
+            var (file, mapHistory) = source[^1];
             source.RemoveAt(source.Count - 1);
+            bool mapChanged = !ReferenceEquals(editorHistory, mapHistory);
+            scenarioFile = file;
+            editorHistory = mapHistory;
+            editorMapSource = file.MapSource;
             scenarioMoving = null;
             RefreshScenarioAssets();
+            if (mapChanged) { RebuildMapEditor(false); return; }
             SyncScenarioEditor();
             mapEditor.Validation(null);
             DrawScenarioMarkers();

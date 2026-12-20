@@ -22,7 +22,7 @@ namespace AlphaStrike.Battlefield
         {
             root = Path.Combine(Path.GetTempPath(), "AlphaStrike-Scenario-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
-            maps = new MapLibrary(Path.Combine(root, "Maps"), new[] { "clear", "water" });
+            maps = new MapLibrary(Path.Combine(root, "Maps"), new[] { "clear", "water", "woods", "planted-fields", "rough", "paved" });
         }
 
         [TearDown]
@@ -58,6 +58,38 @@ namespace AlphaStrike.Battlefield
             Assert.That(System.IO.File.ReadAllText(path), Does.Contain("\"variantId\": \"scenario-mech\"").And.Not.Contain("m_Mesh"));
             Assert.That(library.Import(path).Units.Single().Cell, Is.EqualTo(restored.Units.Single().Cell));
             Assert.Throws<IOException>(() => library.Export(restored, path));
+        }
+
+        [Test]
+        public void SavedMapIdentitySurvivesScenarioSelectionAndLegacyOverwrite()
+        {
+            string folder = Path.Combine(root, "Maps");
+            Directory.CreateDirectory(folder);
+            var old = MapDocument.Blank(MapSize.Small);
+            old.name = "Legacy";
+            System.IO.File.WriteAllText(Path.Combine(folder, "Legacy.json"), JsonUtility.ToJson(old));
+            var (source, revision) = maps.Read(old.name);
+            var first = new ScenarioFile();
+            first.SetMap(source, "Custom");
+            var updated = maps.Save(source, old.name, revision);
+            var second = new ScenarioFile();
+            second.SetMap(maps.Read(old.name).Document, "Custom");
+            Assert.That(second.MapId, Is.EqualTo(first.MapId));
+            Assert.That(maps.Save(updated, "Copy", null).id, Is.Not.EqualTo(updated.id));
+        }
+
+        [Test]
+        public void GeneratedBoardSupportsSelectedMissionAndForces()
+        {
+            var catalog = Catalog();
+            var file = File(catalog, MissionKind.ObjectiveRaid);
+            file.Attacker = Team.Enemy;
+            var recipe = new MapGenerationSettings(55211, MapBiome.Grassland);
+            var board = BattlefieldView.GenerateScenarioBoard(file, catalog, MapSize.Small, recipe);
+            file.SetMap(MapDocument.Capture(board.Create(null, null, out _), board.RoadPorts), "Generated");
+            var setup = BattlefieldView.PrepareScenario(file, catalog, maps, out _);
+            Assert.That(setup.Mission.Attacker, Is.EqualTo(Team.Enemy));
+            Assert.That(setup.Mission.Kind, Is.EqualTo(MissionKind.ObjectiveRaid));
         }
 
         [TestCase(MissionKind.Strike)]
@@ -125,6 +157,9 @@ namespace AlphaStrike.Battlefield
             Assert.That(mission.Objectives.Count, Is.EqualTo(2));
             Assert.That(mission.Objectives[1].Includes(UnitKind.BattleMech, exit.EligiblePilots[0]), Is.True);
             Assert.That(mission.Objectives[1].Includes(UnitKind.BattleMech, file.Forces[1].Units[0].Pilot.Id), Is.False);
+            exit.Required = 2;
+            Assert.That(Assert.Throws<InvalidDataException>(() => BattlefieldView.PrepareScenario(file, catalog, maps, out _)).Message,
+                Does.Contain("only 1 are eligible"));
         }
 
         [UnityTest]
@@ -153,13 +188,36 @@ namespace AlphaStrike.Battlefield
             Click("Map editor SwitchEditor");
             Assert.That(GameObject.Find("Map editor title").GetComponent<HudText>().text, Is.EqualTo("Scenario Editor"));
             Assert.That(GameObject.Find("Unsaved indicator").GetComponent<HudText>().text, Is.Not.Empty);
+            Click("Map tab System");
+            Pick("Battle");
+            Pick("Mission and battle settings");
+            Click("Map editor Details");
+            Pick("Open Database Editor");
+            Assert.That(GameObject.Find("Map editor title"), Is.Null);
+            Click("Return from Database Editor");
+            Assert.That(GameObject.Find("Map editor title").GetComponent<HudText>().text, Is.EqualTo("Scenario Editor"));
+            Assert.That(GameObject.Find("Unsaved indicator").GetComponent<HudText>().text, Is.Not.Empty);
+            Click("Map editor Menu");
+            Click("Map editor Generate");
+            Pick("Blank map");
+            Pick("Small");
+            Click("Map editor Replace");
+            Click("Map tab Objects");
+            Pick("Objective sites");
+            Assert.That(Object.FindObjectsByType<Button>().Count(button => button.GetComponentInChildren<HudText>()?.text == "Cargo"), Is.EqualTo(1));
+            Click("Map editor Undo");
+            Assert.That(Object.FindObjectsByType<Button>().Count(button => button.GetComponentInChildren<HudText>()?.text == "Cargo"), Is.EqualTo(2));
+            Click("Map editor Redo");
+            Assert.That(Object.FindObjectsByType<Button>().Count(button => button.GetComponentInChildren<HudText>()?.text == "Cargo"), Is.EqualTo(1));
 
             static void Click(string name) => GameObject.Find(name).GetComponent<Button>().onClick.Invoke();
             static void Pick(string title)
             {
                 Canvas.ForceUpdateCanvases();
-                Object.FindObjectsByType<Button>().First(button =>
-                    button.GetComponentInChildren<HudText>()?.text == title).onClick.Invoke();
+                var match = Object.FindObjectsByType<Button>().FirstOrDefault(button =>
+                    button.GetComponentInChildren<HudText>()?.text == title);
+                Assert.That(match, Is.Not.Null, $"Visible control: {title}");
+                match.onClick.Invoke();
             }
         }
 
