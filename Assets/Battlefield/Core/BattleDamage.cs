@@ -391,12 +391,18 @@ namespace AlphaStrike.Battlefield
             if (hp.Armor > 0)
             {
                 unit.UpdateReadout(hp.Armor - 1, hp.Structure);
+                Allocated?.Invoke(unit, 1, 0);
                 if (barrierCheck) ApplyEffect(unit, Roll(unit, "crash BAR"));
             }
-            else if (hp.Structure <= 1) unit.Destroy();
+            else if (hp.Structure <= 1)
+            {
+                if (hp.Structure > 0) Allocated?.Invoke(unit, 0, 1);
+                unit.Destroy();
+            }
             else
             {
                 unit.UpdateReadout(0, hp.Structure - 1);
+                Allocated?.Invoke(unit, 0, 1);
                 if (checkStructure)
                 {
                     var first = Roll(unit, $"{source} structure");

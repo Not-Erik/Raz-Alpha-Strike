@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phase 6C combat and movement feedback
+
+Added pooled weapon trails and structural effects. Unit impacts follow allocated damage. Terrain tints movement dust and splashes.
+
 ## 2026-12-20 - Phase 6B soundtrack and mixer
 
 Added native mixer routing, persistent channel levels and mutes, seamless menu loops and shuffled combat tracks with configurable crossfades. Included the packaged music credits.

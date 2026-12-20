@@ -384,7 +384,8 @@ namespace AlphaStrike.Battlefield
             foreach (var piece in units.Visuals) piece.SetOutlineOption(this.settings?.outlines ?? true);
             units.SetHeatPlayback(animation.Speed);
             units.Turn.AttackResolved += result => combatFeedback.Play(result, units.Find(result.Declaration.Target),
-                units.Find(result.Declaration.Attacker), animation.Speed);
+                units.Find(result.Declaration.Attacker), animation.Speed,
+                result.Declaration.Building is { } building ? AudioPoint(building) + Vector3.up * .65f : null);
             units.Turn.ArtilleryImpact += (hex, radius) => combatFeedback.ArtilleryBurst(
                 transform.TransformPoint(MovementOverlay.Position(map, hex, ElevationStep) + Vector3.up * 0.15f), radius, animation.Speed);
             units.Turn.VtolCrashed += state => units.ShowVtolCrash(state, map, animation.Speed, units.Turn.Phase == TurnPhase.Movement);

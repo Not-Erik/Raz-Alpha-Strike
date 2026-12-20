@@ -9,6 +9,7 @@ namespace AlphaStrike.Battlefield
     internal sealed class MovementAnimation
     {
         private UnitPiece piece;
+        private BattlefieldMap trailMap;
         private Vector3[] points, flightBases;
         private float[] routeLevels;
         private Quaternion[] flightHeadings;
@@ -32,6 +33,7 @@ namespace AlphaStrike.Battlefield
             int initialFloor = 0, IReadOnlyList<FlightStep> surfaceRoute = null, int? destinationFloor = null)
         {
             piece = unit;
+            trailMap = map;
             this.mode = mode;
             nextTrail = 0;
             points = new Vector3[path.Count];
@@ -103,7 +105,7 @@ namespace AlphaStrike.Battlefield
                 Finish();
                 if (jump && jumpDistance > 0)
                 {
-                    Feedback?.Trail(landed, mode, rate, landing: true);
+                    Feedback?.Trail(landed, mode, rate, landing: true, terrain: TrailTerrain(landed));
                     Audio?.Play("sfx.movement.landing", landed.FocusPoint);
                 }
                 return;
@@ -145,9 +147,16 @@ namespace AlphaStrike.Battlefield
             }
             if (mode != MovementMode.Swim && points.Length > 1 && elapsed < travel && elapsed >= nextTrail)
             {
-                Feedback?.Trail(piece, mode, rate);
+                Feedback?.Trail(piece, mode, rate, terrain: TrailTerrain(piece));
                 nextTrail = elapsed + 0.065f;
             }
+        }
+
+        private string TrailTerrain(UnitPiece unit)
+        {
+            var position = unit.transform.localPosition;
+            var hex = Hex.FromPlane(position.x, position.z);
+            return trailMap.Contains(hex) ? trailMap[hex].TerrainId : null;
         }
 
         private void AnimateFlight()

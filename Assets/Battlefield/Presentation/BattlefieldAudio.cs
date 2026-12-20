@@ -75,7 +75,7 @@ namespace AlphaStrike.Battlefield
 
         private void PlayAttackAudio(AttackResult result) =>
             tacticalAudio.Play(TacticalAudio.AttackCue(result.Declaration), AudioPoint(result.Declaration.Attacker));
-        private void PlayArtilleryAudio(UnitState unit, bool missile) => tacticalAudio.Play(
+        private void PlayArtilleryAudio(UnitState unit, Hex point, bool missile) => tacticalAudio.Play(
             missile ? "sfx.combat.fire.artillery_rocket" : "sfx.combat.fire.artillery_cannon", AudioPoint(unit));
         private void PlayArtilleryImpactAudio(Hex point, int radius) =>
             tacticalAudio.Play("sfx.combat.destruction.explosion", AudioPoint(point), .72f);

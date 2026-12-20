@@ -6,27 +6,58 @@ namespace AlphaStrike.Battlefield
     internal sealed class CombatFeedback : MonoBehaviour
     {
         private ParticleSystem flash, sparks, smoke, trail;
+        private Material strokeMaterial;
+        private readonly ShotStroke[] shots = new ShotStroke[12];
+        private int shotCursor;
+        private readonly struct ShotStroke
+        {
+            internal readonly LineRenderer Line;
+            internal readonly Vector3 Origin, End;
+            internal readonly Color Color;
+            internal readonly float Start, Duration, Rise;
+            internal readonly bool Static;
+            internal ShotStroke(LineRenderer line, Vector3 origin, Vector3 end, Color color, float start, float duration, float rise, bool stationary)
+                => (Line, Origin, End, Color, Start, Duration, Rise, Static) = (line, origin, end, color, start, duration, rise, stationary);
+        }
         internal bool ParticlesEnabled { get; set; } = true;
 
         internal void Initialize(Material ink)
         {
+            strokeMaterial = ink;
             flash = Emitter("Impact flash", ink);
             sparks = Emitter("Impact sparks", ink);
             smoke = Emitter("Impact smoke", ink);
             trail = Emitter("Movement dust and exhaust", ink);
         }
 
-        internal void Play(AttackResult result, UnitPiece target, UnitPiece attacker, PlaybackSpeed playback)
+        internal void Play(AttackResult result, UnitPiece target, UnitPiece attacker, PlaybackSpeed playback, Vector3? structure = null)
         {
             if (playback == PlaybackSpeed.Instant) return;
             float rate = playback == PlaybackSpeed.Double ? 2 : playback == PlaybackSpeed.Quadruple ? 4 : 1;
-            if (target != null)
+            target?.ReactToRolls(result.Hits, result.Rolls.Count, rate);
+            if (!ParticlesEnabled || attacker == null) return;
+            Vector3? destination = target != null ? target.ImpactPoint(2) : structure;
+            if (destination is not { } end) return;
+            if (target != null && result.Hits == 0 && result.TargetDamage == 0 && result.TargetHeat == 0)
             {
-                target.ReactToRolls(result.Hits, result.Rolls.Count, rate);
-                if (ParticlesEnabled && result.TargetDamage > 0) StartCoroutine(Impact(target, result.TargetDamage, rate));
+                Vector3 lateral = Vector3.Cross(end - attacker.FocusPoint, Vector3.up).normalized;
+                end += lateral * (.95f * target.EffectScale) + Vector3.up * .22f;
             }
-            if (ParticlesEnabled && attacker != null && result.SelfDamage > 0)
-                StartCoroutine(Impact(attacker, result.SelfDamage, rate));
+            WeaponShot(attacker, end, TacticalAudio.AttackCue(result.Declaration), rate);
+        }
+
+        internal void AllocatedImpact(UnitPiece piece, int points, PlaybackSpeed playback)
+        {
+            if (ParticlesEnabled && piece != null && points > 0 && playback != PlaybackSpeed.Instant)
+                StartCoroutine(Impact(piece, Mathf.Min(12, points), playback == PlaybackSpeed.Double ? 2 : playback == PlaybackSpeed.Quadruple ? 4 : 1));
+        }
+
+        internal void ArtilleryLaunch(UnitPiece attacker, Vector3 destination, bool missile, PlaybackSpeed playback)
+        {
+            if (!ParticlesEnabled || attacker == null || playback == PlaybackSpeed.Instant) return;
+            float rate = playback == PlaybackSpeed.Double ? 2 : playback == PlaybackSpeed.Quadruple ? 4 : 1;
+            var aim = Vector3.Lerp(attacker.FocusPoint, destination, .30f) + Vector3.up * 3.2f;
+            WeaponShot(attacker, aim, missile ? "artillery.missile" : "artillery.cannon", rate);
         }
 
         internal void ArtilleryBurst(Vector3 position, int radius, PlaybackSpeed playback)
@@ -50,6 +81,7 @@ namespace AlphaStrike.Battlefield
             sparks.Clear();
             smoke.Clear();
             trail.Clear();
+            foreach (var shot in shots) if (shot.Line != null) shot.Line.enabled = false;
         }
 
         private IEnumerator Impact(UnitPiece piece, int damage, float rate)
@@ -77,13 +109,14 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        internal void Trail(UnitPiece unit, MovementMode mode, float rate, bool landing = false)
+        internal void Trail(UnitPiece unit, MovementMode mode, float rate, bool landing = false, string terrain = null)
         {
             if (!ParticlesEnabled) return;
             Vector3 position = unit.transform.position;
             float scale = unit.EffectScale;
             bool airborne = mode == MovementMode.Jump && !landing;
-            Color dust = new(0.64f, 0.56f, 0.43f, 0.56f);
+            if (!airborne && unit.State.Definition.Profile?.IsVtol == true && unit.State.Airborne) return;
+            Color dust = TerrainTrailColor(terrain);
             if (airborne)
             {
                 Emit(trail, position, Vector3.down * (0.7f * rate), 0.42f / rate, 0.22f * scale, new Color(0.69f, 0.72f, 0.75f, 0.55f));
@@ -101,6 +134,75 @@ namespace AlphaStrike.Battlefield
                     0.40f / rate, (landing ? 0.29f : 0.19f) * scale, dust);
             }
         }
+
+        private void WeaponShot(UnitPiece attacker, Vector3 destination, string cue, float rate)
+        {
+            var origin = attacker.ImpactPoint(1);
+            if ((destination - origin).sqrMagnitude < .02f) return;
+            int index = shotCursor++ % shots.Length;
+            var line = shots[index].Line;
+            if (line == null)
+            {
+                var beam = new GameObject("Weapon trail");
+                beam.transform.SetParent(transform, false);
+                line = beam.AddComponent<LineRenderer>();
+                line.useWorldSpace = true;
+                line.sharedMaterial = strokeMaterial;
+                line.positionCount = 3;
+                line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                line.receiveShadows = false;
+            }
+            bool laser = cue.EndsWith(".laser", System.StringComparison.Ordinal);
+            bool rocket = cue.EndsWith(".missile", System.StringComparison.Ordinal);
+            bool melee = cue.EndsWith(".melee", System.StringComparison.Ordinal);
+            Color color = laser ? new Color(.48f, .91f, 1) : rocket ? new Color(1, .7f, .32f) :
+                melee ? new Color(1, .92f, .73f) : new Color(1, .86f, .50f);
+            float duration = (laser ? .13f : melee ? .10f :
+                Mathf.Clamp(Vector3.Distance(origin, destination) * (rocket ? .018f : .010f), .10f, .34f)) / rate;
+            float rise = rocket ? Mathf.Min(2.6f, Vector3.Distance(origin, destination) * .17f) : 0;
+            shots[index] = new ShotStroke(line, origin, destination, color, Time.unscaledTime, duration, rise, laser || melee);
+            line.widthMultiplier = laser ? .10f : rocket ? .11f : .078f;
+            line.enabled = true;
+            UpdateShot(shots[index], 0);
+            Emit(flash, origin, Vector3.zero, .09f / rate, .31f * attacker.EffectScale, color);
+        }
+
+        private void LateUpdate()
+        {
+            for (int i = 0; i < shots.Length; i++)
+            {
+                var shot = shots[i];
+                if (shot.Line == null || !shot.Line.enabled) continue;
+                float progress = (Time.unscaledTime - shot.Start) / shot.Duration;
+                if (!ParticlesEnabled || progress >= 1) shot.Line.enabled = false;
+                else UpdateShot(shot, progress);
+            }
+        }
+
+        private static void UpdateShot(ShotStroke shot, float progress)
+        {
+            float from = shot.Static ? 0 : Mathf.Clamp01(progress - .20f);
+            float to = shot.Static ? 1 : Mathf.Min(1, progress + .07f);
+            shot.Line.SetPosition(0, ShotPoint(shot, from));
+            shot.Line.SetPosition(1, ShotPoint(shot, (from + to) * .5f));
+            shot.Line.SetPosition(2, ShotPoint(shot, to));
+            var color = shot.Color;
+            color.a = shot.Static ? 1 - .80f * progress : 1;
+            shot.Line.startColor = new Color(color.r, color.g, color.b, shot.Static ? color.a : .25f);
+            shot.Line.endColor = color;
+        }
+
+        private static Vector3 ShotPoint(ShotStroke shot, float t) =>
+            Vector3.Lerp(shot.Origin, shot.End, t) + Vector3.up * (4 * t * (1 - t) * shot.Rise);
+
+        internal static Color TerrainTrailColor(string terrain) => terrain switch
+        {
+            "water" => new Color(.65f, .82f, .89f, .52f),
+            "snow" or "ice" or "thin-ice" => new Color(.88f, .92f, .94f, .53f),
+            "mud" or "swamp" => new Color(.45f, .36f, .27f, .58f),
+            "paved" or "rubble" or "ultra-rubble" => new Color(.54f, .54f, .52f, .48f),
+            _ => new Color(.64f, .56f, .43f, .56f)
+        };
 
         private ParticleSystem Emitter(string label, Material ink)
         {

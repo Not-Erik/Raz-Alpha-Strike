@@ -13,7 +13,7 @@ namespace AlphaStrike.Battlefield
         private readonly Dictionary<string, float> lastCue = new(StringComparer.Ordinal);
         private readonly AudioSource[] voices = new AudioSource[VoiceLimit];
         private AudioSource motion;
-        private Transform moving;
+        private UnitPiece moving;
         private System.Random variation = new();
         private bool focused = true;
         private AudioMixer mixer;
@@ -108,7 +108,7 @@ namespace AlphaStrike.Battlefield
             if (config?.muted == true || config?.sfxMuted == true || config?.sfx == 0) return;
             var profile = piece.State.Definition.Profile;
             if (profile == null || !clips.TryGetValue(MovementCue(profile.Motive, mode), out var takes)) return;
-            moving = piece.transform;
+            moving = piece;
             motion ??= CreateVoice("Movement loop");
             float sizePitch = Mathf.Clamp(1.13f - profile.Size * .10f, .72f, 1.13f);
             motion.outputAudioMixerGroup = sfx;
@@ -143,7 +143,7 @@ namespace AlphaStrike.Battlefield
             if (motion != null && motion.isPlaying)
             {
                 if (moving == null || Accelerating?.Invoke() == true || config?.muted == true || config?.sfxMuted == true) StopMotion();
-                else motion.transform.position = moving.position;
+                else motion.transform.position = moving.FocusPoint;
             }
         }
 

@@ -1,6 +1,7 @@
 using TMPro;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -41,8 +42,10 @@ namespace AlphaStrike.Battlefield
             Assert.That(coldLight.intensity, Is.Zero);
             var flash = GameObject.Find("Impact flash").GetComponent<ParticleSystem>();
             feedback.Play(Resolve(5), piece, null, PlaybackSpeed.Instant);
+            feedback.AllocatedImpact(piece, 2, PlaybackSpeed.Instant);
             Assert.That(flash.particleCount, Is.Zero);
             feedback.Play(Resolve(5), piece, null, PlaybackSpeed.Normal);
+            feedback.AllocatedImpact(piece, 2, PlaybackSpeed.Normal);
             yield return null;
             Assert.That(flash.particleCount, Is.GreaterThan(0));
             Assert.That(model.localRotation, Is.EqualTo(Quaternion.identity), "A successful roll must not start evasion.");
@@ -57,6 +60,24 @@ namespace AlphaStrike.Battlefield
             Assert.That(basePiece.position, Is.EqualTo(basePosition));
             yield return new WaitForSecondsRealtime(0.35f);
             Assert.That(model.localRotation, Is.EqualTo(Quaternion.identity));
+        }
+
+        [UnityTest]
+        public IEnumerator WeaponTrailUsesBoundedPoolAndTheActualShotResult()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var feedback = Object.FindAnyObjectByType<CombatFeedback>();
+            var pieces = Object.FindObjectsByType<UnitPiece>();
+            var shot = Resolve(5);
+            feedback.Play(shot, pieces[0], pieces[1], PlaybackSpeed.Instant);
+            Assert.That(GameObject.Find("Weapon trail"), Is.Null);
+            for (int i = 0; i < 30; i++) feedback.Play(shot, pieces[0], pieces[1], PlaybackSpeed.Normal);
+            var trails = feedback.GetComponentsInChildren<LineRenderer>();
+            Assert.That(trails.Count(line => line.name == "Weapon trail"), Is.EqualTo(12));
+            Assert.That(trails.Any(line => line.enabled && line.name == "Weapon trail"), Is.True);
+            feedback.Clear();
+            Assert.That(trails.Where(line => line.name == "Weapon trail").All(line => !line.enabled), Is.True);
+            Assert.That(CombatFeedback.TerrainTrailColor("water"), Is.Not.EqualTo(CombatFeedback.TerrainTrailColor("mud")));
         }
 
         private static AttackResult Resolve(int combatDie)

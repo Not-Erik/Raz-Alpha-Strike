@@ -38,6 +38,15 @@ namespace AlphaStrike.Battlefield
             map.TerrainChanged += RefreshChangedHex;
             units.Turn.BridgeChanged += OnBridgeChanged;
             units.Turn.BuildingChanged += OnBuildingChanged;
+            if (!editingPreview)
+            {
+                units.Turn.DamageAllocated += ShowAllocatedImpact;
+                units.Turn.ArtilleryLaunched += ShowArtilleryLaunch;
+                units.Turn.BuildingChanged += ShowStructureImpact;
+                units.Turn.BridgeChanged += ShowStructureImpact;
+                foreach (var building in map.Buildings) visualStructureCf[building] = building.Cf;
+                foreach (var bridge in map.Bridges) visualStructureCf[bridge] = bridge.Cf;
+            }
             AttachBattleAudio();
         }
 
@@ -48,6 +57,29 @@ namespace AlphaStrike.Battlefield
             if (units?.Turn is not { } turn) return;
             turn.BridgeChanged -= OnBridgeChanged;
             turn.BuildingChanged -= OnBuildingChanged;
+            turn.DamageAllocated -= ShowAllocatedImpact;
+            turn.ArtilleryLaunched -= ShowArtilleryLaunch;
+            turn.BuildingChanged -= ShowStructureImpact;
+            turn.BridgeChanged -= ShowStructureImpact;
+            visualStructureCf.Clear();
+        }
+
+        private readonly Dictionary<BattlefieldStructure, int> visualStructureCf = new();
+
+        private void ShowAllocatedImpact(UnitState unit, int armor, int structure) =>
+            combatFeedback.AllocatedImpact(units.Find(unit), armor + structure, animation.Speed);
+
+        private void ShowArtilleryLaunch(UnitState unit, Hex point, bool missile) =>
+            combatFeedback.ArtilleryLaunch(units.Find(unit), AudioPoint(point), missile, animation.Speed);
+
+        private void ShowStructureImpact(BattlefieldStructure structure)
+        {
+            if (visualStructureCf.TryGetValue(structure, out int before) && before > structure.Cf)
+            {
+                var center = transform.TransformPoint(MovementOverlay.Position(map, structure.Footprint[0], ElevationStep));
+                combatFeedback.ArtilleryBurst(center + Vector3.up * .2f, structure.Collapsed ? 2 : 0, animation.Speed);
+            }
+            visualStructureCf[structure] = structure.Cf;
         }
 
         // Unity reserves OnTerrainChanged for its native Terrain message.

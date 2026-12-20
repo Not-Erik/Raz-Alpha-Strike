@@ -137,3 +137,7 @@ The tactical alpha audit exercises both battle setup routes, editors, checkpoint
 ## Phase 6B
 
 [The native mixer and soundtrack](Audio_Assets.md#mixer-and-soundtrack) use independent levels and catalog playlists.
+
+## Phase 6C
+
+Pooled combat and movement effects follow the same confirmed shot, damage, artillery and structural events as sound. The original static miniatures, heat light and ECM perimeter remain in use.
