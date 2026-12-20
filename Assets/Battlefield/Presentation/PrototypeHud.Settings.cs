@@ -12,6 +12,10 @@ namespace AlphaStrike.Battlefield
         private Action<bool> confirmDisplay;
         private Action resetSettings;
         private Func<bool> displayPending;
+        internal bool UsesMenuSoundtrack => HasOpenArmyBuilder || HasOpenDatabaseEditor || HasOpenUnitBrowser ||
+            open is Drawer.Menu or Drawer.Scenarios or Drawer.Editors or Drawer.Settings or Drawer.Display or
+                Drawer.Visual or Drawer.Audio or Drawer.Camera or Drawer.Gameplay or Drawer.Controls or Drawer.Credits or
+                Drawer.BattleSaves or Drawer.SettingsReset or Drawer.ExitConfirm;
 
         internal void ConfigureTacticalSettings(Func<TacticalSettings> state, Action<Action<TacticalSettings>> change,
             Action<int, int, FullScreenMode> preview, Action<bool> confirm, Action reset, Func<bool> pending) =>
@@ -109,6 +113,15 @@ namespace AlphaStrike.Battlefield
             Step("Music volume", state.music, .1f, 0, 1, (x, value) => x.music = value);
             Step("SFX volume", state.sfx, .1f, 0, 1, (x, value) => x.sfx = value);
             Step("Interface volume", state.ui, .1f, 0, 1, (x, value) => x.ui = value);
+            Switch("Mute music", state.musicMuted, x => x.musicMuted = !x.musicMuted);
+            Switch("Mute SFX", state.sfxMuted, x => x.sfxMuted = !x.sfxMuted);
+            Switch("Mute interface", state.uiMuted, x => x.uiMuted = !x.uiMuted);
+            SettingsRow("Menu soundtrack", state.menuTrack == 0 ? "I Knew a Guy" : "Smooth Jazz 120 BPM",
+                () => Change(x => x.menuTrack = 1 - x.menuTrack));
+            AddButton("Crossfade decrease", "−", () => Change(x => x.crossfade = Mathf.Max(.5f, x.crossfade - .5f)), 0, .18f);
+            AddButton("Combat crossfade", $"Crossfade · {state.crossfade:0.0} s", () => { }, .19f, .62f).interactable = false;
+            AddButton("Crossfade increase", "+", () => Change(x => x.crossfade = Mathf.Min(6, x.crossfade + .5f)), .81f, .18f);
+            drawerCursor += touch + 4;
         }
 
         private void DrawCameraSettings()

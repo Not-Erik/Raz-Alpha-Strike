@@ -7,6 +7,7 @@ namespace AlphaStrike.Battlefield
     {
         private TacticalAudio tacticalAudio;
         private BattleTurn audioTurn;
+        private int playedBattleSetups;
         private readonly Dictionary<UnitState, (UnitReadout Readout, ElectronicMode Mode, UnitState Carrier, int Cargo)> audioUnits = new();
         private readonly Dictionary<BattlefieldStructure, int> audioStructures = new();
         private readonly Dictionary<string, ObjectiveStatus> audioObjectives = new();
@@ -19,6 +20,11 @@ namespace AlphaStrike.Battlefield
             tacticalAudio = TacticalAudio.Create(transform);
             if (tacticalAudio == null) return;
             tacticalAudio.Settings = () => settings;
+            tacticalAudio.MenuSoundtrack = () => editingPreview || hud.UsesMenuSoundtrack ||
+                playedBattleSetups <= 1 && audioTurn is { Number: 1, Phase: TurnPhase.Movement, CombatResults: { Count: 0 } } ||
+                audioTurn == null || audioTurn.Conclusion != BattleConclusion.Ongoing;
+            tacticalAudio.SuspendSoundtrack = () => headlessTask != null ||
+                visualAutomation?.Status == AutomatedBattleStatus.Paused;
             tacticalAudio.Accelerating = () => headlessTask != null || visualAutomation?.Status == AutomatedBattleStatus.Paused ||
                 animation.Speed is PlaybackSpeed.Double or PlaybackSpeed.Quadruple;
             animation.Audio = tacticalAudio;
@@ -28,6 +34,7 @@ namespace AlphaStrike.Battlefield
         {
             if (tacticalAudio == null || editingPreview) return;
             audioTurn = units.Turn;
+            playedBattleSetups++;
             audioPhase = audioTurn.Phase;
             audioConclusion = audioTurn.Conclusion;
             foreach (var building in map.Buildings) audioStructures[building] = building.Cf;

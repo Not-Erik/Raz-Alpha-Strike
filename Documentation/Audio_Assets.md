@@ -18,3 +18,7 @@ The audio files, generated catalog, source manifests and credit notices are kept
 Battle outcomes and confirmed simulation or presentation events trigger the packaged clips. Unit damage cues use actual armor and structure allocation. Weapon selection uses the current firing mode. A generic Direct, Rear or Turret attack uses the laser cue because aggregate unit cards do not specify a weapon inventory for those attacks. Artillery distinguishes shells from Arrow IV and cruise missiles. Existing swimmers use the water movement cue.
 
 Spatial effects use a fourteen-voice pool, a separate movement loop, distance attenuation, and per-event rate limits. Pitch variation is cosmetic and independent of battle seeds. Fast playback reduces effects, and headless startup creates no audio player. No audio source is retained from a closed battle.
+
+## Mixer and soundtrack
+
+The TacticalMix resource exposes Master, Music, SFX and UI. Settings persist each level and mute. Music uses two sources on the Music group. The default menu loop is I Knew a Guy, with Smooth Jazz 120 BPM selectable. Combat draws the five packaged tracks without repetition in each shuffled rotation and crossfades over the configured interval. Menu and editor navigation retains the current menu loop. Focus loss and a paused visual battle pause music; headless runs have no soundtrack. Credits include the full original music attribution text from the local pack.

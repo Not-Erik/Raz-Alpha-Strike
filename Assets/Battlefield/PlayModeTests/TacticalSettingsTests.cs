@@ -2,6 +2,8 @@ using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.Audio;
+using System.Linq;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -24,6 +26,38 @@ namespace AlphaStrike.Battlefield
             Assert.That(restored.msaa, Is.EqualTo(1));
             Assert.That(restored.pointer, Is.EqualTo(3));
             Assert.That(restored.attack, Is.EqualTo(AttackMethod.DualFactor));
+        }
+
+        [Test]
+        public void TacticalMixerExposesIndependentChannelsAndAudioSettingsRoundTrip()
+        {
+            var mixer = Resources.Load<AudioMixer>("TacticalMix");
+            Assert.That(mixer, Is.Not.Null);
+            foreach (string channel in new[] { "Master", "Music", "SFX", "UI" })
+            {
+                Assert.That(mixer.FindMatchingGroups(channel).Any(group => group.name == channel), Is.True, channel);
+                Assert.That(mixer.GetFloat("Volume" + channel, out _), Is.True, channel);
+            }
+            var restored = TacticalSettings.Decode(JsonUtility.ToJson(new TacticalSettings
+            { musicMuted = true, sfxMuted = false, uiMuted = true, menuTrack = 1, crossfade = 4.5f }));
+            Assert.That((restored.musicMuted, restored.sfxMuted, restored.uiMuted, restored.menuTrack, restored.crossfade),
+                Is.EqualTo((true, false, true, 1, 4.5f)));
+            Assert.That(TacticalMusic.Decibels(0), Is.EqualTo(-80));
+            Assert.That(TacticalMusic.Decibels(.5f), Is.EqualTo(-6.02f).Within(.01f));
+        }
+
+        [Test]
+        public void CombatMusicCyclesEachTrackWithoutImmediateRepeats()
+        {
+            var order = new CombatPlaylist(5, new System.Random(41));
+            int previous = -1;
+            for (int cycle = 0; cycle < 10; cycle++)
+            {
+                var next = Enumerable.Range(0, 5).Select(_ => order.Next()).ToArray();
+                Assert.That(next, Is.EquivalentTo(new[] { 0, 1, 2, 3, 4 }));
+                Assert.That(next[0], Is.Not.EqualTo(previous));
+                previous = next[4];
+            }
         }
 
         [Test]

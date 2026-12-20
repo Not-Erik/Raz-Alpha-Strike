@@ -133,3 +133,7 @@ The tactical alpha audit exercises both battle setup routes, editors, checkpoint
 ## Phase 6A
 
 [Tactical sound effects](Audio_Assets.md#tactical-effects) connect the local Razgriz catalog to gameplay and interface presentation.
+
+## Phase 6B
+
+[The native mixer and soundtrack](Audio_Assets.md#mixer-and-soundtrack) use independent levels and catalog playlists.

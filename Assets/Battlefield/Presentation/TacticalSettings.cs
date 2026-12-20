@@ -14,6 +14,9 @@ namespace AlphaStrike.Battlefield
         public FullScreenMode window = FullScreenMode.FullScreenWindow;
         public bool vsync = true, shadows = true, parallax = true, outlines = true, particles = true, muted;
         public float renderScale = 1, master = 1, music = .65f, sfx = .8f, ui = .65f;
+        public int menuTrack;
+        public bool musicMuted, sfxMuted, uiMuted;
+        public float crossfade = 2.5f;
         public float pan = 1, rotation = 1, zoom = 1, pointer = 1;
         public AttackMethod attack;
         public bool ammo = true, pilots = true, support = true, environment = true, fire = true;
@@ -46,6 +49,8 @@ namespace AlphaStrike.Battlefield
             music = Bounded(music, 0, 1, .65f);
             sfx = Bounded(sfx, 0, 1, .8f);
             ui = Bounded(ui, 0, 1, .65f);
+            menuTrack = Math.Clamp(menuTrack, 0, 1);
+            crossfade = Bounded(crossfade == 0 ? 2.5f : crossfade, .5f, 6, 2.5f);
             pan = Bounded(pan, .25f, 3, 1);
             rotation = Bounded(rotation, .25f, 3, 1);
             zoom = Bounded(zoom, .25f, 3, 1);
@@ -155,7 +160,7 @@ namespace AlphaStrike.Battlefield
         {
             QualitySettings.vSyncCount = settings.vsync ? 1 : 0;
             Application.targetFrameRate = settings.fps;
-            AudioListener.volume = settings.muted ? 0 : settings.master;
+            AudioListener.volume = tacticalAudio?.UsesMixer == true ? 1 : settings.muted ? 0 : settings.master;
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
             {
                 if (settingsPipeline == null && (!Mathf.Approximately(pipeline.renderScale, settings.renderScale) ||

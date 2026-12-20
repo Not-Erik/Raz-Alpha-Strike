@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Audio;
 
 namespace AlphaStrike.Battlefield
 {
@@ -15,6 +16,13 @@ namespace AlphaStrike.Battlefield
         private Transform moving;
         private System.Random variation = new();
         private bool focused = true;
+        private AudioMixer mixer;
+        private AudioMixerGroup sfx, ui;
+        private TacticalMusic music;
+        internal Func<bool> MenuSoundtrack { get; set; }
+        internal Func<bool> SuspendSoundtrack { get; set; }
+        internal bool UsesMixer => mixer != null;
+        private (float Master, float Music, float Sfx, float Ui)? previousVolumes;
         internal static TacticalAudio Current { get; private set; }
         internal Func<TacticalSettings> Settings { get; set; }
         internal Func<bool> Accelerating { get; set; }
@@ -45,6 +53,26 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        private void Start()
+        {
+            if (Catalog == null) return;
+            mixer = Resources.Load<AudioMixer>("TacticalMix");
+            sfx = MixerGroup("SFX");
+            ui = MixerGroup("UI");
+            var soundtrack = MixerGroup("Music");
+            var first = CreateVoice("Music A");
+            var second = CreateVoice("Music B");
+            first.outputAudioMixerGroup = second.outputAudioMixerGroup = soundtrack;
+            music = new TacticalMusic(Catalog, first, second);
+        }
+
+        private AudioMixerGroup MixerGroup(string name)
+        {
+            if (mixer == null) return null;
+            foreach (var group in mixer.FindMatchingGroups(name)) if (group.name == name) return group;
+            return null;
+        }
+
         internal static void Ui(string cue) => Current?.Play("sfx.ui." + cue);
 
         internal bool Play(string cue, Vector3? point = null, float level = 1)
@@ -54,7 +82,8 @@ namespace AlphaStrike.Battlefield
             float cooldown = cue == "sfx.ui.hover" ? .10f : point.HasValue ? .115f : .07f;
             if (lastCue.TryGetValue(cue, out float previous) && now - previous < cooldown) return false;
             var config = Settings?.Invoke();
-            if (config?.muted == true || (point.HasValue ? config?.sfx : config?.ui) == 0) return false;
+            if (config?.muted == true || (point.HasValue ? config?.sfxMuted == true || config?.sfx == 0 :
+                config?.uiMuted == true || config?.ui == 0)) return false;
 
             for (int i = 0; i < voices.Length; i++)
             {
@@ -62,7 +91,8 @@ namespace AlphaStrike.Battlefield
                 if (voice != null && voice.isPlaying) continue;
                 if (voice == null) voices[i] = voice = CreateVoice("One shot " + i);
                 Configure(voice, takes[variation.Next(takes.Count)], point, level *
-                    (point.HasValue ? config?.sfx ?? 1 : config?.ui ?? 1), point.HasValue ? Jitter(.93f, 1.07f) : 1);
+                    (UsesMixer ? 1 : point.HasValue ? config?.sfx ?? 1 : config?.ui ?? 1), point.HasValue ? Jitter(.93f, 1.07f) : 1);
+                voice.outputAudioMixerGroup = point.HasValue ? sfx : ui;
                 voice.Play();
                 lastCue[cue] = now;
                 return true;
@@ -75,13 +105,14 @@ namespace AlphaStrike.Battlefield
             if (!IsRunning || Accelerating?.Invoke() == true || piece == null) return;
             if (mode == MovementMode.Jump) { Play("sfx.movement.jump", piece.FocusPoint); return; }
             var config = Settings?.Invoke();
-            if (config?.muted == true || config?.sfx == 0) return;
+            if (config?.muted == true || config?.sfxMuted == true || config?.sfx == 0) return;
             var profile = piece.State.Definition.Profile;
             if (profile == null || !clips.TryGetValue(MovementCue(profile.Motive, mode), out var takes)) return;
             moving = piece.transform;
             motion ??= CreateVoice("Movement loop");
             float sizePitch = Mathf.Clamp(1.13f - profile.Size * .10f, .72f, 1.13f);
-            Configure(motion, takes[variation.Next(takes.Count)], piece.FocusPoint, .54f * (config?.sfx ?? 1),
+            motion.outputAudioMixerGroup = sfx;
+            Configure(motion, takes[variation.Next(takes.Count)], piece.FocusPoint, .54f * (UsesMixer ? 1 : config?.sfx ?? 1),
                 sizePitch * (mode == MovementMode.Sprint ? 1.18f : 1));
             motion.loop = true;
             motion.Play();
@@ -102,11 +133,32 @@ namespace AlphaStrike.Battlefield
 
         private void LateUpdate()
         {
+            var config = Settings?.Invoke();
+            if (config != null)
+            {
+                Mix(config);
+                music?.Tick(config, MenuSoundtrack?.Invoke() ?? true, !focused || SuspendSoundtrack?.Invoke() == true,
+                    Time.unscaledDeltaTime, UsesMixer);
+            }
             if (motion != null && motion.isPlaying)
             {
-                if (moving == null || Accelerating?.Invoke() == true || Settings?.Invoke()?.muted == true) StopMotion();
+                if (moving == null || Accelerating?.Invoke() == true || config?.muted == true || config?.sfxMuted == true) StopMotion();
                 else motion.transform.position = moving.position;
             }
+        }
+
+        private void Mix(TacticalSettings config)
+        {
+            if (!UsesMixer) return;
+            var volumes = (config.muted ? 0 : config.master, config.musicMuted ? 0 : config.music,
+                config.sfxMuted ? 0 : config.sfx, config.uiMuted ? 0 : config.ui);
+            if (previousVolumes.HasValue && previousVolumes.Value == volumes) return;
+            mixer.SetFloat("VolumeMaster", TacticalMusic.Decibels(volumes.Item1));
+            mixer.SetFloat("VolumeMusic", TacticalMusic.Decibels(volumes.Item2));
+            mixer.SetFloat("VolumeSFX", TacticalMusic.Decibels(volumes.Item3));
+            mixer.SetFloat("VolumeUI", TacticalMusic.Decibels(volumes.Item4));
+            AudioListener.volume = 1;
+            previousVolumes = volumes;
         }
 
         private void OnApplicationFocus(bool active)

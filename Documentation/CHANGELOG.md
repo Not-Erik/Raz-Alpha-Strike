@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phase 6B soundtrack and mixer
+
+Added native mixer routing, persistent channel levels and mutes, seamless menu loops and shuffled combat tracks with configurable crossfades. Included the packaged music credits.
+
 ## 2026-12-20 - Phase 6A tactical sound effects
 
 Connected the local audio catalog to confirmed battle, movement and interface events. Added bounded spatial playback without using combat RNG.

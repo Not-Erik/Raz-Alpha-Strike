@@ -1095,6 +1095,7 @@ namespace AlphaStrike.Battlefield
                     break;
                 case Drawer.Credits:
                     Paragraph("AlphaStrike • Tactical alpha\nBattleTech and Alpha Strike • Catalyst Game Labs and their respective rights holders\nUnity • Unity Technologies\nUI icons • Lucide\nUnit data • local MekBay export\nMiniatures, terrain, portraits and audio • see the local asset attribution and license files.");
+                    if (Resources.Load<TextAsset>("RazgrizMusicCredits") is { } credits) Paragraph(credits.text);
                     break;
                 case Drawer.ExitConfirm:
                     Paragraph("Exit AlphaStrike?");

@@ -71,6 +71,13 @@ namespace AlphaStrike.Battlefield
                 catalog = ScriptableObject.CreateInstance<GameAudioCatalog>();
                 AssetDatabase.CreateAsset(catalog, CatalogPath);
             }
+            string credits = Root + "Music/MUSIC_CREDITS.txt";
+            string packagedCredits = Root + "Resources/RazgrizMusicCredits.txt";
+            if (File.Exists(credits))
+            {
+                File.Copy(credits, packagedCredits, overwrite: true);
+                AssetDatabase.ImportAsset(packagedCredits, ImportAssetOptions.ForceSynchronousImport);
+            }
             catalog.SetEntries(entries);
             EditorUtility.SetDirty(catalog);
             AssetDatabase.SaveAssets();
