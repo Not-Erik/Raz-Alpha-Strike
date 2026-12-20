@@ -52,14 +52,18 @@ namespace AlphaStrike.Battlefield
                 editorReturnRules = constructedRules;
             }
             proceduralCatalog ??= Resources.Load<RazgrizTerrainCatalog>(RazgrizTerrainCatalog.ResourcePath);
+            var palette = new MapEditorAssets(terrains.Select(item => (item.Key, item.Value.label,
+                new Color(item.Value.color[0], item.Value.color[1], item.Value.color[2]))), proceduralCatalog);
+            palette.ApplyDatabaseOverrides();
             if (terrainEditorView == null)
             {
-                editorCatalog = new MapEditorAssets(terrains.Select(item => (item.Key, item.Value.label,
-                    new Color(item.Value.color[0], item.Value.color[1], item.Value.color[2]))), proceduralCatalog);
+                editorCatalog = palette;
                 editorAsset = editorCatalog.Find("clear");
                 terrainEditorView = hud.CreateMapEditor(editorCatalog, ChooseMapEditorCommand,
                     SelectMapAsset, EditMapName, SyncMapEditor);
             }
+            else
+                editorCatalog.Replace(Enum.GetValues(typeof(EditorAssetTab)).Cast<EditorAssetTab>().SelectMany(palette.For));
             mapEditor = terrainEditorView;
             mapLibrary ??= new MapLibrary(Path.Combine(Application.persistentDataPath, "Maps"), terrains.Keys);
             mapEditorSuspended = false;
@@ -114,7 +118,7 @@ namespace AlphaStrike.Battlefield
         {
             if (asset.Tab == EditorAssetTab.System) return;
             editorAsset = asset;
-            if (asset.Kind == EditorAssetKind.Ground) editorTerrain = asset.Id;
+            if (asset.Kind == EditorAssetKind.Ground) editorTerrain = asset.SourceId;
             bridgeStart = null;
         }
 

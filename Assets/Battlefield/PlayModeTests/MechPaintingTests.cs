@@ -185,16 +185,35 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
-        public IEnumerator GameMenuOpensPainterAndReturnsToTheSameBattlefield()
+        public IEnumerator DatabaseAndRosterPainterModesShareTheSceneAndReturnToTheBattlefield()
         {
             var catalog = MechPaintCatalog.Load();
             if (catalog.Length == 0) Assert.Ignore("Local painting assets are unavailable.");
+            Assert.That(catalog.All(entry => DatabaseOverrides.ValidAssetId(entry.assetId)), Is.True);
             yield return SceneManager.LoadSceneAsync("Battlefield");
             yield return null;
             var battlefield = Object.FindAnyObjectByType<BattlefieldView>();
             var scene = battlefield.gameObject.scene;
             Find<Button>(battlefield.transform, "Menu").onClick.Invoke();
-            Find<Button>(battlefield.transform, "Miniature Painter").onClick.Invoke();
+            Find<Button>(battlefield.transform, "Database Editor").onClick.Invoke();
+            Find<Button>(battlefield.transform, "Browse models").onClick.Invoke();
+            yield return null;
+            var list = battlefield.GetComponentsInChildren<Button>(true).First(button => button.name == "Registered models row 1");
+            list.onClick.Invoke();
+            Find<Button>(battlefield.transform, "Use model").onClick.Invoke();
+            yield return new WaitUntil(() => !battlefield.gameObject.activeSelf);
+            var editor = Object.FindAnyObjectByType<MechCelPreview>();
+            Assert.That(Find<Button>(editor.transform, "Dev Regions").gameObject.activeInHierarchy, Is.True);
+            Assert.That(Find<Button>(editor.transform, "Paint").gameObject.activeInHierarchy, Is.False);
+            Assert.That(Find<Button>(editor.transform, "Save alignment").gameObject.activeInHierarchy, Is.True);
+            var hex = Find<MeshRenderer>(editor.transform, "Stationary alignment hex");
+            var indicator = Find<MeshRenderer>(editor.transform, "Stationary forward +Z");
+            Assert.That(hex.sharedMaterial.shader, Is.SameAs(Resources.Load<Shader>(MechCelPreview.ShaderResource)));
+            Assert.That(indicator.sharedMaterial.shader, Is.SameAs(hex.sharedMaterial.shader));
+            Find<Button>(editor.transform, "Return to Database").onClick.Invoke();
+            yield return new WaitUntil(() => battlefield.gameObject.activeSelf);
+            Find<Button>(battlefield.transform, "Return from Database Editor").onClick.Invoke();
+            battlefield.OpenPaintEditor(MechPaintingPanel.Access.Player, catalog[0].assetId, null, null, null);
             yield return new WaitUntil(() => !battlefield.gameObject.activeSelf);
 
             var painter = Object.FindAnyObjectByType<MechCelPreview>();
@@ -205,7 +224,8 @@ namespace AlphaStrike.Battlefield
             var panel = painter.Painting;
             var document = panel.Document;
             Assert.That(document.Apply(Array.Empty<int>(), true, new Color32(16, 32, 48, 255)), Is.True);
-            var back = Find<Button>(painter.transform, "Return to Main Menu");
+            Assert.That(Find<Button>(painter.transform, "Dev Regions").gameObject.activeInHierarchy, Is.False);
+            var back = Find<Button>(painter.transform, "Return to Army Builder");
             back.onClick.Invoke();
             var keep = Find<Button>(painter.transform, "Keep painting");
             Assert.That(keep.gameObject.activeInHierarchy, Is.True);
@@ -221,7 +241,7 @@ namespace AlphaStrike.Battlefield
 
             Assert.That(SceneManager.GetActiveScene(), Is.EqualTo(scene));
             Assert.That(painter == null, Is.True);
-            Assert.That(Find<Button>(battlefield.transform, "Miniature Painter").gameObject.activeInHierarchy, Is.True);
+            Assert.That(Find<Button>(battlefield.transform, "Database Editor").gameObject.activeInHierarchy, Is.True);
 
             static T Find<T>(Transform root, string name) where T : Component =>
                 root.GetComponentsInChildren<T>(true).Single(component => component.name == name);

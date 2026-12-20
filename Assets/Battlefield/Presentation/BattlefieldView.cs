@@ -93,6 +93,7 @@ namespace AlphaStrike.Battlefield
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
             if (Application.isFocused) RememberPlayerWindow();
 #endif
+            DatabaseOverrides.Initialize();
             parallaxLibrary = Resources.Load<ParallaxTerrainLibrary>(ParallaxTerrainLibrary.ResourceKey);
             mesh = HexGeometry.CreateMesh();
             terrainMesh = StaticTerrainInstalled ? HexGeometry.CreateMesh(separateWalls: true) : mesh;
@@ -144,7 +145,7 @@ namespace AlphaStrike.Battlefield
             hud.ConfigureAutomation(AutomationMenu, ToggleAutomationPause, TerminateAutomation);
             hud.ConfigureGeneratedShowcases(ShowGeneratedShowcase);
             hud.ConfigureMapEditor(OpenMapEditor);
-            hud.ConfigureMiniaturePainter(OpenMiniaturePainter);
+            hud.ConfigureDatabaseEditor(OpenDatabaseEditor, OpenPaintEditor);
             hud.ConfigureScenarioEditor(OpenScenarioEditor, () => scenarioPlaytest);
             Application.wantsToQuit += ConfirmMapQuit;
             hud.CreateActions(ActionReason, ExecuteAction, IsActionSelected, () => SpeedLabel(animation.Speed), CycleSpeed);
@@ -203,6 +204,11 @@ namespace AlphaStrike.Battlefield
             MapDocument editPreview = null)
         {
             if (animation.Busy) return;
+            foreach (var terrain in terrains.Values)
+            {
+                var color = new Color(terrain.color[0], terrain.color[1], terrain.color[2]);
+                materials[terrain.id].SetColor("_BaseColor", SupplementalDatabase.TerrainColor(terrain.id, color));
+            }
             RecoverScenarioDifficulty(scenario);
             StopAutomation();
             movement.Cancel();
@@ -404,6 +410,11 @@ namespace AlphaStrike.Battlefield
         {
             if (visualAutomation?.Status != AutomatedBattleStatus.Paused) animation.Tick(Time.unscaledDeltaTime);
             hud.UpdateLayout();
+            if (hud.HasOpenDatabaseEditor)
+            {
+                if (AcceptsPlayerInput && Keyboard.current?.escapeKey.wasPressedThisFrame == true) hud.DatabaseBack();
+                return;
+            }
             if (hud.HasOpenUnitBrowser || hud.HasOpenArmyBuilder)
             {
                 rightCaptured = false;
@@ -1761,7 +1772,7 @@ namespace AlphaStrike.Battlefield
             int factor = units.Turn.TerrainFactorAt(hex.Value);
             string terrainFactor = factor > 0 && tile.TerrainId is not ("clear" or "rough" or "paved") ? $" · TF {factor}" : "";
             string rapids = tile.RapidsFlow is { } flow ? $" · Rapids {flow}" : "";
-            return $"{terrains[tile.TerrainId].label}  ({column}, {row})  {surface}{effects}{terrainFactor}{rapids}{DescribeStructure(hex.Value)}{DescribeBridge(hex.Value)}";
+            return $"{SupplementalDatabase.DisplayName(DatabaseOverrides.Kind.Terrain, tile.TerrainId, terrains[tile.TerrainId].label)}  ({column}, {row})  {surface}{effects}{terrainFactor}{rapids}{DescribeStructure(hex.Value)}{DescribeBridge(hex.Value)}";
         }
 
         private void OnDestroy()

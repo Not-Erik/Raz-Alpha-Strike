@@ -19,7 +19,7 @@ namespace AlphaStrike.Battlefield
         private readonly Func<ForceGroup, PointerEventData, bool> beginGroup;
         private readonly HashSet<Guid> collapsed = new();
         private readonly LocalUnitDatabase catalog;
-        private readonly Action<ArmySlot> select, editPilot;
+        private readonly Action<ArmySlot> select, editPilot, editModel, paint;
         private readonly Action<string> hint, explain;
         private readonly ArmyDragSurface drag;
         private readonly Func<ArmySlot, PointerEventData, bool> begin;
@@ -34,11 +34,13 @@ namespace AlphaStrike.Battlefield
         internal ArmyCardGrid(RectTransform parent, LocalUnitDatabase catalog, Action<ArmySlot> select,
             Action<ArmySlot> editPilot, Action<string> hint, Action<string> explain,
             ArmyDragSurface drag = null, Func<ArmySlot, PointerEventData, bool> begin = null, Action<ForceGroup> editGroup = null,
-            Func<ForceGroup, PointerEventData, bool> beginGroup = null)
+            Func<ForceGroup, PointerEventData, bool> beginGroup = null, Action<ArmySlot> editModel = null, Action<ArmySlot> paint = null)
         {
             this.catalog = catalog;
             this.select = select;
             this.editPilot = editPilot;
+            this.editModel = editModel;
+            this.paint = paint;
             this.hint = hint;
             this.explain = explain;
             this.drag = drag;
@@ -179,7 +181,7 @@ namespace AlphaStrike.Battlefield
                     continue;
                 }
                 var slot = draft.Slots[row.Slot];
-                if (used == cards.Count) cards.Add(new ArmyUnitCard(content, select, Toggle, editPilot, hint, explain, drag, begin));
+                if (used == cards.Count) cards.Add(new ArmyUnitCard(content, select, Toggle, editPilot, hint, explain, drag, begin, editModel, paint));
                 var card = cards[used++];
                 HudWidgets.Place(card.Root, 0, starts[index], cardWidth, heights[index]);
                 card.Bind(slot, selected == slot, !collapsed.Contains(slot.Id), trained, null, draft.EntryBlock(slot), catalog, cardWidth);

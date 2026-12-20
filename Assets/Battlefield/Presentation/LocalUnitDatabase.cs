@@ -77,8 +77,8 @@ namespace AlphaStrike.Battlefield
             [NonSerialized] public string supportReason;
         }
 
-        private readonly Dictionary<string, Variant> variants = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, Chassis> chassis = new(StringComparer.Ordinal);
+        private Dictionary<string, Variant> variants = new(StringComparer.Ordinal);
+        private Dictionary<string, Chassis> chassis = new(StringComparer.Ordinal);
         private readonly Dictionary<string, ModelReference> models = new(StringComparer.Ordinal);
 
         public IEnumerable<string> VariantIds => variants.Keys;
@@ -134,7 +134,7 @@ namespace AlphaStrike.Battlefield
         }
 
         public string ModelReferenceIdFor(string id) => chassis[variants[id].chassisId].modelReferenceId;
-        public string ModelAssetKeyFor(string id) => models[ModelReferenceIdFor(id)].assetKey;
+        public string ModelAssetKeyFor(string id) => ModelReferenceIdFor(id) is string reference ? models[reference].assetKey : null;
         public IReadOnlyList<string> UnsupportedAbilitiesFor(string id) =>
             Array.AsReadOnly(variants[id].unsupportedAbilities ?? Array.Empty<string>());
 
@@ -146,6 +146,8 @@ namespace AlphaStrike.Battlefield
                 return new("Unit ID is not in this catalog.", null, null);
 
             string support = variant.supportReason;
+            if (disabled.Contains((DatabaseOverrides.Kind.Units, id)) || disabled.Contains((DatabaseOverrides.Kind.Chassis, variant.chassisId)))
+                support ??= "Disabled in Database Editor.";
             string era = !applyCutoff ? null : variant.Year <= 0 ? "Missing or invalid introduction year" :
                 variant.Year > Policy.LatestIntroductionYear ? "Past configured introduction year" : null;
             string scope = Policy.AllowsClass(variant.unitClass) ? null : "Unit class disabled by policy";
@@ -172,7 +174,7 @@ namespace AlphaStrike.Battlefield
             if (!TryGetSupportedKind(variant, out var kind)) return "Unsupported unit type";
             if (variant.unsupportedAbilities is { Length: > 0 }) return "Unverified or partially supported SUA";
             var card = variant.card;
-            if (card.dmg == null || !(card.PV > 0) || !(card.SZ > 0) || !(card.Str > 0) ||
+            if (card?.dmg == null || !(card.PV > 0) || !(card.SZ > 0) || !(card.Str > 0) ||
                 !(card.Arm >= 0) || !(card.OV >= 0) || !(card.TMM >= 0) || string.IsNullOrWhiteSpace(variant.metadata.chassis) ||
                 !ValidDamage(card.dmg.dmgS) || !ValidDamage(card.dmg.dmgM) || !ValidDamage(card.dmg.dmgL) ||
                 variant.simulationAbilities == null || Array.Exists(variant.simulationAbilities, string.IsNullOrWhiteSpace) ||
@@ -219,6 +221,8 @@ namespace AlphaStrike.Battlefield
                 ? variant.metadata.chassis : $"{variant.metadata.chassis} {variant.metadata.model}";
             definition = new UnitDefinition(id, displayName, ground, unit, jumpMove: jump, network: network, swimMove: swim,
                 munitions: munitions, artilleryAmmunition: artillery);
+            string visual = DatabaseOverrides.AssignedModel(id, variant.chassisId);
+            if (visual != null) definition = definition.WithVisual(visual, null);
             reason = null;
             return true;
         }

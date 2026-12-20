@@ -82,7 +82,7 @@ namespace AlphaStrike.Battlefield
             var selection = scenarioMoving ?? mapEditor.Current?.Id ?? "";
             bool zone = selection.StartsWith("newzone:", StringComparison.Ordinal) || FindScenarioZone(selection) != null;
             bool unit = FindScenarioUnit(selection) != null;
-            bool building = selection is "newsite:Building" or "newsite:Protected asset" or "newsite:Hidden target" ||
+            bool building = SupplementalDatabase.SiteHeight(selection) > 0 ||
                 FindScenarioSite(selection)?.Height > 0;
             previewCells.Clear();
             previewCells.Add(hex);
@@ -123,7 +123,7 @@ namespace AlphaStrike.Battlefield
             if (selected.StartsWith("newsite:", StringComparison.Ordinal) || FindScenarioSite(selected) != null)
             {
                 int index = editorHistory.Document.Index(hex);
-                bool building = selected is "newsite:Building" or "newsite:Protected asset" or "newsite:Hidden target" ||
+                bool building = SupplementalDatabase.SiteHeight(selected) > 0 ||
                     FindScenarioSite(selected)?.Height > 0;
                 return map[hex].TerrainId is not ("water" or "magma-liquid" or "quicksand") &&
                     map.LiveBridgeAt(hex) == null && map.BuildingAt(hex)?.IsWall != true &&
@@ -176,9 +176,8 @@ namespace AlphaStrike.Battlefield
             else if (FindScenarioSite(id) is { } site) EditScenario(() => site.Cell = cell);
             else if (id.StartsWith("newsite:", StringComparison.Ordinal))
             {
-                var kind = id.Substring(8);
-                var marker = new ScenarioSiteFile { Cell = cell, Name = kind, Cargo = kind == "Cargo" ? 1 : 0,
-                    Height = kind is "Building" or "Protected asset" or "Hidden target" ? 2 : 0, Hidden = kind == "Hidden target" };
+                var marker = SupplementalDatabase.Site(id);
+                marker.Cell = cell;
                 EditScenario(() => (scenarioFile.Sites ??= new List<ScenarioSiteFile>()).Add(marker));
                 mapEditor.SelectAsset("site:" + marker.Id);
             }

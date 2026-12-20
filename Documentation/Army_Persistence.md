@@ -28,3 +28,5 @@ Writes take a local library lock, flush a temporary file in the destination dire
 Pilot records can include optional `OriginFaction` and `CultureId` tags. A pilot’s origin is independent of the force’s faction and survives roster transfers. Existing v1 files without these tags load with their saved name and appearance and unspecified origin.
 
 Phase 3G extends v1 with optional scale, Custom limits, map override, group metadata and per-unit group IDs. Legacy files without explicit groups reconstruct their old order-based groups on load. Save, import and export preserve explicit memberships and roles. Duplicating a saved force remaps group IDs along with the unit and pilot IDs. Loading a force into the editor keeps the current shared battle settings.
+
+Phase 5C.1 adds optional `modelAsset`, `paintAsset` and `paintScheme` references to each saved unit. Older version 1 saves load without conversion. Paint files remain local. Missing visual references survive loading and use the normal fallback.

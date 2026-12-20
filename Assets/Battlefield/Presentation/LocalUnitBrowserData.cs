@@ -18,7 +18,8 @@ namespace AlphaStrike.Battlefield
         internal IEnumerable<(string Key, string Label)> BrowserEras =>
             calendar.Select(e => (e.id, $"{e.id} · {e.start}–{e.end}"));
         internal IEnumerable<(string Key, string Label)> BrowserFactions =>
-            nativeFactions.OrderBy(f => f.Value).Select(f => ($"mul:{f.Key}", f.Value));
+            nativeFactions.Where(f => !disabled.Contains((DatabaseOverrides.Kind.Factions, $"mul:{f.Key}")))
+                .Select(f => ($"mul:{f.Key}", EditorFactionLabel(f.Key))).OrderBy(f => f.Item2);
 
         internal IEnumerable<(string Key, string Label)> HistoricalFactions(int year) =>
             EraForYear(year) == null ? Enumerable.Empty<(string, string)>() :

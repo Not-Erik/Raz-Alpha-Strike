@@ -11,6 +11,7 @@ namespace AlphaStrike.Battlefield
     internal sealed class MapEditorAsset
     {
         internal readonly string Id, Name, Family, Detail;
+        internal readonly string SourceId;
         internal readonly EditorAssetTab Tab;
         internal readonly EditorAssetKind Kind;
         internal readonly RazgrizTerrainCatalog.Entry Prefab;
@@ -18,10 +19,10 @@ namespace AlphaStrike.Battlefield
         internal readonly BuildingKind Profile;
 
         internal MapEditorAsset(string id, string name, string family, string detail, EditorAssetTab tab,
-            EditorAssetKind kind, Color color, RazgrizTerrainCatalog.Entry prefab = null, BuildingKind profile = BuildingKind.Light)
+            EditorAssetKind kind, Color color, RazgrizTerrainCatalog.Entry prefab = null, BuildingKind profile = BuildingKind.Light, string sourceId = null)
         {
             Id = id; Name = name; Family = family; Detail = detail; Tab = tab; Kind = kind;
-            Color = color; Prefab = prefab; Profile = profile;
+            Color = color; Prefab = prefab; Profile = profile; SourceId = sourceId ?? id;
         }
 
         internal bool Upper => Prefab?.role is "upper" or "roof_accessory";
@@ -87,6 +88,35 @@ namespace AlphaStrike.Battlefield
             selectedFamilies[(int)EditorAssetTab.Terrain] = "Open ground";
             selectedFamilies[(int)EditorAssetTab.Objects] = "Townhouses";
             selectedFamilies[(int)EditorAssetTab.System] = "Map properties";
+        }
+
+        internal void ApplyDatabaseOverrides()
+        {
+            var original = assets.ToArray();
+            var palette = original.Where(asset => asset.Tab != EditorAssetTab.System)
+                .ToDictionary(asset => (asset.Tab, asset.Id));
+            assets.Clear();
+            foreach (var asset in original)
+            {
+                if (asset.Tab == EditorAssetTab.System) { assets.Add(asset); continue; }
+                var kind = asset.Tab == EditorAssetTab.Terrain ? DatabaseOverrides.Kind.Terrain : DatabaseOverrides.Kind.Objects;
+                if (SupplementalDatabase.Disabled(kind, asset.Id)) continue;
+                var name = SupplementalDatabase.DisplayName(kind, asset.Id, asset.Name);
+                assets.Add(Copy(asset, asset.Id, name, SupplementalDatabase.TerrainColor(asset.Id, asset.Color)));
+            }
+            var entries = DatabaseOverrides.Current?.Data.Entries ?? Array.Empty<DatabaseOverrides.Record>();
+            foreach (var record in entries)
+            {
+                if (record.Disabled || !record.Id.StartsWith("custom:", StringComparison.Ordinal)) continue;
+                var tab = record.Kind == DatabaseOverrides.Kind.Terrain ? EditorAssetTab.Terrain : EditorAssetTab.Objects;
+                if (record.Kind is not (DatabaseOverrides.Kind.Terrain or DatabaseOverrides.Kind.Objects)) continue;
+                var id = (string)record.Properties[tab == EditorAssetTab.Terrain ? "terrainId" : "assetId"];
+                if (id == null || !palette.TryGetValue((tab, id), out var source) || SupplementalDatabase.Disabled(record.Kind, id)) continue;
+                assets.Add(Copy(source, record.Id, (string)record.Properties["name"], SupplementalDatabase.TerrainColor(record.Id, source.Color)));
+            }
+
+            static MapEditorAsset Copy(MapEditorAsset source, string id, string name, Color color) =>
+                new(id, name ?? source.Name, source.Family, source.Detail, source.Tab, source.Kind, color, source.Prefab, source.Profile, source.Id);
         }
 
         private void AddSetting(string id, string name, string family, string details) =>

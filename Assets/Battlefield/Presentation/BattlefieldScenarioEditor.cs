@@ -119,8 +119,14 @@ namespace AlphaStrike.Battlefield
                 yield return Asset("zone:" + i, $"{ArmyBuilderView.SideName(zone.Side)} {zone.Kind} {i + 1}",
                     "Zones", $"{zone.Cells.Count} hexes", EditorAssetTab.Objects, TeamColor(zone.Side));
             }
-            foreach (var item in new[] { "Building", "Cargo", "Protected asset", "Hidden target", "Location" })
-                yield return Asset("newsite:" + item, item, "Objective sites", "Click a legal hex", EditorAssetTab.Objects, HudWidgets.Amber);
+            foreach (var item in SupplementalDatabase.SiteTypes)
+                if (!SupplementalDatabase.Disabled(DatabaseOverrides.Kind.ObjectiveAssets, SupplementalDatabase.SiteId(item)))
+                    yield return Asset("newsite:" + item, SupplementalDatabase.DisplayName(DatabaseOverrides.Kind.ObjectiveAssets,
+                        SupplementalDatabase.SiteId(item), item), "Objective sites", "Click a legal hex", EditorAssetTab.Objects, HudWidgets.Amber);
+            foreach (var record in DatabaseOverrides.Current?.EntriesFor(DatabaseOverrides.Kind.ObjectiveAssets) ??
+                     Enumerable.Empty<DatabaseOverrides.Record>())
+                if (!record.Disabled && record.Id.StartsWith("custom:", StringComparison.Ordinal))
+                    yield return Asset("newsite:" + record.Id, (string)record.Properties["name"], "Objective sites", "Click a legal hex", EditorAssetTab.Objects, HudWidgets.Amber);
             foreach (var site in scenarioFile.Sites ?? Enumerable.Empty<ScenarioSiteFile>())
                 yield return Asset("site:" + site.Id, site.Name, "Objective sites", At(site.Cell), EditorAssetTab.Objects, HudWidgets.Amber);
             foreach (var item in new[] { ("setup", "Mission and battle settings", "Battle"), ("rules", "Optional rules", "Battle"),

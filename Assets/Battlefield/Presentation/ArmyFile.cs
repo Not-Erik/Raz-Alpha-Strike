@@ -76,6 +76,10 @@ namespace AlphaStrike.Battlefield
                     !pilots.Add(unit.Pilot.Id) || !Enum.IsDefined(typeof(ArmyOfficer), unit.Officer) ||
                     !Enum.IsDefined(typeof(SpecialMunitions), unit.WeaponAmmo) || !Enum.IsDefined(typeof(ArtilleryAmmo), unit.ArtilleryAmmo))
                     throw new InvalidDataException("An army unit, its loadout or its assigned ID is invalid or repeated.");
+                if (unit.ModelAsset != null && !DatabaseOverrides.ValidAssetId(unit.ModelAsset) ||
+                    unit.PaintAsset != null && !DatabaseOverrides.ValidAssetId(unit.PaintAsset) ||
+                    unit.PaintScheme != null && (unit.PaintScheme.Length > 40 || unit.PaintScheme.Any(char.IsControl)))
+                    throw new InvalidDataException("A model or paint reference is invalid.");
                 unit.Pilot.Validate();
                 if (unit.GroupId.HasValue && !groups.Contains(unit.GroupId.Value))
                     throw new InvalidDataException("A force member refers to a missing group.");
@@ -141,6 +145,9 @@ namespace AlphaStrike.Battlefield
         [JsonProperty(Required = Required.Always)] public ArtilleryAmmo ArtilleryAmmo;
         [JsonProperty(Required = Required.Always)] public ArmyFilePilot Pilot;
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public Guid? GroupId;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string ModelAsset;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string PaintAsset;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string PaintScheme;
     }
 
     internal sealed class ArmyFilePilot
@@ -210,7 +217,7 @@ namespace AlphaStrike.Battlefield
             {
                 Id = slot.Id, VariantId = slot.VariantId, Label = slot.DisplayName, Officer = slot.Officer,
                 Pilot = ArmyFilePilot.From(slot.Pilot), WeaponAmmo = slot.Munitions, ArtilleryAmmo = slot.Artillery,
-                GroupId = slot.GroupId
+                GroupId = slot.GroupId, ModelAsset = slot.ModelAsset, PaintAsset = slot.PaintAsset, PaintScheme = slot.PaintScheme
             }).ToArray(),
             Groups = groups.Select(group => new ArmyFileGroup
             {
@@ -234,7 +241,8 @@ namespace AlphaStrike.Battlefield
             foreach (var row in file.Units)
             {
                 var pilot = PortraitCatalog.Shared.MigrateSavedPilot(row.Pilot.ToPilot());
-                var slot = new ArmySlot(row.Id, row.VariantId, row.Label, pilot) { Officer = row.Officer, GroupId = row.GroupId };
+                var slot = new ArmySlot(row.Id, row.VariantId, row.Label, pilot) { Officer = row.Officer, GroupId = row.GroupId, ModelAsset = row.ModelAsset,
+                    PaintAsset = row.PaintAsset, PaintScheme = row.PaintScheme };
                 string blocked = draft.Project(row.VariantId, pilot.Skill, pilot.Abilities.ToArray(),
                     row.WeaponAmmo, row.ArtilleryAmmo, out var definition);
                 slot.Update(definition, row.WeaponAmmo, row.ArtilleryAmmo, blocked);

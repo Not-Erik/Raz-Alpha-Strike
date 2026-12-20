@@ -33,7 +33,7 @@ namespace AlphaStrike.Battlefield
         private readonly TMP_InputField name, callsign, origin;
         private readonly HudText nameLabel, callsignLabel, originLabel, skillLabel;
         private readonly HudText heading, training, warning, skill, summaryName, summaryCallsign, summaryTraining;
-        private readonly Button apply, cancel, randomize, lessSkill, moreSkill, spa, role, command;
+        private readonly Button apply, cancel, randomize, lessSkill, moreSkill, spa, role, command, presets;
         private readonly Button shuffleName, shuffleCallsign, shuffleAppearance, shuffleSpa;
         private readonly List<AppearanceRow> layerRows = new();
         private readonly List<AbilityTag> abilities = new();
@@ -105,6 +105,7 @@ namespace AlphaStrike.Battlefield
             spa = HudWidgets.Button(content, "Choose pilot abilities", "Pilot abilities", PickSpa);
             role = HudWidgets.Button(content, "Choose pilot officer role", "Officer role", PickRole);
             command = HudWidgets.Button(content, "Choose pilot command abilities", "Command abilities", PickCommand);
+            presets = HudWidgets.Button(content, "Choose pilot preset", "Pilot presets", PickPreset);
             training = HudWidgets.Label(content, "Pilot training summary", "", 15);
             training.alignment = TextAlignmentOptions.TopLeft;
             warning = HudWidgets.Label(panel, "Pilot validation", "", 15, HudWidgets.Damage);
@@ -280,7 +281,10 @@ namespace AlphaStrike.Battlefield
             Put(spa, 0, 4 * row, first - gap);
             Put(shuffleSpa, first, 4 * row, touch);
             Put(role, first + touch + gap, 4 * row, first);
-            Put(command, 0, 5 * row, width);
+            var hasPresets = DatabaseOverrides.Current?.EntriesFor(DatabaseOverrides.Kind.Pilots).Any(entry => !entry.Disabled) == true;
+            presets.gameObject.SetActive(hasPresets);
+            Put(command, 0, 5 * row, hasPresets ? (width - gap) * .5f : width);
+            Put(presets, (width + gap) * .5f, 5 * row, (width - gap) * .5f);
             HudWidgets.Place(training.rectTransform, 2, 6 * row + 2, width - 4, 58);
             SizeTrainingSummary();
 
@@ -444,6 +448,25 @@ namespace AlphaStrike.Battlefield
                     abilities.RemoveAll(tag => Family(tag.Code) == Family(key));
                     abilities.Add(PilotRules.Tag(key));
                 }
+            });
+        }
+
+        private void PickPreset()
+        {
+            var entries = DatabaseOverrides.Current.EntriesFor(DatabaseOverrides.Kind.Pilots).Where(entry => !entry.Disabled)
+                .ToDictionary(entry => entry.Id, entry => entry.Properties.ToObject<ArmyFilePilot>().ToPilot());
+            Pick("Pilot presets", entries.Select(entry => (entry.Key, entry.Value.DisplayName)), null, key =>
+            {
+                var pilot = entries[key];
+                name.SetTextWithoutNotify(pilot.Name);
+                callsign.SetTextWithoutNotify(pilot.Callsign);
+                origin.SetTextWithoutNotify(draft.OriginLabel(pilot.OriginFaction));
+                selectedSkill = pilot.Skill;
+                parts = catalog.Normalize(pilot.Portrait);
+                portraitEdited = true;
+                abilities.Clear();
+                abilities.AddRange(pilot.Abilities);
+                RefreshIdentity();
             });
         }
 

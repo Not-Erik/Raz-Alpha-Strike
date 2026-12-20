@@ -137,6 +137,7 @@ namespace AlphaStrike.Battlefield
         {
             root.gameObject.SetActive(true);
             root.SetAsLastSibling();
+            foreach (var draft in drafts) draft.ReprojectCatalog();
             Layout(w, h, t);
             Refresh();
         }
@@ -195,7 +196,11 @@ namespace AlphaStrike.Battlefield
             }
             if (notice.gameObject.activeSelf && rosterUndo == null && Time.unscaledTime >= noticeUntil)
                 notice.gameObject.SetActive(false);
-            if (libraryView.IsOpen)
+            if (rosterModelPicker?.IsOpen == true)
+            {
+                if (escape) rosterModelPicker.Close();
+            }
+            else if (libraryView.IsOpen)
             {
                 if (escape) libraryView.Back();
             }
@@ -496,7 +501,8 @@ namespace AlphaStrike.Battlefield
                 return;
             }
             Pick($"Native MUL faction · {SideName(side)} · {draft.Year}",
-                catalog.HistoricalFactions(draft.Year).Prepend(((string)null, "None")), draft.FactionId,
+                (battle.Historical ? catalog.HistoricalFactions(draft.Year) : catalog.HistoricalFactions(draft.Year)
+                    .Concat(SupplementalDatabase.CustomFactions())).Prepend(((string)null, "None")), draft.FactionId,
                 key => { draft.FactionId = key; Changed(); });
         }
 
@@ -571,16 +577,28 @@ namespace AlphaStrike.Battlefield
 
         private void PickSupport(ArmyDraft draft, bool increase) =>
             Pick(increase ? "Reserve support" : "Refund support",
-                Enumerable.Range(0, SupportRules.Count).Where(i => increase || draft.Support[i] > 0)
+                Enumerable.Range(0, SupportRules.Count).Where(i => increase
+                    ? !SupplementalDatabase.Disabled(DatabaseOverrides.Kind.BattlefieldSupport, ((BattlefieldSupport)i).ToString())
+                    : draft.Support[i] > 0)
                     .Select(i =>
                     {
                         var item = SupportRules.Profile((BattlefieldSupport)i);
-                        return (i.ToString(CultureInfo.InvariantCulture), $"{item.Name} · {item.Cost:0.#} BSP");
-                    }), null, key =>
+                        string name = SupplementalDatabase.DisplayName(DatabaseOverrides.Kind.BattlefieldSupport, ((BattlefieldSupport)i).ToString(), item.Name);
+                        return (i.ToString(CultureInfo.InvariantCulture), $"{name} · {item.Cost:0.#} BSP");
+                    }).Concat(increase ? SupportPresets() : Enumerable.Empty<(string, string)>()), null, key =>
                 {
                     bool changed = draft.ChangeSupport((BattlefieldSupport)int.Parse(key, CultureInfo.InvariantCulture), increase, rules());
                     Changed(changed ? null : "Insufficient BSP or support type disabled.");
                 });
+
+        private static IEnumerable<(string, string)> SupportPresets()
+        {
+            foreach (var (id, name) in SupplementalDatabase.SupportChoices())
+                if (Enum.TryParse<BattlefieldSupport>(id, out var kind) &&
+                    !SupplementalDatabase.Disabled(DatabaseOverrides.Kind.BattlefieldSupport, id))
+                    yield return (((int)kind).ToString(CultureInfo.InvariantCulture),
+                        $"{name} · {SupportRules.Profile(kind).Cost:0.#} BSP");
+        }
 
         private void Pick(string heading, IEnumerable<(string Key, string Label)> choices, string current, Action<string> choose)
         {

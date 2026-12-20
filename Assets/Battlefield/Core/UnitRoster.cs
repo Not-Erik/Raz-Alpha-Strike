@@ -21,6 +21,16 @@ namespace AlphaStrike.Battlefield
         public ArtilleryAmmo ArtilleryAmmunition { get; }
         public string Network { get; }
         public IReadOnlyList<ArtilleryProfile> Artillery { get; }
+        public string VisualAsset { get; private set; }
+        public string VisualPaint { get; private set; }
+
+        public UnitDefinition WithVisual(string asset, string paint)
+        {
+            var copy = (UnitDefinition)MemberwiseClone();
+            copy.VisualAsset = asset;
+            copy.VisualPaint = paint;
+            return copy;
+        }
 
         public DamagePotential PrintedWeaponDamage(WeaponRange range) => DamagePotential.Parse(range switch
         {

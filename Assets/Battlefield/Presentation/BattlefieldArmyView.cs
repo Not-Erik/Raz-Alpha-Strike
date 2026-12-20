@@ -60,6 +60,7 @@ namespace AlphaStrike.Battlefield
             regularArmyBuilder ??= new ArmyBuilderView(canvasRect, browserCatalog, armyRules, playArmy, () => afterArmyBuilder?.Invoke(),
                 battleRules: ArmyBattleRuleOptions, mapRules: nextOptionalRules);
             armyBuilder = regularArmyBuilder;
+            armyBuilder.RosterPainter = OpenRosterPainter;
             armyBuilder.UsePlaytestMap(document);
             armyBuilder.Open(width, height, touch);
         }
@@ -78,6 +79,7 @@ namespace AlphaStrike.Battlefield
                 armyScenario.Rules.HasFlag(OptionalBattleRules.Minefields), armyScenario.Ammunition), playArmy,
                 () => finishedScenarioForces?.Invoke(null));
             armyBuilder = scenarioArmyBuilder;
+            armyBuilder.RosterPainter = OpenRosterPainter;
             armyBuilder.EditScenarioForces(file, result => finishedScenarioForces?.Invoke(result));
             armyBuilder.Open(width, height, touch);
         }

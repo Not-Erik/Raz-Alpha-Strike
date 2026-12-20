@@ -6,12 +6,12 @@ using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
-    internal sealed class CatalogModelPreview : MonoBehaviour, IPointerDownHandler, IPointerClickHandler, IDragHandler
+    internal sealed class CatalogModelPreview : MonoBehaviour, IPointerDownHandler, IPointerClickHandler, IDragHandler, IScrollHandler
     {
         private const int PreviewLayer = 29;
         private static int nextStage;
         private Action select;
-        private bool dragged;
+        private bool dragged, interactive;
         private Camera preview;
         private RenderTexture texture;
         private Transform stage;
@@ -22,19 +22,22 @@ namespace AlphaStrike.Battlefield
         private RawImage image;
         private MechGameplayVisuals.VisualSet prepared;
 
-        internal void Initialize(RawImage target, Action selectOnClick = null)
+        internal void Initialize(RawImage target, Action selectOnClick = null, bool orbit = false)
         {
             image = target;
             select = selectOnClick;
+            interactive = orbit || select != null;
         }
 
         internal bool Show(CatalogUnit unit, string assetKey) =>
-            Show(unit.UnitClass, AssetKey(assetKey, unit.GroupName == "Atlas"), unit.Id, unit.Chassis, unit.Size ?? 2);
+            Show(unit.UnitClass, AssetKey(assetKey, unit.GroupName == "Atlas"), unit.Id, unit.Chassis, unit.Size ?? 2,
+                DatabaseOverrides.AssignedModel(unit.Id, unit.ChassisId));
 
         internal static string AssetKey(string assetKey, bool atlas) =>
             string.IsNullOrWhiteSpace(assetKey) && atlas ? "Units/atlas/LOD0" : assetKey;
 
-        internal bool Show(string unitClass, string key, string variantId = null, string chassis = null, int size = 2)
+        internal bool Show(string unitClass, string key, string variantId = null, string chassis = null, int size = 2,
+            string assigned = null, string paint = null)
         {
             if (stage == null) BuildStage();
             for (int index = model.childCount - 1; index >= 0; index--)
@@ -46,8 +49,9 @@ namespace AlphaStrike.Battlefield
             MechGameplayVisuals.Release(prepared);
             prepared = null;
             model.localRotation = Quaternion.Euler(0, -20, 0);
-            if (unitClass == "BattleMech" && variantId != null &&
-                MechGameplayVisuals.TryAttach(variantId, chassis, size, model, null, out var mini))
+            if ((assigned != null || unitClass == "BattleMech" && variantId != null) &&
+                MechGameplayVisuals.TryAttach(variantId, chassis, size, model, null, out var mini,
+                    assigned, paint, unitClass == "BattleMech"))
             {
                 prepared = mini.Source;
                 var child = model.GetChild(model.childCount - 1);
@@ -110,10 +114,22 @@ namespace AlphaStrike.Battlefield
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (select == null || !isActiveAndEnabled || model == null || eventData.button != PointerEventData.InputButton.Left) return;
+            if (!interactive || !isActiveAndEnabled || model == null || eventData.button != PointerEventData.InputButton.Left) return;
             dragged = true;
             model.Rotate(0, -eventData.delta.x * 0.6f, 0, Space.Self);
             preview.enabled = true;
+        }
+
+        public void OnScroll(PointerEventData eventData)
+        {
+            if (!interactive || select != null || preview == null)
+            {
+                ExecuteEvents.ExecuteHierarchy(transform.parent.gameObject, eventData, ExecuteEvents.scrollHandler);
+                return;
+            }
+            preview.orthographicSize = Mathf.Clamp(preview.orthographicSize * Mathf.Pow(.88f, eventData.scrollDelta.y), .55f, 2.5f);
+            preview.enabled = true;
+            eventData.Use();
         }
 
         private void BuildStage()
@@ -133,7 +149,9 @@ namespace AlphaStrike.Battlefield
             var shader = Shader.Find("Universal Render Pipeline/Lit");
             material = new Material(shader) { color = HudWidgets.Secondary };
             Part(pedestal, Vector3.zero, new Vector3(1, .10f, 1), stage);
-            texture = new RenderTexture(320, 320, 24, RenderTextureFormat.ARGB32) { name = "Catalog model render" };
+            int resolution = interactive && select == null ? 640 : 320;
+            texture = new RenderTexture(resolution, resolution, 24, RenderTextureFormat.ARGB32)
+                { name = "Catalog model render", filterMode = FilterMode.Bilinear };
             image.texture = texture;
             preview = new GameObject("Catalog model camera").AddComponent<Camera>();
             preview.enabled = false;

@@ -59,3 +59,7 @@ Show Locked includes locked variants in the results for inspection. The card sho
 ## Attribution and distribution
 
 MekBay supplies the export, and MegaMek Data identifies its repository data as CC BY-NC-SA 4.0. The copied native MUL data, weighted availability, sourcebook metadata and trademarks have separate provenance. The review did not establish redistribution permission across all bundled sources. Keep both source and derivative files local and outside Git and player builds. The import tools and synthetic tests contain no archive rows. Public or commercial distribution requires a separate rights review. [MekBay](https://mekbay.com/) · [MegaMek Data license](https://github.com/MegaMek/mm-data/blob/main/LICENSE) · [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+## Phase 5C.1 local authoring
+
+The [Database Editor](Database_Editor.md) stores versioned overrides alongside the immutable MekBay snapshot. Existing availability evidence, implementation locks and baseline IDs remain authoritative for historical deployment.

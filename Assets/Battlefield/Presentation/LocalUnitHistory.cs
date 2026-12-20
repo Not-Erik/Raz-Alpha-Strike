@@ -184,6 +184,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool? NativeFactionActivity(string key, int year)
         {
+            if (key != null && disabled.Contains((DatabaseOverrides.Kind.Factions, key))) return false;
             if (!HasNativeFaction(key)) return null;
             int id = int.Parse(key.AsSpan(4));
             // Mercenary is a native availability list, with no polity dates in the export.
@@ -244,6 +245,8 @@ namespace AlphaStrike.Battlefield
 
         public HistoricalAvailability GetHistoricalAvailability(string id, int? year = null, string era = null, string factionId = null)
         {
+            if (factionId != null && disabled.Contains((DatabaseOverrides.Kind.Factions, factionId)))
+                return HistoricalAvailability.FactionInactive;
             if (id == null || !variants.TryGetValue(id, out var variant) || variant.Year <= 0)
                 return HistoricalAvailability.Unknown;
             if (year < variant.Year) return HistoricalAvailability.BeforeIntroduction;

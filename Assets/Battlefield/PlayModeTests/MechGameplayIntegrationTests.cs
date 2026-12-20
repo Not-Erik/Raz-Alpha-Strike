@@ -120,7 +120,9 @@ namespace AlphaStrike.Battlefield
             Assert.That(lineup, Is.Not.Null);
             var mapping = MechGameplayVisuals.MappingFor(lineup[1].Id);
             Assert.That(mapping.exact, Is.False);
-            var asset = MechPaintCatalog.Load().Single(entry => entry.assetId == mapping.assetId);
+            string resolvedId = MechGameplayVisuals.AssetIdFor(lineup[1]);
+            Assert.That(resolvedId, Is.Not.Null, "The substitute needs an installed visual.");
+            var asset = MechPaintCatalog.Load().Single(entry => entry.assetId == resolvedId);
             string root = Path.Combine(Path.GetTempPath(), "Phase8Paint-" + Guid.NewGuid().ToString("N"));
             var mesh = new Mesh
             {

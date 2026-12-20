@@ -24,6 +24,9 @@ namespace AlphaStrike.Battlefield
         internal string ProjectionBlock { get; private set; }
         internal ArmyOfficer Officer { get; set; }
         internal Guid? GroupId { get; set; }
+        internal string ModelAsset { get; set; }
+        internal string PaintScheme { get; set; }
+        internal string PaintAsset { get; set; }
         internal int Capacity => ForceScaleDefinition.UnitCapacity(Definition?.Profile);
         internal BattlePilot Pilot { get; set; }
         internal SpecialMunitions Munitions { get; private set; }
@@ -86,7 +89,8 @@ namespace AlphaStrike.Battlefield
         internal long PvOverage => Budget is int budget ? Math.Max(0, TotalPv - budget) : 0;
         internal int Year { get; set; } = 3061;
         internal string FactionId { get; set; }
-        internal string OriginLabel(string tag) => catalog?.NativeFactionLabel(tag) ?? (tag == "mul:34" ? "Mercenary" : tag);
+        internal string OriginLabel(string tag) => catalog?.NativeFactionLabel(tag) ??
+            SupplementalDatabase.DisplayName(DatabaseOverrides.Kind.Factions, tag, tag == "mul:34" ? "Mercenary" : tag);
 
         internal string OriginTag(string label)
         {
@@ -206,7 +210,8 @@ namespace AlphaStrike.Battlefield
             if (error != null) return error;
             var pilot = new BattlePilot(Guid.NewGuid(), source.Pilot.Name,
                 source.Pilot.Callsign, source.Skill, source.Training, source.Pilot.Portrait, source.Pilot.OriginFaction, source.Pilot.CultureId);
-            slot = new ArmySlot(Guid.NewGuid(), source.VariantId, source.DisplayName, pilot) { GroupId = source.GroupId };
+            slot = new ArmySlot(Guid.NewGuid(), source.VariantId, source.DisplayName, pilot) { GroupId = source.GroupId, ModelAsset = source.ModelAsset,
+                PaintScheme = source.PaintScheme, PaintAsset = source.PaintAsset };
             slot.Update(source.Definition, source.Munitions, source.Artillery, source.ProjectionBlock);
             slots.Insert(slots.IndexOf(source) + 1, slot);
             return null;
@@ -406,7 +411,8 @@ namespace AlphaStrike.Battlefield
                 return true;
             }
             var profile = SupportRules.Profile(kind);
-            if (!rules.Support || profile.Target == SupportTarget.Minefield && !rules.Mines ||
+            if (SupplementalDatabase.Disabled(DatabaseOverrides.Kind.BattlefieldSupport, kind.ToString()) ||
+                !rules.Support || profile.Target == SupportTarget.Minefield && !rules.Mines ||
                 SpentBsp + profile.Cost > SupportBudget) return false;
             support[index]++;
             return true;
@@ -451,6 +457,9 @@ namespace AlphaStrike.Battlefield
             if (commands.Count > CommandLimit) yield return $"Average Skill allows {CommandLimit} selected command abilities.";
             if (!rules.Support && SupportBudget > 0) yield return "Battlefield Support is disabled in battle settings.";
             if (SpentBsp > SupportBudget) yield return "Reserved support exceeds the BSP budget.";
+            foreach (BattlefieldSupport kind in Enum.GetValues(typeof(BattlefieldSupport)))
+                if (support[(int)kind] > 0 && SupplementalDatabase.Disabled(DatabaseOverrides.Kind.BattlefieldSupport, kind.ToString()))
+                    yield return $"{SupportRules.Profile(kind).Name} is disabled in the Database Editor.";
             if (!rules.Mines && support.Skip((int)BattlefieldSupport.LightMines).Any(count => count != 0))
                 yield return "Minefield support is disabled in battle settings.";
         }
@@ -466,7 +475,8 @@ namespace AlphaStrike.Battlefield
         {
             if (slots.Any(slot => EntryBlock(slot) != null))
                 throw new InvalidOperationException("Resolve blocked roster entries before deploying.");
-            return new ArmyBattleForce(slots.Select(slot => slot.Definition).ToArray(),
+            return new ArmyBattleForce(slots.Select(slot => slot.Definition.WithVisual(slot.ModelAsset ?? slot.Definition.VisualAsset,
+                    slot.PaintAsset == MechGameplayVisuals.AssetIdFor(slot.Definition, slot.ModelAsset) ? slot.PaintScheme : null)).ToArray(),
                 slots.Select(slot => slot.Pilot).ToArray(),
                 slots.FindIndex(slot => slot.Officer == ArmyOfficer.Commander),
                 Enumerable.Range(0, slots.Count).Where(index => slots[index].Officer == ArmyOfficer.Deputy).ToArray(),

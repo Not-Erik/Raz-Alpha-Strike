@@ -1,0 +1,106 @@
+using System;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using static AlphaStrike.Battlefield.DatabaseOverrides;
+
+namespace AlphaStrike.Battlefield
+{
+    public sealed class DatabaseEditorTests
+    {
+        private const string Chassis = "custom:steel";
+        private const string Unit = "custom:steel-a";
+        private const string Asset = "painting-pilot/steel:asset";
+
+        [Test]
+        public void ProjectsOverridesWithoutWritingOrMutatingTheBaseline()
+        {
+            var baseline = LocalUnitDatabase.EmptyForEditor();
+            var data = Sample();
+            var effective = baseline.WithOverrides(data);
+            Assert.That(baseline.VariantIds, Is.Empty);
+            Assert.That(effective.TryCreateDefinition(Unit, 4, out var unit, out string error), Is.True, error);
+            Assert.That(unit.Profile.Pv, Is.EqualTo(25));
+            Assert.That(unit.GroundMove, Is.EqualTo(8));
+            Assert.That(unit.Profile.MediumDamage, Is.EqualTo("0*"));
+            Assert.That(effective.GetHistoricalAvailability(Unit, 3061, factionId: "mul:34"),
+                Is.Not.EqualTo(HistoricalAvailability.ListedInEra));
+
+            data.Entries.Single(row => row.Kind == Kind.Units).Disabled = true;
+            effective.AdoptOverrides(baseline.WithOverrides(data));
+            Assert.That(effective.VariantIds, Does.Contain(Unit));
+            Assert.That(effective.GetEligibility(Unit, false).Block, Does.Contain("Disabled"));
+            Assert.That(baseline.VariantIds, Is.Empty);
+        }
+
+        [Test]
+        public void RejectsUnknownReferencesAndProtectedRules()
+        {
+            var baseline = LocalUnitDatabase.EmptyForEditor();
+            Assert.Throws<InvalidDataException>(() => baseline.WithOverrides(Sample("missing")));
+            Assert.Throws<InvalidDataException>(() => baseline.WithOverrides(Sample(Chassis, ",\"implementationBlock\":\"\"")));
+            var data = Sample();
+            data.VariantModels["missing"] = Asset;
+            Assert.Throws<InvalidDataException>(() => baseline.WithOverrides(data));
+        }
+
+        [Test]
+        public void PersistsOnlyOverridesWithVersionAndStableModelIds()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                string path = Path.Combine(folder, "Overrides.json");
+                var data = Sample();
+                data.ChassisModels[Chassis] = Asset;
+                data.ModelYaw[Asset] = 359;
+                var store = new DatabaseOverrides(path);
+                store.Save(data);
+                var loaded = Read(path);
+                Assert.That(loaded.ModelYaw[Asset], Is.EqualTo(359));
+                Assert.That(loaded.ChassisModels[Chassis], Is.EqualTo(Asset));
+                Assert.That(loaded.Entries.Select(entry => entry.Id), Is.EquivalentTo(new[] { Chassis, Unit }));
+                Assert.Throws<IOException>(() => Write(path, loaded, false));
+                Assert.Throws<InvalidDataException>(() => { loaded.ModelYaw[Asset] = 360; store.Save(loaded); });
+                Assert.That(Read(path).ModelYaw[Asset], Is.EqualTo(359));
+            }
+            finally { Directory.Delete(folder, true); }
+        }
+
+        [Test]
+        public void RosterVisualsRoundTripWithoutChangingProfileOrPilot()
+        {
+            var catalog = LocalUnitDatabase.EmptyForEditor().WithOverrides(Sample());
+            var draft = new ArmyDraft(catalog) { Historical = false };
+            Assert.That(draft.TryAdd(Unit, out var slot), Is.Null);
+            var stats = slot.Definition.Profile;
+            slot.ModelAsset = Asset;
+            slot.PaintAsset = Asset;
+            slot.PaintScheme = "Unit-" + Guid.NewGuid().ToString("N");
+            var snapshot = draft.Snapshot().Units.Single();
+            Assert.That(snapshot.VisualAsset, Is.EqualTo(Asset));
+            Assert.That(snapshot.Profile, Is.SameAs(stats));
+            var loaded = ArmyDraft.FromFile(catalog, draft.ToFile(Guid.NewGuid(), "Model test")).Slots.Single();
+            Assert.That(loaded.ModelAsset, Is.EqualTo(slot.ModelAsset));
+            Assert.That(loaded.PaintScheme, Is.EqualTo(slot.PaintScheme));
+            Assert.That(loaded.PaintAsset, Is.EqualTo(slot.PaintAsset));
+            Assert.That(loaded.Pilot.Id, Is.EqualTo(slot.Pilot.Id));
+        }
+
+        private static Document Sample(string chassis = Chassis, string extra = "")
+        {
+            string file = Path.Combine(Path.GetTempPath(), "database-test-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                File.WriteAllText(file, "{\"Version\":1,\"Entries\":[" +
+                    "{\"Kind\":1,\"Id\":\"custom:steel\",\"Properties\":{\"name\":\"Steel\",\"unitClass\":\"BattleMech\"}}," +
+                    "{\"Kind\":0,\"Id\":\"custom:steel-a\",\"Properties\":{\"chassisId\":\"" + chassis + "\",\"unitClass\":\"BattleMech\",\"introductionYear\":3061," +
+                    "\"metadata\":{\"chassis\":\"Steel\",\"model\":\"ST-A\"},\"movement\":[{\"mode\":\"\",\"inches\":8,\"primary\":true}]," +
+                    "\"card\":{\"PV\":25,\"SZ\":2,\"TMM\":1,\"OV\":0,\"Arm\":3,\"Str\":2,\"dmg\":{\"dmgS\":\"2\",\"dmgM\":\"0*\",\"dmgL\":\"0\"}}" + extra + "}}]}");
+                return Read(file);
+            }
+            finally { File.Delete(file); }
+        }
+    }
+}

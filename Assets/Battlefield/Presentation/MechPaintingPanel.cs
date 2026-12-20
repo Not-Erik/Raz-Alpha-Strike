@@ -12,6 +12,12 @@ namespace AlphaStrike.Battlefield
     {
         private enum Tool { Triangle, Connected, Entire }
         internal enum Mode { Paint, Regions, Recolor }
+        internal enum Access { Development, Model, Player }
+        private Access access;
+        private Action<string> applyToUnit;
+        private string unitScheme;
+        private readonly List<GameObject> schemeControls = new();
+        private readonly Button applyUnitButton;
         private static readonly IReadOnlyList<int> NoFaces = Array.Empty<int>();
         private readonly RectTransform panel;
         private readonly Dictionary<(string Chassis, string Asset), (MechPaintDocument Paint, MechPaintSchemes Schemes,
@@ -58,6 +64,7 @@ namespace AlphaStrike.Battlefield
         private Mode mode;
         private int regionId = 1;
         private bool visualizeRegions = true;
+        private bool confirmTemplateReplace;
         private bool highlightUnassigned;
         private Color32 manualColor;
         private MechPaintDocument Layer => mode == Mode.Regions ? regions.Mask : document;
@@ -80,7 +87,8 @@ namespace AlphaStrike.Battlefield
             get
             {
                 foreach (var session in sessions.Values)
-                    if (session.Paint.HasUnsavedChanges || session.Regions.Mask.HasUnsavedChanges ||
+                    if (access == Access.Model ? session.Regions.Mask.HasUnsavedChanges :
+                        session.Paint.HasUnsavedChanges || session.Regions.Mask.HasUnsavedChanges ||
                         session.Regions.HasUnsavedColors) return true;
                 return false;
             }
@@ -196,6 +204,11 @@ namespace AlphaStrike.Battlefield
             Button("Save default", 14, 269, 122, () => SaveTemplate(MechRegionTemplates.DefaultName), root: regionControls);
             Button("Load default", 142, 269, 122, () => LoadTemplate(MechRegionTemplates.DefaultName), root: regionControls);
             Button("Open template files", 14, 295, 250, () => FileAction(() => OpenFolder(templates.Folder)), root: regionControls);
+            Button("Remove region", 14, 329, 250, () =>
+            {
+                EndBrushStroke();
+                if (regions.Mask.Apply(faces, entire, default)) ClearSelection();
+            }, root: regionControls);
 
             Label("Recent", 14, 406, 51, root: paletteControls);
             for (int i = 0; i < chips.Length; i++)
@@ -215,28 +228,57 @@ namespace AlphaStrike.Battlefield
             scheme.characterLimit = 40;
             scheme.SetTextWithoutNotify("Scheme 1");
             HudWidgets.Place(scheme.GetComponent<RectTransform>(), 14, 505, 174, 27);
-            Button("Saved ?", 194, 506, 70, Browse, root: manualControls);
-            Button("Save / export", 14, 535, 99, () => FileAction(() =>
+            schemeControls.Add(scheme.gameObject);
+            schemeControls.Add(Button("Saved schemes", 194, 506, 70, Browse, root: manualControls).gameObject);
+            schemeControls.Add(Button("Save / export", 14, 535, 99, () => FileAction(() =>
             {
                 EndBrushStroke();
                 schemes.Save(scheme.text, document, regions.Colors);
                 MarkSchemeSaved();
+                MechGameplayVisuals.InvalidateSavedVisuals();
                 status.text = "Saved PNG + JSON.";
-            }), root: manualControls);
-            Button("Load", 117, 535, 58, () => FileAction(() => Edit(() =>
+            }), root: manualControls).gameObject);
+            schemeControls.Add(Button("Load", 117, 535, 58, () => FileAction(() => Edit(() =>
             {
                 var pixels = schemes.Load(scheme.text, out var colors);
                 bool paintChanged = document.Replace(pixels);
                 bool changed = regions.SetColors(colors) || paintChanged;
                 MarkSchemeSaved();
                 return changed;
-            }, "Scheme loaded.")), root: manualControls);
-            Button("Open files", 179, 535, 85, () => FileAction(() => OpenFolder(schemes.Folder)), root: manualControls);
+            }, "Scheme loaded.")), root: manualControls).gameObject);
+            schemeControls.Add(Button("Open files", 179, 535, 85, () => FileAction(() => OpenFolder(schemes.Folder)), root: manualControls).gameObject);
+            applyUnitButton = Button("Apply to unit", 14, -33, 250, ApplyUnitPaint, root: manualControls);
             status = Label("", 14, 559, 250, 38);
             status.textWrappingMode = TextWrappingModes.Normal;
             RefreshRecent();
             Hide();
         }
+
+        internal void Configure(Access value, string savedUnitScheme, string storageName, Action<string> applyUnit)
+        {
+            access = value;
+            unitScheme = storageName;
+            applyToUnit = applyUnit;
+            mode = access == Access.Model ? Mode.Regions : Mode.Paint;
+            if (document == null) return;
+            if (access == Access.Player && !string.IsNullOrEmpty(savedUnitScheme))
+                FileAction(() =>
+                {
+                    document.Replace(schemes.Load(savedUnitScheme, out var colors));
+                    regions.SetColors(colors);
+                    MarkSchemeSaved();
+                });
+            RefreshMode();
+        }
+
+        private void ApplyUnitPaint() => FileAction(() =>
+        {
+            EndBrushStroke();
+            schemes.Save(unitScheme, document, regions.Colors);
+            MarkSchemeSaved();
+            applyToUnit?.Invoke(unitScheme);
+            status.text = "Applied to unit.";
+        });
 
         internal void Show(LODGroup group, string chassisId, string assetId, int resolution)
         {
@@ -457,6 +499,7 @@ namespace AlphaStrike.Battlefield
 
         internal void SetMode(Mode value)
         {
+            if (access == Access.Player && value == Mode.Regions || access == Access.Model && value == Mode.Paint) return;
             EndBrushStroke();
             if (mode != Mode.Recolor && value == Mode.Recolor) manualColor = color;
             if (mode == Mode.Recolor && value != Mode.Recolor) SetColor(manualColor);
@@ -474,6 +517,10 @@ namespace AlphaStrike.Battlefield
             manualControls.gameObject.SetActive(mode != Mode.Regions);
             categories.gameObject.SetActive(mode != Mode.Paint);
             regionControls.gameObject.SetActive(mode == Mode.Regions);
+            modeButtons[(int)Mode.Regions].gameObject.SetActive(access != Access.Player);
+            modeButtons[(int)Mode.Paint].gameObject.SetActive(access != Access.Model);
+            foreach (var control in schemeControls) control.SetActive(access != Access.Model);
+            applyUnitButton.gameObject.SetActive(access == Access.Player);
             useBase.gameObject.SetActive(mode == Mode.Recolor);
             resetPaint.gameObject.SetActive(mode == Mode.Paint);
             HudWidgets.Place(categories, 14, mode == Mode.Regions ? 83 : 0, 250, 69);
@@ -513,7 +560,16 @@ namespace AlphaStrike.Battlefield
         private void SaveTemplate(string name) => FileAction(() =>
         {
             EndBrushStroke();
+            if (access == Access.Model && name == MechRegionTemplates.DefaultName &&
+                (templates.HasDefault || schemes.Names().Length != 0) && !confirmTemplateReplace)
+            {
+                confirmTemplateReplace = true;
+                status.text = "Region changes may alter saved paint. Press Save default again to replace.";
+                return;
+            }
+            confirmTemplateReplace = false;
             templates.Save(name, regions.Mask);
+            MechGameplayVisuals.InvalidateSavedVisuals();
             regions.Mask.MarkSaved();
             status.text = "Region template exported.";
         });
@@ -583,7 +639,8 @@ namespace AlphaStrike.Battlefield
 
         private void Browse() => FileAction(() =>
         {
-            string[] names = schemes.Names();
+            string[] names = Array.FindAll(schemes.Names(), name =>
+                !name.StartsWith("Unit-", StringComparison.Ordinal) || !Guid.TryParseExact(name.Substring(5), "N", out _));
             if (names.Length == 0)
             {
                 status.text = "No saved schemes for this chassis.";

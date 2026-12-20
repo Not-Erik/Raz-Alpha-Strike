@@ -15,14 +15,15 @@ namespace AlphaStrike.Battlefield
         private bool usingMechShowcase;
         private bool painterOpen;
 
-        private void OpenMiniaturePainter()
+        internal void OpenPaintEditor(MechPaintingPanel.Access access, string asset, string savedPaint, string unitPaint, Action<string> apply)
         {
-            if (painterOpen || animation.Busy) return;
+            if (painterOpen || animation.Busy || asset == null) return;
             painterOpen = true;
-            StartCoroutine(ShowMiniaturePainter());
+            StartCoroutine(ShowMiniaturePainter(access, asset, savedPaint, unitPaint, apply));
         }
 
-        private IEnumerator ShowMiniaturePainter()
+        private IEnumerator ShowMiniaturePainter(MechPaintingPanel.Access access, string asset, string savedPaint,
+            string unitPaint, Action<string> apply)
         {
             var battlefieldScene = gameObject.scene;
             yield return SceneManager.LoadSceneAsync(MechCelPreview.ScenePath, LoadSceneMode.Additive);
@@ -31,6 +32,12 @@ namespace AlphaStrike.Battlefield
             foreach (var root in painterScene.GetRootGameObjects())
                 if (root.TryGetComponent(out preview)) break;
 
+            if (preview == null)
+            {
+                yield return SceneManager.UnloadSceneAsync(painterScene);
+                painterOpen = false;
+                yield break;
+            }
             var suspended = Array.FindAll(battlefieldScene.GetRootGameObjects(), root => root.activeSelf);
             SceneManager.SetActiveScene(painterScene);
             preview.EnterFromGame(() =>
@@ -40,9 +47,10 @@ namespace AlphaStrike.Battlefield
                 {
                     foreach (var root in suspended) root.SetActive(true);
                     painterOpen = false;
+                    hud.DatabasePainterReturned();
                     Resources.UnloadUnusedAssets();
                 };
-            });
+            }, access, asset, savedPaint, unitPaint, apply);
             foreach (var root in suspended) root.SetActive(false);
         }
 
@@ -53,17 +61,20 @@ namespace AlphaStrike.Battlefield
             bool openArmy = Array.IndexOf(args, "-army-builder") >= 0;
             if (pathArgument < 0 || pathArgument + 1 >= args.Length)
             {
+                OpenEmptyDatabaseCatalog();
                 if (openArmy) hud.OpenArmyBuilder();
                 else if (Array.IndexOf(args, "-unit-browser") >= 0) hud.OpenUnitBrowser();
                 return;
             }
             try
             {
-                unitCatalog = LocalUnitDatabase.Load(args[pathArgument + 1]);
+                databaseBaseline = LocalUnitDatabase.Load(args[pathArgument + 1]);
+                unitCatalog = LoadDatabaseOverrides(databaseBaseline);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
             {
                 Debug.LogWarning($"Catalog unavailable. {error.Message}");
+                OpenEmptyDatabaseCatalog();
                 if (openArmy) hud.OpenArmyBuilder();
                 else if (Array.IndexOf(args, "-unit-browser") >= 0) hud.OpenUnitBrowser();
                 return;

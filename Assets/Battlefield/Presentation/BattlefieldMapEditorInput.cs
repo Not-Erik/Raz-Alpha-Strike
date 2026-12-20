@@ -213,7 +213,7 @@ namespace AlphaStrike.Battlefield
                 case MapEditorCommand.Draw:
                     switch (editorAsset?.Kind)
                     {
-                        case EditorAssetKind.Ground: brush = MapBrush.Terrain; terrain = editorAsset.Id; value = editorDepth; return true;
+                        case EditorAssetKind.Ground: brush = MapBrush.Terrain; terrain = editorAsset.SourceId; value = editorDepth; return true;
                         case EditorAssetKind.Road: brush = MapBrush.Road; value = StreetTiles.Rotate(editorAsset.RoadMask, assetFacing); return true;
                         case EditorAssetKind.Fieldwork: brush = MapBrush.Fieldwork; return true;
                     }

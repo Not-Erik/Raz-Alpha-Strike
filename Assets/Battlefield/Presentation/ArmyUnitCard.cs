@@ -16,7 +16,9 @@ namespace AlphaStrike.Battlefield
         internal const float ExpandedHeight = HeaderHeight + BodyHeight;
 
         private readonly RectTransform body, abilityPanel;
-        private readonly Button header, edit;
+        private readonly Button header, edit, modelChoice, paintChoice;
+        private string shownAsset, shownPaint;
+        private int shownModelRevision;
         private readonly RawImage chevron, picture;
         private readonly HudText designation, pv, pilot, type, movement, damage;
         private readonly UnitAbilityTags abilities;
@@ -35,7 +37,8 @@ namespace AlphaStrike.Battlefield
 
         internal ArmyUnitCard(Transform parent, Action<ArmySlot> choose, Action<ArmySlot> toggle,
             Action<ArmySlot> editPilot, Action<string> hint, Action<string> explain,
-            ArmyDragSurface drag = null, Func<ArmySlot, UnityEngine.EventSystems.PointerEventData, bool> begin = null)
+            ArmyDragSurface drag = null, Func<ArmySlot, UnityEngine.EventSystems.PointerEventData, bool> begin = null,
+            Action<ArmySlot> editModel = null, Action<ArmySlot> paint = null)
         {
             this.choose = choose;
             this.toggle = toggle;
@@ -62,6 +65,8 @@ namespace AlphaStrike.Battlefield
             preview = imageRect.gameObject.AddComponent<CatalogModelPreview>();
             preview.Initialize(picture, () => this.choose(Slot));
             Hints(picture, "Drag to rotate miniature. Click to select unit.");
+            modelChoice = HudWidgets.Button(body, "Choose unit model", "Model", () => editModel?.Invoke(Slot));
+            paintChoice = HudWidgets.Button(body, "Paint unit model", "Paint", () => paint?.Invoke(Slot));
             edit = ArmyUiIcon.Button(body, "Edit card pilot", ArmyGlyph.Pencil, () => this.editPilot(Slot), HudWidgets.Amber);
             Hints(edit.targetGraphic, "Edit pilot");
             var pencil = edit.transform.GetChild(0).GetComponent<RectTransform>();
@@ -126,14 +131,21 @@ namespace AlphaStrike.Battlefield
                     if (newCard) abilities.ResetScroll();
                 }
 
-                if (previewId != slot.Id || !ReferenceEquals(previewDefinition, definition))
+                string asset = slot.ModelAsset ?? definition?.VisualAsset;
+                string resolved = MechGameplayVisuals.AssetIdFor(definition, slot.ModelAsset);
+                string paint = slot.PaintAsset == resolved ? slot.PaintScheme : null;
+                modelChoice.interactable = definition != null;
+                paintChoice.interactable = resolved != null;
+                if (previewId != slot.Id || !ReferenceEquals(previewDefinition, definition) || shownAsset != asset ||
+                    shownPaint != paint || shownModelRevision != MechGameplayVisuals.Revision)
                 {
                     previewId = slot.Id;
                     previewDefinition = definition;
+                    (shownAsset, shownPaint, shownModelRevision) = (asset, paint, MechGameplayVisuals.Revision);
                     string key = definition == null ? null : catalog?.ModelAssetKeyFor(slot.VariantId);
                     preview.Show(PreviewClass(profile), CatalogModelPreview.AssetKey(key,
                         definition != null && slot.DisplayName.StartsWith("Atlas", StringComparison.OrdinalIgnoreCase)),
-                        slot.VariantId, slot.DisplayName, profile?.Size ?? 2);
+                        slot.VariantId, slot.DisplayName, profile?.Size ?? 2, asset, paint);
                 }
                 else if (!preview.IsShowing) preview.Reveal();
             }
@@ -170,6 +182,8 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(body, 0, HeaderHeight, width, ExpandedHeight - HeaderHeight);
             float left = PictureWidth(width), x = StatsX(width), details = width - x - CardPadding, stats = StatsWidth(width);
             HudWidgets.Place(picture.rectTransform, CardPadding, PreviewBottom - left, left, left);
+            HudWidgets.Place((RectTransform)modelChoice.transform, CardPadding, 5, left * .5f - 1, 22);
+            HudWidgets.Place((RectTransform)paintChoice.transform, CardPadding + left * .5f + 1, 5, left * .5f - 1, 22);
             HudWidgets.Place((RectTransform)edit.transform, x, 5, details, 26);
             HudWidgets.Place(pilot.rectTransform, CardPadding, 0, details - 31, 26);
             float portrait = PortraitSize(width);

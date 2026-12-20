@@ -63,6 +63,16 @@ namespace AlphaStrike.Battlefield
         private RectTransform returnButton;
         private RectTransform leavePrompt;
         private bool leaving;
+        private MechPaintingPanel.Access access;
+        private string requestedAsset, savedUnitScheme, unitScheme;
+        private Action<string> applyUnitPaint;
+        private Button changeModel, paintToggle;
+        private RectTransform alignment;
+        private Slider yawControl;
+        private HudText yawLabel, yawStatus;
+        private GameObject alignmentBase;
+        private Mesh alignmentMesh, alignmentMarkerMesh;
+        private Material alignmentMaterial, alignmentMarkerMaterial;
 
         public int ModelCount => models.Count;
         public int SelectedLod => lod;
@@ -72,16 +82,27 @@ namespace AlphaStrike.Battlefield
 
         public void Initialize(Camera camera) => previewCamera = camera;
 
-        internal void EnterFromGame(Action returnToMenu)
+        internal void EnterFromGame(Action returnToMenu, MechPaintingPanel.Access access, string asset,
+            string savedPaint = null, string unitPaint = null, Action<string> applyPaint = null)
         {
             returnToGame = returnToMenu;
+            this.access = access;
+            requestedAsset = asset;
+            savedUnitScheme = savedPaint;
+            unitScheme = unitPaint;
+            applyUnitPaint = applyPaint;
             if (canvas != null) OpenGameEditor();
         }
 
         private void OpenGameEditor()
         {
+            SelectAsset(requestedAsset);
             SetPainting(true);
-            var button = HudWidgets.Button(canvas.transform, "Return to Main Menu", "Return to Main Menu", RequestReturn);
+            painting.Configure(access, savedUnitScheme, unitScheme, applyUnitPaint);
+            changeModel.gameObject.SetActive(false);
+            paintToggle.gameObject.SetActive(false);
+            string label = access == MechPaintingPanel.Access.Model ? "Return to Database" : "Return to Army Builder";
+            var button = HudWidgets.Button(canvas.transform, label, label, RequestReturn);
             returnButton = (RectTransform)button.transform;
             HudWidgets.Anchor(returnButton, 1, 1);
             HudWidgets.Place(returnButton, -12, 12, 170, 34);
@@ -95,13 +116,14 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Surface(window, HudWidgets.Graphite);
             var title = HudWidgets.Label(window, "Leave painter title", "Unsaved painter changes", 20);
             HudWidgets.Place(title.rectTransform, 14, 8, 350, 28);
-            var message = HudWidgets.Label(window, "Leave painter message", "Leaving discards unsaved paint and region edits.", 15);
+            var message = HudWidgets.Label(window, "Leave painter message", "Leaving discards edits that were not saved or applied.", 15);
             HudWidgets.Place(message.rectTransform, 14, 40, 350, 28);
             var keep = HudWidgets.Button(window, "Keep painting", "Keep painting", () => leavePrompt.gameObject.SetActive(false));
             HudWidgets.Place((RectTransform)keep.transform, 14, 77, 145, 34);
             var discard = HudWidgets.Button(window, "Discard and return", "Discard and return", ReturnToGame, HudWidgets.Amber);
             HudWidgets.Place((RectTransform)discard.transform, 168, 77, 198, 34);
             leavePrompt.gameObject.SetActive(false);
+            if (access == MechPaintingPanel.Access.Model) CreateAlignmentControls();
         }
 
         private void RequestReturn()
@@ -265,6 +287,83 @@ namespace AlphaStrike.Battlefield
             SelectLod(0);
         }
 
+        private void CreateAlignmentControls()
+        {
+            if (SelectedModel == null) return;
+            alignment = HudWidgets.Rect(canvas.transform, "Model alignment");
+            HudWidgets.Anchor(alignment, 1, 0);
+            alignment.anchoredPosition = new Vector2(-12, 12);
+            alignment.sizeDelta = new Vector2(320, 140);
+            HudWidgets.Surface(alignment, HudWidgets.Graphite);
+            yawLabel = HudWidgets.Label(alignment, "Model yaw value", "", 17);
+            HudWidgets.Place(yawLabel.rectTransform, 9, 5, 300, 27);
+            yawStatus = HudWidgets.Label(alignment, "Alignment status", "", 14);
+            HudWidgets.Place(yawStatus.rectTransform, 9, 108, 300, 26);
+            yawControl = MechPaintPalette.Slider(alignment, "Model yaw", 55, 41, 209, 359, PreviewYaw);
+            yawControl.wholeNumbers = true;
+            Command("−5°", 9, 31, 40, () => yawControl.value = Mathf.Repeat(yawControl.value - 5, 360));
+            Command("+5°", 271, 31, 40, () => yawControl.value = Mathf.Repeat(yawControl.value + 5, 360));
+            Command("Save alignment", 9, 71, 145, () => SaveAlignment(Mathf.RoundToInt(yawControl.value)));
+            Command("Reset alignment", 163, 71, 148, () => SaveAlignment(null));
+            SetYaw(models[focus].Entry.VisualYaw);
+
+            alignmentBase = new GameObject("Stationary alignment hex", typeof(MeshFilter), typeof(MeshRenderer));
+            alignmentBase.transform.SetParent(transform, false);
+            alignmentBase.transform.localScale = new Vector3(.025f, .0015f, .025f);
+            var foot = SelectedModel.GetLODs()[0].renderers[0].bounds.min.y;
+            alignmentBase.transform.position = new Vector3(SelectedModel.transform.position.x, foot - .0002f, SelectedModel.transform.position.z);
+            alignmentMesh = HexGeometry.CreateMesh();
+            alignmentBase.GetComponent<MeshFilter>().sharedMesh = alignmentMesh;
+            // The painting scene already includes this Resources shader in the player.
+            alignmentMaterial = new Material(outlineMaterial.shader) { color = HudWidgets.Title };
+            alignmentBase.GetComponent<MeshRenderer>().sharedMaterial = alignmentMaterial;
+            var marker = new GameObject("Stationary forward +Z", typeof(MeshFilter), typeof(MeshRenderer));
+            marker.transform.SetParent(alignmentBase.transform, false);
+            alignmentMarkerMesh = new Mesh
+            {
+                name = "Alignment forward indicator",
+                vertices = new[]
+                {
+                    new Vector3(-.16f, .22f, .56f), new Vector3(0, .22f, .82f), new Vector3(.16f, .22f, .56f),
+                    new Vector3(-.055f, .22f, .35f), new Vector3(-.055f, .22f, .57f),
+                    new Vector3(.055f, .22f, .57f), new Vector3(.055f, .22f, .35f)
+                },
+                triangles = new[] { 0, 1, 2, 3, 4, 5, 3, 5, 6 }
+            };
+            alignmentMarkerMesh.RecalculateNormals();
+            marker.GetComponent<MeshFilter>().sharedMesh = alignmentMarkerMesh;
+            marker.GetComponent<MeshRenderer>().sharedMaterial =
+                alignmentMarkerMaterial = new Material(outlineMaterial.shader) { color = HudWidgets.Amber };
+
+            void Command(string caption, int x, int y, int width, Action action) =>
+                HudWidgets.Place((RectTransform)HudWidgets.Button(alignment, caption, caption, action).transform, x, y, width, 31);
+        }
+
+        private void SaveAlignment(int? value)
+        {
+            try
+            {
+                var entry = models[focus].Entry;
+                DatabaseOverrides.SaveYaw(entry.assetId, value);
+                SetYaw(entry.VisualYaw);
+                yawStatus.text = value.HasValue ? "Alignment saved" : "Automatic alignment restored";
+            }
+            catch (Exception error) when (ArmyLibrary.FileError(error)) { yawStatus.text = error.Message; }
+        }
+
+        private void SetYaw(float angle)
+        {
+            yawControl.SetValueWithoutNotify(Mathf.Repeat(angle, 360));
+            PreviewYaw(yawControl.value);
+        }
+
+        private void PreviewYaw(float angle)
+        {
+            if (SelectedModel == null) return;
+            SelectedModel.transform.localRotation = Quaternion.Euler(0, angle, 0);
+            yawLabel.text = $"Model yaw  {angle:0}°";
+        }
+
         private void ApplySurface()
         {
             Color color = new(red, green, blue);
@@ -346,7 +445,7 @@ namespace AlphaStrike.Battlefield
                     if (keyboard.zKey.wasPressedThisFrame) painting.History(false);
                     else if (keyboard.yKey.wasPressedThisFrame) painting.History(true);
                 }
-                if (!control && keyboard.rKey.wasPressedThisFrame) ResetPreview();
+                if (returnToGame == null && !control && keyboard.rKey.wasPressedThisFrame) ResetPreview();
                 if (returnButton != null && keyboard.escapeKey.wasPressedThisFrame)
                 {
                     RequestReturn();
@@ -393,7 +492,7 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Surface(panel, HudWidgets.Graphite);
             chassisCaption = Label(models.Count > 0 ? "" : "Import local painting assets via Tools.", 8, 20);
             orbitHint = Label("Right-drag to orbit  /  Scroll to zoom", 34, 13);
-            var change = HudWidgets.Button(panel, "Change BattleMech", "Change BattleMech", () =>
+            var change = changeModel = HudWidgets.Button(panel, "Change BattleMech", "Change BattleMech", () =>
             {
                 painting.EndBrushStroke();
                 if (painting.Active && painting.SurfaceMode)
@@ -403,7 +502,7 @@ namespace AlphaStrike.Battlefield
             });
             HudWidgets.Place((RectTransform)change.transform, 14, 60, 250, 27);
             change.interactable = models.Count > 0;
-            var paintButton = HudWidgets.Button(panel, "Paint mode", "", () => SetPainting(!painting.Active), HudWidgets.Amber);
+            var paintButton = paintToggle = HudWidgets.Button(panel, "Paint mode", "", () => SetPainting(!painting.Active), HudWidgets.Amber);
             HudWidgets.Place((RectTransform)paintButton.transform, 14, 90, 250, 28);
             paintButton.interactable = models.Count > 0;
             paintCaption = paintButton.GetComponentInChildren<HudText>();
@@ -464,6 +563,10 @@ namespace AlphaStrike.Battlefield
 
         private void OnDestroy()
         {
+            Destroy(alignmentMesh);
+            Destroy(alignmentMarkerMesh);
+            Destroy(alignmentMaterial);
+            Destroy(alignmentMarkerMaterial);
             painting?.Dispose();
             foreach (var model in models)
                 if (model.Material != null) Destroy(model.Material);

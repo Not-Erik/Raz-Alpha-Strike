@@ -41,7 +41,7 @@ namespace AlphaStrike.Battlefield
                     switch (editorAsset?.Kind)
                     {
                         case EditorAssetKind.Ground:
-                            if (editorAsset.Id == "water") Depth();
+                            if (editorAsset.SourceId == "water") Depth();
                             break;
                         case EditorAssetKind.Bridge:
                             Cycle("Approach / deck", bridgeMode switch { 1 => "Rooftops", 2 => "Edit deck", _ => "Dry banks" },

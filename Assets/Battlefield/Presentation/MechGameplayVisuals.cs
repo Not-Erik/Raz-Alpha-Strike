@@ -88,19 +88,37 @@ namespace AlphaStrike.Battlefield
         internal static bool TryAttach(UnitDefinition definition, Transform parent, Material ghost, out Instance visual)
         {
             visual = default;
-            return definition.Profile?.Kind == UnitKind.BattleMech &&
-                TryAttach(definition.Id, definition.DisplayName, definition.Profile.Size, parent, ghost, out visual);
+            return definition.Profile != null &&
+                (definition.Profile.Kind == UnitKind.BattleMech || definition.VisualAsset != null) &&
+                TryAttach(definition.Id, definition.DisplayName, definition.Profile.Size, parent, ghost, out visual,
+                    definition.VisualAsset, definition.VisualPaint);
         }
 
-        internal static bool TryAttach(string variant, string name, int size, Transform parent, Material ghost, out Instance visual)
+        internal static string AssetIdFor(UnitDefinition definition, string individual = null) => definition == null ? null :
+            AssetIdFor(definition.Id, definition.DisplayName, definition.Profile?.Size ?? 2, individual ?? definition.VisualAsset,
+                definition.Profile?.Kind == UnitKind.BattleMech);
+
+        internal static string AssetIdFor(string variant, string name, int size, string assigned, bool automatic)
+        {
+            LoadMappings();
+            if (assigned != null && assets.ContainsKey(assigned)) return assigned;
+            if (!automatic) return null;
+            var mapping = MappingFor(variant);
+            var custom = mapping != null && overrides.TryGetValue(mapping.chassisId, out var found) ? found : null;
+            return ResolveAsset(name, size, mapping, custom)?.assetId;
+        }
+
+        internal static bool TryAttach(string variant, string name, int size, Transform parent, Material ghost, out Instance visual,
+            string assigned = null, string paint = null, bool automatic = true)
         {
             visual = default;
             LoadMappings();
             var mapping = MappingFor(variant);
             var custom = mapping != null && overrides.TryGetValue(mapping.chassisId, out var found) ? found : null;
-            var asset = ResolveAsset(name, size, mapping, custom);
+            var assetId = AssetIdFor(variant, name, size, assigned, automatic);
+            var asset = assetId == null ? null : assets.GetValueOrDefault(assetId);
             if (asset == null) return false;
-            string scheme = custom?.paintScheme?.Trim() ?? "";
+            string scheme = paint ?? (assigned == null ? custom?.paintScheme?.Trim() : null) ?? "";
             var key = (asset.assetId, scheme);
             if (!sets.TryGetValue(key, out var set))
             {
@@ -117,7 +135,7 @@ namespace AlphaStrike.Battlefield
             scale = ClampScale(set.Bounds.size.y, scale);
             var assembly = Object.Instantiate(set.Prefab, parent);
             assembly.name = "Prepared BattleMech";
-            float trim = custom != null && float.IsFinite(custom.yaw) ? custom.yaw : 0;
+            float trim = custom != null && !DatabaseOverrides.HasYaw(asset.assetId) && float.IsFinite(custom.yaw) ? custom.yaw : 0;
             assembly.transform.localRotation = Quaternion.Euler(0, asset.VisualYaw + trim, 0);
             assembly.transform.localScale = Vector3.one * scale;
             assembly.transform.localPosition = Vector3.up * (UnitPiece.BaseHeight - set.Bounds.min.y * scale);
@@ -147,10 +165,18 @@ namespace AlphaStrike.Battlefield
         private static bool Positive(float value) => float.IsFinite(value) && value > 0;
         private static float DefaultHeight(int size) => size switch { 1 => 29, 2 => 35, 3 => 42, _ => MaximumMm };
 
+        internal static int Revision { get; private set; }
+
+        internal static void InvalidateSavedVisuals()
+        {
+            sets.Clear();
+            Revision++;
+        }
+
         internal static void Release(VisualSet set)
         {
             if (set == null || --set.References > 0) return;
-            sets.Remove(set.Key);
+            if (sets.TryGetValue(set.Key, out var current) && ReferenceEquals(set, current)) sets.Remove(set.Key);
             Object.Destroy(set.Material);
             Object.Destroy(set.Paint);
             Object.Destroy(set.Regions);
