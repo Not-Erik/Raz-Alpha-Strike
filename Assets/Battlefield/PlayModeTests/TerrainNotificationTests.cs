@@ -16,6 +16,47 @@ namespace AlphaStrike.Battlefield
         private const BindingFlags PrivateInstance = BindingFlags.NonPublic | BindingFlags.Instance;
 
         [UnityTest]
+        public IEnumerator VegetationFollowsAuthoritativeTerrainAndKeepsPickingOnTheHex()
+        {
+            var catalog = Resources.Load<RazgrizTerrainCatalog>(RazgrizTerrainCatalog.ResourcePath);
+            if (catalog?.Find("nature__star_woods_light") == null) Assert.Ignore("Local vegetation pack is not registered.");
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            OpenScenario("Terrain, retreat and command");
+            yield return null;
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            var map = CurrentMap(view);
+            var terrain = GameObject.Find("Terrain vegetation").transform;
+            Assert.That(terrain.childCount, Is.EqualTo(7));
+            foreach (string type in new[] { "light-woods", "heavy-woods", "ultra-woods", "light-jungle", "heavy-jungle", "ultra-jungle" })
+                Assert.That(terrain.Find(RazgrizTerrainCatalog.VegetationId(type)), Is.Not.Null, type);
+            Assert.That(terrain.GetComponentsInChildren<Collider>(true), Is.Empty);
+            Assert.That(terrain.GetComponentsInChildren<Rigidbody>(true), Is.Empty);
+
+            var hex = Hex.FromOffset(0, 0);
+            ChangeTerrain(map, hex, new Tile("heavy-jungle", 2));
+            var item = terrain.GetChild(terrain.childCount - 1);
+            Assert.That(item.name, Is.EqualTo(RazgrizTerrainCatalog.VegetationId("heavy-jungle")));
+            Assert.That(item.position.y, Is.EqualTo(2 * BattlefieldView.ElevationStep).Within(.001f));
+            Assert.That(item.localScale, Is.EqualTo(Vector3.one * catalog.HorizontalScale));
+            var lods = item.GetComponent<LODGroup>().GetLODs();
+            Assert.That(lods.Select(lod => lod.screenRelativeTransitionHeight), Is.EqualTo(new[] { .22f, .08f, 0f }));
+            var bounds = lods[0].renderers[0].bounds;
+            foreach (var renderer in lods[0].renderers) bounds.Encapsulate(renderer.bounds);
+            Assert.That(bounds.min.y, Is.EqualTo(item.position.y).Within(.01f));
+            Assert.That(bounds.size.y, Is.EqualTo(4 * catalog.levelHeightUnits * catalog.HorizontalScale).Within(.01f));
+            Assert.That(Physics.Raycast(item.position + Vector3.up * 10, Vector3.down, out var hit, 20, 1), Is.True);
+            Assert.That(hit.transform, Is.EqualTo(Cell(hex)));
+
+            ChangeTerrain(map, hex, new Tile("heavy-jungle", 1));
+            Assert.That(item.localPosition.y, Is.EqualTo(BattlefieldView.ElevationStep).Within(.001f));
+            ChangeTerrain(map, hex, new Tile("clear", 1));
+            Assert.That(item.gameObject.activeSelf, Is.False);
+            yield return null;
+            Assert.That(item == null, Is.True);
+            Assert.That(terrain.childCount, Is.EqualTo(7));
+        }
+
+        [UnityTest]
         public IEnumerator ParallaxShowcaseRetainsDepthAndUsesSeparateRisersWithoutGrass()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");

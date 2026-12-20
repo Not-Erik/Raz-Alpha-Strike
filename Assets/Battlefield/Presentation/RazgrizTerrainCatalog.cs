@@ -34,6 +34,8 @@ namespace AlphaStrike.Battlefield
 
         private Dictionary<string, Entry> byId, damagedByIntact;
 
+        private void OnValidate() => (byId, damagedByIntact) = (null, null);
+
         public Entry Find(string id)
         {
             Index();
@@ -61,7 +63,23 @@ namespace AlphaStrike.Battlefield
 
         internal float HorizontalScale => 2 * StreetTiles.Apothem / hexPitchUnits;
         internal float VerticalScale => BattlefieldView.ElevationStep / levelHeightUnits;
+        internal bool HasVegetation => Find(VegetationId("light-woods"))?.prefab != null;
         internal static Quaternion Rotation(int facing) => Quaternion.Euler(0, 30 + 60 * facing, 0);
+
+        internal static string VegetationId(string terrain, bool rounded = false) => terrain switch
+        {
+            "woods" or "light-woods" => rounded ? "nature__rounded_woods_light" : "nature__star_woods_light",
+            "heavy-woods" => rounded ? "nature__rounded_woods_heavy" : "nature__dense_star_forest_l2",
+            "ultra-woods" => rounded ? "nature__rounded_woods_ultra_heavy" : "nature__star_woods_ultra_heavy",
+            "light-jungle" => "nature__jungle_light",
+            "heavy-jungle" => "nature__jungle_heavy",
+            "ultra-jungle" => "nature__jungle_ultra_heavy",
+            _ => null
+        };
+
+        public static bool IsVegetationModel(string id) => id != null &&
+            (id == "nature__dense_star_forest_l2" || id.StartsWith("nature__star_woods_", StringComparison.Ordinal) ||
+            id.StartsWith("nature__rounded_woods_", StringComparison.Ordinal) || id.StartsWith("nature__jungle_", StringComparison.Ordinal));
 
         internal bool TryPlace(Entry entry, Hex anchor, int facing, out Vector3 pivot, out Hex[] footprint)
         {

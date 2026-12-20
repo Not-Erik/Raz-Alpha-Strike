@@ -82,7 +82,7 @@ namespace AlphaStrike.Battlefield
         }
 
         public void Line(Hex from, Hex to, int radius, MapBrush brush, string terrain, int value,
-            MapEraseLayer erase = MapEraseLayer.All)
+            MapEraseLayer erase = MapEraseLayer.All, bool roundedWoods = false)
         {
             Begin();
             int steps = Math.Max(1, from.Distance(to));
@@ -91,18 +91,18 @@ namespace AlphaStrike.Battlefield
             for (int i = 0; i <= steps; i++)
             {
                 var point = Hex.FromPlane(x + (endX - x) * i / steps, z + (endZ - z) * i / steps);
-                foreach (var hex in BrushCells(point, radius)) Paint(hex, brush, terrain, value, erase);
+                foreach (var hex in BrushCells(point, radius)) Paint(hex, brush, terrain, value, erase, roundedWoods);
             }
             if (changed && brush is MapBrush.Road or MapBrush.Erase or MapBrush.Elevation or MapBrush.Terrain)
                 ConnectRoads();
         }
 
-        public void Fill(Hex start, string terrain, int waterDepth)
+        public void Fill(Hex start, string terrain, int waterDepth, bool roundedWoods = false)
         {
             if (!Document.Contains(start) || string.IsNullOrEmpty(terrain)) return;
             Begin();
             var region = Region(start, cell => cell.terrain == Document.cells[Document.Index(start)].terrain);
-            foreach (var point in region) Paint(point, MapBrush.Terrain, terrain, waterDepth, MapEraseLayer.All);
+            foreach (var point in region) Paint(point, MapBrush.Terrain, terrain, waterDepth, MapEraseLayer.All, roundedWoods);
             if (changed) ConnectRoads();
         }
 
@@ -204,7 +204,7 @@ namespace AlphaStrike.Battlefield
             return Finish(out error);
         }
 
-        private void Paint(Hex point, MapBrush brush, string terrain, int value, MapEraseLayer erase)
+        private void Paint(Hex point, MapBrush brush, string terrain, int value, MapEraseLayer erase, bool roundedWoods)
         {
             int index = Document.Index(point);
             var cell = Document.cells[index];
@@ -213,7 +213,8 @@ namespace AlphaStrike.Battlefield
             switch (brush)
             {
                 case MapBrush.Terrain:
-                    if (terrain == cell.terrain) return;
+                    cell.roundedWoods = roundedWoods && terrain is ("woods" or "light-woods" or "heavy-woods" or "ultra-woods");
+                    if (terrain == cell.terrain) break;
                     cell.terrain = terrain; cell.rapids = -1; cell.iceDepth = 2;
                     if (terrain == "water")
                     {
@@ -247,7 +248,7 @@ namespace AlphaStrike.Battlefield
                     break;
                 case MapBrush.Road:
                     if (wet || Document.features.Any(feature => !feature.bridge && feature.cells.Contains(index))) return;
-                    cell.terrain = "paved"; cell.road = true; cell.roadStencil = value & 63;
+                    cell.terrain = "paved"; cell.road = true; cell.roadStencil = value & 63; cell.roundedWoods = false;
                     break;
                 case MapBrush.Fieldwork:
                     if (wet) return;

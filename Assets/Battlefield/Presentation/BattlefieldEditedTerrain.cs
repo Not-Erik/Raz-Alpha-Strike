@@ -90,6 +90,9 @@ namespace AlphaStrike.Battlefield
                 var entry = proceduralCatalog.Find(feature.asset);
                 if (entry?.prefab == null) continue;
                 var anchor = editedBoard.HexAt(feature.cells[0]);
+                if (proceduralCatalog.HasVegetation && RazgrizTerrainCatalog.IsVegetationModel(entry.id) &&
+                    proceduralCatalog.Find(RazgrizTerrainCatalog.VegetationId(map[anchor].TerrainId))?.prefab != null)
+                    continue;
                 if (!Matches(entry, out var pivot)) continue;
                 pivot.y = map[anchor].Elevation * ElevationStep;
                 var intact = PlaceMapPrefab(entry, pivot, feature.rotation, terrainRoot.transform, "Edited: ");

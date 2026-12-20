@@ -17,12 +17,14 @@ namespace AlphaStrike.Battlefield
         internal readonly RazgrizTerrainCatalog.Entry Prefab;
         internal readonly Color Color;
         internal readonly BuildingKind Profile;
+        internal readonly bool RoundedWoods;
 
         internal MapEditorAsset(string id, string name, string family, string detail, EditorAssetTab tab,
-            EditorAssetKind kind, Color color, RazgrizTerrainCatalog.Entry prefab = null, BuildingKind profile = BuildingKind.Light, string sourceId = null)
+            EditorAssetKind kind, Color color, RazgrizTerrainCatalog.Entry prefab = null, BuildingKind profile = BuildingKind.Light,
+            string sourceId = null, bool roundedWoods = false)
         {
             Id = id; Name = name; Family = family; Detail = detail; Tab = tab; Kind = kind;
-            Color = color; Prefab = prefab; Profile = profile; SourceId = sourceId ?? id;
+            Color = color; Prefab = prefab; Profile = profile; SourceId = sourceId ?? id; RoundedWoods = roundedWoods;
         }
 
         internal bool Upper => Prefab?.role is "upper" or "roof_accessory";
@@ -50,8 +52,16 @@ namespace AlphaStrike.Battlefield
         internal MapEditorAssets(IEnumerable<(string Id, string Label, Color Color)> terrains, RazgrizTerrainCatalog catalog)
         {
             foreach (var (id, label, color) in terrains)
+            {
+                var standard = catalog?.HasVegetation == true ? catalog.Find(RazgrizTerrainCatalog.VegetationId(id)) : null;
                 assets.Add(new MapEditorAsset(id, label, TerrainFamily(id), "Hex surface", EditorAssetTab.Terrain,
-                    EditorAssetKind.Ground, color));
+                    EditorAssetKind.Ground, color, standard));
+                var rounded = standard == null ? null : catalog.Find(RazgrizTerrainCatalog.VegetationId(id, rounded: true));
+                if (rounded?.prefab != null && rounded != standard)
+                    assets.Add(new MapEditorAsset(RoundedId(id), label + " · Rounded", TerrainFamily(id),
+                        "Rounded canopy", EditorAssetTab.Terrain, EditorAssetKind.Ground, color, rounded,
+                        sourceId: id, roundedWoods: true));
+            }
             assets.Add(Native("road", "Auto-connect road", "Roads", EditorAssetKind.Road, "Connects compatible neighbors"));
             assets.Add(Native("bridge", "Straight bridge", "Bridges", EditorAssetKind.Bridge, "Two banks · variable span"));
             assets.Add(Native("fieldwork", "Infantry fieldwork", "Trenches", EditorAssetKind.Fieldwork, "One hex"));
@@ -67,7 +77,8 @@ namespace AlphaStrike.Battlefield
             var seen = new HashSet<(GameObject, string)>();
             foreach (var entry in installed)
             {
-                if (entry.role is not ("ground" or "trench" or "upper" or "roof_accessory" or "surface") ||
+                if (catalog.HasVegetation && RazgrizTerrainCatalog.IsVegetationModel(entry.id) ||
+                    entry.role is not ("ground" or "trench" or "upper" or "roof_accessory" or "surface") ||
                     entry.hexCount <= 0 || entry.cellOffsets?.Length != entry.hexCount ||
                     !seen.Add((entry.prefab, entry.role))) continue;
                 var kind = entry.role == "surface" ? EditorAssetKind.Road : EditorAssetKind.Prefab;
@@ -100,9 +111,11 @@ namespace AlphaStrike.Battlefield
             {
                 if (asset.Tab == EditorAssetTab.System) { assets.Add(asset); continue; }
                 var kind = asset.Tab == EditorAssetTab.Terrain ? DatabaseOverrides.Kind.Terrain : DatabaseOverrides.Kind.Objects;
-                if (SupplementalDatabase.Disabled(kind, asset.Id)) continue;
-                var name = SupplementalDatabase.DisplayName(kind, asset.Id, asset.Name);
-                assets.Add(Copy(asset, asset.Id, name, SupplementalDatabase.TerrainColor(asset.Id, asset.Color)));
+                if (SupplementalDatabase.Disabled(kind, asset.SourceId)) continue;
+                var name = asset.RoundedWoods
+                    ? SupplementalDatabase.DisplayName(kind, asset.SourceId, asset.Name.Replace(" · Rounded", "")) + " · Rounded"
+                    : SupplementalDatabase.DisplayName(kind, asset.Id, asset.Name);
+                assets.Add(Copy(asset, asset.Id, name, SupplementalDatabase.TerrainColor(asset.SourceId, asset.Color)));
             }
             var entries = DatabaseOverrides.Current?.Data.Entries ?? Array.Empty<DatabaseOverrides.Record>();
             foreach (var record in entries)
@@ -116,8 +129,11 @@ namespace AlphaStrike.Battlefield
             }
 
             static MapEditorAsset Copy(MapEditorAsset source, string id, string name, Color color) =>
-                new(id, name ?? source.Name, source.Family, source.Detail, source.Tab, source.Kind, color, source.Prefab, source.Profile, source.Id);
+                new(id, name ?? source.Name, source.Family, source.Detail, source.Tab, source.Kind, color,
+                    source.Prefab, source.Profile, source.SourceId, source.RoundedWoods);
         }
+
+        internal static string RoundedId(string terrain) => terrain + "-rounded";
 
         private void AddSetting(string id, string name, string family, string details) =>
             assets.Add(new MapEditorAsset(id, name, family, details, EditorAssetTab.System, EditorAssetKind.System, HudWidgets.Title));

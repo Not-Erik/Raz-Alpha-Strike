@@ -149,16 +149,18 @@ namespace AlphaStrike.Battlefield
             {
                 int picked = FeatureIndex(document, hex);
                 string id = picked < 0 ? null : document.features[picked].asset;
-                var sample = document.cells[document.Index(hex)].Tile;
+                var cell = document.cells[document.Index(hex)];
+                var sample = cell.Tile;
                 editorHeight = sample.SurfaceElevation;
                 if (sample.TerrainId == "water") editorDepth = sample.WaterDepth;
-                mapEditor.SelectAsset(id ?? sample.TerrainId);
+                string ground = cell.roundedWoods ? MapEditorAssets.RoundedId(sample.TerrainId) : sample.TerrainId;
+                mapEditor.SelectAsset(editorCatalog.Find(id ?? ground) != null ? id ?? ground : sample.TerrainId);
                 mapEditor.Status("Sampled " + (id == null ? terrains[sample.TerrainId].label : document.features[picked].label));
                 return;
             }
             if (editorTool == MapEditorCommand.Fill)
             {
-                editorHistory.Fill(hex, editorTerrain, editorDepth);
+                editorHistory.Fill(hex, editorTerrain, editorDepth, editorRoundedWoods);
                 FinishEditorStroke();
                 return;
             }
@@ -226,11 +228,15 @@ namespace AlphaStrike.Battlefield
         {
             if (!TryEditorBrush(out var brush, out string terrain, out int value)) return;
             var origin = lastEditorHex ?? hex;
-            editorHistory.Line(origin, hex, brushRadius, brush, terrain, value, eraseLayer);
+            editorHistory.Line(origin, hex, brushRadius, brush, terrain, value, eraseLayer, editorRoundedWoods);
             if (brush is MapBrush.Terrain or MapBrush.Road or MapBrush.Erase)
                 foreach (var center in editorHistory.BrushCells(hex, brushRadius))
                     if (evolvingTerrain.TryGetValue(center, out var renderer))
-                        SetTerrainMaterials(renderer, center, editorHistory.Document.cells[editorHistory.Document.Index(center)].Tile);
+                    {
+                        var cell = editorHistory.Document.cells[editorHistory.Document.Index(center)];
+                        SetTerrainMaterials(renderer, center, cell.Tile);
+                        RefreshVegetation(center, cell.Tile, cell.roundedWoods);
+                    }
             lastEditorHex = hex;
             ResetEditorPreview();
         }

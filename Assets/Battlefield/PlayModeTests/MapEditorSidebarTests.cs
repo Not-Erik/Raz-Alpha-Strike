@@ -19,6 +19,51 @@ namespace AlphaStrike.Battlefield
         private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
         [UnityTest]
+        public IEnumerator VegetationBrushUsesTerrainIdsAndPersistsRoundedWoodsThroughUndoAndReload()
+        {
+            var catalog = Resources.Load<RazgrizTerrainCatalog>(RazgrizTerrainCatalog.ResourcePath);
+            if (catalog?.Find("nature__rounded_woods_heavy") == null) Assert.Ignore("Local vegetation pack is not registered.");
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var (view, sidebar) = Open();
+            Invoke(view, "OpenDocument", MapDocument.Blank(MapSize.Small), true);
+            string[] terrainIds = { "light-woods", "heavy-woods", "ultra-woods", "light-jungle", "heavy-jungle", "ultra-jungle" };
+            for (int i = 0; i < terrainIds.Length; i++)
+            {
+                Paint(terrainIds[i], Hex.FromOffset(i + 3, 5));
+                yield return null;
+            }
+            var root = GameObject.Find("Terrain vegetation").transform;
+            Assert.That(root.childCount, Is.EqualTo(terrainIds.Length));
+            foreach (string terrain in terrainIds)
+                Assert.That(root.Find(RazgrizTerrainCatalog.VegetationId(terrain)), Is.Not.Null, terrain);
+
+            var heavy = Hex.FromOffset(4, 5);
+            Paint(MapEditorAssets.RoundedId("heavy-woods"), heavy);
+            yield return null;
+            Assert.That(Document(view).cells[Document(view).Index(heavy)].terrain, Is.EqualTo("heavy-woods"));
+            Assert.That(Document(view).cells[Document(view).Index(heavy)].roundedWoods, Is.True);
+            Assert.That(GameObject.Find("nature__rounded_woods_heavy"), Is.Not.Null);
+            Click("Map editor Undo");
+            yield return null;
+            Assert.That(GameObject.Find("nature__dense_star_forest_l2"), Is.Not.Null);
+            Click("Map editor Redo");
+            yield return null;
+            var saved = JsonUtility.FromJson<MapDocument>(JsonUtility.ToJson(Document(view)));
+            Assert.That(saved.Create(null, null, out _)[heavy].TerrainId, Is.EqualTo("heavy-woods"));
+            Invoke(view, "OpenDocument", saved, true);
+            yield return null;
+            Assert.That(GameObject.Find("nature__rounded_woods_heavy"), Is.Not.Null);
+            Assert.That(GameObject.Find("Terrain vegetation").transform.childCount, Is.EqualTo(terrainIds.Length));
+
+            void Paint(string asset, Hex hex)
+            {
+                sidebar.SelectAsset(asset);
+                view.PressEditorHex(hex, 1);
+                view.FinishEditorStroke();
+            }
+        }
+
+        [UnityTest]
         public IEnumerator TabSelectionsAndSectionBoundsStayIndependentOfTools()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");

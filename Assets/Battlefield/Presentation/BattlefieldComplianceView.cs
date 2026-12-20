@@ -34,6 +34,7 @@ namespace AlphaStrike.Battlefield
 
         private void AttachMapVisualEvents()
         {
+            CreateVegetation();
             map.TerrainChanged += RefreshChangedHex;
             units.Turn.BridgeChanged += OnBridgeChanged;
             units.Turn.BuildingChanged += OnBuildingChanged;
@@ -62,6 +63,7 @@ namespace AlphaStrike.Battlefield
             cell.localScale = scale;
             SetTerrainMaterials(renderer, hex, tile);
             RefreshWater(hex, tile);
+            RefreshVegetation(hex, tile, RoundedWoodsAt(hex));
             Physics.SyncTransforms();
         }
     }

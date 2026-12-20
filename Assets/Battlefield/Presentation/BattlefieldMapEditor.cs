@@ -25,6 +25,7 @@ namespace AlphaStrike.Battlefield
         private int movingFeature = -1;
         private bool editDepth;
         private string editorTerrain = "clear";
+        private bool editorRoundedWoods;
         private int brushRadius, editorHeight = 1, editorDepth = 2, assetFacing, buildingHeight = 1;
         private Hex? bridgeStart;
         private string editorMapSource = "Existing";
@@ -118,7 +119,11 @@ namespace AlphaStrike.Battlefield
         {
             if (asset.Tab == EditorAssetTab.System) return;
             editorAsset = asset;
-            if (asset.Kind == EditorAssetKind.Ground) editorTerrain = asset.SourceId;
+            if (asset.Kind == EditorAssetKind.Ground)
+            {
+                editorTerrain = asset.SourceId;
+                editorRoundedWoods = asset.RoundedWoods;
+            }
             bridgeStart = null;
         }
 

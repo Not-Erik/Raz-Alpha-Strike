@@ -52,6 +52,7 @@ namespace AlphaStrike.Battlefield
         private void RefreshEnvironment()
         {
             if (map == null) return;
+            RefreshVegetationOccupancy();
             var conditions = map.Environment;
             int revision = conditions?.Revision ?? -1;
             if (environmentMap != map || environmentRevision != revision)

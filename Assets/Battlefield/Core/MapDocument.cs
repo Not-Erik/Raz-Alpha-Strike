@@ -9,13 +9,13 @@ namespace AlphaStrike.Battlefield
     {
         public string terrain;
         public int elevation, waterSurface, iceDepth, rapids, roadPorts, roadStencil;
-        public bool road, fieldwork;
+        public bool road, fieldwork, roundedWoods;
 
         public MapCell(Tile tile)
         {
             terrain = tile.TerrainId; elevation = tile.Elevation; waterSurface = tile.WaterSurface;
             iceDepth = tile.IceDepth; rapids = tile.RapidsFlow.HasValue ? (int)tile.RapidsFlow.Value : -1;
-            roadPorts = roadStencil = 0; road = false; fieldwork = false;
+            roadPorts = roadStencil = 0; road = false; fieldwork = false; roundedWoods = false;
         }
 
         public Tile Tile => new(terrain, elevation, waterSurface: waterSurface,

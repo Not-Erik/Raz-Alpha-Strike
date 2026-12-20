@@ -39,14 +39,14 @@ namespace AlphaStrike.Battlefield
                 {
                     var covered = trial.BrushCells(hex, brushRadius).ToArray();
                     if (brush is MapBrush.Terrain or MapBrush.Road or MapBrush.Fieldwork) previewCells.UnionWith(covered);
-                    trial.Line(hex, hex, brushRadius, brush, terrain, value, eraseLayer);
+                    trial.Line(hex, hex, brushRadius, brush, terrain, value, eraseLayer, editorRoundedWoods);
                     Changes(document, trial.Document);
                     trial.Finish(out var issue);
                     valid = issue == null;
                 }
                 else if (editorTool == MapEditorCommand.Fill)
                 {
-                    trial.Fill(hex, editorTerrain, editorDepth);
+                    trial.Fill(hex, editorTerrain, editorDepth, editorRoundedWoods);
                     Changes(document, trial.Document);
                     trial.Finish(out var issue);
                     valid = issue == null;
