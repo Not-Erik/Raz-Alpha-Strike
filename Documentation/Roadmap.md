@@ -157,3 +157,7 @@ The UI review retains existing screen layouts and typography. Persistent setting
 ## Phase 6G
 
 The [tactical alpha validation gate](Tactical_Alpha.md) covers the Windows player, seeded battle results, save replay, assets and audio. Phase 7 campaign work is separate.
+
+## Phase 7A strategic atlas
+
+[Strategic Map](Strategic_Map.md) covers the offline planetary database (7A.1), hexmap (7A.2), history and navigation (7A.3), and map filters and database overrides (7A.4). The development atlas browses later source years independently of the 3061 campaign start lock. The campaign economy, contract generation, travel execution and dynamic events remain separate.

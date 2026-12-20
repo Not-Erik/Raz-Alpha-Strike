@@ -72,6 +72,7 @@ namespace AlphaStrike.Battlefield
         public int Q, R, Primary = -1;
         public bool Connector;
         public StrategicFact[] Facts = Array.Empty<StrategicFact>();
+        private StrategicFact[] indexedFacts, ownershipFacts;
 
         public StrategicFact At(string key, int date, int body = -1)
         {
@@ -87,12 +88,17 @@ namespace AlphaStrike.Battlefield
         public (StrategicOwnership State, string[] Owners) Ownership(int date)
         {
             if (Connector) return (StrategicOwnership.Unknown, Array.Empty<string>());
+            if (!ReferenceEquals(indexedFacts, Facts))
+            {
+                ownershipFacts = Facts.Where(f => f.Key == "faction").ToArray();
+                indexedFacts = Facts;
+            }
             var owners = new SortedSet<string>(StringComparer.Ordinal);
             var seen = new HashSet<int>();
-            for (var i = Facts.Length - 1; i >= 0; i--)
+            for (var i = ownershipFacts.Length - 1; i >= 0; i--)
             {
-                var fact = Facts[i];
-                if (fact.Date <= date && fact.Key == "faction" && seen.Add(fact.Body)) owners.UnionWith(fact.Values);
+                var fact = ownershipFacts[i];
+                if (fact.Date <= date && seen.Add(fact.Body)) owners.UnionWith(fact.Values);
             }
             var abandoned = owners.Remove("ABN");
             var undiscovered = owners.Remove("UND");
@@ -129,7 +135,7 @@ namespace AlphaStrike.Battlefield
 
     public sealed class StrategicFaction
     {
-        public string Id, Name, ExistingId, HistoryId, Capital, Entry;
+        public string Id, Name, ExistingId, HistoryId, Capital, CapitalSystemId, Entry;
         public string[] MulIds = Array.Empty<string>();
         public int? Rgb;
         public StrategicFact[] Facts = Array.Empty<StrategicFact>();

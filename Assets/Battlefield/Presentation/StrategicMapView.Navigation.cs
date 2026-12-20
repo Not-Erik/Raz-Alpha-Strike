@@ -25,7 +25,8 @@ namespace AlphaStrike.Battlefield
         private StrategicJumpGraph graph;
         private StrategicSystem routeOrigin;
         private StrategicRoute route;
-        private Button routeFrom, clearRoute;
+        private Button routeFrom, clearRoute, frameRoute;
+        private string presetNote;
         private bool routeGraphFailed;
         private int contractScale = 1;
         private decimal coverage;
@@ -37,14 +38,16 @@ namespace AlphaStrike.Battlefield
                 routeOrigin = selected;
                 RefreshRoute();
                 ShowSystem();
-            }, 174, 0, .66f);
+            }, 174, 0, .47f);
             routeFrom.interactable = false;
+            frameRoute = Button(sidebar, "Frame route", "Frame route", FrameRoute, 174, .47f, .75f);
+            frameRoute.interactable = false;
             clearRoute = Button(sidebar, "Clear route", "Clear route", () =>
             {
                 routeOrigin = null;
                 RefreshRoute();
                 ShowSystem();
-            }, 174, .66f, 1);
+            }, 174, .75f, 1);
             clearRoute.interactable = false;
             var scale = Button(sidebar, "Contract scale", "Scale 1", () => { }, 205, 0, .35f);
             scale.onClick.AddListener(() =>
@@ -94,7 +97,22 @@ namespace AlphaStrike.Battlefield
                 ? graph.Find(routeOrigin.Id, selected.Id, Navigable) : null;
             routeFrom.interactable = graph != null && selected != null && Navigable(selected);
             clearRoute.interactable = routeOrigin != null;
+            frameRoute.interactable = route?.Jumps > 0;
             markersDirty = true;
+        }
+
+        private void FrameRoute()
+        {
+            if (route == null) return;
+            var min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+            var max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+            foreach (var node in route.Nodes)
+            {
+                var point = WorldPoint(node);
+                min = Vector2.Min(min, point);
+                max = Vector2.Max(max, point);
+            }
+            FrameBounds(min, max, 150);
         }
 
         private void AppendRoute(List<string> lines)
@@ -138,8 +156,10 @@ namespace AlphaStrike.Battlefield
 
         partial void DrawJumpConnections();
 
-        private Vector2 NodePoint(StrategicSystem node) => Screen(node.Connector
-            ? new Vector2((float)node.X, (float)node.Y) : StrategicMapGeometry.Center(node.Q, node.R));
+        private Vector2 NodePoint(StrategicSystem node) => Screen(WorldPoint(node));
+
+        private static Vector2 WorldPoint(StrategicSystem node) => node.Connector
+            ? new Vector2((float)node.X, (float)node.Y) : StrategicMapGeometry.Center(node.Q, node.R);
 
         private void ShowPresets()
         {
@@ -167,8 +187,8 @@ namespace AlphaStrike.Battlefield
                 Button(content, choice.Label, $"{choice.Date / 10000} · {choice.Label}{locked}", () =>
                 {
                     ClosePresets();
+                    presetNote = choice.Corrected ? choice.Note : null;
                     ApplyDate(choice.Date);
-                    if (choice.Corrected) status.text = choice.Note;
                 }, top, 0, 1);
                 var note = RowLabel(content, choice.Note, 13, top + 25, 19);
                 note.color = HudWidgets.Secondary;

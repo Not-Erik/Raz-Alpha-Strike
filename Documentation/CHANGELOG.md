@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phase 7A strategic atlas
+
+Added offline MekHQ conversion, the Terra-centered historical hexmap, exact-coordinate 30 LY route planning, transportation estimates and local system/faction overrides. Restricted datasets load externally and do not ship with the player.
+
 ## 2026-12-20 - Phase 6G tactical alpha validation
 
 Added reproducible 24/48/80-unit rendering measurements and preserved the unit heat emission shader variant in builds. Ran the full tactical validation gate.

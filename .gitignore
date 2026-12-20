@@ -50,3 +50,8 @@ mekbay-v[0-9]-*.json
 # Locally restored Razgriz audio, source credits and generated clip catalog
 /Assets/Audio/
 /Assets/Audio.meta
+
+# Restricted external strategic data and local exports
+strategic-mekhq-*.json.gz
+strategic-overrides-*.json
+strategic-import-audit.txt

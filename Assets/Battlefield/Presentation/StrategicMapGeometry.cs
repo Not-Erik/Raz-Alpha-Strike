@@ -4,6 +4,7 @@ using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
+    [RequireComponent(typeof(CanvasRenderer))]
     internal sealed class StrategicMapGeometry : MaskableGraphic
     {
         private static readonly Vector2[] Corners = BuildCorners();
@@ -15,9 +16,10 @@ namespace AlphaStrike.Battlefield
         internal readonly struct Cell
         {
             internal readonly (int Q, int R) Position;
-            internal readonly Color32 Color;
+            internal readonly Color32 Color, BorderColor;
             internal readonly string Group;
-            internal Cell((int, int) position, Color32 paint, string group) => (Position, Color, Group) = (position, paint, group);
+            internal Cell((int, int) position, Color32 paint, Color32 borderColor, string group) =>
+                (Position, Color, BorderColor, Group) = (position, paint, borderColor, group);
         }
         internal readonly struct Segment
         {
@@ -68,7 +70,7 @@ namespace AlphaStrike.Battlefield
                             if (!string.IsNullOrEmpty(cell.Group) && (!snapshot.Territory.TryGetValue(next, out var neighbor) ||
                                 neighbor.Key != cell.Group))
                             {
-                                var shade = (Color)cell.Color;
+                                var shade = (Color)cell.BorderColor;
                                 var edge = Color.Lerp(shade, HudWidgets.Ink, .32f);
                                 AddLine(mesh, center + Corners[i], center + Corners[(i + 1) % 6], edge, .12f);
                             }

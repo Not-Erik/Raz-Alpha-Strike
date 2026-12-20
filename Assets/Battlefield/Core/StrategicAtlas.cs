@@ -101,7 +101,11 @@ namespace AlphaStrike.Battlefield
             {
                 var faction = atlas.Factions[code];
                 var name = faction.ValueAt("capital", Date, faction.Capital);
-                if (!string.IsNullOrWhiteSpace(name) && names.TryGetValue(name, out var capital) && capital != null &&
+                StrategicSystem capital = null;
+                var capitalId = faction.ValueAt("capitalId", Date, faction.CapitalSystemId);
+                if (capitalId != null) atlas.Systems.TryGetValue(capitalId, out capital);
+                else if (!string.IsNullOrWhiteSpace(name)) names.TryGetValue(name, out capital);
+                if (capital != null &&
                     Ownership.TryGetValue(capital.Id, out var claims) && claims.Owners.Contains(code))
                 {
                     Capitals.TryAdd(capital.Id, code);

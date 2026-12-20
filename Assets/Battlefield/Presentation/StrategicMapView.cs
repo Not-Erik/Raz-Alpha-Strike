@@ -28,7 +28,7 @@ namespace AlphaStrike.Battlefield
         private readonly List<StrategicMapGeometry.Segment> lines = new();
         private readonly List<StrategicMapGeometry.Marker> markers = new();
         private readonly List<HudText> labels = new();
-        private readonly HashSet<(int, int)> usedLabelSlots = new();
+        private readonly List<Rect> usedLabelBounds = new(110);
         private StrategicAtlas atlas;
         private StrategicSnapshot snapshot;
         private StrategicSystem selected;
@@ -56,6 +56,7 @@ namespace AlphaStrike.Battlefield
             var exit = (RectTransform)HudWidgets.Button(header, "Return from Strategic Map", "Return", Close).transform;
             HudWidgets.Anchor(exit, 1, 1);
             HudWidgets.Place(exit, -5, 4, 96, 32);
+            CreateMapControls();
             viewport = Area(root, "Strategic map viewport", 0, .77f, 43, 0, 4);
             HudWidgets.Surface(viewport, new Color32(17, 20, 25, 255));
             viewport.gameObject.AddComponent<RectMask2D>();
@@ -113,7 +114,12 @@ namespace AlphaStrike.Battlefield
             loading = Task.Run(() => LoadAtlas(loadingPath));
         }
 
-        private static StrategicAtlas LoadAtlas(string path) => new(StrategicCatalogFile.Read(path));
+        private static StrategicAtlas LoadAtlas(string path)
+        {
+            if (!File.Exists(path) && !File.Exists(StrategicOverrides.PathName))
+                throw new FileNotFoundException("Local strategic catalog is missing.", path);
+            return new StrategicAtlas(StrategicOverrides.Apply(StrategicOverrides.LoadBaseline(), StrategicOverrides.Load()));
+        }
 
         internal void Close()
         {
@@ -128,7 +134,9 @@ namespace AlphaStrike.Battlefield
             if (!IsOpen) return;
             if (input && !EditorHistoryInput.Typing && UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             {
-                if (presetPanel != null) ClosePresets();
+                if (picker != null) CloseMapPicker();
+                else if (filterPanel != null) CloseFilter();
+                else if (presetPanel != null) ClosePresets();
                 else Close();
                 return;
             }
@@ -139,7 +147,7 @@ namespace AlphaStrike.Battlefield
                 {
                     atlas = loading.Result;
                     BeginNavigation();
-                    Fit();
+                    CenterOnTerra();
                     ApplyDate(currentDate);
                     Search();
                 }
@@ -152,6 +160,7 @@ namespace AlphaStrike.Battlefield
                 }
             }
             TickNavigation();
+            TickHistory();
             if (snapshot == null) return;
             var rect = viewport.rect.size;
             if (rect != size) { size = rect; markersDirty = true; }
@@ -174,7 +183,7 @@ namespace AlphaStrike.Battlefield
 
         private void Search()
         {
-            found = atlas?.Search(search.text, matches.Length).ToArray() ?? Array.Empty<StrategicSystem>();
+            found = atlas?.Search(search.text, int.MaxValue).Where(Displayed).Take(matches.Length).ToArray() ?? Array.Empty<StrategicSystem>();
             for (var i = 0; i < matches.Length; i++)
             {
                 var show = i < found.Length;
@@ -208,22 +217,58 @@ namespace AlphaStrike.Battlefield
                 status.text = "Enter a valid date as YYYY-MM-DD.";
                 return;
             }
+            presetNote = null;
             ApplyDate(value);
         }
+
+        private Task<StrategicSnapshot> snapshotLoading;
+        private int requestedDate = DefaultDate;
 
         private void ApplyDate(int value)
         {
             if (atlas == null) return;
+            requestedDate = value;
+            date.SetTextWithoutNotify(StrategicDate.Label(value));
+            if (snapshotLoading == null && snapshot?.Date != value) StartSnapshot(value);
+        }
+
+        private void StartSnapshot(int value)
+        {
+            status.text = "Loading ownership · " + StrategicDate.Label(value);
+            snapshotLoading = Task.Run(() => atlas.Snapshot(value));
+        }
+
+        private void TickHistory()
+        {
+            if (snapshotLoading == null || !snapshotLoading.IsCompleted) return;
+            var result = snapshotLoading;
+            snapshotLoading = null;
+            if (!result.IsCompletedSuccessfully)
+            {
+                status.text = "Cannot load this date: " + result.Exception?.GetBaseException().Message;
+                return;
+            }
+            if (result.Result.Date != requestedDate) { StartSnapshot(requestedDate); return; }
+            CommitDate(result.Result);
+        }
+
+        private void CommitDate(StrategicSnapshot result)
+        {
+            var value = result.Date;
             currentDate = value;
-            snapshot = atlas.Snapshot(value);
+            snapshot = result;
+            RefreshDisplayedSystems();
+            if (selected != null && !Displayed(selected)) selected = null;
             date.SetTextWithoutNotify(StrategicDate.Label(value));
             var availability = value < 20861031 || value > 31521231 ? " · Outside recorded ownership" :
                 historyPolicy.CanStart(value) ? "" : " · Campaign start locked";
             status.text = $"{atlas.Named.Count:N0} systems · {StrategicDate.Label(value)}{availability}";
+            if (presetNote != null) status.text += "\n" + presetNote;
             search.transform.SetAsLastSibling();
             foreach (var button in matches) button.transform.SetAsLastSibling();
             RefreshTerritory();
             RefreshRoute();
+            Search();
             ShowSystem();
         }
 
@@ -238,7 +283,7 @@ namespace AlphaStrike.Battlefield
                 var chunk = StrategicAtlas.Chunk(entry.Key.Q, entry.Key.R);
                 if (!chunks.TryGetValue(chunk, out var cells)) chunks[chunk] = cells = new();
                 var claims = entry.Value;
-                cells.Add(new StrategicMapGeometry.Cell(entry.Key, CellColor(claims), BorderGroup(claims)));
+                cells.Add(new StrategicMapGeometry.Cell(entry.Key, ModeColor(claims, entry.Key), CellColor(claims), BorderGroup(claims)));
             }
             markersDirty = true;
         }
@@ -267,8 +312,20 @@ namespace AlphaStrike.Battlefield
             if (atlas == null || atlas.Named.Count == 0) return;
             var min = new Vector2((float)atlas.Named.Values.Min(s => s.X), (float)atlas.Named.Values.Min(s => s.Y));
             var max = new Vector2((float)atlas.Named.Values.Max(s => s.X), (float)atlas.Named.Values.Max(s => s.Y));
+            FrameBounds(min, max, 60);
+        }
+
+        private void CenterOnTerra()
+        {
+            var span = new Vector2(470, 470);
+            FrameBounds(-span, span, 35);
+            (focus, zoom) = (goal, desiredZoom);
+        }
+
+        private void FrameBounds(Vector2 min, Vector2 max, float margin)
+        {
             goal = (max + min) * .5f;
-            var viewSize = viewport.rect.size - new Vector2(60, 55);
+            var viewSize = viewport.rect.size - Vector2.one * margin;
             desiredZoom = Mathf.Clamp(Mathf.Min(viewSize.x / Mathf.Max(4, max.x - min.x),
                 viewSize.y / Mathf.Max(4, max.y - min.y)), .08f, 40);
             markersDirty = true;
@@ -294,7 +351,9 @@ namespace AlphaStrike.Battlefield
             if (atlas == null || !Local(screen, camera, out var position)) return;
             position = position / zoom + focus;
             var cell = StrategicHex.Cell(position.x, position.y);
-            if (!atlas.Named.TryGetValue(cell, out var system) && zoom < 8)
+            atlas.Named.TryGetValue(cell, out var system);
+            if (system != null && !Displayed(system)) system = null;
+            if (system == null && zoom < 8)
             {
                 var radius = 9 / zoom;
                 system = Nearest(position, radius);
@@ -312,7 +371,7 @@ namespace AlphaStrike.Battlefield
                 if (atlas.Chunks.TryGetValue((q, r), out var systems))
                     foreach (var system in systems)
                     {
-                        if (system.Connector) continue;
+                        if (system.Connector || !Displayed(system)) continue;
                         var d = (StrategicMapGeometry.Center(system.Q, system.R) - point).sqrMagnitude;
                         if (d < best || d == best && string.CompareOrdinal(system.Id, selectedSystem?.Id) < 0)
                             (best, selectedSystem) = (d, system);
@@ -352,8 +411,8 @@ namespace AlphaStrike.Battlefield
 
         private void AddDetails(List<string> rows)
         {
-            AppendStrategicDetails(rows);
             AppendRoute(rows);
+            AppendStrategicDetails(rows);
         }
         partial void AppendStrategicDetails(List<string> rows);
 
@@ -386,7 +445,7 @@ namespace AlphaStrike.Battlefield
             foreach (var cell in retire) { Release(visible[cell]); visible.Remove(cell); }
             lines.Clear();
             markers.Clear();
-            usedLabelSlots.Clear();
+            usedLabelBounds.Clear();
             labelIndex = 0;
             for (var q = bounds.MinQ; q <= bounds.MaxQ; q++)
             for (var r = bounds.MinR; r <= bounds.MaxR; r++)
@@ -405,6 +464,7 @@ namespace AlphaStrike.Battlefield
                 }
             if (grid && zoom >= 12) DrawGrid();
             DrawNavigation();
+            DrawSpecialMarkers();
             if (selected != null)
                 markers.Add(new StrategicMapGeometry.Marker(Screen(StrategicMapGeometry.Center(selected.Q, selected.R)),
                     HudWidgets.Amber, Mathf.Max(7, zoom), outline: true));
@@ -415,7 +475,7 @@ namespace AlphaStrike.Battlefield
 
         private void DrawSystem(StrategicSystem system)
         {
-            if (system.Connector && !connectors) return;
+            if (system.Connector ? !connectors : !Displayed(system)) return;
             var point = Screen(system.Connector ? new Vector2((float)system.X, (float)system.Y) :
                 StrategicMapGeometry.Center(system.Q, system.R));
             if (!Inside(point)) return;
@@ -426,8 +486,11 @@ namespace AlphaStrike.Battlefield
                 tint = new Color32(141, 148, 158, 195);
             markers.Add(new StrategicMapGeometry.Marker(point, capital ? HudWidgets.Amber : tint,
                 capital ? 4.5f : system.Connector ? 1.2f : Mathf.Clamp(zoom * .35f, 1, 3), star: capital));
+            if (showProduction && !system.Connector && productionSites.Contains(system.Id))
+                markers.Add(new StrategicMapGeometry.Marker(point + new Vector2(4, 4), new Color32(239, 168, 103, 255), 2.3f));
             if (systemNames && (capital && zoom >= 3 || !system.Connector && zoom >= 7))
-                Label(point + Vector2.right * 8, system.NameAt(currentDate), capital ? HudWidgets.Amber : HudWidgets.Ink, 13);
+                Label(point + Vector2.right * (system == selected ? Mathf.Max(9, zoom * 1.17f + 3) : 8),
+                    system.NameAt(currentDate), capital ? HudWidgets.Amber : HudWidgets.Ink, 13);
         }
 
         private void DrawGrid()
@@ -478,7 +541,11 @@ namespace AlphaStrike.Battlefield
 
         private void Label(Vector2 point, string value, Color tint, int font)
         {
-            if (labelIndex >= 110 || !Inside(point) || !usedLabelSlots.Add(((int)(point.x / 112), (int)(point.y / 20)))) return;
+            if (labelIndex >= 110 || !Inside(point)) return;
+            var width = Mathf.Min(180, Mathf.Max(24, value.Length * font * .53f + 8));
+            var rectangle = new Rect(point.x - 3, point.y - 9, width + 7, 18);
+            foreach (var other in usedLabelBounds) if (rectangle.Overlaps(other)) return;
+            usedLabelBounds.Add(rectangle);
             if (labelIndex == labels.Count)
             {
                 var label = HudWidgets.Label(viewport, "Atlas label", "", font);
@@ -490,8 +557,8 @@ namespace AlphaStrike.Battlefield
             }
             var text = labels[labelIndex++];
             text.gameObject.SetActive(true);
-            text.rectTransform.anchoredPosition = point + new Vector2(82, 0);
-            text.rectTransform.sizeDelta = new Vector2(164, 20);
+            text.rectTransform.anchoredPosition = point + new Vector2(width * .5f, 0);
+            text.rectTransform.sizeDelta = new Vector2(width, 20);
             if (text.text != value) text.text = value;
             text.color = tint;
             text.fontSize = font;

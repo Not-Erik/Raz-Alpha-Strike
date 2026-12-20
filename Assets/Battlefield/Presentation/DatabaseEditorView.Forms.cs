@@ -49,11 +49,13 @@ namespace AlphaStrike.Battlefield
             {
                 var tab = sectionButtons[(int)page];
                 tab.gameObject.SetActive(tabMode == Tab.Units && kind == Kind.Units ||
-                    page == Section.General || tabMode == Tab.Pilots && page == Section.Abilities);
+                    page == Section.General || tabMode == Tab.Pilots && page == Section.Abilities ||
+                    IsStrategic && page is Section.Abilities or Section.Availability);
                 tab.targetGraphic.color = page == section ? HudWidgets.Title : HudWidgets.Background;
             }
 
-            if (tabMode == Tab.Models)
+            if (IsStrategic) StrategicForm();
+            else if (tabMode == Tab.Models)
             {
                 Read("Installed models", modelNames.Count.ToString(CultureInfo.InvariantCulture));
                 if (id != null)

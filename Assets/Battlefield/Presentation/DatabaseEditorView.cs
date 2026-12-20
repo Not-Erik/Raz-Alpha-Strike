@@ -13,7 +13,7 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed partial class DatabaseEditorView
     {
-        private enum Tab { Units, Models, Pilots, Objects }
+        private enum Tab { Units, Models, Pilots, Objects, Systems, Factions }
         private sealed class State
         {
             internal readonly Document Data;
@@ -22,12 +22,14 @@ namespace AlphaStrike.Battlefield
             internal readonly string Id, Source;
             internal readonly bool New, Disabled;
             internal readonly JObject Form;
-            internal State(Document data, Tab tab, Kind kind, string id, string source, bool isNew, bool disabled, JObject form) =>
-                (Data, Tab, Kind, Id, Source, New, Disabled, Form) = (data, tab, kind, id, source, isNew, disabled, form);
+            internal readonly StrategicOverrides.Document Strategic;
+            internal State(Document data, Tab tab, Kind kind, string id, string source, bool isNew, bool disabled, JObject form,
+                StrategicOverrides.Document strategic) =>
+                (Data, Tab, Kind, Id, Source, New, Disabled, Form, Strategic) = (data, tab, kind, id, source, isNew, disabled, form, strategic);
         }
         private readonly EditorHistory<State> history = new((a, b) => ReferenceEquals(a.Data, b.Data) &&
             a.Tab == b.Tab && a.Kind == b.Kind && a.Id == b.Id && a.Source == b.Source && a.New == b.New &&
-            a.Disabled == b.Disabled && JToken.DeepEquals(a.Form, b.Form));
+            a.Disabled == b.Disabled && ReferenceEquals(a.Strategic, b.Strategic) && JToken.DeepEquals(a.Form, b.Form));
         private readonly LocalUnitDatabase baseline, effective;
         private readonly DatabaseOverrides store;
         private readonly Func<Kind, IEnumerable<(string Id, JObject Properties)>> registered;
@@ -39,7 +41,7 @@ namespace AlphaStrike.Battlefield
         private readonly DatabaseModelPicker models;
         private readonly HudText title, status, details;
         private readonly TMP_InputField search, file;
-        private readonly Button[] categories = new Button[4];
+        private readonly Button[] categories = new Button[6];
         private readonly Button variants, chassis, assign, paint, editModel, toggle, validate, save, restore, create, duplicate;
         private readonly Action<string> openModelEditor;
         private readonly Action<string, string, string, Action<string>> openPaint;
@@ -63,7 +65,9 @@ namespace AlphaStrike.Battlefield
             root = HudWidgets.Rect(parent, "Database Editor");
             HudWidgets.Fill(root);
             HudWidgets.Surface(root, HudWidgets.Background);
-            root.gameObject.AddComponent<DatabaseEditorKeyboard>().Step = Undo;
+            var keyboard = root.gameObject.AddComponent<DatabaseEditorKeyboard>();
+            keyboard.Step = Undo;
+            keyboard.Poll = PollStrategic;
 
             var header = HudWidgets.Rect(root, "Database Editor header");
             Top(header, 5, 38);
@@ -88,10 +92,11 @@ namespace AlphaStrike.Battlefield
 
             var tabs = HudWidgets.Rect(left, "Database tabs");
             Top(tabs, 4, 36);
-            string[] names = { "Units", "Unit Models", "Pilots", "Objects" };
+            string[] names = { "Units", "Unit Models", "Pilots", "Objects", "Systems", "Factions" };
             foreach (Tab tab in Enum.GetValues(typeof(Tab)))
-                categories[(int)tab] = Slice(tabs, names[(int)tab], (int)tab / 4f, ((int)tab + 1) / 4f,
-                    () => Category(tab, tab == Tab.Pilots ? Kind.Pilots : tab == Tab.Objects ? Kind.Objects : Kind.Units));
+                categories[(int)tab] = Slice(tabs, names[(int)tab], (int)tab / 6f, ((int)tab + 1) / 6f,
+                    () => Category(tab, tab == Tab.Pilots ? Kind.Pilots : tab == Tab.Objects ? Kind.Objects :
+                        tab is Tab.Systems or Tab.Factions ? Kind.Factions : Kind.Units));
 
             scope = HudWidgets.Rect(left, "Units scope");
             Top(scope, 45, 27);
@@ -187,6 +192,7 @@ namespace AlphaStrike.Battlefield
         private void Category(Tab tab, Kind category)
         {
             (tabMode, kind) = (tab, category);
+            if (IsStrategic) BeginStrategicLoad();
             SetTabLayout();
             search.SetTextWithoutNotify("");
             Select(null);
@@ -207,6 +213,11 @@ namespace AlphaStrike.Battlefield
 
         private IEnumerable<LocalUnitDatabase.EditorEntry> All()
         {
+            if (IsStrategic)
+            {
+                foreach (var entry in StrategicEntries()) yield return entry;
+                yield break;
+            }
             if (tabMode == Tab.Models)
             {
                 foreach (var row in modelNames) yield return new(row.Key, row.Value);
@@ -239,6 +250,7 @@ namespace AlphaStrike.Battlefield
 
         private void Select(string key)
         {
+            if (IsStrategic) { SelectStrategic(key); return; }
             id = key;
             section = Section.General;
             editingNew = false;
@@ -258,6 +270,7 @@ namespace AlphaStrike.Battlefield
 
         private void RefreshSelection()
         {
+            if (IsStrategic) { RefreshStrategicSelection(); return; }
             title.text = id == null ? "Select an entry" : tabMode == Tab.Models ? modelNames.GetValueOrDefault(id) :
                 kind == Kind.Units ? string.Join(" ", new[] {(string)draft?["metadata"]?["chassis"], (string)draft?["metadata"]?["model"]}
                     .Where(value => !string.IsNullOrWhiteSpace(value))) : Name(draft) ?? "New entry";
@@ -274,6 +287,7 @@ namespace AlphaStrike.Battlefield
 
         private void New(bool copy)
         {
+            if (IsStrategic) { NewStrategic(copy); return; }
             if (copy && draft == null) return;
             history.Sync(Capture());
             var data = copy ? (JObject)draft.DeepClone() : Seed(kind);
@@ -312,6 +326,7 @@ namespace AlphaStrike.Battlefield
 
         private void Apply(bool persist) => Run(() =>
         {
+            if (IsStrategic) { ApplyStrategic(persist); return; }
             if (draft == null) return;
             var patch = LocalUnitDatabase.Difference(Original(kind, id), draft);
             var data = store.Copy();
@@ -324,6 +339,7 @@ namespace AlphaStrike.Battlefield
 
         private void Restore() => Run(() =>
         {
+            if (IsStrategic) { RestoreStrategic(); return; }
             if (id == null || Original(kind, id) == null) return;
             var data = store.Copy();
             data.Entries = data.Entries.Where(entry => entry.Kind != kind || entry.Id != id).ToArray();
@@ -355,7 +371,7 @@ namespace AlphaStrike.Battlefield
         }
 
         private State Capture() => new(store.Data, tabMode, kind, id, sourceId, editingNew, candidateDisabled,
-            draft == null ? null : (JObject)draft.DeepClone());
+            draft == null ? null : (JObject)draft.DeepClone(), strategicData);
 
         private void Undo(bool forward) => Run(() =>
         {
@@ -364,6 +380,8 @@ namespace AlphaStrike.Battlefield
             if (!history.Step(forward, state =>
             {
                 if (!ReferenceEquals(state.Data, store.Data)) Commit(state.Data, true, false);
+                if (state.Strategic != null && !ReferenceEquals(state.Strategic, strategicData))
+                    AdoptStrategic(state.Strategic, true);
                 bool changeScope = tabMode != state.Tab || kind != state.Kind;
                 (tabMode, kind, id, sourceId, editingNew, candidateDisabled) =
                     (state.Tab, state.Kind, state.Id, state.Source, state.New, state.Disabled);
@@ -380,6 +398,7 @@ namespace AlphaStrike.Battlefield
         private void Import() => Run(() =>
         {
             if (string.IsNullOrWhiteSpace(file.text)) throw new InvalidDataException("Enter an override JSON path.");
+            if (IsStrategic) { ImportStrategic(file.text.Trim()); return; }
             var imported = DatabaseOverrides.Read(file.text.Trim());
             var data = store.Copy();
             var incoming = imported.Entries.Select(entry => (entry.Kind, entry.Id)).ToHashSet();
@@ -396,6 +415,12 @@ namespace AlphaStrike.Battlefield
         private void Export() => Run(() =>
         {
             if (string.IsNullOrWhiteSpace(file.text)) throw new InvalidDataException("Enter a new override JSON path.");
+            if (IsStrategic)
+            {
+                StrategicOverrides.Write(file.text.Trim(), strategicData ?? new StrategicOverrides.Document(), false);
+                status.text = "Strategic overrides exported.";
+                return;
+            }
             DatabaseOverrides.Write(file.text.Trim(), store.Data, false);
             status.text = "Overrides exported.";
         });
@@ -471,6 +496,7 @@ namespace AlphaStrike.Battlefield
 
         internal void RenderContext()
         {
+            if (IsStrategic) { StrategicContext(); return; }
             string model = ResolvedModel();
             assign.gameObject.SetActive(tabMode == Tab.Units);
             assign.interactable = IsAssignable;
@@ -513,8 +539,10 @@ namespace AlphaStrike.Battlefield
     internal sealed class DatabaseEditorKeyboard : MonoBehaviour
     {
         internal Action<bool> Step;
+        internal Action Poll;
         private void Update()
         {
+            Poll?.Invoke();
             if (EditorHistoryInput.TryRead(out bool redo)) Step?.Invoke(redo);
         }
     }

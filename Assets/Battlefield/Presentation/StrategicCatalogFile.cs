@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -30,7 +31,37 @@ namespace AlphaStrike.Battlefield
             var catalog = JsonSerializer.Create(Format).Deserialize<StrategicCatalog>(json)
                 ?? throw new InvalidDataException("Empty strategic catalog.");
             catalog.Validate();
+            ShareSymbols(catalog);
             return catalog;
+        }
+
+        private static void ShareSymbols(StrategicCatalog catalog)
+        {
+            var pool = new Dictionary<string, string>(StringComparer.Ordinal);
+            var singles = new Dictionary<string, string[]>(StringComparer.Ordinal);
+            foreach (var facts in catalog.Systems.Select(s => s.Facts).Concat(catalog.Factions.Select(f => f.Facts)))
+                foreach (var fact in facts)
+                {
+                    fact.Key = Share(fact.Key);
+                    fact.Citation = Share(fact.Citation);
+                    if (fact.Values.Length == 0) fact.Values = Array.Empty<string>();
+                    else if (fact.Values.Length == 1)
+                    {
+                        var value = Share(fact.Values[0]);
+                        if (!singles.TryGetValue(value, out var canonical)) singles.Add(value, canonical = new[] { value });
+                        fact.Values = canonical;
+                    }
+                    else
+                        for (var i = 0; i < fact.Values.Length; i++) fact.Values[i] = Share(fact.Values[i]);
+                }
+
+            string Share(string value)
+            {
+                if (value == null) return null;
+                if (pool.TryGetValue(value, out var canonical)) return canonical;
+                pool.Add(value, value);
+                return value;
+            }
         }
 
         public static void Write(string path, StrategicCatalog catalog)
