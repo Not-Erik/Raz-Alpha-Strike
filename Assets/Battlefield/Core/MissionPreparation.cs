@@ -18,6 +18,19 @@ namespace AlphaStrike.Battlefield
 
     public static class MissionPreparation
     {
+        public static string ScheduleIssue(MissionDefinition mission)
+        {
+            foreach (var objective in mission.Objectives)
+            {
+                int deadline = objective.Deadline == 0 ? mission.TurnLimit : objective.Deadline;
+                if (deadline > mission.TurnLimit || objective.FirstTurn > deadline ||
+                    objective.ConsecutiveTurns > deadline - objective.FirstTurn + 1 ||
+                    objective.Measure != ObjectiveMeasure.Count && objective.Required > 100)
+                    return $"{objective.Name} has an impossible deadline or threshold.";
+            }
+            return null;
+        }
+
         public static string Plan(BattlefieldMap map, MissionDefinition mission, IReadOnlyList<MissionSite> sites,
             IReadOnlyList<UnitDefinition> allied, IReadOnlyList<UnitDefinition> enemy, int alliedCommander, int enemyCommander,
             List<MissionPlacement> positions)

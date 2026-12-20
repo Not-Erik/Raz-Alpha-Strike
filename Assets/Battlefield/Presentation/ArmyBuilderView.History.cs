@@ -38,12 +38,15 @@ namespace AlphaStrike.Battlefield
             internal int Seed;
             internal KeyValuePair<string, int>[] VictoryPoints;
             internal RuleState Rules;
+            internal (bool Faction, bool Pv, bool Capacity) Restrictions;
+            internal MapDocument PlaytestMap;
 
             internal static bool Same(ArmyState a, ArmyState b) => a.Battle == b.Battle && a.Invalid == b.Invalid &&
                 a.Text == b.Text && a.Scale == b.Scale && a.Map == b.Map && a.Capacity == b.Capacity &&
                 a.Mission == b.Mission && a.Attacker == b.Attacker && a.TurnLimit == b.TurnLimit && a.Seed == b.Seed &&
                 a.VictoryPoints.SequenceEqual(b.VictoryPoints) && a.Automation.Equals(b.Automation) &&
                 a.Generation.Equals(b.Generation) && a.Procedural == b.Procedural && a.Rules.Equals(b.Rules) &&
+                a.Restrictions == b.Restrictions && ReferenceEquals(a.PlaytestMap, b.PlaytestMap) &&
                 a.Names.SequenceEqual(b.Names) && a.Files.SequenceEqual(b.Files) &&
                 a.Drafts.Zip(b.Drafts, (left, right) => left.SameContents(right)).All(same => same);
         }
@@ -73,7 +76,9 @@ namespace AlphaStrike.Battlefield
             Seed = missionSeed,
             VictoryPoints = missionVp.OrderBy(item => item.Key, StringComparer.Ordinal).ToArray(),
             Attacker = missionAttacker,
-            Rules = CaptureRules?.Invoke() ?? default
+            Rules = CaptureRules?.Invoke() ?? default,
+            Restrictions = sandboxRestrictions,
+            PlaytestMap = playtestMap
         };
 
         private void RecordArmy(bool finishedText = false)
@@ -105,6 +110,8 @@ namespace AlphaStrike.Battlefield
                     (missionTurnLimit, missionSeed) = (state.TurnLimit, state.Seed);
                     missionVp.Clear();
                     foreach (var pair in state.VictoryPoints) missionVp.Add(pair.Key, pair.Value);
+                    sandboxRestrictions = state.Restrictions;
+                    UsePlaytestMap(state.PlaytestMap);
                     RestoreRules?.Invoke(state.Rules);
                     year.SetTextWithoutNotify(state.Text.Year);
                     budget.SetTextWithoutNotify(state.Text.Budget);
@@ -141,7 +148,9 @@ namespace AlphaStrike.Battlefield
             {
                 FactionId = FactionId, Year = Year, Historical = Historical, CustomBudget = CustomBudget, Scale = Scale,
                 CustomCapacity = CustomCapacity, MapOverride = MapOverride, CustomSupportBudget = CustomSupportBudget,
-                AllowSandboxPvOverage = AllowSandboxPvOverage, Organization = Organization, ScaleSupportEnabled = ScaleSupportEnabled
+                AllowSandboxPvOverage = AllowSandboxPvOverage, Organization = Organization, ScaleSupportEnabled = ScaleSupportEnabled,
+                FactionRestriction = FactionRestriction, PvRestriction = PvRestriction, CapacityRestriction = CapacityRestriction,
+                SandboxPvOverride = SandboxPvOverride, SandboxCapacityOverride = SandboxCapacityOverride
             };
             foreach (var slot in slots) copy.slots.Add(slot.ForHistory());
             foreach (var group in groups)
@@ -152,7 +161,8 @@ namespace AlphaStrike.Battlefield
         }
 
         internal bool SameContents(ArmyDraft other) => FactionId == other.FactionId && Organization == other.Organization &&
-            CustomSupportBudget == other.CustomSupportBudget && support.SequenceEqual(other.support) && commands.SetEquals(other.commands) &&
+            CustomSupportBudget == other.CustomSupportBudget && SandboxPvOverride == other.SandboxPvOverride &&
+            SandboxCapacityOverride == other.SandboxCapacityOverride && support.SequenceEqual(other.support) && commands.SetEquals(other.commands) &&
             slots.Select(Identity).SequenceEqual(other.slots.Select(Identity)) &&
             groups.Select(Group).SequenceEqual(other.groups.Select(Group));
 

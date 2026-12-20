@@ -23,15 +23,17 @@ namespace AlphaStrike.Battlefield
 
         private void PickMission()
         {
-            var options = new[] { ("none", "Skirmish"), ("random", "Random mission") }.Concat(MissionTemplates.All.Select(kind =>
+            var options = (battleMode == TacticalMode.Legacy ? new[] { ("none", "No mission"), ("random", "Random mission") } :
+                new[] { ("random", "Random mission") }).Concat(MissionTemplates.All.Select(kind =>
                 (kind.ToString(), MissionTemplates.Title(kind))));
             Pick("Mission template", options, selectedMission?.ToString() ?? "none", key =>
             {
-                MissionKind? next = key == "random" ? MissionTemplates.All[PilotRandomizer.CreateRandom().Next(MissionTemplates.All.Count)] :
+                MissionKind? next = key == "random" ? MissionTemplates.All[SetupRandom().Next(MissionTemplates.All.Count)] :
                     Enum.TryParse<MissionKind>(key, out var kind) ? kind : null;
                 if (next != selectedMission) { missionTurnLimit = null; missionVp.Clear(); }
                 selectedMission = next;
                 Caption(missionButton, selectedMission.HasValue ? MissionTemplates.Title(selectedMission.Value) : "Skirmish");
+                RecordArmy();
             });
         }
 
@@ -48,8 +50,9 @@ namespace AlphaStrike.Battlefield
             {
                 if (key == "settings") { PickMissionParameters(); return; }
                 if (key == "briefing") { OpenMissionBriefing(); return; }
-                missionAttacker = key == "random" ? (Team)PilotRandomizer.CreateRandom().Next(2) : Enum.Parse<Team>(key);
+                missionAttacker = key == "random" ? (Team)SetupRandom().Next(2) : Enum.Parse<Team>(key);
                 Caption(missionSideButton, missionAttacker + " attacks");
+                RecordArmy();
             });
         }
 
@@ -60,15 +63,19 @@ namespace AlphaStrike.Battlefield
             var options = new[] { ("turns", $"Turn limit · {mission.TurnLimit}"), ("seed", $"Layout seed · {missionSeed}"),
                 ("reset", "Reset mission parameters") }.Concat(mission.Objectives.Select(rule =>
                     (rule.Id, $"{(rule.Side == mission.Attacker ? "Attacker" : "Defender")} · {rule.Name} · {rule.Vp} VP")));
+            if (battleMode == TacticalMode.Skirmish) options = options.Where(item => item.Item1 is "seed" or "reset");
             Pick("Mission parameters", options, null, key =>
             {
-                if (key == "reset") { missionTurnLimit = null; missionSeed = 1; missionVp.Clear(); return; }
-                if (key == "turns") { EditNumber("Turn limit", mission.TurnLimit, 1, 50, value => missionTurnLimit = value); return; }
-                if (key == "seed") { EditNumber("Layout seed", missionSeed, 0, int.MaxValue, value => missionSeed = value); return; }
+                if (key == "reset") { missionTurnLimit = null; missionSeed = 1; missionVp.Clear(); RecordArmy(); return; }
+                if (key == "turns") { EditNumber("Turn limit", mission.TurnLimit, 1, 50, value => { missionTurnLimit = value; RecordArmy(); }); return; }
+                if (key == "seed") { EditNumber("Layout seed", missionSeed, 0, int.MaxValue, value => { missionSeed = value; RecordArmy(); }); return; }
                 var objective = mission.Objectives.First(rule => rule.Id == key);
-                EditNumber("Victory points", objective.Vp, 0, 10000, value => missionVp[key] = value);
+                EditNumber("Victory points", objective.Vp, 0, 10000, value => { missionVp[key] = value; RecordArmy(); });
             });
         }
+
+        private System.Random SetupRandom() => battleMode == TacticalMode.Legacy ? PilotRandomizer.CreateRandom() :
+            new System.Random(unchecked((int)automation.BattleSeed ^ missionSeed));
 
         private void EditNumber(string title, int current, int minimum, int maximum, Action<int> accept) =>
             EditGroupText(title, current.ToString(), text =>

@@ -16,7 +16,8 @@ namespace AlphaStrike.Battlefield
         private bool UsesCombatAi => fixture is BattlefieldFixture.AiCombatPriority or BattlefieldFixture.AiCombatMixed
             or BattlefieldFixture.AiHeatCooling or BattlefieldFixture.AiHeatFinishing or BattlefieldFixture.AiCombinedArms or BattlefieldFixture.AiAirlift ||
             MissionFixtureAutomated || fixture == BattlefieldFixture.ConstructedArmy &&
-                (ActiveScenario == null ? enableEnemyCombat : ActiveScenario.AlliedAi || ActiveScenario.EnemyAi);
+                (ActiveScenario != null ? ActiveScenario.AlliedAi || ActiveScenario.EnemyAi :
+                    ActiveTacticalBattle == null ? enableEnemyCombat : TacticalAiActive);
         private bool EnemyCombatPending => UsesCombatAi && units?.Turn is
             { Phase: TurnPhase.Combat, Conclusion: BattleConclusion.Ongoing,
                 PendingCombatReaction: null, SupportDefender: null } turn && turn.ActiveTeam == AiSide;

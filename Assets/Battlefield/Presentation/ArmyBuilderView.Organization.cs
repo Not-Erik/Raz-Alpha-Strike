@@ -13,13 +13,22 @@ namespace AlphaStrike.Battlefield
         private void ReadCapacity(string input)
         {
             bool empty = string.IsNullOrWhiteSpace(input);
-            invalidCapacity = !empty && (!decimal.TryParse(input.Replace(',', '.'), NumberStyles.AllowDecimalPoint,
-                CultureInfo.InvariantCulture, out var value) || value < 0 || value > ArmyDraft.MaxUnits || value * 2 % 1 != 0);
-            if (!invalidCapacity) customCapacity = empty ? null : (int)(decimal.Parse(input.Replace(',', '.'), CultureInfo.InvariantCulture) * 2);
+            int halfUnits = 0;
+            invalidCapacity = !empty && !TryCapacity(input, out halfUnits);
+            if (!invalidCapacity) customCapacity = empty ? null : halfUnits;
             Changed();
         }
 
-        private void PickScale() => Pick("Shared force scale", Enum.GetValues(typeof(ForceScale)).Cast<ForceScale>().Select(value =>
+        private static bool TryCapacity(string input, out int halfUnits)
+        {
+            halfUnits = 0;
+            if (!decimal.TryParse(input.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) ||
+                value < 0 || value > ArmyDraft.MaxUnits || value * 2 % 1 != 0) return false;
+            halfUnits = (int)(value * 2);
+            return true;
+        }
+
+        private void PickScale() => Pick("Shared force scale", Enum.GetValues(typeof(ForceScale)).Cast<ForceScale>().Where(value => battleMode != TacticalMode.Skirmish || value != ForceScale.Custom).Select(value =>
         {
             var definition = ForceScaleDefinition.For(value);
             return (value.ToString(), definition is { } preset
@@ -43,7 +52,7 @@ namespace AlphaStrike.Battlefield
         {
             var preset = ForceScaleDefinition.For(scale);
             Caption(scaleButton, scale == ForceScale.Custom ? "Scale · Custom" : ScaleName(scale));
-            Caption(mapButton, $"Map · {mapOverride?.ToString() ?? (preset.HasValue ? preset.Value.DefaultMap + " (auto)" : "Auto")}");
+            Caption(mapButton, $"Map · {playtestMap?.Size.ToString() ?? mapOverride?.ToString() ?? (preset.HasValue ? preset.Value.DefaultMap + " (auto)" : "Auto")}");
             budget.interactable = capacity.interactable = !preset.HasValue;
             if (!budget.isFocused && !invalidBudget)
                 budget.SetTextWithoutNotify((preset?.TrackPv ?? battle.Budget)?.ToString(CultureInfo.InvariantCulture) ?? "");

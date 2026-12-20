@@ -8,10 +8,11 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed partial class ArmyBuilderView
     {
-        private ArmyDraft.RandomSettings MissionForceDefaults(Team side, ArmyDraft draft)
+        private ArmyDraft.RandomSettings MissionForceDefaults(Team side, ArmyDraft draft) => MissionForceDefaults(SelectedMission(), side, draft);
+
+        private static ArmyDraft.RandomSettings MissionForceDefaults(MissionDefinition mission, Team side, ArmyDraft draft)
         {
             var defaults = ArmyRandomForceView.DefaultSettings(draft);
-            var mission = SelectedMission();
             if (mission == null) return defaults;
             int count = mission.Kind switch
             {
@@ -23,10 +24,13 @@ namespace AlphaStrike.Battlefield
                 defaults.Pilots, defaults.Training, mission.Purpose(side), defaults.Experience, defaults.Composition);
         }
 
-        private string PrepareMissionMap(ArmyBattleSetup setup, out BattlefieldMap map, out IReadOnlyList<MissionSite> sites)
+        private string PrepareMissionMap(ArmyBattleSetup setup, out BattlefieldMap map, out IReadOnlyList<MissionSite> sites,
+            MapGenerationSettings? requestedRecipe = null)
         {
             map = null;
             sites = Array.Empty<MissionSite>();
+            if (setup.Mode != TacticalMode.Legacy && setup.Mission != null &&
+                MissionPreparation.ScheduleIssue(setup.Mission) is string schedule) return schedule;
             var allied = setup.Force(Team.Allied);
             var enemy = setup.Force(Team.Enemy);
             try
@@ -37,9 +41,9 @@ namespace AlphaStrike.Battlefield
                     return ProceduralMapGenerator.ValidateEditedMap(map, setup.Mission, sites,
                         allied.Units, enemy.Units, allied.Commander, enemy.Commander);
                 }
-                if (useProcedural)
+                if (useProcedural || requestedRecipe.HasValue)
                 {
-                    if (!ProceduralMapGenerator.TryGenerate(setup.BoardSize, generation, setup.Mission, out var generated,
+                    if (!ProceduralMapGenerator.TryGenerate(setup.BoardSize, requestedRecipe ?? generation, setup.Mission, out var generated,
                         out var error, allied.Units, enemy.Units, allied.Commander, enemy.Commander, generationRules())) return error;
                     setup.Generated = generated;
                     map = generated.Create(setup.Mission, null, out sites, generationRules());
@@ -63,7 +67,7 @@ namespace AlphaStrike.Battlefield
             if (drafts.Any(draft => draft.Slots.Any(slot => slot.Definition == null)))
             { Notify("Resolve missing unit definitions to preview this mission."); return; }
             ArmyBattleSetup setup;
-            try { setup = new ArmyBattleSetup(drafts[0], drafts[1], definition, automation) { Edited = playtestMap }; }
+            try { setup = BuildSetup(definition); }
             catch (InvalidOperationException problem) { Notify(problem.Message); return; }
             var error = PrepareMissionMap(setup, out var map, out var sites);
             OpenMissionBriefing(setup, map, sites, error);

@@ -82,12 +82,20 @@ namespace AlphaStrike.Battlefield
         internal ForceScale Scale { get; set; }
         internal MapSize? MapOverride { get; set; }
         internal int? CustomCapacity { get; set; }
-        internal int? CapacityLimit => ForceScaleDefinition.For(Scale)?.CapacityHalfUnits ?? CustomCapacity;
+        internal int? SandboxPvOverride { get; set; }
+        internal int? SandboxCapacityOverride { get; set; }
+        internal bool? FactionRestriction { get; set; }
+        internal bool? PvRestriction { get; set; }
+        internal bool? CapacityRestriction { get; set; }
+        internal bool FactionRestricted => FactionRestriction ?? Historical;
+        internal bool RequiresPvBudget => PvRestriction ?? Historical;
+        internal int? CapacityLimit => CapacityRestriction == false ? null : ForceScaleDefinition.For(Scale)?.CapacityHalfUnits ?? CustomCapacity;
         internal int UsedCapacity => slots.Sum(slot => slot.Capacity);
         internal int? CustomBudget { get; set; } = 200;
         internal int? Budget { get => ForceScaleDefinition.For(Scale)?.TrackPv ?? CustomBudget; set => CustomBudget = value; }
         internal bool AllowSandboxPvOverage { get; set; }
-        internal bool PvLimitWaived => Scale == ForceScale.Custom && !Historical && AllowSandboxPvOverage;
+        internal bool PvLimitWaived => PvRestriction.HasValue ? !PvRestriction.Value :
+            Scale == ForceScale.Custom && !Historical && AllowSandboxPvOverage;
         internal long PvOverage => Budget is int budget ? Math.Max(0, TotalPv - budget) : 0;
         internal int Year { get; set; } = 3061;
         internal string FactionId { get; set; }
@@ -143,10 +151,19 @@ namespace AlphaStrike.Battlefield
             if (id == LocalUnitDatabase.GenericInfantryId) return "Generic infantry needs a verified base PV.";
             var eligibility = catalog.GetEligibility(id, applyCutoff: Historical);
             if (!eligibility.CanDeploy) return eligibility.Block;
-            if (!Historical) return null;
-            if (catalog.FactionSetupBlock(Year, FactionId) is string setup) return setup;
-            var evidence = catalog.GetHistoricalAvailability(id, Year, factionId: FactionId);
+            if (!Historical && !FactionRestricted) return null;
+            if (HistorySetupBlock() is string setup) return setup;
+            var evidence = catalog.GetHistoricalAvailability(id, Historical ? Year : null,
+                factionId: FactionRestricted ? FactionId : null);
             return evidence == HistoricalAvailability.ListedInEra ? null : "Historical availability: " + evidence + ".";
+        }
+
+        internal string HistorySetupBlock()
+        {
+            if (Historical && catalog?.EraForYear(Year) == null) return "Set a year covered by the MUL calendar.";
+            if (!FactionRestricted || catalog == null) return null;
+            if (Historical) return catalog.FactionSetupBlock(Year, FactionId);
+            return catalog.BrowserFactions.Any(faction => faction.Key == FactionId) ? null : "Choose a documented faction.";
         }
 
         internal string TryAdd(string id, out ArmySlot slot) => TryInsert(id, slots.Count, out slot);
@@ -435,11 +452,12 @@ namespace AlphaStrike.Battlefield
             var board = MapOverride ?? ForceScaleDefinition.For(Scale)?.DefaultMap;
             if (board.HasValue && slots.Count > (int)board.Value * DeploymentRows)
                 yield return $"The selected map supports at most {(int)board.Value * DeploymentRows} units per side.";
-            if (Historical && !Budget.HasValue) yield return "Set a PV limit for historical play.";
+            if (RequiresPvBudget && !Budget.HasValue) yield return "Set a PV limit or disable PV enforcement.";
+            if (CapacityRestriction == true && !CapacityLimit.HasValue) yield return "Set a weighted capacity or disable capacity enforcement.";
             long overage = PvOverage;
             if (!PvLimitWaived && overage > 0)
                 yield return $"Over the PV limit by {overage}.";
-            if (Historical && catalog?.FactionSetupBlock(Year, FactionId) is string setup) yield return setup;
+            if (HistorySetupBlock() is string setup) yield return setup;
             foreach (var slot in slots)
             {
                 string blocked = EntryBlock(slot);
@@ -551,6 +569,8 @@ namespace AlphaStrike.Battlefield
         internal ArmyAutomation Automation { get; }
         internal ProceduralBoard Generated { get; set; }
         internal ScenarioFile Scenario { get; set; }
+        internal TacticalMode Mode { get; set; }
+        internal ArmyBuilderView.RuleState? Rules { get; set; }
 
         internal ArmyBattleSetup(ArmyDraft allied, ArmyDraft enemy, MissionDefinition mission = null, ArmyAutomation automation = default)
         {

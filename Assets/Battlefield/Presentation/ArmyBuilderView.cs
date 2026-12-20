@@ -50,17 +50,30 @@ namespace AlphaStrike.Battlefield
 
         internal ArmyBuilderView(RectTransform parent, LocalUnitDatabase catalog, Func<ArmySetupRules> rules,
             Func<ArmyBattleSetup, bool> start, Action back, ArmyLibrary armyLibrary = null,
-            Func<IEnumerable<(string Label, Action Toggle)>> battleRules = null, Func<OptionalBattleRules> mapRules = null)
+            Func<IEnumerable<(string Label, Action Toggle)>> battleRules = null, Func<OptionalBattleRules> mapRules = null,
+            TacticalMode battleMode = TacticalMode.Legacy, MapLibrary battleMaps = null, Action<ScenarioFile, ProceduralBoard> editCustomScenario = null,
+            string draftDirectory = null)
         {
             this.catalog = catalog;
             this.rules = rules;
             this.start = start;
             this.back = back;
             this.battleRules = battleRules;
+            this.battleMode = battleMode;
+            this.battleMaps = battleMaps;
+            this.editCustomScenario = editCustomScenario;
+            if (battleMode != TacticalMode.Legacy)
+                draftPath = Path.Combine(draftDirectory ?? Path.Combine(Application.persistentDataPath, "BattleSetups"), battleMode + ".json");
             generationRules = mapRules ?? (() => OptionalBattleRules.All);
             drafts = new[] { NewForce(), NewForce() };
             var defaults = drafts[0];
-            battle = (defaults.Year, defaults.Budget, defaults.Historical, defaults.AllowSandboxPvOverage);
+            battle = (defaults.Year, defaults.Budget, battleMode != TacticalMode.Sandbox, defaults.AllowSandboxPvOverage);
+            if (battleMode != TacticalMode.Legacy)
+            {
+                scale = battleMode == TacticalMode.Skirmish ? ForceScale.Scale1 : ForceScale.Custom;
+                selectedMission = MissionKind.MeetingEngagement;
+                automation = new ArmyAutomation(ArmyPlayback.Manual, AiDifficulty.Normal, AiDifficulty.Normal, 1, 10);
+            }
             library = armyLibrary ?? new ArmyLibrary(Path.Combine(Application.persistentDataPath, "Armies"));
             root = Panel(parent, "Army Builder view", HudWidgets.Background);
             HudWidgets.Fill(root);
@@ -69,7 +82,7 @@ namespace AlphaStrike.Battlefield
             dragSurface.End = EndDrag;
 
             header = Panel(root, "Army Builder title bar", HudWidgets.Title);
-            title = HudWidgets.Label(header, "Title", "Army Builder", 23);
+            title = HudWidgets.Label(header, "Title", battleMode == TacticalMode.Legacy ? "Army Builder" : battleMode.ToString(), 23);
             close = HudWidgets.Button(header, "Close Army Builder", "Return", Close);
             launch = HudWidgets.Button(header, "Start army battle", "Start battle", Launch, HudWidgets.Amber);
 
@@ -84,12 +97,21 @@ namespace AlphaStrike.Battlefield
             missionButton = Setting("Mission template", "Skirmish", PickMission);
             missionSideButton = Setting("Mission roles", "Allied attacks", PickMissionSide);
             automationButton = Setting("Battle control", "Battle control · Manual", PickAutomation);
-            generationButton = Setting("Map generation", "Map generation", PickGeneration);
-            mode = Setting("Selection mode", "Historical", () => { battle.Historical = !battle.Historical; Changed(); });
+            generationButton = Setting("Map generation", "Map generation", () => { if (battleMode == TacticalMode.Legacy) PickGeneration(); else PickTacticalMap(); });
+            mode = Setting("Selection mode", "Historical", () =>
+            {
+                if (IsSandboxSetup) PickSandboxRestrictions();
+                else if (battleMode == TacticalMode.Legacy) { battle.Historical = !battle.Historical; Changed(); }
+            });
             budgetPolicy = Setting("Sandbox PV limit", "PV enforced", () =>
             {
-                battle.AllowSandboxPvOverage = !battle.AllowSandboxPvOverage;
-                Changed();
+                if (battleMode == TacticalMode.Skirmish) RequestQuickBattle();
+                else if (battleMode == TacticalMode.Sandbox) OpenCustomScenario();
+                else
+                {
+                    battle.AllowSandboxPvOverage = !battle.AllowSandboxPvOverage;
+                    Changed();
+                }
             });
             optional = Setting("Shared battle rules", "Battle rules", PickBattleRules);
             optional.interactable = battleRules != null;
@@ -137,6 +159,7 @@ namespace AlphaStrike.Battlefield
 
         internal void Open(float w, float h, float t)
         {
+            TryRestoreTacticalDraft();
             root.gameObject.SetActive(true);
             root.SetAsLastSibling();
             foreach (var draft in drafts) draft.ReprojectCatalog();
@@ -234,11 +257,12 @@ namespace AlphaStrike.Battlefield
         {
             playtestMap = document;
             mapButton.interactable = document == null;
-            generationButton.interactable = document == null;
+            generationButton.interactable = document == null || battleMode != TacticalMode.Legacy;
         }
 
         private void Close()
         {
+            SaveTacticalDraft();
             ClosePopup();
             browser.DismissPopup();
             CancelDrag();
@@ -250,7 +274,7 @@ namespace AlphaStrike.Battlefield
 
         private void ReadYear(string input)
         {
-            invalidYear = !TryNumber(input, out int parsed) || parsed <= 0;
+            invalidYear = !TryNumber(input, out int parsed) || parsed <= 0 || battleMode != TacticalMode.Legacy && parsed > 9999;
             if (!invalidYear) battle.Year = parsed;
             Changed();
         }
@@ -502,14 +526,15 @@ namespace AlphaStrike.Battlefield
         {
             if (catalog == null) return;
             var draft = drafts[(int)side];
-            if (invalidYear || catalog.EraForYear(battle.Year) == null)
+            bool restrictToYear = draft.Historical && (!IsSandboxSetup || draft.FactionRestricted);
+            if (restrictToYear && (invalidYear || catalog.EraForYear(battle.Year) == null))
             {
                 Changed("Set a year covered by the MUL calendar before choosing a faction.");
                 return;
             }
-            Pick($"Native MUL faction · {SideName(side)} · {draft.Year}",
-                (battle.Historical ? catalog.HistoricalFactions(draft.Year) : catalog.HistoricalFactions(draft.Year)
-                    .Concat(SupplementalDatabase.CustomFactions())).Prepend(((string)null, "None")), draft.FactionId,
+            var options = IsSandboxSetup && !restrictToYear ? catalog.BrowserFactions : catalog.HistoricalFactions(draft.Year);
+            if (!draft.FactionRestricted) options = options.Concat(SupplementalDatabase.CustomFactions());
+            Pick($"Faction · {SideName(side)} · {draft.Year}", options.Prepend(((string)null, "None")), draft.FactionId,
                 key => { draft.FactionId = key; Changed(); });
         }
 
@@ -522,6 +547,7 @@ namespace AlphaStrike.Battlefield
                 choices.Add(("command", $"Command abilities · {draft.Commands.Count}/{draft.CommandLimit}"));
             if (config.Support || draft.SupportBudget > 0)
                 choices.Add(("support", $"Support · {draft.SpentBsp:0.#}/{draft.SupportBudget} BSP"));
+            if (IsSandboxSetup) choices.Add(("limits", "PV and capacity overrides"));
             if (selection[(int)team] != null) choices.Add(("unit", "Selected unit options"));
             Pick(SideName(team) + " force options", choices, null, key =>
             {
@@ -531,6 +557,7 @@ namespace AlphaStrike.Battlefield
                     case "command": PickCommand(draft); break;
                     case "support": PickSupportMenu(team); break;
                     case "unit": PickUnitOptions(team); break;
+                    case "limits": PickSandboxForceLimits(draft); break;
                 }
             });
         }
@@ -561,7 +588,9 @@ namespace AlphaStrike.Battlefield
             {
                 if (key == "budget")
                 {
-                    if (draft.Scale == ForceScale.Custom) PickSupportBudget(draft);
+                    if (IsSandboxSetup) EditNumber("BSP allowance", draft.SupportBudget, 0, 10000, value =>
+                    { draft.SupportBudget = value; Changed(); });
+                    else if (draft.Scale == ForceScale.Custom) PickSupportBudget(draft);
                 }
                 else if (key == "reserve" || key == "refund") PickSupport(draft, key == "reserve");
                 else PickSupportMenu(team);
@@ -633,7 +662,7 @@ namespace AlphaStrike.Battlefield
                 return;
             }
             var mission = SelectedMission();
-            var setup = new ArmyBattleSetup(drafts[0], drafts[1], mission, automation) { Edited = playtestMap };
+            var setup = BuildSetup(mission);
             if (PrepareMissionMap(setup, out var field, out var sites) is string mapError)
             { Notify(mapError); return; }
             if (mission != null)
@@ -657,6 +686,7 @@ namespace AlphaStrike.Battlefield
                 Changed("Wait for the current battle animation to finish.");
                 return;
             }
+            SaveTacticalDraft();
             SetNoFocus();
             ClosePopup();
             root.gameObject.SetActive(false);
@@ -684,21 +714,33 @@ namespace AlphaStrike.Battlefield
         private bool CanLaunch()
         {
             var config = rules();
-            string match = MatchBlock();
+            string match = MatchBlock() ?? TacticalPopulationBlock();
             return Blockers(0, config, match).Count == 0 && Blockers(1, config, match).Count == 0;
         }
 
         private void Refresh(Team? reset = null)
         {
             var config = rules();
-            string match = MatchBlock();
+            string match = MatchBlock() ?? TacticalPopulationBlock();
             bool ready = true;
             for (int i = 0; i < columns.Length; i++)
             {
                 var draft = drafts[i];
                 (draft.Year, draft.Budget, draft.Historical, draft.AllowSandboxPvOverage) = battle;
                 (draft.Scale, draft.CustomCapacity, draft.MapOverride, draft.ScaleSupportEnabled) =
-                    (scale, customCapacity, mapOverride, config.Support);
+                    (scale, customCapacity, playtestMap?.Size ?? mapOverride, config.Support);
+                if (IsSandboxSetup)
+                {
+                    draft.CustomBudget = draft.SandboxPvOverride ?? battle.Budget;
+                    draft.CustomCapacity = draft.SandboxCapacityOverride ?? customCapacity;
+                    draft.FactionRestriction = sandboxRestrictions.Faction;
+                    draft.PvRestriction = sandboxRestrictions.Pv;
+                    draft.CapacityRestriction = sandboxRestrictions.Capacity;
+                }
+                else
+                {
+                    draft.FactionRestriction = draft.PvRestriction = draft.CapacityRestriction = null;
+                }
                 var blockers = Blockers(i, config, match);
                 var notices = new List<string>();
                 if (draft.PvLimitWaived && draft.PvOverage > 0)
@@ -714,6 +756,8 @@ namespace AlphaStrike.Battlefield
             Caption(budgetPolicy, scale != ForceScale.Custom ? "Track PV enforced" : !battle.Budget.HasValue ? "PV unlimited" :
                 !battle.Historical && battle.AllowSandboxPvOverage ? "PV planning target" : "PV limit enforced");
             budgetPolicy.interactable = scale == ForceScale.Custom && !battle.Historical && battle.Budget.HasValue;
+            if (IsSandboxSetup) Caption(mode, "Restrictions");
+            RefreshTacticalCaption();
             RefreshScale();
             RecordArmy();
         }
@@ -760,9 +804,9 @@ namespace AlphaStrike.Battlefield
         }
         private string FactionName(ArmyDraft draft)
         {
-            if (catalog?.HasNativeFaction(draft.FactionId) != true) return "Choose faction";
-            string name = catalog.NativeFactionLabel(draft.FactionId);
-            return draft.Historical && catalog.FactionSetupBlock(draft.Year, draft.FactionId) != null
+            if (string.IsNullOrEmpty(draft.FactionId)) return "Choose faction";
+            string name = draft.OriginLabel(draft.FactionId);
+            return draft.HistorySetupBlock() != null
                 ? "Unavailable · " + name : name;
         }
 

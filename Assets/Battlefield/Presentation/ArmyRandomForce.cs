@@ -38,8 +38,9 @@ namespace AlphaStrike.Battlefield
                 return "Enter a positive PV target, a valid unit count and a skill from 0 to 7 or leave skill blank.";
             if (mission?.Kind == MissionKind.IndividualDuel && settings.Count != 1) return "An individual duel needs one unit.";
             if (mission?.Kind == MissionKind.TeamDuel && settings.Count < 2) return "A team duel needs at least two units.";
-            if (Historical && catalog.FactionSetupBlock(Year, FactionId) is string setup) return setup;
-            if (Historical && !Budget.HasValue) return "Set the historical battle PV cap first.";
+            if (HistorySetupBlock() is string setup) return setup;
+            if (RequiresPvBudget && !Budget.HasValue) return "Set the battle PV cap first.";
+            if (CapacityRestriction == true && !CapacityLimit.HasValue) return "Set the weighted capacity first.";
             int limit = Budget.HasValue && !PvLimitWaived ? Math.Min(Budget.Value, settings.Target) : settings.Target;
             int capacity = CapacityLimit ?? MaxUnits * 2;
             int physicalLimit = (int)(MapOverride ?? ForceScaleDefinition.For(Scale)?.DefaultMap ?? MapSize.Large) * DeploymentRows;
@@ -51,13 +52,13 @@ namespace AlphaStrike.Battlefield
             var pool = new List<ForceRosterGenerator.Entry>();
             foreach (var unit in catalog.Query(new UnitCatalogQuery
                 {
-                    Year = Historical ? Year : null, FactionId = Historical ? FactionId : null,
-                    PlayableOnly = true, ApplyCutoff = true
+                    Year = Historical ? Year : null, FactionId = FactionRestricted ? FactionId : null,
+                    PlayableOnly = true, ApplyCutoff = Historical || FactionRestriction == null
                 }))
             {
                 if (!settings.Classes.Contains(unit.UnitClass) || unit.Size is not int size || size < 1 || unit.Pv is not > 0) continue;
                 int weight = settings.SizeWeights[Math.Min(settings.SizeWeights.Length, size) - 1];
-                if (weight > 0 && catalog.TryCreateDefinition(unit.Id, 4, out var profile, out _, applyCutoff: true))
+                if (weight > 0 && catalog.TryCreateDefinition(unit.Id, 4, out var profile, out _, applyCutoff: Historical || FactionRestriction == null))
                 {
                     if (mission?.Attacker == team && mission.Kind is MissionKind.Pursuit or MissionKind.Retreat)
                     {

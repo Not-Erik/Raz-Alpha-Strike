@@ -33,7 +33,7 @@ namespace AlphaStrike.Battlefield
             {
                 switch (key)
                 {
-                    case "mode": useProcedural = !useProcedural; RefreshMapCaption(); return;
+                    case "mode": useProcedural = !useProcedural; RefreshMapCaption(); RecordArmy(); return;
                     case "preview": PreviewGeneration(); return;
                     case "seed":
                         EditGroupText("Map seed", generation.Seed.ToString(), value =>
@@ -74,12 +74,13 @@ namespace AlphaStrike.Battlefield
                 vegetation ?? generation.Vegetation, water ?? generation.Water, roughness ?? generation.Roughness,
                 roads ?? generation.Roads, urban ?? generation.Urban, clustering ?? generation.Clustering);
             RefreshMapCaption();
+            RecordArmy();
         }
 
         private void RefreshMapCaption()
         {
-            Caption(generationButton, useProcedural ? $"Procedural · {generation.Seed}" : "Map generation");
-            RecordArmy();
+            Caption(generationButton, playtestMap != null ? playtestMap.name : useProcedural ? $"Procedural · {generation.Seed}" :
+                battleMode == TacticalMode.Legacy ? "Map generation" : "Map · Mission terrain");
         }
 
         private void PreviewGeneration()
@@ -104,6 +105,7 @@ namespace AlphaStrike.Battlefield
             {
                 useProcedural = true;
                 RefreshMapCaption();
+                RecordArmy();
                 ClosePopup();
             }, HudWidgets.Amber);
             var reroll = HudWidgets.Button(card, "Regenerate map", "Regenerate", () =>

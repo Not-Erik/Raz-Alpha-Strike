@@ -47,7 +47,8 @@ namespace AlphaStrike.Battlefield
             if (ArmyId == Guid.Empty || Version != CurrentVersion || Name != CheckedName(Name) ||
                 Restrictions == null || Restrictions.Year < 1 || Restrictions.PvBudget < 0 ||
                 Restrictions.CustomPvBudget < 0 || Restrictions.CustomCapacity is < 0 or > ArmyDraft.MaxUnits * 2 ||
-                Restrictions.CustomBspBudget < 0 || !Enum.IsDefined(typeof(ForceScale), Restrictions.Scale) ||
+                Restrictions.CustomBspBudget < 0 || Restrictions.SandboxPvOverride < 0 ||
+                Restrictions.SandboxCapacityOverride is < 0 or > ArmyDraft.MaxUnits * 2 || !Enum.IsDefined(typeof(ForceScale), Restrictions.Scale) ||
                 Restrictions.MapOverride.HasValue && !Enum.IsDefined(typeof(MapSize), Restrictions.MapOverride.Value) ||
                 BspBudget < 0 || CommandAbilities == null || Support == null || Units == null ||
                 CommandAbilities.Distinct().Count() != CommandAbilities.Length ||
@@ -114,6 +115,8 @@ namespace AlphaStrike.Battlefield
         public string FactionId;
         public int? PvBudget;
         public bool AllowSandboxPvOverage;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public bool? FactionRestriction, PvRestriction, CapacityRestriction;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? SandboxPvOverride, SandboxCapacityOverride;
         public ForceScale Scale;
         public int? CustomPvBudget, CustomCapacity, CustomBspBudget;
         public MapSize? MapOverride;
@@ -214,7 +217,9 @@ namespace AlphaStrike.Battlefield
             {
                 Historical = Historical, Year = Year, FactionId = FactionId, PvBudget = Budget,
                 AllowSandboxPvOverage = AllowSandboxPvOverage, Scale = Scale, CustomPvBudget = CustomBudget,
-                CustomCapacity = CustomCapacity, CustomBspBudget = CustomSupportBudget, MapOverride = MapOverride
+                CustomCapacity = CustomCapacity, CustomBspBudget = CustomSupportBudget, MapOverride = MapOverride,
+                FactionRestriction = FactionRestriction, PvRestriction = PvRestriction, CapacityRestriction = CapacityRestriction,
+                SandboxPvOverride = SandboxPvOverride, SandboxCapacityOverride = SandboxCapacityOverride
             },
             CommandAbilities = commands.OrderBy(command => command).ToArray(),
             Support = Enumerable.Range(0, support.Length).Where(index => support[index] > 0)
@@ -240,7 +245,10 @@ namespace AlphaStrike.Battlefield
                 Budget = file.Restrictions.Scale == ForceScale.Custom ? file.Restrictions.PvBudget : file.Restrictions.CustomPvBudget,
                 AllowSandboxPvOverage = file.Restrictions.AllowSandboxPvOverage, Organization = file.Organization,
                 SupportBudget = file.Restrictions.CustomBspBudget ?? file.BspBudget,
-                Scale = file.Restrictions.Scale, CustomCapacity = file.Restrictions.CustomCapacity, MapOverride = file.Restrictions.MapOverride
+                Scale = file.Restrictions.Scale, CustomCapacity = file.Restrictions.CustomCapacity, MapOverride = file.Restrictions.MapOverride,
+                FactionRestriction = file.Restrictions.FactionRestriction, PvRestriction = file.Restrictions.PvRestriction,
+                CapacityRestriction = file.Restrictions.CapacityRestriction, SandboxPvOverride = file.Restrictions.SandboxPvOverride,
+                SandboxCapacityOverride = file.Restrictions.SandboxCapacityOverride
             };
             draft.commands.UnionWith(file.CommandAbilities);
             foreach (var order in file.Support) draft.support[(int)order.Type] = order.Quantity;

@@ -14,9 +14,13 @@ namespace AlphaStrike.Battlefield
             scenarioSource = source;
             finishScenarioForces = finish;
             var shared = source.Forces[0]?.Restrictions ?? source.Forces[1]?.Restrictions;
+            if (source.TacticalMode == TacticalMode.Sandbox)
+                sandboxRestrictions = (shared?.FactionRestriction ?? source.Historical, shared?.PvRestriction ?? true,
+                    shared?.CapacityRestriction ?? false);
             battle = (source.Year, shared?.CustomPvBudget ?? shared?.PvBudget ?? 200, source.Historical, shared?.AllowSandboxPvOverage ?? false);
             scale = source.Scale;
-            customCapacity = shared?.CustomCapacity;
+            customCapacity = IsSandboxSetup ? source.SandboxSharedCapacity : shared?.CustomCapacity;
+            if (IsSandboxSetup) battle.Budget = source.SandboxSharedPv;
             mapOverride = source.GetMap().Size;
             invalidYear = invalidBudget = invalidCapacity = false;
             year.SetTextWithoutNotify(source.Year.ToString(CultureInfo.InvariantCulture));
@@ -43,6 +47,11 @@ namespace AlphaStrike.Battlefield
             draft.Year = battle.Year;
             draft.Scale = scale;
             draft.Historical = battle.Historical;
+            if (IsSandboxSetup)
+            {
+                draft.SandboxSharedPv = battle.Budget;
+                draft.SandboxSharedCapacity = customCapacity;
+            }
             for (int side = 0; side < drafts.Length; side++)
                 draft.Forces[side] = drafts[side].ToFile(scenarioSource.Forces[side]?.ArmyId ?? Guid.NewGuid(), armyNames[side]);
             var ids = new HashSet<Guid>();

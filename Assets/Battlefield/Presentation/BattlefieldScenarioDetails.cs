@@ -58,7 +58,10 @@ namespace AlphaStrike.Battlefield
                         value => EditScenario(() => file.Template = Enum.Parse<MissionKind>(value))); break;
                     case "attacker": ChooseEnum<Team>("Attacking force", side => EditScenario(() => file.Attacker = side)); break;
                     case "year": AskInt("Battle year", file.Year, 1, 9999, n => EditScenario(() => file.Year = n)); break;
-                    case "scale": ChooseEnum<ForceScale>("Battle scale", scale => EditScenario(() => file.Scale = scale)); break;
+                    case "scale":
+                        if (file.TacticalMode == TacticalMode.Sandbox) mapEditor.Status("Sandbox uses Custom scale.");
+                        else ChooseEnum<ForceScale>("Battle scale", scale => EditScenario(() => file.Scale = scale));
+                        break;
                     case "victory": ChooseEnum<ScenarioVictory>("Victory conditions", rule => EditScenario(() => file.Victory = rule)); break;
                     case "historical": EditScenario(() => file.Historical = !file.Historical); EditScenarioSettings(); break;
                     case "turns": AskInt("Turn limit (0 uses template)", file.Turns, 0, 50, n => EditScenario(() => file.Turns = n)); break;

@@ -10,7 +10,8 @@ namespace AlphaStrike.Battlefield
         private RectTransform missionResults, missionResultsBody, missionResultsHeader;
         private ScrollRect missionResultsScroll;
         private HudText missionResultsTitle, missionResultsText;
-        private RectTransform missionResultsReturn, missionResultsRestart;
+        private RectTransform missionResultsReturn, missionResultsRestart, missionResultsEdit;
+        private HudText missionReturnCaption, missionRestartCaption;
         private MissionBattle displayedResults;
 
         private void ConfigureMissionResults(System.Action restart)
@@ -23,8 +24,18 @@ namespace AlphaStrike.Battlefield
             missionResultsScroll = BrowserList.CreateScroll(missionResults, "Mission result breakdown", out missionResultsBody);
             missionResultsText = HudWidgets.Label(missionResultsBody, "Mission result text", "", 16);
             missionResultsText.alignment = TMPro.TextAlignmentOptions.TopLeft;
-            missionResultsReturn = (RectTransform)HudWidgets.Button(missionResults, "Close mission results", "Return", HideBattleEnd).transform;
-            missionResultsRestart = (RectTransform)HudWidgets.Button(missionResults, "Restart mission", "Restart", restart).transform;
+            var close = HudWidgets.Button(missionResults, "Close mission results", "Return", () =>
+            {
+                if (hasTacticalResults?.Invoke() == true) returnTacticalMenu?.Invoke();
+                else HideBattleEnd();
+            });
+            var rematch = HudWidgets.Button(missionResults, "Restart mission", "Restart", restart);
+            missionReturnCaption = close.GetComponentInChildren<HudText>();
+            missionRestartCaption = rematch.GetComponentInChildren<HudText>();
+            missionResultsReturn = (RectTransform)close.transform;
+            missionResultsRestart = (RectTransform)rematch.transform;
+            missionResultsEdit = (RectTransform)HudWidgets.Button(missionResults, "Edit battle setup", "Edit Setup",
+                () => editTacticalResult?.Invoke()).transform;
         }
 
         private void ShowMissionResults(MissionBattle mission, string outcome)
@@ -59,7 +70,12 @@ namespace AlphaStrike.Battlefield
             float textHeight = missionResultsText.GetPreferredValues(w - 42, 0).y + 8;
             HudWidgets.Place(missionResultsText.rectTransform, 0, 0, w - 42, textHeight);
             missionResultsBody.sizeDelta = new Vector2(0, Mathf.Max(textHeight, h - 104));
-            HudWidgets.Place(missionResultsReturn, w - 224, h - 49, 100, 40);
+            bool tactical = hasTacticalResults?.Invoke() == true;
+            missionReturnCaption.text = tactical ? "Return to Menu" : "Return";
+            missionRestartCaption.text = tactical ? "Rematch" : "Restart";
+            missionResultsEdit.gameObject.SetActive(tactical);
+            HudWidgets.Place(missionResultsReturn, w - (tactical ? 368 : 224), h - 49, tactical ? 148 : 100, 40);
+            HudWidgets.Place(missionResultsEdit, w - 216, h - 49, 96, 40);
             HudWidgets.Place(missionResultsRestart, w - 116, h - 49, 104, 40);
             missionResults.gameObject.SetActive(true);
 

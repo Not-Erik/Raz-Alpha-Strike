@@ -62,6 +62,8 @@ namespace AlphaStrike.Battlefield
             if (catalog == null) throw new InvalidDataException("Load the local unit catalog to resolve both forces.");
             if (file.Forces.Any(force => force == null || force.Units.Length == 0))
                 throw new InvalidDataException("Both scenario forces need units. Use Force (H) to open Army Builder.");
+            if (file.TacticalMode == TacticalMode.Sandbox && file.Forces.Sum(force => force.Units.Length) > ArmyBuilderView.TacticalPopulationLimit)
+                throw new InvalidDataException($"A battle supports at most {ArmyBuilderView.TacticalPopulationLimit} units across both forces.");
             var document = file.GetMap();
             var mission = file.Definition(document);
             var field = document.Create(mission, null, out var sites, file.Rules);
@@ -74,6 +76,12 @@ namespace AlphaStrike.Battlefield
                 draft.Year = file.Year;
                 draft.Scale = file.Scale;
                 draft.Historical = file.Historical;
+                if (file.TacticalMode == TacticalMode.Sandbox)
+                {
+                    draft.CustomBudget = draft.SandboxPvOverride ?? file.SandboxSharedPv;
+                    draft.CustomCapacity = draft.SandboxCapacityOverride ?? file.SandboxSharedCapacity;
+                }
+                else draft.FactionRestriction = draft.PvRestriction = draft.CapacityRestriction = null;
                 draft.MapOverride = document.Size;
                 draft.ScaleSupportEnabled = rules.Support;
                 var issue = draft.Blocks(rules).FirstOrDefault();
@@ -92,7 +100,8 @@ namespace AlphaStrike.Battlefield
             warnings = MissionPreparation.TimingWarnings(field, mission, sites, positions);
             var automation = new ArmyAutomation(file.AlliedAi && file.EnemyAi ? ArmyPlayback.Visual : ArmyPlayback.Manual,
                 file.AlliedDifficulty, file.EnemyDifficulty, file.BattleSeed, 1);
-            return new ArmyBattleSetup(forces[0], forces[1], mission, document.Size, automation) { Edited = document, Scenario = file };
+            return new ArmyBattleSetup(forces[0], forces[1], mission, document.Size, automation)
+            { Edited = document, Scenario = file, Mode = file.TacticalMode };
         }
 
         private static void ValidateScenarioGeometry(BattlefieldMap map, MissionDefinition mission, IReadOnlyList<MissionSite> sites)
@@ -114,14 +123,12 @@ namespace AlphaStrike.Battlefield
         private static void ValidateScenarioObjectives(BattlefieldMap map, MissionDefinition mission,
             IReadOnlyList<MissionSite> sites, ArmyBattleForce[] forces)
         {
+            if (MissionPreparation.ScheduleIssue(mission) is string schedule) throw new InvalidDataException(schedule);
             if (mission.Layout.Victory != ScenarioVictory.Elimination && !mission.Duel && mission.Objectives.All(item => item.Vp == 0))
                 throw new InvalidDataException("A VP victory condition needs an objective that awards VP.");
             foreach (var objective in mission.Objectives)
             {
                 int deadline = objective.Deadline == 0 ? mission.TurnLimit : objective.Deadline;
-                if (deadline > mission.TurnLimit || objective.FirstTurn + objective.ConsecutiveTurns - 1 > deadline ||
-                    objective.Measure != ObjectiveMeasure.Count && objective.Required > 100)
-                    throw new InvalidDataException($"{objective.Name} has an impossible deadline or threshold.");
                 if (objective.Kind == ObjectiveKind.Deny && string.IsNullOrEmpty(objective.Alternative))
                     throw new InvalidDataException($"{objective.Name} must name the opposing objective it denies.");
                 if (objective.Dependency is { } link)

@@ -113,3 +113,7 @@ The [Army Builder](Army_Builder.md) creates two validated forces and starts a ba
 ## Phase 5D scenario editor
 
 The [Scenario Editor](Scenario_Editor.md) authors and playtests stock and custom missions with reusable terrain and forces. It preserves the existing Retreat balance baseline.
+
+## Phases 5E and 5F
+
+[Skirmish and Sandbox](Skirmish_and_Sandbox.md) reuse Army Builder, the mission briefing and Scenario Editor. They provide independent persistent drafts, reproducible Quick Battle, sandbox limits and rematches.

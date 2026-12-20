@@ -192,6 +192,11 @@ namespace AlphaStrike.Battlefield
             missionFixture = editorReturnMission;
             constructedRules = editorReturnRules;
             ShowMap(editorReturnSize, 0, scenario: editorReturnFixture);
+            if (returnToSandbox)
+            {
+                returnToSandbox = false;
+                OpenTacticalBuilder(TacticalMode.Sandbox);
+            }
         }
 
         private void ChooseEnum<T>(string title, Action<T> accept) where T : struct, Enum =>
@@ -235,6 +240,8 @@ namespace AlphaStrike.Battlefield
                     scenarioFile.Year = edited.Year;
                     scenarioFile.Scale = edited.Scale;
                     scenarioFile.Historical = edited.Historical;
+                    scenarioFile.SandboxSharedPv = edited.SandboxSharedPv;
+                    scenarioFile.SandboxSharedCapacity = edited.SandboxSharedCapacity;
                     var slots = edited.Forces.SelectMany(force => force.Units).Select(unit => unit.Id).ToHashSet();
                     scenarioFile.Units.RemoveAll(unit => !slots.Contains(unit.Id));
                 });

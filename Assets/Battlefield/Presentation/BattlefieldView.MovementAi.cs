@@ -46,7 +46,8 @@ namespace AlphaStrike.Battlefield
             (fixture is BattlefieldFixture.AiOpen or BattlefieldFixture.AiUrban or BattlefieldFixture.AiMixed or BattlefieldFixture.AiBridges ||
              fixture is BattlefieldFixture.AiHeatCooling or BattlefieldFixture.AiCombinedArms or BattlefieldFixture.AiAirlift ||
              MissionFixtureAutomated || fixture == BattlefieldFixture.ConstructedArmy &&
-                 (ActiveScenario == null ? enableEnemyMovement : ActiveScenario.AlliedAi || ActiveScenario.EnemyAi));
+                 (ActiveScenario != null ? ActiveScenario.AlliedAi || ActiveScenario.EnemyAi :
+                     ActiveTacticalBattle == null ? enableEnemyMovement : TacticalAiActive));
 
         private void ConfigureMovementAi()
         {

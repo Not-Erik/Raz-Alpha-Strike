@@ -28,6 +28,8 @@ namespace AlphaStrike.Battlefield
         public MissionKind Template;
         public Team Attacker;
         public ForceScale Scale;
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public TacticalMode TacticalMode;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? SandboxSharedPv, SandboxSharedCapacity;
         public int Year = 3061, Turns, LayoutSeed = 1;
         public uint BattleSeed = 1;
         public bool Historical = true, Ammunition = true, PilotAbilities = true, BattlefieldSupport = true, Environment = true, Fire = true;
@@ -83,6 +85,8 @@ namespace AlphaStrike.Battlefield
         {
             if (Version != 1 || Id == Guid.Empty || MapId == Guid.Empty || Map == null || MapSource is not ("Existing" or "Custom" or "Generated") ||
                 Year is < 1 or > 9999 || Turns is < 0 or > 50 || (Rules & ~OptionalBattleRules.All) != 0 ||
+                TacticalMode == TacticalMode.Skirmish || TacticalMode == TacticalMode.Sandbox && Scale != ForceScale.Custom ||
+                SandboxSharedPv < 0 || SandboxSharedCapacity is < 0 or > ArmyDraft.MaxUnits * 2 ||
                 Forces?.Length != 2 || Units == null || Zones == null || Units.Count > 384 || Zones.Count > 64 ||
                 Sites?.Count > 64 || Objectives?.Count > 100)
                 throw new InvalidDataException("Invalid or unsupported scenario document.");

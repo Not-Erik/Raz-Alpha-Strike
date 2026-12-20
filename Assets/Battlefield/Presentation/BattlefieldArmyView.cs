@@ -1,16 +1,64 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
     public sealed partial class BattlefieldView
     {
         private ArmyBattleSetup constructedBattle;
+        private bool returnToSandbox;
+        private ArmyBattleSetup ActiveTacticalBattle => fixture == BattlefieldFixture.ConstructedArmy &&
+            constructedBattle is { Mode: not TacticalMode.Legacy } ? constructedBattle : null;
+        private bool TacticalAiActive => ActiveTacticalBattle is { } setup && (setup.Automation.AlliedAi || setup.Automation.EnemyAi);
+        private bool TacticalAiAllied => ActiveTacticalBattle is { } setup && setup.Automation.AlliedAi && !setup.Automation.EnemyAi;
         private (AttackMethod, bool, bool, bool, OptionalBattleRules) constructedRules;
 
         private ArmySetupRules CurrentArmyRules() => new(nextPilotAbilities,
             nextOptionalRules.HasFlag(OptionalBattleRules.SpecialCommand), nextBspEnabled,
             nextOptionalRules.HasFlag(OptionalBattleRules.Minefields), nextAlternateAmmunition);
+
+        private void ConfigureTacticalBattles() => hud.ConfigureTacticalBattles(OpenTacticalBuilder,
+            () => ActiveTacticalBattle != null, EditTacticalSetup, ReturnTacticalMenu);
+
+        private void OpenTacticalBuilder(TacticalMode mode)
+        {
+            if (animation.Busy) { hud.ShowHint("Wait for the current battle animation to finish."); return; }
+            mapLibrary ??= new MapLibrary(Path.Combine(Application.persistentDataPath, "Maps"), terrains.Keys);
+            hud.OpenTacticalBuilder(mode, mapLibrary, OpenSandboxScenario);
+        }
+
+        private void EditTacticalSetup()
+        {
+            if (animation.Busy || ActiveTacticalBattle == null) return;
+            hud.HideBattleEnd();
+            if (scenarioPlaytest) OpenScenarioEditor();
+            else OpenTacticalBuilder(ActiveTacticalBattle.Mode);
+        }
+
+        private void ReturnTacticalMenu()
+        {
+            if (animation.Busy) return;
+            ShowMap(MapSize.Small, 0);
+            hud.OpenTacticalReturnMenu();
+        }
+
+        private void OpenSandboxScenario(ScenarioFile file, ProceduralBoard board)
+        {
+            OpenScenarioEditor();
+            BeforeScenarioReplace(() =>
+            {
+                if (board != null)
+                {
+                    var document = file.GetMap();
+                    AddGeneratedAssets(document, board);
+                    file.SetMap(document);
+                }
+                OpenScenarioFile(file, clean: false);
+                returnToSandbox = true;
+            });
+        }
 
         internal bool StartArmyBattle(ArmyBattleSetup setup)
         {
@@ -19,7 +67,8 @@ namespace AlphaStrike.Battlefield
             var scenario = setup.Scenario;
             constructedRules = scenario != null
                 ? (scenario.AttackMethod, scenario.Ammunition, scenario.PilotAbilities, scenario.BattlefieldSupport, scenario.Rules)
-                : (nextAttackMethod, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, nextOptionalRules);
+                : (setup.Rules?.Attack ?? nextAttackMethod, setup.Rules?.Ammo ?? nextAlternateAmmunition,
+                    setup.Rules?.Pilots ?? nextPilotAbilities, setup.Rules?.Support ?? nextBspEnabled, setup.Rules?.Options ?? nextOptionalRules);
             if (scenario != null && scenario.AlliedAi != scenario.EnemyAi)
             {
                 scenarioPriorDifficulty ??= manualAiDifficulty;
@@ -40,6 +89,41 @@ namespace AlphaStrike.Battlefield
         private ArmyBuilderView armyBuilder;
         private ArmyBuilderView regularArmyBuilder, scenarioArmyBuilder;
         private Func<ArmySetupRules> armyRules;
+        private readonly Dictionary<TacticalMode, ArmyBuilderView> tacticalBuilders = new();
+        private Action<TacticalMode> openTacticalBuilder;
+        private Func<bool> hasTacticalResults;
+        private Action editTacticalResult, returnTacticalMenu;
+
+        internal void ConfigureTacticalBattles(Action<TacticalMode> open, Func<bool> hasResults, Action edit, Action menu) =>
+            (openTacticalBuilder, hasTacticalResults, editTacticalResult, returnTacticalMenu) = (open, hasResults, edit, menu);
+
+        private void DrawTacticalEntries()
+        {
+            if (openTacticalBuilder == null) return;
+            AddScenario("Skirmish", () => openTacticalBuilder(TacticalMode.Skirmish));
+            AddScenario("Sandbox", () => openTacticalBuilder(TacticalMode.Sandbox));
+        }
+
+        internal void OpenTacticalReturnMenu() => SetDrawer(Drawer.Menu);
+
+        internal void OpenTacticalBuilder(TacticalMode mode, MapLibrary maps, Action<ScenarioFile, ProceduralBoard> edit,
+            string draftDirectory = null, ArmyLibrary library = null)
+        {
+            SetDrawer(Drawer.None);
+            ShowHint(null);
+            if (!tacticalBuilders.TryGetValue(mode, out var builder))
+            {
+                builder = new ArmyBuilderView(canvasRect, browserCatalog, armyRules, playArmy, OpenTacticalReturnMenu, library,
+                    battleRules: ArmyBattleRuleOptions, mapRules: nextOptionalRules, battleMode: mode, battleMaps: maps,
+                    editCustomScenario: edit, draftDirectory: draftDirectory);
+                tacticalBuilders.Add(mode, builder);
+            }
+            armyBuilder = builder;
+            armyBuilder.CaptureRules = SaveArmyRules;
+            armyBuilder.RestoreRules = ApplyArmyRules;
+            armyBuilder.RosterPainter = OpenRosterPainter;
+            armyBuilder.Open(width, height, touch);
+        }
         private Func<ArmyBattleSetup, bool> playArmy;
 
         internal bool HasOpenArmyBuilder => armyBuilder?.IsOpen == true;

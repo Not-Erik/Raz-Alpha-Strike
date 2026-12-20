@@ -40,3 +40,5 @@ The current generator adds purpose, experience, composition and cohesion scoring
 The shuffle button beside each force name opens a preview for that force. Set a PV ceiling, exact unit count, skill, unit classes and size weights. A weight of zero excludes that size. The generator chooses among eligible variants and reserves enough PV to fill the remaining slots. It may finish under the ceiling. Historical mode uses the selected faction and year. Implementation locks apply in every mode.
 
 Random pilots receive compatible portraits, with optional eligible SPAs when the battle enables them. The preview leaves both armies unchanged. Using it to replace an existing roster requires confirmation. Force name, faction, support and shared battle settings remain in place.
+
+Open [Skirmish or Sandbox](Skirmish_and_Sandbox.md) for the battle-mode setup, map sources, Quick Battle and independent Sandbox restrictions.

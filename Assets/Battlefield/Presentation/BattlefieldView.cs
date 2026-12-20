@@ -109,6 +109,7 @@ namespace AlphaStrike.Battlefield
                 level => ShowMap(currentSize, 0, level), AdvanceTurnControl, skip => CombatShortcut(skip), CancelTarget,
                 ChangeOverheat, CycleWeaponMode, () => CycleDesignation(true), () => CycleDesignation(false), TogglePilotChoice);
             hud.ConfigureArmyBuilder(CurrentArmyRules, StartArmyBattle);
+            ConfigureTacticalBattles();
             hud.ConfigureMissions(ShowMissionFixture);
             ConfigureSupport();
             hud.ConfigureReactions(RespondToReaction, () => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.Reactions));
@@ -225,8 +226,9 @@ namespace AlphaStrike.Battlefield
             currentSize = size;
             fixture = scenario;
             var scenarioSetup = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle?.Scenario : null;
-            var normal = scenarioSetup == null ? new BattlefieldEnvironment(nextEnvironmentEnabled) :
-                new BattlefieldEnvironment(scenarioSetup.Environment, fireRules: scenarioSetup.Fire);
+            var rules = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle?.Rules : null;
+            var normal = new BattlefieldEnvironment(scenarioSetup?.Environment ?? rules?.Environment ?? nextEnvironmentEnabled,
+                fireRules: scenarioSetup?.Fire ?? rules?.Fire ?? true);
             var army = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle :
                 scenario == BattlefieldFixture.Mission ? missionFixture : null;
             generatedBoard = army?.Generated;
@@ -290,8 +292,11 @@ namespace AlphaStrike.Battlefield
                 BattlefieldFixture.UrbanOverpass => UrbanFixture(false, overpass: true),
                 _ => BattlefieldMap.CreateGroundFixture(normal)
             };
-            SetManualAiDifficulty(army?.Automation.Enemy ?? AiDifficulty.Normal);
-            if (editedBoard == null && generatedBoard == null && army?.Mission is { } mission) map = MissionBoard.Create(size, mission, normal, out missionSites);
+            SetManualAiDifficulty(scenarioSetup?.AlliedAi == true && !scenarioSetup.EnemyAi ? scenarioSetup.AlliedDifficulty :
+                army == null ? AiDifficulty.Normal : TacticalAiAllied ? army.Automation.Allied : army.Automation.Enemy);
+            if (editedBoard == null && generatedBoard == null && army?.Mission is { } mission)
+                map = MissionBoard.Create(size, mission, normal, out missionSites,
+                    optional: scenario == BattlefieldFixture.ConstructedArmy ? constructedRules.Item5 : nextOptionalRules);
             var settings = scenario == BattlefieldFixture.ConstructedArmy ? constructedRules :
                 (nextAttackMethod, nextAlternateAmmunition, nextPilotAbilities, nextBspEnabled, nextOptionalRules);
             var optionalRules = settings.Item5;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phases 5E and 5F battle setup
+
+Added separate Skirmish and Sandbox workflows in Army Builder, seed-based Quick Battle, independently configurable Sandbox restrictions, saved setups and mission results navigation. Sandbox can hand its setup to the Scenario Editor for authored objectives and deployment.
+
 ## 2026-12-20 - Phase 5D scenario editor validation
 
 Added mission-aware generation, blank maps, stable saved-map references, undoable map replacement, Database Editor round trips and validation for impossible unit counts. Renumbered the roadmap after Phase 6 and retained the Retreat balance baseline.

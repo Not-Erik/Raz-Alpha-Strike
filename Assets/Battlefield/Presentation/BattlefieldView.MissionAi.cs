@@ -11,7 +11,7 @@ namespace AlphaStrike.Battlefield
         private int fixtureMissionAi;
 
         private Team AiSide => ActiveScenario?.AlliedAi == true && ActiveScenario.EnemyAi == false ||
-            fixture == BattlefieldFixture.Mission && fixtureMissionAi == 2 ? Team.Allied : Team.Enemy;
+            ActiveScenario == null && TacticalAiAllied || fixture == BattlefieldFixture.Mission && fixtureMissionAi == 2 ? Team.Allied : Team.Enemy;
         private bool MissionFixtureAutomated => fixture == BattlefieldFixture.Mission && fixtureMissionAi > 0;
 
         private void ConfigureMissionAi()

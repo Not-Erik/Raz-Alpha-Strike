@@ -1073,6 +1073,7 @@ namespace AlphaStrike.Battlefield
                     DrawAutomationControls();
                     AddButton("Unit Browser", "Unit Browser", OpenUnitBrowser);
                     drawerCursor += touch + 4;
+                    DrawTacticalEntries();
                     AddButton("Army Builder", "Army Builder", OpenArmyBuilder);
                     drawerCursor += touch + 4;
                     if (openScenarioEditor != null)
