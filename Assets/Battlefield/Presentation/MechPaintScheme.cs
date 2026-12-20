@@ -24,6 +24,7 @@ namespace AlphaStrike.Battlefield
         private readonly Stack<PixelChange[]> redo = new();
         private readonly Color32[] paint;
         private Color32[] display;
+        private Color32[] saved;
         private readonly List<PixelChange> stroke = new();
         private readonly HashSet<int> strokeFaces = new();
         private readonly bool categorical;
@@ -48,6 +49,12 @@ namespace AlphaStrike.Battlefield
             Texture.name = categorical ? "Runtime region IDs" : "Runtime miniature paint";
             Upload();
         }
+
+        internal void MarkSaved() => saved = (Color32[])paint.Clone();
+
+        internal bool HasUnsavedChanges => saved == null
+            ? Array.Exists(paint, pixel => pixel.a != 0)
+            : !paint.AsSpan().SequenceEqual(saved);
 
         internal static Texture2D NewTexture(int resolution, bool categorical = false) =>
             new(resolution, resolution, TextureFormat.RGBA32, false, categorical)

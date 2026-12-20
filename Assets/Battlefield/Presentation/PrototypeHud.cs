@@ -994,6 +994,9 @@ namespace AlphaStrike.Battlefield
             return rect;
         }
 
+        private Action openMiniaturePainter;
+        internal void ConfigureMiniaturePainter(Action openPainter) => openMiniaturePainter = openPainter;
+
         private void Toggle(Drawer target) => SetDrawer(open == target ? Drawer.None : target);
 
         internal bool CloseOpenDrawer()
@@ -1078,6 +1081,11 @@ namespace AlphaStrike.Battlefield
                     if (openScenarioEditor != null)
                         AddScenario(resumeScenarioEditor?.Invoke() == true ? "Return to Scenario Editor" : "Scenario Editor", openScenarioEditor);
                     if (openMapEditor != null) AddScenario("Map Editor", openMapEditor);
+                    if (openMiniaturePainter != null)
+                    {
+                        AddButton("Miniature Painter", "Miniature Painter", openMiniaturePainter);
+                        drawerCursor += touch + 4;
+                    }
                     AddButton("Objectives", "Objectives", () => SetDrawer(Drawer.Objectives));
                     drawerCursor += touch + 4;
                     AddButton("Roster", "Roster", () => SetDrawer(Drawer.Roster));

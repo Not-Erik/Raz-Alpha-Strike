@@ -11,6 +11,7 @@ namespace AlphaStrike.Battlefield
 {
     public sealed class MechCelPreview : MonoBehaviour
     {
+        internal const string ScenePath = "Assets/Scenes/MechCelPreview.unity";
         public const string ResourceRoot = "MechPaintingPilot";
         public const string ShaderResource = "BattleMechCel";
         public static IReadOnlyList<(string Chassis, string Model)> Pilot { get; } = Array.AsReadOnly(new[]
@@ -58,6 +59,10 @@ namespace AlphaStrike.Battlefield
         private int lod;
         private AsyncOperation assetCleanup;
         private bool cleanupPending;
+        private Action returnToGame;
+        private RectTransform returnButton;
+        private RectTransform leavePrompt;
+        private bool leaving;
 
         public int ModelCount => models.Count;
         public int SelectedLod => lod;
@@ -66,6 +71,58 @@ namespace AlphaStrike.Battlefield
         internal LODGroup SelectedModel => focus >= 0 ? models[focus].Group : null;
 
         public void Initialize(Camera camera) => previewCamera = camera;
+
+        internal void EnterFromGame(Action returnToMenu)
+        {
+            returnToGame = returnToMenu;
+            if (canvas != null) OpenGameEditor();
+        }
+
+        private void OpenGameEditor()
+        {
+            SetPainting(true);
+            var button = HudWidgets.Button(canvas.transform, "Return to Main Menu", "Return to Main Menu", RequestReturn);
+            returnButton = (RectTransform)button.transform;
+            HudWidgets.Anchor(returnButton, 1, 1);
+            HudWidgets.Place(returnButton, -12, 12, 170, 34);
+
+            leavePrompt = HudWidgets.Rect(canvas.transform, "Unsaved painter changes");
+            HudWidgets.Fill(leavePrompt);
+            HudWidgets.Surface(leavePrompt, new Color(0, 0, 0, .58f));
+            var window = HudWidgets.Rect(leavePrompt, "Leave painter window");
+            HudWidgets.Anchor(window, .5f, .5f);
+            window.sizeDelta = new Vector2(380, 125);
+            HudWidgets.Surface(window, HudWidgets.Graphite);
+            var title = HudWidgets.Label(window, "Leave painter title", "Unsaved painter changes", 20);
+            HudWidgets.Place(title.rectTransform, 14, 8, 350, 28);
+            var message = HudWidgets.Label(window, "Leave painter message", "Leaving discards unsaved paint and region edits.", 15);
+            HudWidgets.Place(message.rectTransform, 14, 40, 350, 28);
+            var keep = HudWidgets.Button(window, "Keep painting", "Keep painting", () => leavePrompt.gameObject.SetActive(false));
+            HudWidgets.Place((RectTransform)keep.transform, 14, 77, 145, 34);
+            var discard = HudWidgets.Button(window, "Discard and return", "Discard and return", ReturnToGame, HudWidgets.Amber);
+            HudWidgets.Place((RectTransform)discard.transform, 168, 77, 198, 34);
+            leavePrompt.gameObject.SetActive(false);
+        }
+
+        private void RequestReturn()
+        {
+            orbiting = false;
+            painting.EndBrushStroke();
+            painting.UpdateBrush(previewCamera, Vector2.zero, false, false, false);
+            if (!painting.HasUnsavedChanges) ReturnToGame();
+            else
+            {
+                leavePrompt.SetAsLastSibling();
+                leavePrompt.gameObject.SetActive(true);
+            }
+        }
+
+        private void ReturnToGame()
+        {
+            if (leaving) return;
+            leaving = true;
+            returnToGame();
+        }
 
         private void Start()
         {
@@ -84,7 +141,8 @@ namespace AlphaStrike.Battlefield
             outlineMaterial.SetShaderPassEnabled("DepthNormalsOnly", false);
             BuildControls();
             ResetPreview();
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-miniature-painting") >= 0)
+            if (returnToGame != null) OpenGameEditor();
+            else if (Array.IndexOf(Environment.GetCommandLineArgs(), "-miniature-painting") >= 0)
             {
                 SetPainting(true);
                 if (painting.Active) Debug.Log($"Miniature painting opened for {models[focus].Group.name} at LOD {lod}.");
@@ -96,7 +154,7 @@ namespace AlphaStrike.Battlefield
             var prefab = Resources.Load<GameObject>(model.Entry.modelPath);
             if (prefab == null || !prefab.TryGetComponent<LODGroup>(out _)) return false;
             var instance = Instantiate(prefab, transform);
-            instance.name = model.Entry.chassis;
+            instance.name = model.Entry.DisplayName;
             model.Group = instance.GetComponent<LODGroup>();
             string path = model.Entry.AssetFolder;
             model.Material = new Material(outlineMaterial.shader) { name = $"{model.Entry.chassis} cel preview" };
@@ -181,7 +239,7 @@ namespace AlphaStrike.Battlefield
             focus = index;
             zoom = 1;
             next.Group.gameObject.SetActive(true);
-            chassisCaption.text = next.Entry.chassis;
+            chassisCaption.text = next.Entry.DisplayName;
             SelectLod(0);
             ApplySurface();
             if (paintMode) SetPainting(true);
@@ -243,6 +301,12 @@ namespace AlphaStrike.Battlefield
 
         private void Update()
         {
+            if (leaving) return;
+            if (leavePrompt != null && leavePrompt.gameObject.activeSelf)
+            {
+                if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) leavePrompt.gameObject.SetActive(false);
+                return;
+            }
             if (cleanupPending && (assetCleanup == null || assetCleanup.isDone))
             {
                 cleanupPending = false;
@@ -287,12 +351,18 @@ namespace AlphaStrike.Battlefield
                     else if (keyboard.yKey.wasPressedThisFrame) painting.History(true);
                 }
                 if (!control && keyboard.rKey.wasPressedThisFrame) ResetPreview();
+                if (returnButton != null && keyboard.escapeKey.wasPressedThisFrame)
+                {
+                    RequestReturn();
+                    return;
+                }
             }
             ApplyCamera();
             if (painting.Active && painting.CanPick && mouse != null)
             {
                 Vector2 pointer = mouse.position.ReadValue();
-                bool inViewport = !orbiting && previewCamera.pixelRect.Contains(pointer);
+                bool overReturn = returnButton != null && RectTransformUtility.RectangleContainsScreenPoint(returnButton, pointer);
+                bool inViewport = !orbiting && !overReturn && previewCamera.pixelRect.Contains(pointer);
                 if (painting.SurfaceMode)
                     painting.UpdateBrush(previewCamera, pointer, inViewport, mouse.leftButton.wasPressedThisFrame,
                         mouse.leftButton.isPressed);

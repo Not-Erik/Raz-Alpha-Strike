@@ -144,6 +144,7 @@ namespace AlphaStrike.Battlefield
             hud.ConfigureAutomation(AutomationMenu, ToggleAutomationPause, TerminateAutomation);
             hud.ConfigureGeneratedShowcases(ShowGeneratedShowcase);
             hud.ConfigureMapEditor(OpenMapEditor);
+            hud.ConfigureMiniaturePainter(OpenMiniaturePainter);
             hud.ConfigureScenarioEditor(OpenScenarioEditor, () => scenarioPlaytest);
             Application.wantsToQuit += ConfirmMapQuit;
             hud.CreateActions(ActionReason, ExecuteAction, IsActionSelected, () => SpeedLabel(animation.Speed), CycleSpeed);

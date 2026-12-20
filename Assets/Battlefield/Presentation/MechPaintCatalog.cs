@@ -21,6 +21,9 @@ namespace AlphaStrike.Battlefield
             public int textureSize;
             internal int Resolution => textureSize > 0 ? textureSize : MechPaintSurface.Size;
             public string AssetFolder => modelPath.Substring(0, modelPath.LastIndexOf('/'));
+            internal string DisplayName => chassis == chassisId &&
+                modelPath.StartsWith(MechCelPreview.ResourceRoot + "/Collection/", StringComparison.Ordinal)
+                ? modelPath[(modelPath.LastIndexOf('/') + 1)..] : chassis;
         }
 
         public Entry[] entries;
@@ -41,7 +44,7 @@ namespace AlphaStrike.Battlefield
                     modelPath = model, assetId = Resources.Load<TextAsset>($"{folder}/PaintAssetId")?.text.Trim()
                 };
             }).ToArray();
-            return entries.Where(item => item != null).OrderBy(item => item.chassis, StringComparer.OrdinalIgnoreCase)
+            return entries.Where(item => item != null).OrderBy(item => item.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(item => item.modelPath, StringComparer.Ordinal).ToArray();
         }
     }
@@ -84,7 +87,7 @@ namespace AlphaStrike.Battlefield
             {
                 int index = i;
                 var entry = entries[i];
-                var button = HudWidgets.Button(content, entry.chassis, entry.chassis, () =>
+                var button = HudWidgets.Button(content, entry.DisplayName, entry.DisplayName, () =>
                 {
                     Close();
                     select(index);

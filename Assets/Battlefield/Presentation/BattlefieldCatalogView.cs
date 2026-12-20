@@ -1,8 +1,10 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace AlphaStrike.Battlefield
 {
@@ -11,13 +13,45 @@ namespace AlphaStrike.Battlefield
         private LocalUnitDatabase unitCatalog;
         private IReadOnlyList<UnitDefinition> historicalLineup, unrestrictedLineup;
         private bool usingMechShowcase;
+        private bool painterOpen;
+
+        private void OpenMiniaturePainter()
+        {
+            if (painterOpen || animation.Busy) return;
+            painterOpen = true;
+            StartCoroutine(ShowMiniaturePainter());
+        }
+
+        private IEnumerator ShowMiniaturePainter()
+        {
+            var battlefieldScene = gameObject.scene;
+            yield return SceneManager.LoadSceneAsync(MechCelPreview.ScenePath, LoadSceneMode.Additive);
+            var painterScene = SceneManager.GetSceneByPath(MechCelPreview.ScenePath);
+            MechCelPreview preview = null;
+            foreach (var root in painterScene.GetRootGameObjects())
+                if (root.TryGetComponent(out preview)) break;
+
+            var suspended = Array.FindAll(battlefieldScene.GetRootGameObjects(), root => root.activeSelf);
+            SceneManager.SetActiveScene(painterScene);
+            preview.EnterFromGame(() =>
+            {
+                SceneManager.SetActiveScene(battlefieldScene);
+                SceneManager.UnloadSceneAsync(painterScene).completed += _ =>
+                {
+                    foreach (var root in suspended) root.SetActive(true);
+                    painterOpen = false;
+                    Resources.UnloadUnusedAssets();
+                };
+            });
+            foreach (var root in suspended) root.SetActive(false);
+        }
 
         private void ConfigureCatalogFixtures()
         {
             var args = Environment.GetCommandLineArgs();
             if (Array.IndexOf(args, "-miniature-painting") >= 0)
             {
-                UnityEngine.SceneManagement.SceneManager.LoadScene("MechCelPreview");
+                SceneManager.LoadScene(MechCelPreview.ScenePath);
                 return;
             }
             int pathArgument = Array.IndexOf(args, "-unit-catalog");

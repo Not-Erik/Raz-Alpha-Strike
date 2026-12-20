@@ -30,6 +30,7 @@ namespace AlphaStrike.Battlefield
         private readonly List<Color32[]> undo = new();
         private readonly Stack<Color32[]> redo = new();
         private Material material;
+        private Color32[] savedColors;
         internal readonly MechPaintDocument Mask;
         internal Texture2D Palette { get; private set; }
         internal Color32[] Colors { get; private set; } = new Color32[Definitions.Length];
@@ -66,6 +67,12 @@ namespace AlphaStrike.Battlefield
         }
 
         internal static Color32 Encode(int id) => id == 0 ? default : new Color32((byte)id, 0, 0, 255);
+
+        internal void MarkColorsSaved() => savedColors = (Color32[])Colors.Clone();
+
+        internal bool HasUnsavedColors => savedColors == null
+            ? Array.Exists(Colors, color => color.a != 0)
+            : !Colors.AsSpan().SequenceEqual(savedColors);
 
         internal void SetView(bool regions, bool unassigned) =>
             material.SetFloat("_RegionView", (regions ? 1 : 0) + (unassigned ? 2 : 0));

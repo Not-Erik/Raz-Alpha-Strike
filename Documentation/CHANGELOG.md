@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-19 - Miniature Painter integration
+
+Open the existing Miniature Painter from the main menu. The searchable catalog loads one chassis at a time. Returning releases the painter and resumes the previous battlefield, with a prompt for unsaved schemes or region edits. See [Miniature Painter](Miniature_Painter.md).
+
 ## 2026-12-19 - Phase 5D scenario editor
 
 Added named scenario drafts, logical map and force references, authored deployment and extraction markers, editable objectives and direct playtesting. Scenario and terrain modes share the fixed editor sidebar. See [Scenario Editor](Scenario_Editor.md).

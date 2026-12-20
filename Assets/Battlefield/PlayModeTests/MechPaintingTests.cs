@@ -185,10 +185,53 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
+        public IEnumerator GameMenuOpensPainterAndReturnsToTheSameBattlefield()
+        {
+            var catalog = MechPaintCatalog.Load();
+            if (catalog.Length == 0) Assert.Ignore("Local painting assets are unavailable.");
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            yield return null;
+            var battlefield = Object.FindAnyObjectByType<BattlefieldView>();
+            var scene = battlefield.gameObject.scene;
+            Find<Button>(battlefield.transform, "Menu").onClick.Invoke();
+            Find<Button>(battlefield.transform, "Miniature Painter").onClick.Invoke();
+            yield return new WaitUntil(() => !battlefield.gameObject.activeSelf);
+
+            var painter = Object.FindAnyObjectByType<MechCelPreview>();
+            Assert.That(painter.ModelCount, Is.EqualTo(catalog.Length));
+            Assert.That(painter.GetComponentsInChildren<LODGroup>(), Has.Length.EqualTo(1));
+            Assert.That(painter.Painting.SurfaceMode, Is.True);
+            Assert.That(painter.Painting.HasUnsavedChanges, Is.False);
+            var panel = painter.Painting;
+            var document = panel.Document;
+            Assert.That(document.Apply(Array.Empty<int>(), true, new Color32(16, 32, 48, 255)), Is.True);
+            var back = Find<Button>(painter.transform, "Return to Main Menu");
+            back.onClick.Invoke();
+            var keep = Find<Button>(painter.transform, "Keep painting");
+            Assert.That(keep.gameObject.activeInHierarchy, Is.True);
+            keep.onClick.Invoke();
+            Assert.That(keep.gameObject.activeInHierarchy, Is.False);
+            Assert.That(panel.HasUnsavedChanges, Is.True);
+            Assert.That(document.Undo(), Is.True);
+            Assert.That(panel.HasUnsavedChanges, Is.False);
+            Assert.That(document.Redo(), Is.True);
+            back.onClick.Invoke();
+            Find<Button>(painter.transform, "Discard and return").onClick.Invoke();
+            yield return new WaitUntil(() => battlefield.gameObject.activeSelf);
+
+            Assert.That(SceneManager.GetActiveScene(), Is.EqualTo(scene));
+            Assert.That(painter == null, Is.True);
+            Assert.That(Find<Button>(battlefield.transform, "Miniature Painter").gameObject.activeInHierarchy, Is.True);
+
+            static T Find<T>(Transform root, string name) where T : Component =>
+                root.GetComponentsInChildren<T>(true).Single(component => component.name == name);
+        }
+
+        [UnityTest]
         public IEnumerator CollectionBuildsAdjacencyAndEditsOnlyForSelectedChassis()
         {
             var entries = MechPaintCatalog.Load().Where(entry =>
-                entry.assetId?.StartsWith("painting-collection/", StringComparison.Ordinal) == true).ToArray();
+                entry.modelPath.StartsWith(MechCelPreview.ResourceRoot + "/Collection/", StringComparison.Ordinal)).ToArray();
             if (entries.Length == 0) Assert.Ignore("Import prepared painting collection assets to run this check.");
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/MechCelPreview.unity",
                 new LoadSceneParameters(LoadSceneMode.Single));

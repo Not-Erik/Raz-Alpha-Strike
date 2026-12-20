@@ -75,6 +75,17 @@ namespace AlphaStrike.Battlefield
         private Vector2? previousSample;
         private IReadOnlyList<int> faces = NoFaces;
 
+        internal bool HasUnsavedChanges
+        {
+            get
+            {
+                foreach (var session in sessions.Values)
+                    if (session.Paint.HasUnsavedChanges || session.Regions.Mask.HasUnsavedChanges ||
+                        session.Regions.HasUnsavedColors) return true;
+                return false;
+            }
+        }
+
         internal bool Active => panel.gameObject.activeSelf;
         internal bool PaletteOpen => palette.IsOpen;
         internal void ClosePalette() => palette.Close();
@@ -116,6 +127,7 @@ namespace AlphaStrike.Battlefield
             brushCursor.raycastTarget = false;
             highlightMaterial = new Material(Resources.Load<Shader>("MechPaintSelection"));
             highlight = new GameObject("Paint highlight", typeof(MeshFilter), typeof(MeshRenderer));
+            highlight.transform.SetParent(canvas.transform, false);
             highlight.GetComponent<MeshFilter>().sharedMesh = highlightMesh;
             var renderer = highlight.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = highlightMaterial;
@@ -208,13 +220,16 @@ namespace AlphaStrike.Battlefield
             {
                 EndBrushStroke();
                 schemes.Save(scheme.text, document, regions.Colors);
+                MarkSchemeSaved();
                 status.text = "Saved PNG + JSON.";
             }), root: manualControls);
             Button("Load", 117, 535, 58, () => FileAction(() => Edit(() =>
             {
                 var pixels = schemes.Load(scheme.text, out var colors);
                 bool paintChanged = document.Replace(pixels);
-                return regions.SetColors(colors) || paintChanged;
+                bool changed = regions.SetColors(colors) || paintChanged;
+                MarkSchemeSaved();
+                return changed;
             }, "Scheme loaded.")), root: manualControls);
             Button("Open files", 179, 535, 85, () => FileAction(() => OpenFolder(schemes.Folder)), root: manualControls);
             status = Label("", 14, 559, 250, 38);
@@ -246,7 +261,11 @@ namespace AlphaStrike.Battlefield
                 sessions.Add(key, session);
                 FileAction(() =>
                 {
-                    if (regionStore.HasDefault) regionDocument.Mask.Replace(regionStore.Load(MechRegionTemplates.DefaultName));
+                    if (regionStore.HasDefault)
+                    {
+                        regionDocument.Mask.Replace(regionStore.Load(MechRegionTemplates.DefaultName));
+                        regionDocument.Mask.MarkSaved();
+                    }
                 });
             }
             else if (session.Paint.Surface == null)
@@ -281,7 +300,7 @@ namespace AlphaStrike.Battlefield
         {
             if (document == null) return;
             Hide();
-            highlight.transform.SetParent(null, false);
+            highlight.transform.SetParent(canvas.transform, false);
             highlight.GetComponent<MeshFilter>().sharedMesh = highlightMesh;
             if (!document.CanUndo && !document.CanRedo && !regions.Mask.CanUndo &&
                 !regions.Mask.CanRedo && !regions.CanUndoColor && !regions.CanRedoColor)
@@ -495,11 +514,23 @@ namespace AlphaStrike.Battlefield
         {
             EndBrushStroke();
             templates.Save(name, regions.Mask);
+            regions.Mask.MarkSaved();
             status.text = "Region template exported.";
         });
 
         private void LoadTemplate(string name) => FileAction(() =>
-            Edit(() => regions.Mask.Replace(templates.Load(name)), "Region template imported."));
+            Edit(() =>
+            {
+                bool changed = regions.Mask.Replace(templates.Load(name));
+                regions.Mask.MarkSaved();
+                return changed;
+            }, "Region template imported."));
+
+        private void MarkSchemeSaved()
+        {
+            document.MarkSaved();
+            regions.MarkColorsSaved();
+        }
 
         private static void OpenFolder(string folder)
         {
