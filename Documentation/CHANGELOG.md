@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phase 7C campaign creation
+
+Added a Campaign menu, historically validated opening choices, a shared Army Builder starting roster and durable company creation. Saved campaigns open in the strategic atlas at their saved system and month.
+
 ## 2026-12-20 - Phase 7B campaign calendar
 
 Added versioned local campaign saves, deterministic monthly previews, revision-guarded confirmation, concurrent activity scheduling, integer C-Bill postings and monthly travel. Recorded the approved later campaign phases in the authoritative specification.

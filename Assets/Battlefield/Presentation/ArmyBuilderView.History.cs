@@ -124,6 +124,7 @@ namespace AlphaStrike.Battlefield
                         armyNames[side] = state.Names[side];
                         selection[side] = drafts[side].Slots.FirstOrDefault(slot => slot.Id == state.Selected[side]);
                     }
+                    if (IsCampaignRoster) ConfigureCampaign(campaignStart);
                     Caption(automationButton, $"Battle control · {automation.Mode}");
                     RefreshMapCaption();
                     if (finishScenarioForces == null)

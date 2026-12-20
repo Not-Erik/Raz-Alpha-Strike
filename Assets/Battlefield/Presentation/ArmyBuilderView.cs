@@ -40,6 +40,10 @@ namespace AlphaStrike.Battlefield
         private readonly PilotEditorView pilotEditor;
         private readonly ArmyRandomForceView randomForce;
         private readonly UnitBrowser browser;
+        private readonly Button campaignCommander;
+        private CampaignStart campaignStart;
+        private readonly Func<ArmyDraft, string> foundCampaign;
+        internal bool IsCampaignRoster => foundCampaign != null;
         private RectTransform popup;
         private Team librarySide;
         private float width, height, touch, noticeUntil;
@@ -52,9 +56,10 @@ namespace AlphaStrike.Battlefield
             Func<ArmyBattleSetup, bool> start, Action back, ArmyLibrary armyLibrary = null,
             Func<IEnumerable<(string Label, Action Toggle)>> battleRules = null, Func<OptionalBattleRules> mapRules = null,
             TacticalMode battleMode = TacticalMode.Legacy, MapLibrary battleMaps = null, Action<ScenarioFile, ProceduralBoard> editCustomScenario = null,
-            string draftDirectory = null)
+            string draftDirectory = null, Func<ArmyDraft, string> foundCampaign = null)
         {
             this.catalog = catalog;
+            this.foundCampaign = foundCampaign;
             this.rules = rules;
             this.start = start;
             this.back = back;
@@ -83,8 +88,10 @@ namespace AlphaStrike.Battlefield
 
             header = Panel(root, "Army Builder title bar", HudWidgets.Title);
             title = HudWidgets.Label(header, "Title", battleMode == TacticalMode.Legacy ? "Army Builder" : battleMode.ToString(), 23);
+            if (IsCampaignRoster) title.text = "Campaign starting force";
             close = HudWidgets.Button(header, "Close Army Builder", "Return", Close);
-            launch = HudWidgets.Button(header, "Start army battle", "Start battle", Launch, HudWidgets.Amber);
+            launch = HudWidgets.Button(header, IsCampaignRoster ? "Found campaign" : "Start army battle",
+                IsCampaignRoster ? "Found company" : "Start battle", Launch, HudWidgets.Amber);
 
             left = Panel(root, "Battle configuration and Unit Browser", HudWidgets.Graphite);
             year = Field("Battle year", "Year", ReadYear);
@@ -117,8 +124,10 @@ namespace AlphaStrike.Battlefield
             optional.interactable = battleRules != null;
             year.SetTextWithoutNotify(battle.Year.ToString(CultureInfo.InvariantCulture));
             budget.SetTextWithoutNotify(battle.Budget?.ToString(CultureInfo.InvariantCulture) ?? "");
+            if (IsCampaignRoster)
+                campaignCommander = Setting("Campaign commander", "Choose commander", PickCampaignCommander);
             browser = new UnitBrowser(left, catalog, () => { });
-            browser.Embed(root, dragSurface, BeginCatalogDrag, CatalogDropBlocks, ShowHint);
+            browser.Embed(root, dragSurface, BeginCatalogDrag, CatalogDropBlocks, ShowHint, singleForce: IsCampaignRoster);
             columns = new[]
             {
                 new ArmyForceColumn(root, this, Team.Allied, catalog, dragSurface),
@@ -157,6 +166,41 @@ namespace AlphaStrike.Battlefield
             root.gameObject.SetActive(false);
         }
 
+        internal void ConfigureCampaign(CampaignStart start)
+        {
+            campaignStart = start;
+            battle = (start.Month / 100, 100, true, false);
+            scale = ForceScale.Scale1;
+            armyNames[0] = start.Company.Trim();
+            foreach (var draft in drafts) CampaignCreation.ConfigureRoster(draft, start);
+        }
+
+        internal void DisposeCampaignRoster()
+        {
+            root.gameObject.SetActive(false);
+            UnityEngine.Object.Destroy(root.gameObject);
+        }
+
+        private void PickCampaignCommander()
+        {
+            var draft = drafts[0];
+            Pick("Commander", draft.Slots.Select(slot => (slot.Id.ToString(), slot.Pilot.DisplayName + " · " + slot.DisplayName)),
+                draft.Slots.FirstOrDefault(slot => slot.Officer == ArmyOfficer.Commander)?.Id.ToString(), key =>
+                {
+                    var selected = draft.Slots.Single(slot => slot.Id.ToString() == key);
+                    foreach (var slot in draft.Slots)
+                        if (slot != selected && slot.Officer == ArmyOfficer.Commander) slot.Officer = ArmyOfficer.None;
+                    selected.Officer = ArmyOfficer.Commander;
+                    EditPilot(Team.Allied, selected);
+                });
+        }
+
+        private void AssignDefaultCampaignCommander(ArmySlot slot)
+        {
+            if (IsCampaignRoster && slot != null && !drafts[0].Slots.Any(unit => unit.Officer == ArmyOfficer.Commander))
+                slot.Officer = ArmyOfficer.Commander;
+        }
+
         internal void Open(float w, float h, float t)
         {
             TryRestoreTacticalDraft();
@@ -177,7 +221,7 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(header, Gutter, Gutter, usable, bar);
             HudWidgets.Place(title.rectTransform, 8, 0, usable - 220, bar);
             Put(close, usable - 79, 4, 74, touch);
-            Put(launch, usable - 189, 4, 105, touch);
+            Put(launch, usable - (IsCampaignRoster ? 220 : 189), 4, IsCampaignRoster ? 136 : 105, touch);
             float top = Gutter + bar + Gap;
             float body = h - top - Gutter;
             float leftWidth = (usable - 2 * Gap) * .30f;
@@ -187,13 +231,23 @@ namespace AlphaStrike.Battlefield
             float half = (leftWidth - 3 * Gap) * .5f;
             var settings = new Component[] { year.transform.parent, budget.transform.parent, mode, budgetPolicy,
                 scaleButton, mapButton, capacity.transform.parent, optional, missionButton, missionSideButton, automationButton, generationButton };
+            if (IsCampaignRoster)
+                foreach (var setting in settings) setting.gameObject.SetActive(false);
             for (int i = 0; i < settings.Length; i++)
                 HudWidgets.Place((RectTransform)settings[i].transform, Gap + (i % 2) * (half + Gap),
                     Gap + (i / 2) * (row + 3), half, row);
             float browserTop = Gap + ((settings.Length + 1) / 2) * (row + 3);
+            if (IsCampaignRoster)
+            {
+                browserTop = row + 2 * Gap;
+                Put(campaignCommander, Gap, Gap, leftWidth - 2 * Gap, row);
+                columns[0].Layout(Gutter + leftWidth + Gap, top, usable - leftWidth - Gap, body, touch);
+                columns[1].Root.gameObject.SetActive(false);
+            }
+            else
+                for (int i = 0; i < columns.Length; i++)
+                    columns[i].Layout(Gutter + leftWidth + Gap + i * (forceWidth + Gap), top, forceWidth, body, touch);
             browser.PlaceCompact(0, browserTop, leftWidth, body - browserTop, touch, w, h);
-            for (int i = 0; i < columns.Length; i++)
-                columns[i].Layout(Gutter + leftWidth + Gap + i * (forceWidth + Gap), top, forceWidth, body, touch);
             pilotEditor.Layout(w, h, touch);
             randomForce.Layout(w, h, touch);
             libraryView.Layout(w, h, touch);
@@ -360,6 +414,7 @@ namespace AlphaStrike.Battlefield
                 return;
             }
             selection[side] = null;
+            AssignDefaultCampaignCommander(draft.Slots.FirstOrDefault());
             if (quick)
             {
                 var generated = roster.Select(RosterFingerprint).ToArray();
@@ -655,6 +710,18 @@ namespace AlphaStrike.Battlefield
 
         private void Launch()
         {
+            if (IsCampaignRoster)
+            {
+                string issue = foundCampaign(drafts[0]);
+                if (issue != null) Changed(issue);
+                else
+                {
+                    SetNoFocus();
+                    ClosePopup();
+                    root.gameObject.SetActive(false);
+                }
+                return;
+            }
             if (finishScenarioForces != null) { SaveScenarioForces(); return; }
             if (!CanLaunch())
             {
@@ -721,7 +788,7 @@ namespace AlphaStrike.Battlefield
         private void Refresh(Team? reset = null)
         {
             var config = rules();
-            string match = MatchBlock() ?? TacticalPopulationBlock();
+            string match = IsCampaignRoster ? null : MatchBlock() ?? TacticalPopulationBlock();
             bool ready = true;
             for (int i = 0; i < columns.Length; i++)
             {
@@ -737,11 +804,16 @@ namespace AlphaStrike.Battlefield
                     draft.PvRestriction = sandboxRestrictions.Pv;
                     draft.CapacityRestriction = sandboxRestrictions.Capacity;
                 }
+                else if (IsCampaignRoster)
+                {
+                    CampaignCreation.ConfigureRoster(draft, campaignStart);
+                    if (i == 1) continue;
+                }
                 else
                 {
                     draft.FactionRestriction = draft.PvRestriction = draft.CapacityRestriction = null;
                 }
-                var blockers = Blockers(i, config, match);
+                var blockers = IsCampaignRoster ? CampaignCreation.RosterBlocks(draft).ToList() : Blockers(i, config, match);
                 var notices = new List<string>();
                 if (draft.PvLimitWaived && draft.PvOverage > 0)
                     notices.Add($"{draft.PvOverage} PV above target. Sandbox deployment allowed.");
@@ -752,6 +824,12 @@ namespace AlphaStrike.Battlefield
             }
             launch.interactable = finishScenarioForces != null ? !invalidBudget && !invalidYear && !invalidCapacity : ready;
             browser.SetBattleScope(battle.Historical, invalidYear ? null : battle.Year, drafts[0], drafts[1]);
+            if (IsCampaignRoster)
+            {
+                var commander = drafts[0].Slots.FirstOrDefault(slot => slot.Officer == ArmyOfficer.Commander);
+                Caption(campaignCommander, commander == null ? "Choose commander" : "Commander · " + commander.Pilot.Name);
+                campaignCommander.interactable = drafts[0].Slots.Count != 0;
+            }
             Caption(mode, battle.Historical ? "Historical selection" : "Unrestricted sandbox");
             Caption(budgetPolicy, scale != ForceScale.Custom ? "Track PV enforced" : !battle.Budget.HasValue ? "PV unlimited" :
                 !battle.Historical && battle.AllowSandboxPvOverage ? "PV planning target" : "PV limit enforced");

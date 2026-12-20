@@ -19,6 +19,7 @@ One SP equals 10,000 C-Bills. Player-facing economy and persisted monetary amoun
 Choose a mercenary or military career and a historically eligible faction and starting system. Customize a deployable commander with a portrait and persistent birth faction. Protected commanders convert a death to an injury. Permadeath ends the campaign on commander death.
 
 The configurable starting treasury defaults to 30,000,000 C-Bills. Start at Scale 1, with General Reputation +1, affiliated faction +1 and other factions at 0. Assemble the starting force manually or with cohesive random generation under a separate 100 Combat PV budget. Unused starting PV has no cash value. An optional era-wide pool overrides starting faction equipment restrictions only. Historical year eligibility and implementation locks still apply.
+See [Campaign Creation](Campaign_Creation.md) for the roster, dated opening location and save flow.
 
 ## 7D · Economy
 

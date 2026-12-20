@@ -11,7 +11,7 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed partial class StrategicMapView
     {
-        private sealed class Preset
+        internal sealed class Preset
         {
             public int Date = 0;
             public string Label = "", Note = "";
@@ -164,11 +164,16 @@ namespace AlphaStrike.Battlefield
             return new Vector2((float)point.X, (float)point.Y);
         }
 
+        internal static Preset[] LoadHistoricalPresets()
+        {
+            var resource = Resources.Load<TextAsset>("StrategicHistoricalPresets");
+            return resource == null ? Array.Empty<Preset>() : JsonConvert.DeserializeObject<Preset[]>(resource.text);
+        }
+
         private void ShowPresets()
         {
             if (atlas == null || presetPanel != null) return;
-            var resource = Resources.Load<TextAsset>("StrategicHistoricalPresets");
-            var choices = resource == null ? Array.Empty<Preset>() : JsonConvert.DeserializeObject<Preset[]>(resource.text);
+            var choices = LoadHistoricalPresets();
             presetPanel = HudWidgets.Rect(root, "Historical preset dialog");
             HudWidgets.Fill(presetPanel);
             HudWidgets.Surface(presetPanel, new Color(0, 0, 0, .74f));

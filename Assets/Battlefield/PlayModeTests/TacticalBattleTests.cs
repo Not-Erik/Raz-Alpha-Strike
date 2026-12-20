@@ -3,6 +3,7 @@ using System.Collections;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
@@ -190,6 +191,139 @@ namespace AlphaStrike.Battlefield
             return draft;
         }
 
+        [Test]
+        public void CampaignCreationValidatesHistoricalStartsAndKeepsRosterLocks()
+        {
+            var catalog = Catalog();
+            var service = new CampaignCreation(catalog, CampaignAtlas(), new StrategicHistoryPolicy());
+            CampaignStart Start(string system = "terra", string faction = "mul:34", int month = 306101,
+                CampaignCareer career = CampaignCareer.Mercenary, bool wide = false) =>
+                new("Test Company", month, career, faction, system, CampaignCreation.DefaultTreasury,
+                    CommanderSurvival.Protected, wide);
+
+            Assert.That(service.Block(Start()), Is.Null);
+            Assert.That(service.Block(Start(system: "independent")), Is.Null);
+            Assert.That(service.Block(Start(system: "connector")), Does.Contain("starting system"));
+            Assert.That(service.Block(Start(system: "contested")), Does.Contain("starting system"));
+            Assert.That(service.Block(Start(system: "abandoned")), Does.Contain("starting system"));
+            Assert.That(service.Block(Start(month: 306201)), Does.Contain("locked"));
+            Assert.That(service.Block(Start(career: CampaignCareer.Military)), Does.Contain("starting faction"));
+            Assert.That(service.Block(Start(faction: "mul:30", career: CampaignCareer.Military)), Is.Null);
+            Assert.That(service.Block(Start(system: "independent", faction: "mul:30", career: CampaignCareer.Military)),
+                Does.Contain("starting system"));
+
+            var roster = new ArmyDraft(catalog);
+            CampaignCreation.ConfigureRoster(roster, Start());
+            Assert.That(roster.SelectionBlock("other"), Is.Not.Null);
+            CampaignCreation.ConfigureRoster(roster, Start(wide: true));
+            Assert.That(roster.SelectionBlock("other"), Is.Null);
+            Assert.That(roster.SelectionBlock("late"), Is.Not.Null);
+            Assert.That(roster.SelectionBlock("locked"), Is.Not.Null);
+            for (int i = 0; i < 5; i++) Assert.That(roster.TryAdd("early", out _), Is.Null);
+            var issues = CampaignCreation.RosterBlocks(roster).ToArray();
+            Assert.That(issues, Has.Some.Contains("Capacity"));
+            Assert.That(issues, Has.Some.Contains("Over the PV limit"));
+            Assert.That(issues, Has.Some.Contains("deployable commander"));
+            var store = new CampaignFileStore(Path.Combine(root, "Campaigns"));
+            Assert.Throws<InvalidDataException>(() => service.Create(Start(wide: true), roster, Guid.NewGuid(), 42, store));
+            Assert.That(store.Entries(), Is.Empty);
+            Assert.That(roster.Remove(roster.Slots.Last()), Is.True);
+            roster.Slots.First().Officer = ArmyOfficer.Commander;
+            Assert.That(roster.TotalPv, Is.EqualTo(96));
+            Assert.That(roster.UsedCapacity, Is.EqualTo(8));
+            var state = service.Create(Start(wide: true), roster, Guid.NewGuid(), 42, store);
+            Assert.That(state.Treasury, Is.EqualTo(CampaignCreation.DefaultTreasury), "Unused PV stays outside the treasury.");
+            Assert.That(CampaignCreation.ReadOpeningRoster(state.Extensions.Single()).EraWide, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator CampaignCreationUsesArmyBuilderAndResumesStrategicMap()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            var hud = Field<PrototypeHud>(view, "hud");
+            hud.ConfigureUnitBrowser(Catalog());
+            var store = new CampaignFileStore(Path.Combine(root, "Campaigns"));
+            var atlas = Task.FromResult(CampaignAtlas());
+            Click("Menu");
+            Assert.That(Button("Open campaign setup"), Is.Not.Null);
+            hud.OpenCampaignSetup(store, atlas);
+            hud.TickCampaignSetup(true);
+            GameObject.Find("Company name").GetComponent<TMP_InputField>().text = "Calendar Company";
+            Click("Starting system");
+            Pick("Terra");
+            Click("Commander survival");
+            Pick("Permadeath · death ends campaign");
+            Click("Choose campaign force");
+            Assert.That(hud.HasOpenArmyBuilder, Is.True);
+            Assert.That(GameObject.Find("REDFOR column"), Is.Null);
+            Assert.That(Button("Found campaign").interactable, Is.False);
+            Click("BLUFOR quick random force");
+            var builder = Field<ArmyBuilderView>(hud, "armyBuilder");
+            var roster = Field<ArmyDraft[]>(builder, "drafts")[0];
+            Assert.That(roster.Slots.Count, Is.GreaterThan(0));
+            Assert.That(roster.TotalPv, Is.LessThanOrEqualTo(100));
+            Assert.That(roster.UsedCapacity, Is.LessThanOrEqualTo(8));
+            var commander = roster.Slots.Single(slot => slot.Officer == ArmyOfficer.Commander);
+            Click("Campaign commander");
+            Pick(commander.Pilot.DisplayName + " · " + commander.DisplayName);
+            Assert.That(Field<PilotEditorView>(builder, "pilotEditor").IsOpen, Is.True);
+            GameObject.Find("Pilot name input").GetComponent<TMP_InputField>().text = "Test Commander";
+            Click("Apply pilot");
+            Assert.That(commander.Pilot.Name, Is.EqualTo("Test Commander"));
+            Click("Close Army Builder");
+            Assert.That(hud.HasOpenCampaignSetup, Is.True);
+            Click("Choose campaign force");
+            Assert.That(roster.Slots, Does.Contain(commander));
+            Assert.That(Button("Found campaign").interactable, Is.True);
+            Click("Found campaign");
+            Assert.That(hud.HasOpenStrategicMap, Is.True);
+
+            var entry = store.Entries().Single();
+            var state = store.Load(entry.Id);
+            Assert.That(state.CommanderId, Is.EqualTo(commander.Pilot.Id));
+            Assert.That(state.Pilots.Single(pilot => pilot.Id == state.CommanderId).Name, Is.EqualTo("Test Commander"));
+            Assert.That(state.Month, Is.EqualTo(306101));
+            Assert.That(state.Treasury, Is.EqualTo(30_000_000));
+            Assert.That(state.GeneralReputation, Is.EqualTo(1));
+            Assert.That(state.FactionReputation.Single().Reputation, Is.EqualTo(1));
+            var opening = CampaignCreation.ReadOpeningRoster(state.Extensions.Single());
+            Assert.That(opening.Survival, Is.EqualTo(CommanderSurvival.Permadeath));
+            Assert.That(opening.Army.Units.Single(unit => unit.Pilot.Id == commander.Pilot.Id).Pilot.Portrait, Is.Not.Empty);
+            Assert.That(state.Units.Select(unit => unit.Id), Is.EqualTo(roster.Slots.Select(slot => slot.Id)));
+            var strategic = Field<StrategicMapView>(hud, "strategicMap");
+            Assert.That(strategic.PlayerSystemId, Is.EqualTo("terra"));
+            var deadline = Time.realtimeSinceStartup + 5;
+            while (Field<StrategicSystem>(strategic, "selected") == null && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            Assert.That(Field<StrategicSystem>(strategic, "selected")?.Id, Is.EqualTo("terra"));
+            Assert.That(GameObject.Find("Strategic date").GetComponent<TMP_InputField>().readOnly, Is.True);
+            Click("Return from Strategic Map");
+
+            hud.OpenCampaignSetup(store, atlas);
+            hud.TickCampaignSetup(true);
+            Click("Open saved campaigns");
+            Pick("Calendar Company · 3061-01 · Mercenary");
+            Assert.That(hud.HasOpenStrategicMap, Is.True);
+            Assert.That(Field<StrategicMapView>(hud, "strategicMap").PlayerSystemId, Is.EqualTo("terra"));
+            Click("Return from Strategic Map");
+        }
+
+        private static StrategicAtlas CampaignAtlas()
+        {
+            StrategicSystem Site(string id, double x, params string[] owners) => new()
+            {
+                Id = id, Name = id == "terra" ? "Terra" : id, X = x, Connector = id == "connector",
+                Facts = new[] { new StrategicFact { Date = 30590101, Key = "faction", Values = owners } }
+            };
+            return new StrategicAtlas(new StrategicCatalog
+            {
+                Factions = new[] { new StrategicFaction { Id = "FWL", Name = "Free Worlds League", ExistingId = "mul:30" } },
+                Systems = new[] { Site("terra", 0, "FWL"), Site("independent", 20, "IND"), Site("connector", 25),
+                    Site("contested", 40, "FWL", "OTHER"), Site("abandoned", 60, "ABN") }
+            });
+        }
+
         private LocalUnitDatabase Catalog()
         {
             const string unit = "{\"id\":\"early\",\"chassisId\":\"mech\",\"unitClass\":\"BattleMech\",\"introductionYear\":3059," +
@@ -198,6 +332,7 @@ namespace AlphaStrike.Battlefield
                 "\"dmg\":{\"dmgS\":\"3\",\"dmgM\":\"2\",\"dmgL\":\"1\"}}," +
                 "\"movement\":[{\"mode\":\"\",\"inches\":12,\"primary\":true}],\"simulationAbilities\":[]}";
             const string support = "\"nativeAvailability\":{\"factions\":[{\"id\":34,\"name\":\"Mercenary\"},{\"id\":30,\"name\":\"Free Worlds League\"}]}," +
+                "\"historyFactions\":[{\"id\":\"FWL\",\"name\":\"Free Worlds League\",\"mulIds\":[30],\"periods\":[{\"start\":2271,\"end\":3081}]}]," +
                 "\"availability\":[{\"variantId\":\"early\",\"nativeKnown\":true,\"eraRows\":[{\"era\":\"CLAN\",\"factionIds\":[34]}]}," +
                 "{\"variantId\":\"other\",\"nativeKnown\":true,\"eraRows\":[{\"era\":\"CLAN\",\"factionIds\":[30]}]}," +
                 "{\"variantId\":\"late\",\"nativeKnown\":true,\"eraRows\":[{\"era\":\"REP\",\"factionIds\":[34]}]}]";

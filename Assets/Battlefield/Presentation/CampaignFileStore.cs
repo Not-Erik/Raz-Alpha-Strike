@@ -40,6 +40,27 @@ namespace AlphaStrike.Battlefield
 
         public CampaignState Load(Guid id) => Load(FilePath(id), id);
 
+        internal System.Collections.Generic.IEnumerable<(Guid Id, string Label)> Entries()
+        {
+            if (!Directory.Exists(directory)) yield break;
+            foreach (var file in Directory.EnumerateFiles(directory, "campaign-*.json").OrderByDescending(File.GetLastWriteTimeUtc))
+            {
+                string name = Path.GetFileNameWithoutExtension(file);
+                if (!Guid.TryParseExact(name.AsSpan("campaign-".Length), "N", out var id)) continue;
+                string label;
+                try
+                {
+                    var state = Load(id);
+                    label = $"{state.CompanyName} · {state.Month / 100:0000}-{state.Month % 100:00} · {state.Career}";
+                }
+                catch (Exception error) when (ArmyLibrary.FileError(error))
+                {
+                    label = "Unreadable campaign · " + id.ToString("N")[..8];
+                }
+                yield return (id, label);
+            }
+        }
+
         public bool TryCommit(long expectedRevision, CampaignState state)
         {
             if (state == null || expectedRevision < 0 || state.Revision != checked(expectedRevision + 1))

@@ -437,6 +437,13 @@ namespace AlphaStrike.Battlefield
             if (visualAutomation?.Status != AutomatedBattleStatus.Paused) animation.Tick(Time.unscaledDeltaTime);
             hud.UpdateLayout();
             TickTacticalSettings();
+            if (hud.HasOpenCampaignSetup)
+            {
+                rightCaptured = false;
+                if (facingPointer != null) AbortFacingGesture();
+                hud.TickCampaignSetup(AcceptsPlayerInput);
+                return;
+            }
             if (hud.HasOpenStrategicMap)
             {
                 hud.TickStrategicMap(AcceptsPlayerInput);

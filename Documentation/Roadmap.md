@@ -169,7 +169,7 @@ The [tactical alpha validation gate](Tactical_Alpha.md) covers the Windows playe
 | Phase | Gate |
 | --- | --- |
 | 7B | Versioned state, deterministic monthly calendar, transaction previews, integer C-Bill postings, travel, and save/load |
-| 7C | Career and commander creation, treasury, eligible starting system and starting force |
+| 7C | [Campaign creation](Campaign_Creation.md), including career, commander, starting roster and persisted atlas entry |
 | 7D | EPV economy, monthly markets and loans |
 | 7E | Personnel, training, Edge and injury state |
 | 7F | Maintenance, ammunition, recovery and refits |

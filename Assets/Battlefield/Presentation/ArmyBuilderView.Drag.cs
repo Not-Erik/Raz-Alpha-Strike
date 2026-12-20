@@ -64,7 +64,8 @@ namespace AlphaStrike.Battlefield
             UpdateDrag(false);
         }
 
-        private string CatalogDropBlock(int destination, string id) => battle.Historical && invalidYear
+        private string CatalogDropBlock(int destination, string id) => IsCampaignRoster && destination == 1
+            ? "Campaign creation has one company roster." : battle.Historical && invalidYear
             ? "Enter a valid battle year." : drafts[destination].InsertBlock(id);
 
         private (string Blue, string Red) CatalogDropBlocks(string id) =>
@@ -90,7 +91,8 @@ namespace AlphaStrike.Battlefield
         private int DropColumn()
         {
             for (int i = 0; i < columns.Length; i++)
-                if (RectTransformUtility.RectangleContainsScreenPoint(columns[i].Root, dragPointer, dragCamera)) return i;
+                if (columns[i].Root.gameObject.activeSelf &&
+                    RectTransformUtility.RectangleContainsScreenPoint(columns[i].Root, dragPointer, dragCamera)) return i;
             return -1;
         }
 
@@ -168,6 +170,7 @@ namespace AlphaStrike.Battlefield
             string error = slot == null ? target.TryInsert(variant, drop.Index, out slot) : source.TransferTo(target, slot, drop.Index);
             if (error != null) { Changed(error); return; }
             target.AssignGroup(slot, drop.Group);
+            AssignDefaultCampaignCommander(slot);
             if (source != target && selection[(int)from] == slot) selection[(int)from] = null;
             Select((Team)destination, slot);
         }

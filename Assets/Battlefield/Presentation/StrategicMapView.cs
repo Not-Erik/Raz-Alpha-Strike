@@ -22,6 +22,8 @@ namespace AlphaStrike.Battlefield
         private readonly Canvas parentCanvas;
         private readonly Action back;
         private readonly Task<StrategicAtlas> loading;
+        private readonly CampaignState campaign;
+        private bool initialCampaignFocus;
         private readonly List<Rect> usedLabelBounds = new(110);
         private StrategicAtlas atlas;
         private StrategicHexLayout geometry;
@@ -36,9 +38,16 @@ namespace AlphaStrike.Battlefield
         private bool settled, borders = true, factionNames = true, systemNames = true, capitals = true, grid, connectors;
         internal bool IsOpen => root != null;
 
-        internal StrategicMapView(Transform parent, Action returnToMenu)
+        internal StrategicMapView(Transform parent, Action returnToMenu, CampaignState campaign = null,
+            Task<StrategicAtlas> atlasLoad = null)
         {
             back = returnToMenu;
+            this.campaign = campaign;
+            if (campaign != null)
+            {
+                currentDate = CampaignCalendar.FirstDay(campaign.Month);
+                playerSystemId = campaign.LocationSystemId;
+            }
             var assumptions = StrategicLocalSettings.Load();
             historyPolicy = new() { LatestCampaignStart = assumptions.LatestCampaignStart };
             daysPerJump = assumptions.DaysPerJump;
@@ -48,7 +57,12 @@ namespace AlphaStrike.Battlefield
             root.SetAsLastSibling();
             header = Area(root, "Strategic header", 0, 1, 0, 41, 0, true);
             HudWidgets.Surface(header, HudWidgets.Title);
-            var heading = RowLabel(header, "Strategic Map · Historical atlas", 20, 0, 38);
+            var heading = RowLabel(header, campaign == null ? "Strategic Map · Historical atlas" :
+                $"{campaign.CompanyName} · {campaign.Treasury:N0} C-Bills", 20, 0, 38);
+            heading.richText = false;
+            heading.rectTransform.anchorMax = new Vector2(.46f, 1);
+            heading.textWrappingMode = TextWrappingModes.NoWrap;
+            heading.overflowMode = TextOverflowModes.Ellipsis;
             heading.raycastTarget = false;
             var exit = (RectTransform)HudWidgets.Button(header, "Return from Strategic Map", "Return", Close).transform;
             HudWidgets.Anchor(exit, 1, 1);
@@ -74,10 +88,11 @@ namespace AlphaStrike.Battlefield
             }
             date = HudWidgets.Input(sidebar, "Strategic date", "YYYY-MM-DD");
             date.characterLimit = 10;
-            date.SetTextWithoutNotify(StrategicDate.Label(DefaultDate));
+            date.SetTextWithoutNotify(StrategicDate.Label(currentDate));
+            date.readOnly = campaign != null;
             date.onEndEdit.AddListener(SetDate);
             InRow((RectTransform)date.transform, 44, 29, 0, .41f);
-            Button(sidebar, "Historical presets", "Presets", ShowPresets, 44, .42f, .72f);
+            Button(sidebar, "Historical presets", "Presets", ShowPresets, 44, .42f, .72f).gameObject.SetActive(campaign == null);
             Button(sidebar, "Frame atlas", "Frame", Fit, 44, .73f, 1);
             Toggle("Borders", () => borders, () => { borders = !borders; renderer.Borders(borders); }, 80, 0, .5f);
             Toggle("Faction names", () => factionNames, () => factionNames = !factionNames, 80, .5f, 1);
@@ -106,8 +121,13 @@ namespace AlphaStrike.Battlefield
             layout.childControlHeight = true;
             layout.childControlWidth = true;
             layout.childForceExpandHeight = false;
-            var loadingPath = Path.Combine(StrategicCatalogFile.Folder, StrategicCatalog.FileName);
-            loading = Task.Run(() => LoadAtlas(loadingPath));
+            loading = atlasLoad ?? StartAtlasLoad();
+        }
+
+        internal static Task<StrategicAtlas> StartAtlasLoad()
+        {
+            var path = Path.Combine(StrategicCatalogFile.Folder, StrategicCatalog.FileName);
+            return Task.Run(() => LoadAtlas(path));
         }
 
         private static StrategicAtlas LoadAtlas(string path)
@@ -212,6 +232,7 @@ namespace AlphaStrike.Battlefield
 
         private void SetDate(string text)
         {
+            if (campaign != null) return;
             var value = StrategicDate.Parse(text.Trim());
             if (value == 0)
             {
@@ -278,6 +299,13 @@ namespace AlphaStrike.Battlefield
             foreach (var button in matches) button.transform.SetAsLastSibling();
             RefreshTerritory();
             RefreshConnections();
+            if (!initialCampaignFocus && campaign != null && atlas.Systems.TryGetValue(campaign.LocationSystemId, out var home))
+            {
+                initialCampaignFocus = true;
+                Select(home);
+                focus = goal = WorldPoint(home);
+                zoom = desiredZoom = 12;
+            }
             RefreshRoute();
             Search();
             ShowSystem();

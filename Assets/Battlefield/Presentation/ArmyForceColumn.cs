@@ -17,6 +17,7 @@ namespace AlphaStrike.Battlefield
         private readonly Texture check, error;
         private readonly HudText pv, tally, details;
         private readonly string side;
+        private readonly bool campaign;
         private float width, height, bar;
         private bool showMessages;
 
@@ -25,6 +26,7 @@ namespace AlphaStrike.Battlefield
 
         internal ArmyForceColumn(RectTransform parent, ArmyBuilderView builder, Team team, LocalUnitDatabase catalog, ArmyDragSurface drag)
         {
+            campaign = builder.IsCampaignRoster;
             side = ArmyBuilderView.SideName(team);
             Color teamColor = team == Team.Allied ? new Color32(0x30, 0x5B, 0x91, 255) : new Color32(0x80, 0x2E, 0x35, 255);
             Root = HudWidgets.Rect(parent, side + " column");
@@ -82,6 +84,15 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Fill(drop);
             dropTint = HudWidgets.Surface(drop, Color.clear);
             dropTint.raycastTarget = false;
+            if (campaign)
+            {
+                name.readOnly = true;
+                save.gameObject.SetActive(false);
+                load.gameObject.SetActive(false);
+                faction.gameObject.SetActive(false);
+                options.gameObject.SetActive(false);
+                HudIcons.Hint(name.targetGraphic, "Company name from campaign setup", builder.ShowHint);
+            }
         }
 
         internal void Layout(float x, float y, float w, float h, float touch)
@@ -93,8 +104,11 @@ namespace AlphaStrike.Battlefield
             float icon = 31 * scale, button = 49 * scale, budget = Mathf.Clamp(w * .24f, 76, 170);
             float right = w - Pad;
             PlaceFromRight(status, icon);
-            PlaceFromRight(load, button);
-            PlaceFromRight(save, button);
+            if (!campaign)
+            {
+                PlaceFromRight(load, button);
+                PlaceFromRight(save, button);
+            }
             right -= budget;
             HudWidgets.Place(pv.rectTransform, right - 2, 1, budget, bar - 3);
             HudWidgets.Place(budgetBar, right, bar - 2, budget - 5, 4);
@@ -120,7 +134,7 @@ namespace AlphaStrike.Battlefield
         {
             if (width <= 0) return;
             float icon = 31 * Mathf.Min(1, width / 445);
-            float right = width - Mathf.Min(100, width * .26f) - width * .34f - 3 * Pad;
+            float right = campaign ? width - Pad : width - Mathf.Min(100, width * .26f) - width * .34f - 3 * Pad;
             float tallyWidth = Mathf.Clamp(Mathf.Ceil(tally.GetPreferredValues().x) + Pad, 0,
                 Mathf.Max(0, right - 2 * icon - 2 * Pad - 2));
             float x = Pad + 2 + tallyWidth;
@@ -135,7 +149,7 @@ namespace AlphaStrike.Battlefield
             if (!name.isFocused) name.SetTextWithoutNotify(forceName);
             int count = draft.Slots.Count;
             string capacityLimit = draft.CapacityLimit is int capHalf ? ForceScaleDefinition.DisplayCapacity(capHalf) : "∞";
-            tally.text = $"{count} units · Cap {ForceScaleDefinition.DisplayCapacity(draft.UsedCapacity)}/{capacityLimit} · {draft.SupportBudget - draft.SpentBsp:0.#} BSP";
+            tally.text = $"{count} units · Cap {ForceScaleDefinition.DisplayCapacity(draft.UsedCapacity)}/{capacityLimit}" + (campaign ? "" : $" · {draft.SupportBudget - draft.SpentBsp:0.#} BSP");
             PlaceGenerationButtons();
             faction.GetComponentInChildren<HudText>().text = factionLabel;
             faction.interactable = catalogAvailable;

@@ -75,6 +75,7 @@ namespace AlphaStrike.Battlefield
         private Button toggleFilters, hideIllegalButton;
         private RectTransform modalParent;
         private Func<string, (string Blue, string Red)> dropBlocks;
+        private bool singleForce;
         private float modalWidth, modalHeight;
         private float width, height, scaleTouch;
         private float refreshAt = float.PositiveInfinity;
@@ -153,9 +154,10 @@ namespace AlphaStrike.Battlefield
         }
 
         internal void Embed(RectTransform overlay, ArmyDragSurface drag, Func<CatalogUnit, PointerEventData, bool> begin,
-            Func<string, (string Blue, string Red)> blocks, Action<string> showHint)
+            Func<string, (string Blue, string Red)> blocks, Action<string> showHint, bool singleForce = false)
         {
             embedded = true;
+            this.singleForce = singleForce;
             dropBlocks = blocks;
             locked.gameObject.SetActive(false);
             list.EnableHints(RowHint, showHint);
@@ -186,8 +188,8 @@ namespace AlphaStrike.Battlefield
 
         internal void SetBattleScope(bool historical, int? battleYear, ArmyDraft blue, ArmyDraft red)
         {
-            var scope = (historical, historical ? battleYear : null, historical ? blue.FactionId : null,
-                historical ? red.FactionId : null, blue.Slots.Count >= ArmyDraft.MaxUnits, red.Slots.Count >= ArmyDraft.MaxUnits);
+            var scope = (historical, historical ? battleYear : null, blue.FactionRestricted ? blue.FactionId : null,
+                red.FactionRestricted ? red.FactionId : null, blue.Slots.Count >= ArmyDraft.MaxUnits, red.Slots.Count >= ArmyDraft.MaxUnits);
             if (battleScope != scope)
             {
                 battleScope = scope;
@@ -526,7 +528,7 @@ namespace AlphaStrike.Battlefield
             var row = rows[index];
             if (row.Group != null) return null;
             var (blue, red) = dropBlocks(row.Unit.Id);
-            if (blue == red) return blue;
+            if (singleForce || blue == red) return blue;
             return $"BLUFOR · {blue ?? "Available"}\nREDFOR · {red ?? "Available"}";
         }
 
