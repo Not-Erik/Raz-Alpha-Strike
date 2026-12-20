@@ -135,8 +135,8 @@ namespace AlphaStrike.Battlefield
             {
                 previewCells.UnionWith(cells);
                 position.y = doc.cells[doc.Index(anchor)].Tile.SurfaceElevation * ElevationStep;
-                rotation = RazgrizTerrainCatalog.Rotation(facing);
-                scale = new Vector3(proceduralCatalog.HorizontalScale, proceduralCatalog.VerticalScale, proceduralCatalog.HorizontalScale);
+                rotation = RazgrizTerrainCatalog.Rotation(entry, facing);
+                scale = proceduralCatalog.Scale(entry);
                 return entry.prefab;
             }
             if (draw && editorAsset.Kind is EditorAssetKind.Building or EditorAssetKind.Wall || plan?.height > 0)

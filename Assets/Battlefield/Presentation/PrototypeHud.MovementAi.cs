@@ -6,8 +6,10 @@ namespace AlphaStrike.Battlefield
     {
         private Action aiOpen, aiUrban, aiMixed, aiBridges;
         private Action mechShowcase;
+        private Action vehicleShowcase;
 
         internal void ConfigureMechShowcase(Action show) => mechShowcase = show;
+        internal void ConfigureVehicleShowcase(Action show) => vehicleShowcase = show;
         private (Func<string> Label, Action Change) aiControl, aiPersonality, aiLog;
         private (Func<string> Label, Action Change) aiCombatControl;
         private Action aiCombatPriority, aiCombatMixed, aiHeatCooling, aiHeatFinishing, aiCombinedArms, aiAirlift;
@@ -35,6 +37,7 @@ namespace AlphaStrike.Battlefield
         private void AddMovementAiScenarios()
         {
             if (mechShowcase != null) AddScenario("BattleMech model showcase", mechShowcase);
+            if (vehicleShowcase != null) AddScenario("Vehicle and infantry model showcase", vehicleShowcase);
             if (aiOpen == null) return;
             AddScenario("AI movement · Open", aiOpen);
             AddScenario("AI movement · Urban", aiUrban);

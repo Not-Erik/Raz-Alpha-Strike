@@ -131,6 +131,9 @@ namespace AlphaStrike.Battlefield
                 () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.StreetShowcase),
                 () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.WaterBridgeShowcase),
                 () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.UrbanBridgeShowcase));
+            if (Resources.Load<TextAsset>($"{MechCelPreview.ResourceRoot}/VehicleMappings") != null)
+                hud.ConfigureVehicleShowcase(ShowVehicleShowcase);
+            ConfigureRazgriz();
             ConfigureStaticTerrain();
             hud.ConfigureBattleEnd(() => ShowMap(currentSize, 0, scenario: fixture));
             ConfigureMovementAi();
@@ -173,6 +176,9 @@ namespace AlphaStrike.Battlefield
             ClearShot();
             ShowMap(MapSize.Small);
             ConfigureCatalogFixtures();
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-vehicle-showcase") >= 0 &&
+                Resources.Load<TextAsset>($"{MechCelPreview.ResourceRoot}/VehicleMappings") != null)
+                ShowVehicleShowcase();
             StartStaticTerrainCommand();
             if (!Application.isEditor && AtlasBenchmark.Requested(Environment.GetCommandLineArgs()))
                 StartCoroutine(gameObject.AddComponent<AtlasBenchmark>().Measure(this));
@@ -235,7 +241,8 @@ namespace AlphaStrike.Battlefield
             var army = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle :
                 scenario == BattlefieldFixture.Mission ? missionFixture : null;
             generatedBoard = army?.Generated;
-            editedBoard = editPreview ?? resumed?.VisualMap ?? army?.Edited;
+            editedBoard = editPreview ?? resumed?.VisualMap ?? army?.Edited ??
+                (scenario == BattlefieldFixture.VehicleShowcase ? VehicleShowcaseMap() : null);
             editingPreview = editPreview != null;
             IReadOnlyList<MissionSite> missionSites = null;
             var boardFixture = MovementAiBoard(scenario);
@@ -309,7 +316,9 @@ namespace AlphaStrike.Battlefield
                 scenario == BattlefieldFixture.SplitFire ? AttackMethod.MultipleAttackRolls : settings.Item1,
                 boardFixture, settings.Item2, settings.Item3, settings.Item4, bspBudgets[bspTier], optionalRules,
                 scenario == BattlefieldFixture.CatalogHistorical ? historicalLineup :
-                scenario == BattlefieldFixture.CatalogUnrestricted ? unrestrictedLineup : null, army, missionSites, empty: editingPreview, resumed: resumed?.Turn);
+                scenario == BattlefieldFixture.CatalogUnrestricted ? unrestrictedLineup :
+                scenario == BattlefieldFixture.VehicleShowcase ? VehicleShowcaseLineup() : null,
+                army, missionSites, empty: editingPreview, resumed: resumed?.Turn);
             selected = null;
             selectedRenderer = null;
             hud.Inspect(null, null);

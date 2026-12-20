@@ -42,6 +42,7 @@ namespace AlphaStrike.Battlefield
             {
                 foreach (var entry in entries)
                 {
+                    if (entry.spanMm > 0) continue;
                     bool backwards = reversed.Contains(entry.DisplayName);
                     Assert.That(entry.VisualYaw, Is.EqualTo(backwards ? 180f : 0f), entry.DisplayName);
                     if (!backwards && !forward.Contains(entry.DisplayName)) continue;

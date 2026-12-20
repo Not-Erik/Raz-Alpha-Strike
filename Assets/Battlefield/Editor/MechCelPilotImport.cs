@@ -161,7 +161,8 @@ namespace AlphaStrike.Battlefield
             var importer = (TextureImporter)assetImporter;
             string name = Path.GetFileName(assetPath);
             importer.textureType = TextureImporterType.Default;
-            importer.maxTextureSize = assetPath.StartsWith(ImportRoot + "Collection/", StringComparison.Ordinal) ? 2048 : 512;
+            int maximumSize = assetPath.StartsWith(ImportRoot + "Collection/", StringComparison.Ordinal) ? 2048 : 512;
+            importer.maxTextureSize = maximumSize;
             importer.npotScale = TextureImporterNPOTScale.None;
             importer.sRGBTexture = name == "Paint.png";
             importer.alphaSource = name == "Paint.png"
@@ -172,12 +173,12 @@ namespace AlphaStrike.Battlefield
             importer.mipmapEnabled = false;
             importer.isReadable = false;
             importer.textureCompression = TextureImporterCompression.Uncompressed;
-            if (name == "Region_ID.png")
-            {
-                var settings = importer.GetDefaultPlatformTextureSettings();
-                settings.format = TextureImporterFormat.RGBA32;
-                importer.SetPlatformTextureSettings(settings);
-            }
+            // The default platform can retain an older serialized 512px cap independently
+            // of the importer value. Keep larger source atlases at native resolution.
+            var settings = importer.GetDefaultPlatformTextureSettings();
+            settings.maxTextureSize = maximumSize;
+            if (name == "Region_ID.png") settings.format = TextureImporterFormat.RGBA32;
+            importer.SetPlatformTextureSettings(settings);
         }
 
         private void OnPostprocessModel(GameObject root)

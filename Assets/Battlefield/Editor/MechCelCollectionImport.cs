@@ -22,6 +22,17 @@ namespace AlphaStrike.Battlefield
             public int textureSize;
         }
 
+        [Serializable] private sealed class VehicleManifest
+        {
+            [Serializable] internal sealed class Entry
+            {
+                public string key, motive;
+                public float spanMm;
+                public int objectHexes;
+            }
+            public Entry[] entries;
+        }
+
         [MenuItem("Tools/AlphaStrike/Import prepared painting collection")]
         private static void ImportCollectionFromPicker()
         {
@@ -39,12 +50,18 @@ namespace AlphaStrike.Battlefield
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) == null) CreatePreviewScene();
         }
 
-        private static void ImportCollection(string source)
+        public static void ImportCollection(string source)
         {
+            string metadataPath = Path.Combine(source, "VehicleModels.json");
+            var vehicle = File.Exists(metadataPath) ? JsonUtility.FromJson<VehicleManifest>(File.ReadAllText(metadataPath))
+                .entries.ToDictionary(entry => entry.key, StringComparer.Ordinal) : null;
             var candidates = Directory.EnumerateDirectories(source)
+                .Where(directory => vehicle == null || vehicle.ContainsKey(Path.GetFileName(directory)))
                 .Select(directory => Path.Combine(directory, PreparedFile)).Where(File.Exists)
                 .OrderBy(path => path, StringComparer.Ordinal).ToArray();
             if (candidates.Length == 0) throw new InvalidDataException("No completed collection assets.");
+            if (vehicle != null && candidates.Length != vehicle.Count)
+                throw new InvalidDataException("Vehicle manifest references an unfinished model.");
 
             var entries = new List<(string Model, string Entry)>();
             AssetDatabase.StartAssetEditing();
@@ -73,11 +90,19 @@ namespace AlphaStrike.Battlefield
                         assetId = $"painting-collection/{prepared.sourceHash}:{Digest(Path.Combine(destination, prepared.model))}",
                         modelPath = $"{MechCelPreview.ResourceRoot}/{relativeFolder}/{Path.GetFileNameWithoutExtension(prepared.model)}"
                     };
+                    if (vehicle?.TryGetValue(key, out var visual) == true)
+                    {
+                        entry.spanMm = visual.spanMm;
+                        entry.motive = visual.motive;
+                        entry.objectHexes = visual.objectHexes;
+                    }
                     string metadata = $"{destination}/{CollectionEntryName}";
                     string json = JsonUtility.ToJson(entry, true);
                     if (!File.Exists(metadata) || File.ReadAllText(metadata) != json) File.WriteAllText(metadata, json);
                     entries.Add(($"{destination}/{prepared.model}", metadata));
                 }
+                if (vehicle != null)
+                    CopyAsset(Path.Combine(source, "VehicleMappings.json"), ImportRoot + "VehicleMappings.json");
             }
             finally { AssetDatabase.StopAssetEditing(); }
 
@@ -89,6 +114,9 @@ namespace AlphaStrike.Battlefield
                 else Debug.LogError($"Collection import {model}: {error}");
             }
             RefreshCatalog();
+            if (vehicle != null)
+                VehicleScenarioPropsImport.Register(entries.Select(row =>
+                    JsonUtility.FromJson<MechPaintCatalog.Entry>(File.ReadAllText(row.Entry))));
             Debug.Log($"Painting collection import: {valid}/{entries.Count} complete assets validated.");
             if (valid != entries.Count) throw new InvalidDataException("Some imported painting assets failed Unity validation.");
         }

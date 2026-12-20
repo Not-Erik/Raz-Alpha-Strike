@@ -35,7 +35,7 @@ namespace AlphaStrike.Battlefield
             proceduralVolumes.Clear();
             if (editedBoard != null) { CreateEditedCatalogStructures(); return; }
             if (generatedBoard == null) return;
-            proceduralCatalog ??= Resources.Load<RazgrizTerrainCatalog>(RazgrizTerrainCatalog.ResourcePath);
+            proceduralCatalog ??= RazgrizTerrainCatalog.Load();
             if (proceduralCatalog == null) return;
             foreach (var spec in generatedBoard.Structures)
             {
@@ -80,9 +80,8 @@ namespace AlphaStrike.Battlefield
         {
             var model = Instantiate(entry.prefab, parent);
             model.name = prefix + entry.id;
-            model.transform.SetLocalPositionAndRotation(origin, RazgrizTerrainCatalog.Rotation(facing));
-            model.transform.localScale = new Vector3(proceduralCatalog.HorizontalScale, proceduralCatalog.VerticalScale,
-                proceduralCatalog.HorizontalScale);
+            model.transform.SetLocalPositionAndRotation(origin, RazgrizTerrainCatalog.Rotation(entry, facing));
+            model.transform.localScale = proceduralCatalog.Scale(entry);
             foreach (var lod in model.GetComponentsInChildren<LODGroup>()) lod.RecalculateBounds();
             foreach (var renderer in model.GetComponentsInChildren<Renderer>()) bounds.Encapsulate(renderer.bounds);
             return model;

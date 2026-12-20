@@ -12,4 +12,4 @@ Both modes share the embedded scene, materials, brush, LODs and existing files. 
 
 ## Tactical alpha visual coverage
 
-The local prepared catalog provides 136 miniature prefabs with three LODs. Eligible BattleMech variants use exact assignments or existing cosmetic substitutes. Vehicles, VTOLs, IndustrialMechs, infantry and battle armor retain silhouette proxies unless explicitly assigned an installed model. Missing assignments on these profiles resolve to the same proxy in the model preview and battlefield. Objective markers and cargo use existing generic props.
+The local BattleMech collection provides 136 prepared miniatures with three LODs. The optional [vehicle and infantry collection](Vehicle_Miniatures.md) augments the same picker and paint storage. IndustrialMechs, Battle Armor and unsupported silhouettes still use the existing placeholders when no compatible art is installed. Objective markers and cargo use the existing generic props.

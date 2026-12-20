@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace AlphaStrike.Battlefield
@@ -7,6 +8,8 @@ namespace AlphaStrike.Battlefield
     public sealed class RazgrizTerrainCatalog : ScriptableObject
     {
         public const string ResourcePath = "Razgriz/TerrainCatalog";
+        public const string VehiclePropsPath = "Razgriz/VehicleScenarioProps";
+        private static RazgrizTerrainCatalog combined;
 
         [Serializable]
         public sealed class Entry
@@ -14,6 +17,7 @@ namespace AlphaStrike.Battlefield
             public string id, name, role, category, variantOf, prefabPath, baseTreatment;
             public int hexCount, nominalLevel;
             public bool damaged, canStackAbove, roofAccessoryCompatible;
+            public bool nativeScale;
             public Offset[] cellOffsets;
             public float stackStepUnits, actualHeightUnits;
             public int[] portsDegreesCAD;
@@ -35,6 +39,20 @@ namespace AlphaStrike.Battlefield
         private Dictionary<string, Entry> byId, damagedByIntact;
 
         private void OnValidate() => (byId, damagedByIntact) = (null, null);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetCatalog() => combined = null;
+
+        internal static RazgrizTerrainCatalog Load()
+        {
+            if (combined != null) return combined;
+            var terrain = Resources.Load<RazgrizTerrainCatalog>(ResourcePath);
+            var props = Resources.Load<RazgrizTerrainCatalog>(VehiclePropsPath);
+            if (terrain == null || props == null) return terrain != null ? terrain : props;
+            combined = Instantiate(terrain);
+            combined.assets = terrain.assets.Concat(props.assets).ToArray();
+            return combined;
+        }
 
         public Entry Find(string id)
         {
@@ -65,6 +83,11 @@ namespace AlphaStrike.Battlefield
         internal float VerticalScale => BattlefieldView.ElevationStep / levelHeightUnits;
         internal bool HasVegetation => Find(VegetationId("light-woods"))?.prefab != null;
         internal static Quaternion Rotation(int facing) => Quaternion.Euler(0, 30 + 60 * facing, 0);
+        internal static Quaternion Rotation(Entry entry, int facing) =>
+            entry.nativeScale ? Quaternion.Euler(0, 60 * facing, 0) : Rotation(facing);
+
+        internal Vector3 Scale(Entry entry) =>
+            entry.nativeScale ? Vector3.one : new Vector3(HorizontalScale, VerticalScale, HorizontalScale);
 
         internal static string VegetationId(string terrain, bool rounded = false) => terrain switch
         {
@@ -87,10 +110,11 @@ namespace AlphaStrike.Battlefield
             pivot = default;
             footprint = null;
             if (entry?.cellOffsets == null || entry.hexCount <= 0 || entry.cellOffsets.Length != entry.hexCount) return false;
-            var rotation = Rotation(facing);
+            var rotation = Rotation(entry, facing);
             // Unity's FBX import mirrors CAD X. The supplied offsets already convert CAD Y to Unity Z.
             Vector3 OffsetInGrid(Offset cell) =>
-                rotation * new Vector3(-cell.x * HorizontalScale, 0, cell.z * HorizontalScale);
+                rotation * (entry.nativeScale ? new Vector3(cell.x, 0, cell.z) :
+                    new Vector3(-cell.x * HorizontalScale, 0, cell.z * HorizontalScale));
             pivot = new Vector3((float)x, 0, (float)z) - OffsetInGrid(entry.cellOffsets[0]);
             var cells = new Hex[entry.hexCount];
             for (int i = 0; i < cells.Length; i++)

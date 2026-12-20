@@ -55,7 +55,7 @@ namespace AlphaStrike.Battlefield
                         yield return (entry.id, new JObject { ["name"] = entry.label, ["terrainId"] = entry.id, ["color"] = new JArray(entry.color) });
                     break;
                 case DatabaseOverrides.Kind.Objects:
-                    var catalog = Resources.Load<RazgrizTerrainCatalog>(RazgrizTerrainCatalog.ResourcePath);
+                    var catalog = RazgrizTerrainCatalog.Load();
                     var objects = new MapEditorAssets(Array.Empty<(string, string, Color)>(), catalog);
                     foreach (var asset in objects.For(EditorAssetTab.Objects))
                         yield return (asset.Id, new JObject { ["name"] = asset.Name, ["assetId"] = asset.Id });

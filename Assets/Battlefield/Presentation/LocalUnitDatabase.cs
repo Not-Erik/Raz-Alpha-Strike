@@ -134,7 +134,9 @@ namespace AlphaStrike.Battlefield
         }
 
         public string ModelReferenceIdFor(string id) => chassis[variants[id].chassisId].modelReferenceId;
-        public string ModelAssetKeyFor(string id) => ModelReferenceIdFor(id) is string reference ? models[reference].assetKey : null;
+        public string ModelAssetKeyFor(string id) => id != null && variants.TryGetValue(id, out var variant) &&
+            chassis.TryGetValue(variant.chassisId, out var chassisEntry) &&
+            models.TryGetValue(chassisEntry.modelReferenceId, out var model) ? model.assetKey : null;
         public IReadOnlyList<string> UnsupportedAbilitiesFor(string id) =>
             Array.AsReadOnly(variants[id].unsupportedAbilities ?? Array.Empty<string>());
 

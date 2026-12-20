@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Private vehicle and infantry miniatures
+
+Extended the three-LOD painting pipeline, cosmetic database mappings and scenario object catalog to support the supplied private vehicle and infantry packs. Added a playable model showcase and retained the existing BattleMech mappings.
+
 ## 2026-12-20 - Phase 7A.5 political atlas
 
 Adopted the Terra-centered 10 LY layout and continuous, bounded political territories. Cached native atlas meshes, a dedicated camera and pooled labels replace per-frame UGUI geometry updates.

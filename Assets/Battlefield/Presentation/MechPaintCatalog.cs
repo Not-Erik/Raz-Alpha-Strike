@@ -19,11 +19,15 @@ namespace AlphaStrike.Battlefield
             public string modelPath;
             public string assetId;
             public int textureSize;
+            public float spanMm;
+            public int objectHexes;
+            public string motive;
             internal int Resolution => textureSize > 0 ? textureSize : MechPaintSurface.Size;
             // Prepared artwork uses +Z as forward except for these audited sculpts.
             // The asset chassis ID keeps the same correction across gameplay mappings and the painter.
             internal float VisualYaw => DatabaseOverrides.Yaw(assetId, AutomaticYaw);
-            internal float AutomaticYaw => chassisId switch
+            // This FBX path imports STL +Y noses as Unity -Z. Keep the correction on the visual child.
+            public float AutomaticYaw => spanMm > 0 ? 180f : chassisId switch
             {
                 "anh-1x4-6994a547850c" or "anv-3m-bn-edition-29c48d63eb08" or
                 "bkp-prime-4-1-e9e83dba2cc3" or "bl6-knt2-50abf8bcf311" or
@@ -32,6 +36,13 @@ namespace AlphaStrike.Battlefield
                 _ => 0f
             };
             public string AssetFolder => modelPath.Substring(0, modelPath.LastIndexOf('/'));
+            public float FitVehicleScale(Vector3 size)
+            {
+                float scale = spanMm * MechGameplayVisuals.UnityPerMm / Mathf.Max(size.x, size.z);
+                if (objectHexes <= 1)
+                    scale = Mathf.Min(scale, 2 * StreetTiles.Apothem * .96f / new Vector2(size.x, size.z).magnitude);
+                return scale;
+            }
             internal string DisplayName => chassis == chassisId &&
                 modelPath.StartsWith(MechCelPreview.ResourceRoot + "/Collection/", StringComparison.Ordinal)
                 ? modelPath[(modelPath.LastIndexOf('/') + 1)..] : chassis;
@@ -79,7 +90,7 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Anchor(window, .5f, .5f);
             window.sizeDelta = new Vector2(378, 446);
             HudWidgets.Surface(window, HudWidgets.Graphite);
-            var title = HudWidgets.Label(window, "Chassis title", "Change BattleMech", 22);
+            var title = HudWidgets.Label(window, "Chassis title", "Change miniature", 22);
             HudWidgets.Place(title.rectTransform, 16, 12, 264, 32);
             var close = HudWidgets.Button(window, "Close chassis selection", "Close", Close);
             HudWidgets.Place((RectTransform)close.transform, 290, 14, 72, 29);

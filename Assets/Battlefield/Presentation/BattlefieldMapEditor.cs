@@ -52,7 +52,7 @@ namespace AlphaStrike.Battlefield
                 editorReturnMission = missionFixture;
                 editorReturnRules = constructedRules;
             }
-            proceduralCatalog ??= Resources.Load<RazgrizTerrainCatalog>(RazgrizTerrainCatalog.ResourcePath);
+            proceduralCatalog ??= RazgrizTerrainCatalog.Load();
             var palette = new MapEditorAssets(terrains.Select(item => (item.Key, item.Value.label,
                 new Color(item.Value.color[0], item.Value.color[1], item.Value.color[2]))), proceduralCatalog);
             palette.ApplyDatabaseOverrides();

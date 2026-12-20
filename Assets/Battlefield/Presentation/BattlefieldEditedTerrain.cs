@@ -19,7 +19,7 @@ namespace AlphaStrike.Battlefield
 
         private void AddGeneratedAssets(MapDocument document, ProceduralBoard board)
         {
-            proceduralCatalog ??= Resources.Load<RazgrizTerrainCatalog>(RazgrizTerrainCatalog.ResourcePath);
+            proceduralCatalog ??= RazgrizTerrainCatalog.Load();
             if (proceduralCatalog == null) return;
             foreach (var spec in board.Structures)
             {
@@ -46,7 +46,7 @@ namespace AlphaStrike.Battlefield
         {
             editedCutouts.Clear();
             if (editedBoard == null) return;
-            proceduralCatalog ??= Resources.Load<RazgrizTerrainCatalog>(RazgrizTerrainCatalog.ResourcePath);
+            proceduralCatalog ??= RazgrizTerrainCatalog.Load();
             if (proceduralCatalog == null) return;
             foreach (var feature in editedBoard.features)
                 if (proceduralCatalog.Find(feature.asset) is { RequiresCutout: true, prefab: not null })

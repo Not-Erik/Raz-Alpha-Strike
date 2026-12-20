@@ -57,7 +57,7 @@ namespace AlphaStrike.Battlefield
             MechGameplayVisuals.Release(prepared);
             prepared = null;
             model.localRotation = Quaternion.Euler(0, -20, 0);
-            if ((assigned != null || unitClass == "BattleMech" && variantId != null) &&
+            if ((assigned != null || variantId != null) &&
                 MechGameplayVisuals.TryAttach(variantId, chassis, size, model, null, out var mini,
                     assigned, paint, unitClass == "BattleMech"))
             {
