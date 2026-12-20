@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phase 5G battle saves
+
+Added versioned battle checkpoints, named slots, a rolling autosave and Continue. Preserve committed simulation state, reserve deployment, AI progress and dice streams across load.
+
 ## 2026-12-20 - Phases 5E and 5F battle setup
 
 Added separate Skirmish and Sandbox workflows in Army Builder, seed-based Quick Battle, independently configurable Sandbox restrictions, saved setups and mission results navigation. Sandbox can hand its setup to the Scenario Editor for authored objectives and deployment.

@@ -10,8 +10,8 @@ namespace AlphaStrike.Battlefield
         private enum Effect { None, Ammo, Engine, FireControl, Movement, Weapon, CrewStunned, CrewKilled, MotiveLoss, MotiveHalf, MotiveStop, Destroy }
         private readonly List<(UnitState Unit, Effect Effect)> pending = new();
         internal bool HasPending => pending.Count != 0;
-        private readonly Func<int> die;
-        private readonly Action<string, string> writeLog;
+        private Func<int> die;
+        private Action<string, string> writeLog;
 
         private readonly Queue<(int Index, string Trigger, bool Rel, string Summary)> criticalReviews = new();
         internal bool ReviewCombatCriticals { get; set; }
@@ -180,6 +180,8 @@ namespace AlphaStrike.Battlefield
                 Log(null, $"{Name(unit)} destruction queued: {(unit.Lethal ? "structure depleted" : "submerged and armor depleted")}.");
             }
         }
+
+        internal void Reconnect(Func<int> roll, Action<string, string> log) => (die, writeLog) = (roll, log);
 
         private void QueueCritical(UnitState unit, string trigger, bool reengineered)
         {

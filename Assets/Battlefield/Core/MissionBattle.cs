@@ -77,8 +77,10 @@ namespace AlphaStrike.Battlefield
         private readonly Dictionary<(string, UnitState), int> lastQualified = new();
         private readonly HashSet<(string, UnitState)> reached = new();
         private readonly List<(UnitDefinition Definition, Team Team, HexDirection Facing, BattlePilot Pilot,
-            MissionDeployment Deployment, bool Commander, Action<UnitState> Placed, IReadOnlyList<Hex> Cells, UnitReadout? Readout)> reserves = new();
-        private readonly Action[] updateCommand = new Action[2];
+            MissionDeployment Deployment, bool Commander, Action<UnitState> Placed, IReadOnlyList<Hex> Cells, UnitReadout? Readout, int Slot, MissionGroup? Group)> reserves = new();
+        private readonly (IReadOnlyList<UnitState> Slots, int Commander, IReadOnlyList<int> Deputies,
+            IReadOnlyList<CommandAbility> Abilities, int TotalSkill)[] commandAssignments = new (IReadOnlyList<UnitState>, int,
+                IReadOnlyList<int>, IReadOnlyList<CommandAbility>, int)[2];
         private readonly int[] score = new int[2], completed = new int[2];
         private readonly IReadOnlyList<MissionSite> sites;
         private readonly IReadOnlyList<MissionUnitResult> resultView;
@@ -111,6 +113,11 @@ namespace AlphaStrike.Battlefield
                 for (int i = 0; i < site.Components; i++) cargo.Add(new Shipment { Origin = site, Position = site.Hex });
             resultView = results.AsReadOnly();
             foreach (var unit in battle.Roster.AllUnits) Register(unit, true);
+            Reconnect();
+        }
+
+        internal void Reconnect()
+        {
             battle.AttackResolved += RecordAttack;
             battle.UnitDestroyed += unit => RecordDeparture(unit, MissionDeparture.Destroyed);
         }
@@ -145,12 +152,12 @@ namespace AlphaStrike.Battlefield
 
         public bool Queue(UnitDefinition definition, Team team, HexDirection facing, BattlePilot pilot,
             MissionDeployment deployment, bool commander = false, Action<UnitState> placed = null,
-            IReadOnlyList<Hex> cells = null, UnitReadout? readout = null)
+            IReadOnlyList<Hex> cells = null, UnitReadout? readout = null, int slot = -1, MissionGroup? group = null)
         {
             if (battle.Number != 1 || battle.Phase != TurnPhase.Initiative || deployment.Turn < 1 ||
                 deployment.Turn > Definition.TurnLimit || deployment.ZoneDepth < 1 ||
                 definition?.Profile?.SupportsGroundBattle != true) return false;
-            reserves.Add((definition, team, facing, pilot, deployment, commander, placed, cells, readout));
+            reserves.Add((definition, team, facing, pilot, deployment, commander, placed, cells, readout, slot, group));
             return true;
         }
 
@@ -171,11 +178,16 @@ namespace AlphaStrike.Battlefield
                 if (standstill)
                     unit.ApplyMove(unit.Position, unit.Facing, MovementMode.Standstill);
                 if (order.Commander && commanders[(int)order.Team] == null) commanders[(int)order.Team] = unit;
+                unit.DeploymentSlot = order.Slot;
+                unit.DeploymentGroup = order.Group;
+                if (order.Slot >= 0 && commandAssignments[(int)order.Team].Slots is UnitState[] slots)
+                    slots[order.Slot] = unit;
                 order.Placed?.Invoke(unit);
                 battle.MissionLog($"{order.Team} deploys {unit.Definition.DisplayName} at {unit.Position.ToOffset()}.");
                 Arrived?.Invoke(unit);
             }
-            foreach (var refresh in updateCommand) refresh?.Invoke();
+            RefreshCommand(Team.Allied);
+            RefreshCommand(Team.Enemy);
         }
 
         public void RegisterStarting(UnitState unit, bool commander)
@@ -189,13 +201,16 @@ namespace AlphaStrike.Battlefield
         public void SetCommandAssignment(Team side, IReadOnlyList<UnitState> slots, int commander, IReadOnlyList<int> deputies,
             IReadOnlyList<CommandAbility> abilities, int totalSkill)
         {
-            updateCommand[(int)side] = () =>
-            {
-                if (slots[commander] == null) return;
-                battle.ConfigureMissionCommand(side, slots[commander], deputies.Select(slot => slots[slot]).Where(unit => unit != null),
-                    abilities, totalSkill, slots.Count);
-            };
-            updateCommand[(int)side]();
+            commandAssignments[(int)side] = (slots, commander, deputies, abilities, totalSkill);
+            RefreshCommand(side);
+        }
+
+        private void RefreshCommand(Team side)
+        {
+            var (slots, commander, deputies, abilities, totalSkill) = commandAssignments[(int)side];
+            if (slots == null || slots[commander] == null) return;
+            battle.ConfigureMissionCommand(side, slots[commander], deputies.Select(slot => slots[slot]).Where(unit => unit != null),
+                abilities, totalSkill, slots.Count);
         }
 
         public static IEnumerable<Hex> DeploymentCells(BattlefieldMap map, MissionDeployment deployment)

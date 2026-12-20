@@ -89,7 +89,7 @@ namespace AlphaStrike.Battlefield
                         if (plan.Turn > 0)
                         {
                             if (!objectiveBattle.Queue(force.Units[slot], side, facing, force.Pilots[slot], plan,
-                                slot == commander, Assign, mission.Layout == null ? null : cells.ToArray(), readout))
+                                slot == commander, Assign, mission.Layout == null ? null : cells.ToArray(), readout, slot, force.Groups[slot]))
                                 throw new InvalidOperationException("Invalid mission reserve.");
                             continue;
                         }
@@ -111,6 +111,8 @@ namespace AlphaStrike.Battlefield
                     void Assign(UnitState unit)
                     {
                         slots[slot] = unit;
+                        unit.DeploymentSlot = slot;
+                        unit.DeploymentGroup = force.Groups[slot];
                         if (force.Groups[slot] is { } group) grouped?.Invoke(unit, group);
                         placed?.Invoke(unit, 1000 + slot * 2 + (int)side);
                     }

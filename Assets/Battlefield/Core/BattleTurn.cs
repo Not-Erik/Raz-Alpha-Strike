@@ -21,7 +21,8 @@ namespace AlphaStrike.Battlefield
     public sealed partial class BattleTurn
     {
         private readonly UnitRoster roster;
-        private readonly Func<int> die, combatDie;
+        private Func<int> die, combatDie;
+        private readonly SeededBattleDie initiativeStream, combatStream, criticalStream;
         private readonly BattleDamage damage;
         public BattleConclusion Conclusion { get; private set; }
         public event Action<UnitState> UnitDestroyed;
@@ -47,6 +48,29 @@ namespace AlphaStrike.Battlefield
         public AttackMethod Method { get; }
         public IReadOnlyList<AttackResult> CombatResults { get; }
         internal UnitRoster Roster => roster;
+        public UnitRoster CheckpointRoster => roster;
+        public BattlefieldMap CheckpointMap => roster.Map;
+        public IReadOnlyList<UnitState> CheckpointUnits => roster.AllUnits;
+        public bool CanCheckpoint => initiativeStream != null && combatStream != null && criticalStream != null &&
+            eligible == null && Conclusion == BattleConclusion.Ongoing && !resolvingMovementPasses &&
+            !roster.CheckpointHasApproach && DismountCarrier == null && FollowingDismount == null &&
+            PendingCombatReaction == null && !SupportDefender.HasValue && !PendingCommandChoice.HasValue;
+
+        public void ReconnectCheckpoint()
+        {
+            if (die != null || !CanCheckpoint || !initiativeStream.Valid || !combatStream.Valid || !criticalStream.Valid ||
+                Number < 1 || !Enum.IsDefined(typeof(TurnPhase), Phase) || !Enum.IsDefined(typeof(EndStep), End) ||
+                ActiveTeam is { } side && (uint)side > 1 || quota?.Length != 2 || passedMovement?.Length != 2 ||
+                roster.Map == null || roster.AllUnits.Count > 384 || !roster.ValidCheckpoint(this))
+                throw new ArgumentException("Invalid battle checkpoint.");
+            die = initiativeStream.Roll;
+            combatDie = combatStream.Roll;
+            damage.Reconnect(criticalStream.Roll, LogDamage);
+            immediateStructuralDamage.Reconnect(criticalStream.Roll, LogDamage);
+            Mission?.Reconnect();
+        }
+
+        private void LogDamage(string message, string detail) => Log(message, detail: detail);
         internal IReadOnlyList<AttackDeclaration> PendingAttacks => attacks;
 
         public bool SprintingEnabled { get; }
@@ -104,6 +128,9 @@ namespace AlphaStrike.Battlefield
             PilotAbilitiesEnabled = pilotAbilities;
             this.combatDie = combatDie ?? SeededDie(0xCA55A017u);
             criticalDie ??= SeededDie(0x635194E3u);
+            initiativeStream = this.die.Target as SeededBattleDie;
+            combatStream = this.combatDie.Target as SeededBattleDie;
+            criticalStream = criticalDie.Target as SeededBattleDie;
             damage = new BattleDamage(criticalDie, (message, detail) => Log(message, detail: detail));
             immediateStructuralDamage = new BattleDamage(criticalDie, (message, detail) => Log(message, detail: detail));
             ConfigureBattlefieldSupport(battlefieldSupport, alliedBsp, enemyBsp);
@@ -1090,10 +1117,14 @@ namespace AlphaStrike.Battlefield
         }
         private static Team Opposite(Team team) => team == Team.Allied ? Team.Enemy : Team.Allied;
 
-        private static Func<int> SeededDie(uint seed)
+        private static Func<int> SeededDie(uint seed) => new SeededBattleDie(seed).Roll;
+
+        private sealed class SeededBattleDie
         {
-            uint state = seed == 0 ? 0x9E3779B9u : seed;
-            return () =>
+            private uint state;
+            internal SeededBattleDie(uint seed) => state = seed == 0 ? 0x9E3779B9u : seed;
+            internal bool Valid => state != 0;
+            internal int Roll()
             {
                 do
                 {
@@ -1102,7 +1133,7 @@ namespace AlphaStrike.Battlefield
                     state ^= state << 5;
                 } while (state > uint.MaxValue - 3);
                 return (int)((state - 1) % 6) + 1;
-            };
+            }
         }
     }
 }

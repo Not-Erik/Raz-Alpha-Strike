@@ -61,7 +61,7 @@ namespace AlphaStrike.Battlefield
             AttackMethod method = AttackMethod.Standard, BattlefieldFixture fixture = BattlefieldFixture.Regular,
             bool alternateAmmunition = true, bool pilotAbilities = true, bool battlefieldSupport = true, int bspBudget = 0, OptionalBattleRules optionalRules = OptionalBattleRules.All,
             IReadOnlyList<UnitDefinition> catalogLineup = null, ArmyBattleSetup army = null,
-            IReadOnlyList<MissionSite> sites = null, bool empty = false)
+            IReadOnlyList<MissionSite> sites = null, bool empty = false, BattleTurn resumed = null)
         {
             if (root != null)
             {
@@ -71,15 +71,20 @@ namespace AlphaStrike.Battlefield
             root = new GameObject("Units");
             root.transform.SetParent(parent, false);
             pickingLayerForUnits = pickingLayer;
-            roster = new UnitRoster(map);
+            roster = resumed?.CheckpointRoster ?? new UnitRoster(map);
             int bsp = fixture is BattlefieldFixture.BattlefieldSupport or BattlefieldFixture.UiReview ? bspBudget : 0;
-            Turn = new BattleTurn(roster, army?.Automation.BattleSeed ?? 1u, sprintingEnabled: true, method: method,
+            Turn = resumed ?? new BattleTurn(roster, army?.Automation.BattleSeed ?? 1u, sprintingEnabled: true, method: method,
                 alternateAmmunition: alternateAmmunition, pilotAbilities: pilotAbilities,
                 battlefieldSupport: battlefieldSupport, alliedBsp: army?.Force(Team.Allied).SupportBudget ?? bsp,
                 enemyBsp: army?.Force(Team.Enemy).SupportBudget ?? bsp, optionalRules: optionalRules);
             visuals.Clear();
             missionGroups.Clear();
             selected = null;
+            if (resumed != null)
+            {
+                foreach (var unit in resumed.CheckpointUnits) AddResumedUnit(unit, map, elevationStep);
+                return;
+            }
             Turn.SetHomeEdges(HomeEdge.LowRow, HomeEdge.HighRow);
             if (empty) return;
 
@@ -574,6 +579,15 @@ namespace AlphaStrike.Battlefield
                 throw new System.InvalidOperationException($"Could not place test unit at {column},{row}.");
             CreatePiece(state, index, map, elevationStep);
             return state;
+        }
+
+        internal void AddResumedUnit(UnitState state, BattlefieldMap map, float elevationStep)
+        {
+            if (state.IsDestroyed || state.Withdrawn || Find(state) != null) return;
+            if (state.DeploymentGroup is { } group) missionGroups[state] = group;
+            int index = state.DeploymentSlot < 0 ? 900 + visuals.Count : 1000 + state.DeploymentSlot * 2 + (int)state.Team;
+            CreatePiece(state, index, map, elevationStep);
+            if (state.Carrier != null) ShowPassengerChange(state, map);
         }
 
         private void CreatePiece(UnitState state, int index, BattlefieldMap map, float elevationStep)

@@ -13,7 +13,7 @@ namespace AlphaStrike.Battlefield
     internal sealed partial class PrototypeHud
     {
         internal static Color Amber => HudWidgets.Amber;
-        private enum Drawer { None, Roster, Log, Objectives, Menu, Scenarios, Information, Explanation }
+        private enum Drawer { None, Roster, Log, Objectives, Menu, Scenarios, Information, Explanation, BattleSaves }
 
         private readonly List<RectTransform> blocking = new();
         private readonly List<CombatHistoryEntry> events = new();
@@ -284,15 +284,18 @@ namespace AlphaStrike.Battlefield
         internal bool IsOverShot(Vector2 position) =>
             shot.Root.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(shot.Root, position);
 
-        internal void SetRoster(IReadOnlyList<UnitPiece> units)
+        internal void SetRoster(IReadOnlyList<UnitPiece> units, bool resetLog = true)
         {
             pieces = units;
-            events.Clear();
-            detailedDockLines.Clear();
-            compactDockEntries.Clear();
-            recentLogOffset = 0;
-            logExpanded = false;
-            UpdateLogExpansion();
+            if (resetLog)
+            {
+                events.Clear();
+                detailedDockLines.Clear();
+                compactDockEntries.Clear();
+                recentLogOffset = 0;
+                logExpanded = false;
+                UpdateLogExpansion();
+            }
             if (open == Drawer.Information || open == Drawer.Explanation) SetDrawer(Drawer.None);
             else if (open == Drawer.Roster || open == Drawer.Log) DrawDrawer();
         }
@@ -999,14 +1002,15 @@ namespace AlphaStrike.Battlefield
         internal bool CloseOpenDrawer()
         {
             if (open == Drawer.None) return false;
-            SetDrawer(open == Drawer.Scenarios ? Drawer.Menu : Drawer.None);
+            SetDrawer(open is Drawer.Scenarios or Drawer.BattleSaves ? Drawer.Menu : Drawer.None);
             return true;
         }
 
         private void SetDrawer(Drawer target)
         {
+            if (target != Drawer.BattleSaves) saveConfirmation = null;
             open = target;
-            closeDrawer.GetComponentInChildren<HudText>().text = target == Drawer.Scenarios ? "Back" : "Close";
+            closeDrawer.GetComponentInChildren<HudText>().text = target is Drawer.Scenarios or Drawer.BattleSaves ? "Back" : "Close";
             drawer.gameObject.SetActive(target != Drawer.None);
             ShowHint(null);
             if (target != Drawer.None) DrawDrawer();
@@ -1055,6 +1059,9 @@ namespace AlphaStrike.Battlefield
             };
             switch (open)
             {
+                case Drawer.BattleSaves:
+                    DrawBattleSaves();
+                    break;
                 case Drawer.Roster:
                     foreach (var piece in pieces) AddRosterRow(piece);
                     break;
@@ -1073,6 +1080,7 @@ namespace AlphaStrike.Battlefield
                     DrawAutomationControls();
                     AddButton("Unit Browser", "Unit Browser", OpenUnitBrowser);
                     drawerCursor += touch + 4;
+                    DrawBattleSaveEntries();
                     DrawTacticalEntries();
                     AddButton("Army Builder", "Army Builder", OpenArmyBuilder);
                     drawerCursor += touch + 4;

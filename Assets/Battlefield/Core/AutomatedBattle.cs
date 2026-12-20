@@ -80,8 +80,8 @@ namespace AlphaStrike.Battlefield
         private readonly List<UnitEntry> units = new();
         private readonly HashSet<UnitState> registered = new();
         private readonly Dictionary<UnitState, (Hex Origin, int Turn)> lastMoves = new();
-        private readonly Func<UnitState, MovementPersonality> personality;
-        private readonly Func<UnitState, MovementUtilityAi.Order, bool> presentMovement;
+        private Func<UnitState, MovementPersonality> personality;
+        private Func<UnitState, MovementUtilityAi.Order, bool> presentMovement;
         private readonly uint seed;
         private readonly AiDifficulty alliedDifficulty, enemyDifficulty;
         private readonly int maxRounds, maxSteps;
@@ -125,6 +125,15 @@ namespace AlphaStrike.Battlefield
             if (turn.Mission != null) turn.Mission.Arrived += Register;
             previous = Fingerprint();
             Performance.SampleHeap();
+        }
+
+        public void ReconnectCheckpoint(Func<UnitState, MovementPersonality> pilotPersonality,
+            Func<UnitState, MissionGroup?> groups, Func<UnitState, MovementUtilityAi.Order, bool> movement)
+        {
+            personality = pilotPersonality ?? (_ => MovementPersonality.Balanced);
+            presentMovement = movement;
+            foreach (var policy in policies) policy.Objectives?.ReconnectCheckpoint(personality, groups);
+            if (Turn.Mission != null) Turn.Mission.Arrived += Register;
         }
 
         public void Pause() => Interlocked.CompareExchange(ref control, 1, 0);

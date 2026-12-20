@@ -58,8 +58,8 @@ namespace AlphaStrike.Battlefield
         private readonly BattlefieldMap map;
         private readonly Team side;
         private readonly MissionAiWeights weights;
-        private readonly Func<UnitState, MovementPersonality> personality;
-        private readonly Func<UnitState, MissionGroup?> groups;
+        private Func<UnitState, MovementPersonality> personality;
+        private Func<UnitState, MissionGroup?> groups;
         private readonly Func<UnitState, bool> visible;
         private readonly AiDepth depth;
         private readonly List<UnitState> friends = new(), foes = new();
@@ -87,6 +87,9 @@ namespace AlphaStrike.Battlefield
             this.visible = visible;
             depth = AiDepth.For(difficulty);
         }
+
+        public void ReconnectCheckpoint(Func<UnitState, MovementPersonality> pilotPersonality, Func<UnitState, MissionGroup?> groupFor) =>
+            (personality, groups) = (pilotPersonality, groupFor);
 
         public UnitState NextMover()
         {

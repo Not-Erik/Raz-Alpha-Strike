@@ -110,6 +110,7 @@ namespace AlphaStrike.Battlefield
                 ChangeOverheat, CycleWeaponMode, () => CycleDesignation(true), () => CycleDesignation(false), TogglePilotChoice);
             hud.ConfigureArmyBuilder(CurrentArmyRules, StartArmyBattle);
             ConfigureTacticalBattles();
+            ConfigureBattleSaves();
             hud.ConfigureMissions(ShowMissionFixture);
             ConfigureSupport();
             hud.ConfigureReactions(RespondToReaction, () => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.Reactions));
@@ -202,7 +203,7 @@ namespace AlphaStrike.Battlefield
         }
 
         private void ShowMap(MapSize size, int benchmarkCount, int elevationTestStart = 0, BattlefieldFixture scenario = BattlefieldFixture.Regular,
-            MapDocument editPreview = null)
+            MapDocument editPreview = null, BattleResume resumed = null)
         {
             if (animation.Busy) return;
             foreach (var terrain in terrains.Values)
@@ -232,11 +233,11 @@ namespace AlphaStrike.Battlefield
             var army = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle :
                 scenario == BattlefieldFixture.Mission ? missionFixture : null;
             generatedBoard = army?.Generated;
-            editedBoard = editPreview ?? army?.Edited;
+            editedBoard = editPreview ?? resumed?.VisualMap ?? army?.Edited;
             editingPreview = editPreview != null;
             IReadOnlyList<MissionSite> missionSites = null;
             var boardFixture = MovementAiBoard(scenario);
-            map = editedBoard != null ? editedBoard.Create(editingPreview ? null : army?.Mission, normal, out missionSites,
+            map = resumed?.Turn.CheckpointMap ?? (editedBoard != null ? editedBoard.Create(editingPreview ? null : army?.Mission, normal, out missionSites,
                 editingPreview ? OptionalBattleRules.All : constructedRules.Item5) :
                 generatedBoard != null ? generatedBoard.Create(army.Mission, normal, out missionSites,
                 scenario == BattlefieldFixture.ConstructedArmy ? constructedRules.Item5 : nextOptionalRules) : boardFixture switch
@@ -291,7 +292,7 @@ namespace AlphaStrike.Battlefield
                 BattlefieldFixture.UrbanBridgeShowcase => UrbanFixture(false, overpass: true, showcase: true),
                 BattlefieldFixture.UrbanOverpass => UrbanFixture(false, overpass: true),
                 _ => BattlefieldMap.CreateGroundFixture(normal)
-            };
+            });
             SetManualAiDifficulty(scenarioSetup?.AlliedAi == true && !scenarioSetup.EnemyAi ? scenarioSetup.AlliedDifficulty :
                 army == null ? AiDifficulty.Normal : TacticalAiAllied ? army.Automation.Allied : army.Automation.Enemy);
             if (editedBoard == null && generatedBoard == null && army?.Mission is { } mission)
@@ -306,7 +307,7 @@ namespace AlphaStrike.Battlefield
                 scenario == BattlefieldFixture.SplitFire ? AttackMethod.MultipleAttackRolls : settings.Item1,
                 boardFixture, settings.Item2, settings.Item3, settings.Item4, bspBudgets[bspTier], optionalRules,
                 scenario == BattlefieldFixture.CatalogHistorical ? historicalLineup :
-                scenario == BattlefieldFixture.CatalogUnrestricted ? unrestrictedLineup : null, army, missionSites, empty: editingPreview);
+                scenario == BattlefieldFixture.CatalogUnrestricted ? unrestrictedLineup : null, army, missionSites, empty: editingPreview, resumed: resumed?.Turn);
             selected = null;
             selectedRenderer = null;
             hud.Inspect(null, null);
@@ -369,7 +370,12 @@ namespace AlphaStrike.Battlefield
             DrawBspMines();
             hud.SetRoster(units.Visuals);
             if (units.Turn.Mission is { } objectiveBattle)
-                objectiveBattle.Arrived += _ => { hud.SetRoster(units.Visuals); Physics.SyncTransforms(); };
+                objectiveBattle.Arrived += unit =>
+                {
+                    if (resumed != null) units.AddResumedUnit(unit, map, ElevationStep);
+                    hud.SetRoster(units.Visuals, resetLog: false);
+                    Physics.SyncTransforms();
+                };
             units.Turn.DetailedHistoryLogged += hud.RecordBattleEvent;
             combatFeedback.Clear();
             units.SetHeatPlayback(animation.Speed);
@@ -384,7 +390,8 @@ namespace AlphaStrike.Battlefield
             units.Turn.PassengerChanged += RefreshBridgeUnitPosition;
             hud.HideBattleEnd();
             hud.SetMissionViewer(AiSide == Team.Allied ? Team.Enemy : Team.Allied);
-            if (army?.Automation.Mode is ArmyPlayback.Visual or ArmyPlayback.Accelerated)
+            if (resumed != null) ResumeBattle(resumed);
+            else if (army?.Automation.Mode is ArmyPlayback.Visual or ArmyPlayback.Accelerated)
                 BeginVisualAutomation(army.Automation);
             else units.Turn.RollInitiative();
             hud.ShowTurn(units.Turn);
@@ -447,6 +454,7 @@ namespace AlphaStrike.Battlefield
                 hud.ShowFloatingAttack(default, null);
                 return;
             }
+            TickBattleAutosave();
             TickAutomation();
             if (!AutomatedInput)
             {

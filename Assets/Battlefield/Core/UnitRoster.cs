@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace AlphaStrike.Battlefield
 {
@@ -65,6 +66,8 @@ namespace AlphaStrike.Battlefield
 
     public sealed class UnitState
     {
+        public int DeploymentSlot { get; internal set; } = -1;
+        public MissionGroup? DeploymentGroup { get; internal set; }
         public UnitDefinition Definition { get; }
         public Team Team { get; }
         private Hex position;
@@ -433,6 +436,11 @@ namespace AlphaStrike.Battlefield
         internal void BuildingCollapsed() => Revision++;
         private BattleTurn turn;
         private MovementPlan stagedApproach;
+        internal bool CheckpointHasApproach => stagedApproach != null;
+        internal bool ValidCheckpoint(BattleTurn owner) => ReferenceEquals(turn, owner) && ReferenceEquals(map.CommandBattle, owner) &&
+            allUnits.All(unit => unit != null && unit.Definition != null && (uint)unit.Team < 2 &&
+                (uint)unit.Facing < 6 && ReferenceEquals(unit.EnvironmentMap, map)) &&
+            occupancy.All(item => map.Contains(item.Key) && item.Value != null && item.Value.Position.Equals(item.Key) && allUnits.Contains(item.Value));
         internal IEnumerable<UnitState> Units => occupancy.Values;
         internal IReadOnlyList<UnitState> AllUnits => allUnits;
         internal bool Owns(UnitState unit) => TryGet(unit.Position, out var occupant) && occupant == unit;

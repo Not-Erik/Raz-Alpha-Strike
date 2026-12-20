@@ -117,3 +117,7 @@ The [Scenario Editor](Scenario_Editor.md) authors and playtests stock and custom
 ## Phases 5E and 5F
 
 [Skirmish and Sandbox](Skirmish_and_Sandbox.md) reuse Army Builder, the mission briefing and Scenario Editor. They provide independent persistent drafts, reproducible Quick Battle, sandbox limits and rematches.
+
+## Phase 5G
+
+[Battle saves](Battle_Saves.md) preserve ongoing tactical simulations and support named slots, autosave and Continue.
