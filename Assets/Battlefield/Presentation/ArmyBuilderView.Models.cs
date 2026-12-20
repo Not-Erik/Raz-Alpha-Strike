@@ -28,7 +28,7 @@ namespace AlphaStrike.Battlefield
                 return;
             }
 
-            string saved = slot.PaintAsset == asset ? slot.PaintScheme : null;
+            string saved = ArmyDraft.RosterPaintFor(slot);
             RosterPainter(asset, saved, "Unit-" + Guid.NewGuid().ToString("N"), scheme =>
             {
                 slot.PaintAsset = asset;

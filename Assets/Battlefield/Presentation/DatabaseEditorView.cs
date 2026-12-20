@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using TMPro;
 using UnityEngine;
@@ -12,204 +11,217 @@ using static AlphaStrike.Battlefield.DatabaseModelPicker;
 
 namespace AlphaStrike.Battlefield
 {
-    internal sealed class DatabaseEditorView
+    internal sealed partial class DatabaseEditorView
     {
-        private readonly LocalUnitDatabase baseline, live;
+        private enum Tab { Units, Models, Pilots, Objects }
+        private sealed class State
+        {
+            internal readonly Document Data;
+            internal readonly Tab Tab;
+            internal readonly Kind Kind;
+            internal readonly string Id, Source;
+            internal readonly bool New, Disabled;
+            internal readonly JObject Form;
+            internal State(Document data, Tab tab, Kind kind, string id, string source, bool isNew, bool disabled, JObject form) =>
+                (Data, Tab, Kind, Id, Source, New, Disabled, Form) = (data, tab, kind, id, source, isNew, disabled, form);
+        }
+        private readonly EditorHistory<State> history = new((a, b) => ReferenceEquals(a.Data, b.Data) &&
+            a.Tab == b.Tab && a.Kind == b.Kind && a.Id == b.Id && a.Source == b.Source && a.New == b.New &&
+            a.Disabled == b.Disabled && JToken.DeepEquals(a.Form, b.Form));
+        private readonly LocalUnitDatabase baseline, effective;
         private readonly DatabaseOverrides store;
         private readonly Func<Kind, IEnumerable<(string Id, JObject Properties)>> registered;
         private readonly Action changed, back;
-        private readonly RectTransform root, window;
+        private readonly RectTransform root, scope;
         private readonly BrowserList browser;
         private readonly CatalogModelPreview preview;
+        private readonly PilotPortraitView portrait;
         private readonly DatabaseModelPicker models;
         private readonly HudText title, status, details;
-        private readonly TMP_InputField search, properties, file;
-        private readonly Button[] categories;
-        private readonly Button assign, editModel, toggle;
+        private readonly TMP_InputField search, file;
+        private readonly Button[] categories = new Button[4];
+        private readonly Button variants, chassis, assign, paint, editModel, toggle, validate, save, restore, create, duplicate;
         private readonly Action<string> openModelEditor;
+        private readonly Action<string, string, string, Action<string>> openPaint;
         private readonly Dictionary<string, string> modelNames = MechPaintCatalog.Load()
-            .Where(row => row.assetId != null).GroupBy(row => row.assetId)
+            .Where(row => ValidAssetId(row.assetId)).GroupBy(row => row.assetId)
             .ToDictionary(group => group.Key, group => group.First().DisplayName);
-        private LocalUnitDatabase effective;
-        private LocalUnitDatabase.EditorEntry[] results;
+        private LocalUnitDatabase.EditorEntry[] results = Array.Empty<LocalUnitDatabase.EditorEntry>();
+        private Tab tabMode;
         private Kind kind;
         private string id, sourceId;
-        private bool editingNew;
-        private bool? candidateDisabled;
+        private bool editingNew, candidateDisabled;
         internal bool IsOpen => root.gameObject.activeSelf;
 
         internal DatabaseEditorView(RectTransform parent, LocalUnitDatabase baseline, LocalUnitDatabase live,
             DatabaseOverrides store, Func<Kind, IEnumerable<(string Id, JObject Properties)>> registered,
-            Action changed, Action back, Action<string> openModelEditor)
+            Action changed, Action back, Action<string> openModelEditor,
+            Action<string, string, string, Action<string>> openPaint)
         {
-            (this.baseline, this.live, this.store, this.registered, this.changed, this.back, this.openModelEditor) =
-                (baseline, live, store, registered, changed, back, openModelEditor);
-            effective = live;
+            (this.baseline, effective, this.store, this.registered, this.changed, this.back, this.openModelEditor, this.openPaint) =
+                (baseline, live, store, registered, changed, back, openModelEditor, openPaint);
             root = HudWidgets.Rect(parent, "Database Editor");
             HudWidgets.Fill(root);
             HudWidgets.Surface(root, HudWidgets.Background);
+            root.gameObject.AddComponent<DatabaseEditorKeyboard>().Step = Undo;
+
             var header = HudWidgets.Rect(root, "Database Editor header");
-            Top(header, 5, 36);
+            Top(header, 5, 38);
             HudWidgets.Surface(header, HudWidgets.Title);
             var heading = HudWidgets.Label(header, "Database Editor title", "Database Editor", 21);
-            Top(heading.rectTransform, 0, 36);
-            var close = (RectTransform)HudWidgets.Button(header, "Return from Database Editor", "Return", back).transform;
+            Top(heading.rectTransform, 0, 38);
+            var close = (RectTransform)HudWidgets.Button(header, "Return from Database Editor", "Return", Back).transform;
             HudWidgets.Anchor(close, 1, 1);
-            HudWidgets.Place(close, -4, 2, 96, 32);
-            window = HudWidgets.Rect(root, "Database columns");
-            Stretch(window, 47, 55);
-            var left = Portion(window, "Entry browser", 0, .28f);
-            var center = Portion(window, "Properties", .28f, .68f);
+            HudWidgets.Place(close, -4, 3, 96, 32);
+            var tools = HudWidgets.Rect(header, "History");
+            HudWidgets.Anchor(tools, 1, 1);
+            HudWidgets.Place(tools, -108, 3, 155, 32);
+            Slice(tools, "Undo", 0, .5f, () => Undo(false));
+            Slice(tools, "Redo", .5f, 1, () => Undo(true));
+
+            var window = HudWidgets.Rect(root, "Database columns");
+            Stretch(window, 49, 51);
+            var left = Portion(window, "Entry browser", 0, .29f);
+            var center = Portion(window, "Properties", .29f, .68f);
             var right = Portion(window, "Contextual preview", .68f, 1);
-            HudWidgets.Surface(left, HudWidgets.Graphite);
-            HudWidgets.Surface(center, HudWidgets.Graphite);
-            HudWidgets.Surface(right, HudWidgets.Graphite);
+            foreach (var column in new[] { left, center, right }) HudWidgets.Surface(column, HudWidgets.Graphite);
 
-            var filter = HudWidgets.Rect(left, "Database categories");
-            Top(filter, 3, 124);
-            var kinds = (Kind[])Enum.GetValues(typeof(Kind));
-            categories = new Button[kinds.Length];
-            foreach (var category in kinds)
-            {
-                int index = (int)category;
-                var button = categories[index] = HudWidgets.Button(filter, category.ToString(), Label(category), () => Category(category));
-                var rect = (RectTransform)button.transform;
-                float x = index % 2 * .5f;
-                rect.anchorMin = new Vector2(x, 1);
-                rect.anchorMax = new Vector2(x + .5f, 1);
-                rect.offsetMin = new Vector2(2, -30 * (index / 2 + 1));
-                rect.offsetMax = new Vector2(-2, -30 * (index / 2) - 2);
-            }
+            var tabs = HudWidgets.Rect(left, "Database tabs");
+            Top(tabs, 4, 36);
+            string[] names = { "Units", "Unit Models", "Pilots", "Objects" };
+            foreach (Tab tab in Enum.GetValues(typeof(Tab)))
+                categories[(int)tab] = Slice(tabs, names[(int)tab], (int)tab / 4f, ((int)tab + 1) / 4f,
+                    () => Category(tab, tab == Tab.Pilots ? Kind.Pilots : tab == Tab.Objects ? Kind.Objects : Kind.Units));
 
-            search = HudWidgets.Input(left, "Search entries", "Search name or stable ID", _ => Refresh(true));
-            Top((RectTransform)search.transform, 128, 36);
+            scope = HudWidgets.Rect(left, "Units scope");
+            Top(scope, 45, 27);
+            variants = Slice(scope, "Variants", 0, .5f, () => Category(Tab.Units, Kind.Units));
+            chassis = Slice(scope, "Chassis", .5f, 1, () => Category(Tab.Units, Kind.Chassis));
+            search = HudWidgets.Input(left, "Search entries", "Search by name", _ => Refresh(true));
             browser = new BrowserList(left, "Database entries", index => (results[index].Label,
-                results[index].Disabled ? HudWidgets.Secondary : HudWidgets.Ink, results[index].Id == id),
-                index => Select(results[index].Id));
-            Stretch(browser.Root, 169, 45);
-            Bottom(left, "New", .02f, .48f, () => New(false));
-            Bottom(left, "Duplicate", .50f, .98f, () => New(true));
+                results[index].Disabled ? HudWidgets.Secondary : HudWidgets.Ink, results[index].Id == id), i => Select(results[i].Id));
+            create = Bottom(left, "New", .02f, .48f, () => New(false));
+            duplicate = Bottom(left, "Duplicate", .50f, .98f, () => New(true));
 
-            title = HudWidgets.Label(center, "Selected entry", "", 18);
+            title = HudWidgets.Label(center, "Selected entry", "", 20);
+            title.richText = false;
+            title.textWrappingMode = TextWrappingModes.NoWrap;
             title.overflowMode = TextOverflowModes.Ellipsis;
             Top(title.rectTransform, 4, 32);
-            properties = HudWidgets.Input(center, "Entry properties", "Select an entry");
-            Stretch((RectTransform)properties.transform, 41, 52);
-            properties.textComponent.alignment = TextAlignmentOptions.TopLeft;
-            properties.lineType = TMP_InputField.LineType.MultiLineNewline;
-            properties.characterLimit = 24000;
-            var vertical = ScrollbarFor(properties);
-            properties.verticalScrollbar = vertical;
-            Bottom(center, "Validate", .01f, .24f, () => Apply(false));
-            Bottom(center, "Save", .25f, .49f, () => Apply(true));
-            toggle = Bottom(center, "Disable", .50f, .74f, ToggleDisabled);
-            Bottom(center, "Restore", .75f, .99f, Restore);
+            CreateForm(center);
+            validate = Bottom(center, "Validate", .01f, .24f, () => Apply(false));
+            save = Bottom(center, "Save", .25f, .49f, () => Apply(true));
+            toggle = Bottom(center, "Disable", .50f, .74f,
+                () => ChangeForm(() => candidateDisabled = !candidateDisabled));
+            restore = Bottom(center, "Restore", .75f, .99f, Restore);
 
-            details = HudWidgets.Label(right, "Entry context", "", 16);
+            details = HudWidgets.Label(right, "Entry context", "", 15);
+            details.richText = false;
             details.alignment = TextAlignmentOptions.TopLeft;
             details.textWrappingMode = TextWrappingModes.Normal;
-            Top(details.rectTransform, 7, 127);
+            Top(details.rectTransform, 7, 101);
             var frame = HudWidgets.Rect(right, "Model preview frame");
-            Stretch(frame, 140, 57);
+            Stretch(frame, 112, 51);
             var image = HudWidgets.Rect(frame, "Database model preview").gameObject.AddComponent<RawImage>();
-            HudWidgets.Fill(image.rectTransform);
-            var aspect = image.gameObject.AddComponent<AspectRatioFitter>();
-            aspect.aspectRatio = 1;
-            aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            Square(image.rectTransform);
             preview = image.gameObject.AddComponent<CatalogModelPreview>();
             preview.Initialize(image, orbit: true);
-            assign = Bottom(right, "Assign model", .01f, .33f, PickModel);
-            editModel = Bottom(right, "Model Editor", .34f, .67f, EditModel);
-            Bottom(right, "Browse models", .68f, .99f, () => models.Open(null, asset => { if (asset != null) openModelEditor(asset); }));
+            portrait = new PilotPortraitView(frame);
+            Square(portrait.Root);
+            assign = Bottom(right, "Assign model", .01f, .49f, PickModel);
+            paint = Bottom(right, "Paint / Recolor", .50f, .99f, PaintUnit);
+            editModel = Bottom(right, "Model Editor", .01f, .99f, EditModel);
 
             var footer = HudWidgets.Rect(root, "Database file controls");
-            Stretch(footer, 0, 5);
-            footer.anchorMax = new Vector2(1, 0);
-            footer.offsetMax = new Vector2(-5, 49);
+            footer.anchorMin = Vector2.zero;
+            footer.anchorMax = Vector2.right;
+            footer.offsetMin = new Vector2(5, 5);
+            footer.offsetMax = new Vector2(-5, 48);
             HudWidgets.Surface(footer, HudWidgets.Title);
-            var message = Portion(footer, "Validation messages", 0, .49f);
-            status = HudWidgets.Label(message, "Database status", "", 15);
+            status = HudWidgets.Label(Portion(footer, "Validation messages", 0, .49f), "Database status", "", 14);
+            status.richText = false;
             HudWidgets.Fill(status.rectTransform, 4);
             status.textWrappingMode = TextWrappingModes.Normal;
-            var paths = Portion(footer, "Import and export path", .49f, .78f);
-            file = HudWidgets.Input(paths, "Override JSON path", "Override JSON file path");
+            file = HudWidgets.Input(Portion(footer, "Import and export path", .49f, .78f),
+                "Override JSON path", "Override JSON file path");
             file.characterLimit = 450;
             HudWidgets.Fill((RectTransform)file.transform, 2);
-            Bottom(footer, "Import", .78f, .89f, Import, 5);
-            Bottom(footer, "Export", .89f, 1, Export, 5);
+            Bottom(footer, "Import", .78f, .89f, Import, 4);
+            Bottom(footer, "Export", .89f, 1, Export, 4);
             models = new DatabaseModelPicker(root);
             root.gameObject.SetActive(false);
         }
 
-        private static Scrollbar ScrollbarFor(TMP_InputField input)
+        private static void Square(RectTransform rect)
         {
-            var viewport = input.textViewport;
-            viewport.offsetMax = new Vector2(-20, -8);
-            var rect = HudWidgets.Rect(input.transform, "Properties scrollbar");
-            rect.anchorMin = new Vector2(1, 0);
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = new Vector2(-15, 3);
-            rect.offsetMax = new Vector2(-3, -3);
-            HudWidgets.Surface(rect, HudWidgets.Graphite);
-            var slide = HudWidgets.Rect(rect, "Sliding area");
-            HudWidgets.Fill(slide, 2);
-            var handle = HudWidgets.Rect(slide, "Handle");
-            HudWidgets.Fill(handle);
-            var bar = rect.gameObject.AddComponent<Scrollbar>();
-            bar.handleRect = handle;
-            bar.targetGraphic = HudWidgets.Surface(handle, HudWidgets.Secondary);
-            bar.direction = Scrollbar.Direction.BottomToTop;
-            return bar;
+            HudWidgets.Fill(rect);
+            var aspect = rect.gameObject.AddComponent<AspectRatioFitter>();
+            aspect.aspectRatio = 1;
+            aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
         }
 
         internal void Open()
         {
             root.gameObject.SetActive(true);
             root.SetAsLastSibling();
-            Category(kind);
+            Category(tabMode, kind);
+            history.Reset(Capture());
         }
 
         internal void Close()
         {
             models.Close();
+            CloseChoice();
             preview.Hide();
             root.gameObject.SetActive(false);
         }
 
         internal void Back()
         {
+            if (EditorHistoryInput.Typing) return;
             if (models.IsOpen) models.Close();
+            else if (choice != null) CloseChoice();
             else back();
         }
 
-        private static string Label(Kind category) => category switch
+        private void Category(Tab tab, Kind category)
         {
-            Kind.BattlefieldSupport => "Battlefield support",
-            Kind.ObjectiveAssets => "Objective assets",
-            _ => category.ToString()
-        };
-
-        private void Category(Kind category)
-        {
-            kind = category;
-            foreach (var button in categories)
-                button.targetGraphic.color = button == categories[(int)kind] ? HudWidgets.Title : HudWidgets.Background;
+            (tabMode, kind) = (tab, category);
+            SetTabLayout();
             search.SetTextWithoutNotify("");
             Select(null);
             Refresh(true);
         }
 
+        private void SetTabLayout()
+        {
+            bool unitTab = tabMode == Tab.Units;
+            scope.gameObject.SetActive(unitTab);
+            Top((RectTransform)search.transform, unitTab ? 76 : 45, 34);
+            Stretch(browser.Root, unitTab ? 115 : 84, tabMode == Tab.Models ? 8 : 45);
+            for (int i = 0; i < categories.Length; i++)
+                categories[i].targetGraphic.color = i == (int)tabMode ? HudWidgets.Title : HudWidgets.Background;
+            variants.targetGraphic.color = kind == Kind.Units ? HudWidgets.Title : HudWidgets.Background;
+            chassis.targetGraphic.color = kind == Kind.Chassis ? HudWidgets.Title : HudWidgets.Background;
+        }
+
         private IEnumerable<LocalUnitDatabase.EditorEntry> All()
         {
+            if (tabMode == Tab.Models)
+            {
+                foreach (var row in modelNames) yield return new(row.Key, row.Value);
+                yield break;
+            }
             foreach (var row in effective.EditorEntries(kind)) yield return row;
             foreach (var row in registered(kind))
             {
                 var patch = store.Data.Entries.FirstOrDefault(entry => entry.Kind == kind && entry.Id == row.Id);
-                yield return new(row.Id, Name(patch?.Properties) ?? Name(row.Properties) ?? row.Id, patch?.Disabled == true);
+                yield return new(row.Id, Name(patch?.Properties) ?? Name(row.Properties) ?? "Unnamed entry", patch?.Disabled == true);
             }
-            foreach (var entry in store.Data.Entries.Where(entry => entry.Kind == kind && entry.Id.StartsWith("custom:", StringComparison.Ordinal)))
+            foreach (var entry in store.Data.Entries.Where(entry => entry.Kind == kind &&
+                entry.Id.StartsWith("custom:", StringComparison.Ordinal)))
                 if (!effective.EditorHasId(kind, entry.Id))
-                    yield return new(entry.Id, Name(entry.Properties) ?? entry.Id, entry.Disabled);
+                    yield return new(entry.Id, Name(entry.Properties) ?? "Unnamed entry", entry.Disabled);
         }
 
         private static string Name(JObject value) => (string)(value?["name"] ?? value?["Name"]);
@@ -217,8 +229,7 @@ namespace AlphaStrike.Battlefield
         private void Refresh(bool resetScroll)
         {
             string value = search.text.Trim();
-            results = All().Where(row => row.Id.Contains(value, StringComparison.OrdinalIgnoreCase) ||
-                (row.Label ?? "").Contains(value, StringComparison.OrdinalIgnoreCase))
+            results = All().Where(row => (row.Label ?? "").Contains(value, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(row => row.Label, StringComparer.OrdinalIgnoreCase).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray();
             browser.SetCount(results.Length, resetScroll);
         }
@@ -229,46 +240,53 @@ namespace AlphaStrike.Battlefield
         private void Select(string key)
         {
             id = key;
+            section = Section.General;
             editingNew = false;
-            var record = store.Data.Entries.FirstOrDefault(entry => entry.Kind == kind && entry.Id == key);
-            candidateDisabled = record?.Disabled;
+            var record = tabMode == Tab.Models ? null : store.Data.Entries.FirstOrDefault(entry => entry.Kind == kind && entry.Id == key);
+            candidateDisabled = record?.Disabled == true;
             sourceId = record?.SourceId;
-            var value = effective.EditorProperties(kind, key);
-            if (value == null && key != null)
+            draft = tabMode == Tab.Models ? null : effective.EditorProperties(kind, key);
+            if (draft == null && key != null && tabMode != Tab.Models)
             {
-                value = Original(kind, key) ?? new JObject();
-                if (record != null) value.Merge(record.Properties, new JsonMergeSettings { MergeArrayHandling = MergeArrayHandling.Replace });
+                draft = Original(kind, key) ?? new JObject();
+                if (record != null) draft.Merge(record.Properties, new JsonMergeSettings
+                    { MergeArrayHandling = MergeArrayHandling.Replace });
             }
-            properties.SetTextWithoutNotify(value?.ToString(Formatting.Indented) ?? "");
-            properties.interactable = key != null;
-            title.text = key ?? "Select an entry";
-            toggle.GetComponentInChildren<HudText>().text = candidateDisabled == true ? "Enable" : "Disable";
-            RenderContext();
             status.text = "";
-            if (results != null) browser.Refresh();
+            RefreshSelection();
         }
 
-        private void New(bool duplicate)
+        private void RefreshSelection()
         {
-            if (duplicate && id == null) { status.text = "Select an entry to duplicate."; return; }
-            JObject data;
-            if (duplicate)
-            {
-                try { data = JObject.Parse(properties.text); }
-                catch (JsonException error) { status.text = error.Message; return; }
-            }
-            else data = Seed(kind);
-            sourceId = duplicate && kind == Kind.Units ? sourceId ?? (baseline.EditorHasId(kind, id) ? id : null) : null;
+            title.text = id == null ? "Select an entry" : tabMode == Tab.Models ? modelNames.GetValueOrDefault(id) :
+                kind == Kind.Units ? string.Join(" ", new[] {(string)draft?["metadata"]?["chassis"], (string)draft?["metadata"]?["model"]}
+                    .Where(value => !string.IsNullOrWhiteSpace(value))) : Name(draft) ?? "New entry";
+            if (string.IsNullOrWhiteSpace(title.text)) title.text = "New entry";
+            toggle.GetComponentInChildren<HudText>().text = candidateDisabled ? "Enable" : "Disable";
+            bool managing = tabMode != Tab.Models;
+            foreach (var button in new[] { create, duplicate, validate, save, toggle, restore }) button.gameObject.SetActive(managing);
+            foreach (var button in new[] { duplicate, validate, save, toggle }) button.interactable = id != null;
+            restore.interactable = id != null && Original(kind, id) != null;
+            BuildForm();
+            RenderContext();
+            browser.Refresh();
+        }
+
+        private void New(bool copy)
+        {
+            if (copy && draft == null) return;
+            history.Sync(Capture());
+            var data = copy ? (JObject)draft.DeepClone() : Seed(kind);
+            sourceId = copy && kind == Kind.Units ? sourceId ?? (baseline.EditorHasId(kind, id) ? id : null) : null;
             if (kind == Kind.Pilots) data["Id"] = Guid.NewGuid();
             id = "custom:" + Guid.NewGuid().ToString("N");
             editingNew = true;
             candidateDisabled = false;
-            title.text = id;
-            properties.interactable = true;
-            properties.SetTextWithoutNotify(data.ToString(Formatting.Indented));
-            status.text = "New entry. Edit the properties, validate, then save.";
-            RenderContext();
-            browser.Refresh();
+            draft = data;
+            section = Section.General;
+            RefreshSelection();
+            history.Record(Capture());
+            status.text = "Fill in the properties, validate, then save.";
         }
 
         private static JObject Seed(Kind category) => category switch
@@ -280,53 +298,84 @@ namespace AlphaStrike.Battlefield
             _ => SupplementalDatabase.Seed(category)
         };
 
-        private void Apply(bool save) => Run(() =>
+        private void ChangeForm(Action apply, bool rebuild = false)
         {
-            if (id == null) throw new InvalidDataException("Select an entry.");
-            var json = JObject.Parse(properties.text, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
-            var patch = LocalUnitDatabase.Difference(Original(kind, id), json);
+            history.Sync(Capture());
+            apply();
+            history.Record(Capture());
+            toggle.GetComponentInChildren<HudText>().text = candidateDisabled ? "Enable" : "Disable";
+            availabilityEnabled?.SetIsOnWithoutNotify(!candidateDisabled);
+            if (rebuild) BuildForm(keepScroll: true);
+            if (kind == Kind.Pilots) RenderContext();
+            status.text = "Unsaved changes";
+        }
+
+        private void Apply(bool persist) => Run(() =>
+        {
+            if (draft == null) return;
+            var patch = LocalUnitDatabase.Difference(Original(kind, id), draft);
             var data = store.Copy();
             data.Entries = data.Entries.Where(entry => entry.Kind != kind || entry.Id != id).Append(
-                new Record { Id = id, Kind = kind, SourceId = sourceId, Disabled = candidateDisabled == true, Properties = patch }).ToArray();
-            Commit(data, save);
-            if (save) Select(id);
-            status.text = save ? "Saved. New battles use the updated database." : "Validation passed.";
+                new Record { Id = id, Kind = kind, SourceId = sourceId, Disabled = candidateDisabled, Properties = patch }).ToArray();
+            Commit(data, persist);
+            if (persist) CaptureAfter();
+            status.text = persist ? "Saved. New battles use the updated database." : "Validation passed.";
         });
-
-        private void ToggleDisabled()
-        {
-            if (id == null) return;
-            candidateDisabled = candidateDisabled != true;
-            toggle.GetComponentInChildren<HudText>().text = candidateDisabled == true ? "Enable" : "Disable";
-            status.text = candidateDisabled == true ? "Save to disable this entry." : "Save to enable this entry.";
-        }
 
         private void Restore() => Run(() =>
         {
-            if (id == null) return;
-            if (Original(kind, id) == null)
-                throw new InvalidDataException("Custom entries have no baseline. Use Disable to retire them.");
+            if (id == null || Original(kind, id) == null) return;
             var data = store.Copy();
             data.Entries = data.Entries.Where(entry => entry.Kind != kind || entry.Id != id).ToArray();
-            if (kind == Kind.Units) data.VariantModels.Remove(id);
+            if (kind == Kind.Units) { data.VariantModels.Remove(id); data.VariantPaint.Remove(id); }
             if (kind == Kind.Chassis) data.ChassisModels.Remove(id);
             Commit(data, true);
-            Select(id);
+            CaptureAfter();
             status.text = "Original entry restored.";
         });
 
-        private void Commit(Document data, bool save)
+        private void Commit(Document data, bool persist, bool record = true)
         {
             DatabaseOverrides.Validate(data);
             SupplementalDatabase.Validate(data, registered, baseline);
             var update = baseline.WithOverrides(data);
-            if (!save) return;
+            if (!persist) return;
+            if (record) history.Sync(Capture());
             store.Save(data);
-            live.AdoptOverrides(update);
-            effective = live;
+            effective.AdoptOverrides(update);
+            MechGameplayVisuals.InvalidateSavedVisuals();
             changed();
             Refresh(false);
         }
+
+        private void CaptureAfter()
+        {
+            Select(id);
+            history.Record(Capture());
+        }
+
+        private State Capture() => new(store.Data, tabMode, kind, id, sourceId, editingNew, candidateDisabled,
+            draft == null ? null : (JObject)draft.DeepClone());
+
+        private void Undo(bool forward) => Run(() =>
+        {
+            if (!IsOpen || models.IsOpen || choice != null || EditorHistoryInput.Typing) return;
+            history.Sync(Capture());
+            if (!history.Step(forward, state =>
+            {
+                if (!ReferenceEquals(state.Data, store.Data)) Commit(state.Data, true, false);
+                bool changeScope = tabMode != state.Tab || kind != state.Kind;
+                (tabMode, kind, id, sourceId, editingNew, candidateDisabled) =
+                    (state.Tab, state.Kind, state.Id, state.Source, state.New, state.Disabled);
+                if (changeScope) { section = Section.General; search.SetTextWithoutNotify(""); }
+                draft = state.Form == null ? null : (JObject)state.Form.DeepClone();
+                SetTabLayout();
+                Refresh(false);
+                RefreshSelection();
+                return true;
+            })) return;
+            status.text = forward ? "Redone" : "Undone";
+        });
 
         private void Import() => Run(() =>
         {
@@ -337,9 +386,10 @@ namespace AlphaStrike.Battlefield
             data.Entries = data.Entries.Where(entry => !incoming.Contains((entry.Kind, entry.Id))).Concat(imported.Entries).ToArray();
             foreach (var pair in imported.ChassisModels) data.ChassisModels[pair.Key] = pair.Value;
             foreach (var pair in imported.VariantModels) data.VariantModels[pair.Key] = pair.Value;
+            foreach (var pair in imported.VariantPaint) data.VariantPaint[pair.Key] = pair.Value;
             foreach (var pair in imported.ModelYaw) data.ModelYaw[pair.Key] = pair.Value;
             Commit(data, true);
-            Select(id);
+            CaptureAfter();
             status.text = "Imported and validated.";
         });
 
@@ -350,17 +400,27 @@ namespace AlphaStrike.Battlefield
             status.text = "Overrides exported.";
         });
 
-        private bool IsAssignable => id != null && !editingNew && kind is (Kind.Units or Kind.Chassis);
+        private bool IsAssignable => tabMode == Tab.Units && id != null && !editingNew;
         private string Assigned() => kind == Kind.Units ? DatabaseOverrides.AssignedModel(id, effective.EditorChassis(id)) :
             store.Data.ChassisModels.GetValueOrDefault(id);
 
         private string ResolvedModel()
         {
+            if (tabMode == Tab.Models) return id;
             if (!IsAssignable) return null;
-            if (kind == Kind.Chassis) return MechGameplayVisuals.AssetIdFor(null,
-                (string)effective.EditorProperties(kind, id)?["name"], 2, Assigned(), automatic: false);
             var card = effective.EditorProperties(kind, id);
-            return MechGameplayVisuals.AssetIdFor(id, (string)card?["metadata"]?["chassis"], (int?)card?["card"]?["SZ"] ?? 2,
+            if (kind == Kind.Chassis)
+            {
+                if (Assigned() is string assigned && modelNames.ContainsKey(assigned)) return assigned;
+                string variant = effective.EditorRepresentative(id);
+                if (variant == null) return null;
+                var profile = effective.EditorProperties(Kind.Units, variant);
+                return MechGameplayVisuals.AssetIdFor(variant, (string)card?["name"], (int?)profile?["card"]?["SZ"] ?? 2,
+                    assigned: null, automatic: (string)card?["unitClass"] == "BattleMech");
+            }
+            string label = string.Join(" ", new[] { (string)card?["metadata"]?["chassis"], (string)card?["metadata"]?["model"] }
+                .Where(value => !string.IsNullOrWhiteSpace(value)));
+            return MechGameplayVisuals.AssetIdFor(id, label, (int?)card?["card"]?["SZ"] ?? 2,
                 Assigned(), (string)card?["unitClass"] == "BattleMech");
         }
 
@@ -374,6 +434,7 @@ namespace AlphaStrike.Battlefield
                 if (asset == null) map.Remove(id);
                 else map[id] = asset;
                 Commit(data, true);
+                history.Record(Capture());
                 RenderContext();
                 status.text = asset == null ? "Automatic model mapping restored." : "Model assignment saved.";
             }));
@@ -381,26 +442,58 @@ namespace AlphaStrike.Battlefield
 
         private void EditModel()
         {
-            string model = ResolvedModel();
-            if (model != null) openModelEditor(model);
+            if (tabMode != Tab.Models || id == null) return;
+            history.Sync(Capture());
+            openModelEditor(id);
+        }
+
+        private void PaintUnit()
+        {
+            string model = ResolvedModel(), variant = id;
+            if (tabMode != Tab.Units || kind != Kind.Units || model == null) return;
+            history.Sync(Capture());
+            var previous = PaintFor(variant, model);
+            openPaint(model, previous, "Unit-" + Guid.NewGuid().ToString("N"), scheme => Run(() =>
+            {
+                var data = store.Copy();
+                data.VariantPaint[variant] = new PaintBinding { Model = model, Scheme = scheme };
+                Commit(data, true);
+                history.Record(Capture());
+            }));
+        }
+
+        internal void PainterReturned()
+        {
+            history.Record(Capture());
+            if (tabMode == Tab.Models) BuildForm();
+            RenderContext();
         }
 
         internal void RenderContext()
         {
             string model = ResolvedModel();
+            assign.gameObject.SetActive(tabMode == Tab.Units);
             assign.interactable = IsAssignable;
+            paint.gameObject.SetActive(tabMode == Tab.Units && kind == Kind.Units);
+            paint.interactable = model != null;
+            editModel.gameObject.SetActive(tabMode == Tab.Models);
             editModel.interactable = model != null;
+            portrait.Root.gameObject.SetActive(kind == Kind.Pilots && draft != null);
+            if (portrait.Root.gameObject.activeSelf) portrait.Bind(PilotParts(), Name(draft));
             if (model == null) preview.Hide();
-            else preview.Show("BattleMech", null, assigned: model);
-            string description = model == null ? "" : $"\nModel: {modelNames.GetValueOrDefault(model) ?? model}";
-            details.text = kind switch
+            else preview.Show("BattleMech", null, assigned: model,
+                paint: tabMode == Tab.Units && kind == Kind.Units ? PaintFor(id, model) : null);
+            string description = model == null ? "No installed model selected." :
+                $"{modelNames.GetValueOrDefault(model) ?? "Registered model"}\nDrag to orbit. Scroll to zoom.";
+            details.text = tabMode switch
             {
-                Kind.Units when id != null && !editingNew =>
-                    (effective.GetEligibility(id, applyCutoff: false).Block ?? "Implementation compatible. Historical and era restrictions are evaluated separately.") +
-                    description + "\nDrag to orbit. Scroll to zoom.",
-                Kind.Chassis => "A chassis assignment is inherited by all its variants unless overridden." + description,
-                Kind.Factions => "Names and disabled status are local. Source era listings and active periods are preserved.",
-                _ => SupplementalDatabase.Description(kind)
+                Tab.Models => description,
+                Tab.Units when kind == Kind.Units && id != null && !editingNew =>
+                    (effective.GetEligibility(id, applyCutoff: false).Block ?? "Compatible with the simulator") + "\n" + description,
+                Tab.Units when kind == Kind.Chassis => "Variants inherit the chassis model.\n" + description,
+                Tab.Pilots => "Pilot preset for Army Builder",
+                Tab.Objects => "Objects keep the geometry and rules of their installed asset.",
+                _ => description
             };
         }
 
@@ -408,7 +501,21 @@ namespace AlphaStrike.Battlefield
         {
             try { work(); }
             catch (Exception error) when (ArmyLibrary.FileError(error) || error is InvalidOperationException or FormatException or OverflowException)
-            { status.text = error.Message; }
+            {
+                string message = error.Message;
+                if (!string.IsNullOrEmpty(id)) message = message.Replace(id, "the selected entry", StringComparison.Ordinal);
+                if (!string.IsNullOrEmpty(sourceId)) message = message.Replace(sourceId, "the source variant", StringComparison.Ordinal);
+                status.text = message;
+            }
+        }
+    }
+
+    internal sealed class DatabaseEditorKeyboard : MonoBehaviour
+    {
+        internal Action<bool> Step;
+        private void Update()
+        {
+            if (EditorHistoryInput.TryRead(out bool redo)) Step?.Invoke(redo);
         }
     }
 }

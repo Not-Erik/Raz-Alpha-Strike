@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phase 5C.2 editor UI and history
+
+Replaced database JSON editing with forms, split catalog and technical model tools, and rebuilt both miniature sidebars. Added shared undo/redo for authoring and roster customization. See [Database Editor](Database_Editor.md) and [Miniature Painter](Miniature_Painter.md).
+
 ## 2026-12-20 - Phase 5C.1 database editor and miniature tools
 
 Added local database overrides, model assignment and per-model alignment. Moved developer regions to the Database Editor and individual painting to Army Builder. Existing model IDs, palettes, regions, paint files and army saves are preserved. See [Database Editor](Database_Editor.md).

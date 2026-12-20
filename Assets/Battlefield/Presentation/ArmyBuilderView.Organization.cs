@@ -145,7 +145,7 @@ namespace AlphaStrike.Battlefield
             var apply = HudWidgets.Button(panel, "Apply group field", "Apply", () =>
             {
                 var edit = popup;
-                try { accept(input.text); if (popup == edit) ClosePopup(); }
+                try { accept(input.text); if (popup == edit) ClosePopup(); RecordArmy(finishedText: true); }
                 catch (InvalidDataException issue) { error.text = issue.Message; }
             }, HudWidgets.Amber);
             var cancel = HudWidgets.Button(panel, "Cancel group field", "Cancel", ClosePopup);

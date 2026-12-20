@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
-    internal sealed class PilotEditorView
+    internal sealed partial class PilotEditorView
     {
         private enum Tab { Pilot, Face, Hair, Gear, Colors }
 
@@ -94,6 +94,8 @@ namespace AlphaStrike.Battlefield
             originLabel = HudWidgets.Label(content, "Pilot origin label", "Faction of origin", 15);
             origin = HudWidgets.Input(content, "Pilot origin input", "Unspecified");
             origin.characterLimit = 80;
+            foreach (var input in new[] { name, callsign, origin })
+                input.onEndEdit.AddListener(_ => TrackPilot(endText: true));
             shuffleName = ArmyUiIcon.Button(content, "Shuffle pilot name", ArmyGlyph.Shuffle, () => ShuffleIdentity(true));
             shuffleCallsign = ArmyUiIcon.Button(content, "Shuffle callsign", ArmyGlyph.Shuffle, () => ShuffleIdentity(false));
             shuffleSpa = ArmyUiIcon.Button(content, "Shuffle pilot abilities", ArmyGlyph.Shuffle, () => ShuffleTraining(PilotRandomizer.CreateRandom()));
@@ -202,6 +204,7 @@ namespace AlphaStrike.Battlefield
             root.gameObject.SetActive(true);
             ShowTab(Tab.Pilot);
             Layout(w, h, t);
+            pilotHistory.Reset(CapturePilot());
             Refresh();
         }
 
@@ -363,6 +366,7 @@ namespace AlphaStrike.Battlefield
             var random = PilotRandomizer.CreateRandom();
             if (changeName) ShuffleName(random, Background(random));
             else ShuffleCallsign(random);
+            TrackPilot();
         }
 
         private void ShuffleName(System.Random random, PilotNameCatalog.Culture background)
@@ -564,6 +568,7 @@ namespace AlphaStrike.Battlefield
                 row.Previous.interactable = row.Next.interactable = row.Options.Length > 1;
                 if (tint) row.Swatch.color = catalog.Tint(part.ColorId);
             }
+            TrackPilot();
         }
 
         private void RefreshIdentity()

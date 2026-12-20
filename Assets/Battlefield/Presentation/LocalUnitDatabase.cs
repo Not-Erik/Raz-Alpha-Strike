@@ -222,7 +222,13 @@ namespace AlphaStrike.Battlefield
             definition = new UnitDefinition(id, displayName, ground, unit, jumpMove: jump, network: network, swimMove: swim,
                 munitions: munitions, artilleryAmmunition: artillery);
             string visual = DatabaseOverrides.AssignedModel(id, variant.chassisId);
-            if (visual != null) definition = definition.WithVisual(visual, null);
+            if (DatabaseOverrides.Current?.Data.VariantPaint.ContainsKey(id) == true)
+            {
+                string resolved = MechGameplayVisuals.AssetIdFor(id, displayName, card.SZ.Value, visual, profileKind == UnitKind.BattleMech);
+                string paint = DatabaseOverrides.PaintFor(id, resolved);
+                if (paint != null) definition = definition.WithVisual(visual, paint);
+            }
+            if (visual != null && definition.VisualAsset == null) definition = definition.WithVisual(visual, null);
             reason = null;
             return true;
         }

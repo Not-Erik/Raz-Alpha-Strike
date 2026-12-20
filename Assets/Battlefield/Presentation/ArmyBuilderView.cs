@@ -77,6 +77,8 @@ namespace AlphaStrike.Battlefield
             year = Field("Battle year", "Year", ReadYear);
             budget = Field("PV budget", "PV cap", ReadBudget);
             capacity = Field("Force capacity", "Capacity", ReadCapacity);
+            foreach (var field in new[] { year, budget, capacity })
+                field.onEndEdit.AddListener(_ => RecordArmy(finishedText: true));
             scaleButton = Setting("Battle scale", "Scale · Custom", PickScale);
             mapButton = Setting("Battle map size", "Map · Auto", PickMap);
             missionButton = Setting("Mission template", "Skirmish", PickMission);
@@ -192,6 +194,11 @@ namespace AlphaStrike.Battlefield
             {
                 if (escape || Mouse.current?.rightButton.wasPressedThisFrame == true) CancelDrag(waitForRelease: true);
                 else UpdateDrag(true);
+                return;
+            }
+            if (EditorHistoryInput.TryRead(out bool redo))
+            {
+                StepArmy(redo);
                 return;
             }
             if (notice.gameObject.activeSelf && rosterUndo == null && Time.unscaledTime >= noticeUntil)
@@ -606,7 +613,7 @@ namespace AlphaStrike.Battlefield
             ClosePopup();
             browser.DismissPopup();
             popup = HudChoicePopup.Open(root, width, height, touch, heading, choices, current,
-                (key, _) => { ClosePopup(); choose(key); }, ClosePopup);
+                (key, _) => { ClosePopup(); choose(key); RecordArmy(); }, ClosePopup);
         }
 
         private void ClosePopup()
@@ -708,6 +715,7 @@ namespace AlphaStrike.Battlefield
                 !battle.Historical && battle.AllowSandboxPvOverage ? "PV planning target" : "PV limit enforced");
             budgetPolicy.interactable = scale == ForceScale.Custom && !battle.Historical && battle.Budget.HasValue;
             RefreshScale();
+            RecordArmy();
         }
 
         private Button Setting(string name, string caption, Action action)

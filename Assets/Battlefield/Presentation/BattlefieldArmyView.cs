@@ -60,6 +60,8 @@ namespace AlphaStrike.Battlefield
             regularArmyBuilder ??= new ArmyBuilderView(canvasRect, browserCatalog, armyRules, playArmy, () => afterArmyBuilder?.Invoke(),
                 battleRules: ArmyBattleRuleOptions, mapRules: nextOptionalRules);
             armyBuilder = regularArmyBuilder;
+            armyBuilder.CaptureRules = SaveArmyRules;
+            armyBuilder.RestoreRules = ApplyArmyRules;
             armyBuilder.RosterPainter = OpenRosterPainter;
             armyBuilder.UsePlaytestMap(document);
             armyBuilder.Open(width, height, touch);
@@ -82,6 +84,31 @@ namespace AlphaStrike.Battlefield
             armyBuilder.RosterPainter = OpenRosterPainter;
             armyBuilder.EditScenarioForces(file, result => finishedScenarioForces?.Invoke(result));
             armyBuilder.Open(width, height, touch);
+        }
+
+        private ArmyBuilderView.RuleState SaveArmyRules() => new(nextAttackMethod?.Invoke(), nextAlternateAmmunition?.Invoke(),
+            nextPilotAbilities?.Invoke(), nextBsp?.Invoke(), nextEnvironment?.Invoke(), nextFire?.Invoke(), nextOptionalRules?.Invoke());
+
+        private void ApplyArmyRules(ArmyBuilderView.RuleState state)
+        {
+            for (int attempt = 0; attempt < 3 && state.Attack.HasValue && state.Attack != nextAttackMethod?.Invoke(); attempt++)
+                cycleAttackMethod?.Invoke();
+            Toggle(state.Ammo, nextAlternateAmmunition, toggleAlternateAmmunition);
+            Toggle(state.Pilots, nextPilotAbilities, togglePilotAbilities);
+            Toggle(state.Support, nextBsp, toggleBsp);
+            Toggle(state.Environment, nextEnvironment, toggleEnvironment);
+            Toggle(state.Fire, nextFire, toggleFire);
+            if (state.Options is { } expected && nextOptionalRules != null)
+            {
+                var changed = expected ^ nextOptionalRules();
+                foreach (var (flag, _) in optionalRules)
+                    if ((changed & flag) != 0) toggleOptionalRule?.Invoke(flag);
+            }
+
+            static void Toggle(bool? expected, Func<bool> read, Action toggle)
+            {
+                if (expected.HasValue && read != null && read() != expected.Value) toggle?.Invoke();
+            }
         }
 
         private IEnumerable<(string Label, Action Toggle)> ArmyBattleRuleOptions()

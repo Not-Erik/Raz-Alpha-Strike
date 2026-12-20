@@ -33,6 +33,7 @@ namespace AlphaStrike.Battlefield
             Caption(missionButton, MissionTemplates.Title(source.Template));
             Caption(missionSideButton, $"{source.Attacker} attacks");
             Caption(launch, "Apply forces");
+            armyHistory.Reset(CaptureArmy());
         }
 
         private void SaveScenarioForces()

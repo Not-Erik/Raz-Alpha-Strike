@@ -55,11 +55,13 @@ namespace AlphaStrike.Battlefield
                 var data = Sample();
                 data.ChassisModels[Chassis] = Asset;
                 data.ModelYaw[Asset] = 359;
+                data.VariantPaint[Unit] = new PaintBinding { Model = Asset, Scheme = "Unit-" + Guid.NewGuid().ToString("N") };
                 var store = new DatabaseOverrides(path);
                 store.Save(data);
                 var loaded = Read(path);
                 Assert.That(loaded.ModelYaw[Asset], Is.EqualTo(359));
                 Assert.That(loaded.ChassisModels[Chassis], Is.EqualTo(Asset));
+                Assert.That(loaded.VariantPaint[Unit].Scheme, Is.EqualTo(data.VariantPaint[Unit].Scheme));
                 Assert.That(loaded.Entries.Select(entry => entry.Id), Is.EquivalentTo(new[] { Chassis, Unit }));
                 Assert.Throws<IOException>(() => Write(path, loaded, false));
                 Assert.Throws<InvalidDataException>(() => { loaded.ModelYaw[Asset] = 360; store.Save(loaded); });
@@ -86,6 +88,29 @@ namespace AlphaStrike.Battlefield
             Assert.That(loaded.PaintScheme, Is.EqualTo(slot.PaintScheme));
             Assert.That(loaded.PaintAsset, Is.EqualTo(slot.PaintAsset));
             Assert.That(loaded.Pilot.Id, Is.EqualTo(slot.Pilot.Id));
+        }
+
+        [Test]
+        public void DraftSnapshotsKeepBothSidesOfAnEditingStepAndDiscardAnOldRedoBranch()
+        {
+            var catalog = LocalUnitDatabase.EmptyForEditor().WithOverrides(Sample());
+            var draft = new ArmyDraft(catalog) { Historical = false };
+            var edits = new EditorHistory<ArmyDraft>((a, b) => a.SameContents(b));
+            edits.Reset(draft.ForHistory());
+            Assert.That(draft.TryAdd(Unit, out var slot), Is.Null);
+            edits.Record(draft.ForHistory());
+            Guid pilot = slot.Pilot.Id;
+            slot.ModelAsset = Asset;
+            edits.Record(draft.ForHistory());
+            Assert.That(edits.Step(false, state => { draft = state.ForHistory(); return true; }), Is.True);
+            Assert.That(draft.Slots.Single().ModelAsset, Is.Null);
+            Assert.That(edits.Step(true, state => { draft = state.ForHistory(); return true; }), Is.True);
+            Assert.That(draft.Slots.Single().ModelAsset, Is.EqualTo(Asset));
+            Assert.That(draft.Slots.Single().Pilot.Id, Is.EqualTo(pilot));
+            Assert.That(edits.Step(false, state => { draft = state.ForHistory(); return true; }), Is.True);
+            draft.Slots.Single().ModelAsset = "painting-pilot/other:asset";
+            edits.Record(draft.ForHistory());
+            Assert.That(edits.CanRedo, Is.False);
         }
 
         private static Document Sample(string chassis = Chassis, string extra = "")

@@ -95,8 +95,8 @@ namespace AlphaStrike.Battlefield
         {
             if (keyboard.ctrlKey.isPressed)
             {
-                if (keyboard.zKey.wasPressedThisFrame) ChooseMapEditorCommand(MapEditorCommand.Undo);
-                if (keyboard.yKey.wasPressedThisFrame) ChooseMapEditorCommand(MapEditorCommand.Redo);
+                if (EditorHistoryInput.TryRead(out bool redo))
+                    ChooseMapEditorCommand(redo ? MapEditorCommand.Redo : MapEditorCommand.Undo);
                 if (keyboard.sKey.wasPressedThisFrame) ChooseMapEditorCommand(MapEditorCommand.Save);
                 return;
             }

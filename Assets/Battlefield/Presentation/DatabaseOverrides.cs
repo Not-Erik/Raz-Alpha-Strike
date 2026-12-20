@@ -20,6 +20,11 @@ namespace AlphaStrike.Battlefield
             public JObject Properties = new();
         }
 
+        internal sealed class PaintBinding
+        {
+            public string Model, Scheme;
+        }
+
         internal sealed class Document
         {
             public int Version = 1;
@@ -27,6 +32,7 @@ namespace AlphaStrike.Battlefield
             public Dictionary<string, string> ChassisModels = new();
             public Dictionary<string, string> VariantModels = new();
             public Dictionary<string, int> ModelYaw = new();
+            public Dictionary<string, PaintBinding> VariantPaint = new();
         }
 
         private const long Limit = 16 * 1024 * 1024;
@@ -76,7 +82,7 @@ namespace AlphaStrike.Battlefield
         internal static void Validate(Document data)
         {
             if (data?.Version != 1 || data.Entries == null || data.ChassisModels == null ||
-                data.VariantModels == null || data.ModelYaw == null)
+                data.VariantModels == null || data.ModelYaw == null || data.VariantPaint == null)
                 throw new InvalidDataException("Invalid database override document.");
             var ids = new HashSet<(Kind, string)>();
             foreach (var entry in data.Entries)
@@ -87,6 +93,11 @@ namespace AlphaStrike.Battlefield
             foreach (var pair in data.ChassisModels.Concat(data.VariantModels))
                 if (!ValidId(pair.Key) || !ValidAssetId(pair.Value))
                     throw new InvalidDataException("Invalid model assignment.");
+            foreach (var pair in data.VariantPaint)
+                if (!ValidId(pair.Key) || pair.Value == null || !ValidAssetId(pair.Value.Model) ||
+                    pair.Value.Scheme == null || !pair.Value.Scheme.StartsWith("Unit-", StringComparison.Ordinal) ||
+                    !Guid.TryParseExact(pair.Value.Scheme.Substring(5), "N", out _))
+                    throw new InvalidDataException("Invalid variant paint reference.");
             foreach (var pair in data.ModelYaw)
                 if (!ValidAssetId(pair.Key) || pair.Value is < 0 or >= 360)
                     throw new InvalidDataException("Model yaw must be a whole degree from 0 to 359.");
@@ -133,6 +144,12 @@ namespace AlphaStrike.Battlefield
             if (variant != null && data.VariantModels.TryGetValue(variant, out var model)) return model;
             return chassis != null && data.ChassisModels.TryGetValue(chassis, out model) ? model : null;
         }
+
+        internal static string PaintFor(string variant, string model) => variant != null && model != null &&
+            Current?.Data.VariantPaint.TryGetValue(variant, out var binding) == true && binding.Model == model ? binding.Scheme : null;
+
+        internal static int? SavedYaw(string model) => model != null &&
+            Current?.Data.ModelYaw.TryGetValue(model, out var yaw) == true ? yaw : null;
 
         internal static bool HasYaw(string model) => model != null && Current?.Data.ModelYaw.ContainsKey(model) == true;
 

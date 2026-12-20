@@ -51,6 +51,8 @@ namespace AlphaStrike.Battlefield
             Pilot = pilot;
         }
 
+        internal ArmySlot ForHistory() => (ArmySlot)MemberwiseClone();
+
         internal void Update(UnitDefinition definition, SpecialMunitions munitions, ArtilleryAmmo artillery, string blocked = null)
         {
             Definition = definition;
@@ -471,12 +473,22 @@ namespace AlphaStrike.Battlefield
             return null;
         }
 
+        internal static string RosterPaintFor(ArmySlot slot)
+        {
+            var definition = slot.Definition;
+            if (definition == null || slot.PaintAsset == null && definition.VisualPaint == null) return null;
+            string model = MechGameplayVisuals.AssetIdFor(definition, slot.ModelAsset);
+            if (slot.PaintAsset != null && slot.PaintAsset == model) return slot.PaintScheme;
+            return slot.ModelAsset == null || model == MechGameplayVisuals.AssetIdFor(definition)
+                ? definition.VisualPaint : null;
+        }
+
         internal ArmyBattleForce Snapshot()
         {
             if (slots.Any(slot => EntryBlock(slot) != null))
                 throw new InvalidOperationException("Resolve blocked roster entries before deploying.");
             return new ArmyBattleForce(slots.Select(slot => slot.Definition.WithVisual(slot.ModelAsset ?? slot.Definition.VisualAsset,
-                    slot.PaintAsset == MechGameplayVisuals.AssetIdFor(slot.Definition, slot.ModelAsset) ? slot.PaintScheme : null)).ToArray(),
+                    RosterPaintFor(slot))).ToArray(),
                 slots.Select(slot => slot.Pilot).ToArray(),
                 slots.FindIndex(slot => slot.Officer == ArmyOfficer.Commander),
                 Enumerable.Range(0, slots.Count).Where(index => slots[index].Officer == ArmyOfficer.Deputy).ToArray(),

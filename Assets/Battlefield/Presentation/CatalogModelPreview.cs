@@ -29,9 +29,17 @@ namespace AlphaStrike.Battlefield
             interactive = orbit || select != null;
         }
 
-        internal bool Show(CatalogUnit unit, string assetKey) =>
-            Show(unit.UnitClass, AssetKey(assetKey, unit.GroupName == "Atlas"), unit.Id, unit.Chassis, unit.Size ?? 2,
-                DatabaseOverrides.AssignedModel(unit.Id, unit.ChassisId));
+        internal bool Show(CatalogUnit unit, string assetKey)
+        {
+            string label = string.IsNullOrEmpty(unit.Variant) ? unit.Chassis : $"{unit.Chassis} {unit.Variant}";
+            string assigned = DatabaseOverrides.AssignedModel(unit.Id, unit.ChassisId);
+            int size = unit.Size ?? 2;
+            string paint = null;
+            if (DatabaseOverrides.Current?.Data.VariantPaint.ContainsKey(unit.Id) == true)
+                paint = DatabaseOverrides.PaintFor(unit.Id, MechGameplayVisuals.AssetIdFor(unit.Id, label, size, assigned,
+                    unit.UnitClass == "BattleMech"));
+            return Show(unit.UnitClass, AssetKey(assetKey, unit.GroupName == "Atlas"), unit.Id, label, size, assigned, paint);
+        }
 
         internal static string AssetKey(string assetKey, bool atlas) =>
             string.IsNullOrWhiteSpace(assetKey) && atlas ? "Units/atlas/LOD0" : assetKey;

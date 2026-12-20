@@ -122,6 +122,31 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
+        public void PilotDraftUndoAndRedoPreserveIdentityAndRestoreTrainingEdits()
+        {
+            var draft = Draft(out var slot);
+            var root = new GameObject("Pilot history", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                var editor = new PilotEditorView(root.transform, () => Enabled, _ => { });
+                int before = slot.Pilot.Skill;
+                editor.Open(draft, slot, 1280, 720, 32);
+                var change = root.GetComponentsInChildren<Button>(true).Single(button =>
+                    button.name == (before < 7 ? "Increase pilot skill rating" : "Decrease pilot skill rating"));
+                change.onClick.Invoke();
+                var value = root.GetComponentsInChildren<HudText>(true).Single(field => field.name == "Pilot skill");
+                string edited = value.text;
+                Assert.That(edited, Is.Not.EqualTo(before.ToString()));
+                editor.StepHistory(false);
+                Assert.That(value.text, Is.EqualTo(before.ToString()));
+                editor.StepHistory(true);
+                Assert.That(value.text, Is.EqualTo(edited));
+                Assert.That(slot.Pilot.Skill, Is.EqualTo(before));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        [Test]
         public void EditorTabsShareTheArmyCardCropAndKeepIrisChannelsIndependent()
         {
             var catalog = PortraitCatalog.Shared;

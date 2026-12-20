@@ -76,8 +76,11 @@ namespace AlphaStrike.Battlefield
             RefreshMapCaption();
         }
 
-        private void RefreshMapCaption() => Caption(generationButton,
-            useProcedural ? $"Procedural · {generation.Seed}" : "Map generation");
+        private void RefreshMapCaption()
+        {
+            Caption(generationButton, useProcedural ? $"Procedural · {generation.Seed}" : "Map generation");
+            RecordArmy();
+        }
 
         private void PreviewGeneration()
         {

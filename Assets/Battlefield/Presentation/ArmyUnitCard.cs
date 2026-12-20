@@ -133,7 +133,7 @@ namespace AlphaStrike.Battlefield
 
                 string asset = slot.ModelAsset ?? definition?.VisualAsset;
                 string resolved = MechGameplayVisuals.AssetIdFor(definition, slot.ModelAsset);
-                string paint = slot.PaintAsset == resolved ? slot.PaintScheme : null;
+                string paint = ArmyDraft.RosterPaintFor(slot);
                 modelChoice.interactable = definition != null;
                 paintChoice.interactable = resolved != null;
                 if (previewId != slot.Id || !ReferenceEquals(previewDefinition, definition) || shownAsset != asset ||

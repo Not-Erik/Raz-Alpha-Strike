@@ -86,7 +86,8 @@ namespace AlphaStrike.Battlefield
             SetDrawer(Drawer.None);
             databaseEditor ??= new DatabaseEditorView(canvasRect, baseline, catalog, DatabaseOverrides.Current,
                 registered, changed, () => { databaseEditor.Close(); SetDrawer(Drawer.Menu); },
-                asset => openPaintEditor?.Invoke(MechPaintingPanel.Access.Model, asset, null, null, null));
+                asset => openPaintEditor?.Invoke(MechPaintingPanel.Access.Model, asset, null, null, null),
+                (asset, saved, scheme, apply) => openPaintEditor?.Invoke(MechPaintingPanel.Access.Catalog, asset, saved, scheme, apply));
             databaseEditor.Open();
         }
 
@@ -94,7 +95,7 @@ namespace AlphaStrike.Battlefield
 
         internal void DatabasePainterReturned()
         {
-            if (HasOpenDatabaseEditor) databaseEditor.RenderContext();
+            if (HasOpenDatabaseEditor) databaseEditor.PainterReturned();
             if (HasOpenArmyBuilder) armyBuilder.RefreshModelViews();
         }
 

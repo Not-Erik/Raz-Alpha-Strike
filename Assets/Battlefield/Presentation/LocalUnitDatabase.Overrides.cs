@@ -54,6 +54,11 @@ namespace AlphaStrike.Battlefield
 
         internal string EditorChassis(string id) => id != null && variants.TryGetValue(id, out var row) ? row.chassisId : null;
 
+        internal string EditorRepresentative(string owner) => variants.Values.FirstOrDefault(row => row.chassisId == owner)?.id;
+
+        internal string[] EditorAbilities(string id) => id != null && variants.TryGetValue(id, out var row)
+            ? row.card?.specials ?? Array.Empty<string>() : Array.Empty<string>();
+
         internal bool EditorHasId(Kind kind, string id) => kind switch
         {
             Kind.Units => id != null && variants.ContainsKey(id),
@@ -87,6 +92,8 @@ namespace AlphaStrike.Battlefield
                 if (!current.chassis.ContainsKey(id)) throw new InvalidDataException($"Unknown chassis: {id}.");
             foreach (string id in data.VariantModels.Keys)
                 if (!current.variants.ContainsKey(id)) throw new InvalidDataException($"Unknown unit: {id}.");
+            foreach (string id in data.VariantPaint.Keys)
+                if (!current.variants.ContainsKey(id)) throw new InvalidDataException("A painted variant is missing from the database.");
             return current;
         }
 

@@ -81,8 +81,7 @@ namespace AlphaStrike.Battlefield
         private void Filter(string value)
         {
             string query = value.Trim();
-            results = models.Where(entry => entry.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                entry.assetId?.Contains(query, StringComparison.OrdinalIgnoreCase) == true).ToArray();
+            results = models.Where(entry => entry.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
             list.SetCount(results.Length, true);
         }
 
@@ -91,7 +90,7 @@ namespace AlphaStrike.Battlefield
             var entry = models.FirstOrDefault(row => row.assetId == id);
             selected = entry?.assetId;
             caption.text = entry == null ? id == null ? "Select a model to preview" : "Assigned model unavailable" :
-                $"{entry.DisplayName}  ?  Drag to orbit / Scroll to zoom";
+                $"{entry.DisplayName}  ·  Drag to orbit / Scroll to zoom";
             if (entry == null) preview.Hide();
             else preview.Show("BattleMech", null, assigned: entry.assetId);
             list.Refresh();

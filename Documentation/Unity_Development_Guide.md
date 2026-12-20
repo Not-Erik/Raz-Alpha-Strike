@@ -435,3 +435,7 @@ From the open project, run `unity command script recompile` and both `unity comm
 ## Phase 2H.3 validation
 
 Run the complete Edit and Play Mode AlphaStrike.Battlefield suites using the open Editor Pipeline. Build StandaloneWindows64 to `D:/UnityDev/AlphaStrike-Artifacts/Phase2H3/AlphaStrike.exe`. Open Menu → Scenarios → Terrain, retreat and command for the [manual checklist](Testing.md#phase-2h3-manual-acceptance).
+
+## Editor history conventions
+
+Use Ctrl+Z for undo and Ctrl+Y for redo in authoring views. The active editor owns its history. Focused text fields, camera drags and modal navigation retain their input. Keep continuous strokes and committed multi-field changes together as one history step. Use the same convention in future Scenario and Campaign interfaces. The miniature editors also bind Mouse 4 and Mouse 5. Explicit file exports remain separate from editing history.

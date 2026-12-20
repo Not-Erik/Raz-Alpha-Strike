@@ -21,7 +21,7 @@ namespace AlphaStrike.Battlefield
         });
 
         [SerializeField] private Camera previewCamera;
-        private const float PanelWidth = 278;
+        internal const int SidebarWidth = 322;
         private const float CleanAoStrength = .30f;
         private sealed class Model
         {
@@ -60,7 +60,9 @@ namespace AlphaStrike.Battlefield
         private AsyncOperation assetCleanup;
         private bool cleanupPending;
         private Action returnToGame;
-        private RectTransform returnButton;
+        private RectTransform returnButton, sidebar, confirmationArea;
+        private float recordedYaw;
+        private bool applyingYawHistory;
         private RectTransform leavePrompt;
         private bool leaving;
         private MechPaintingPanel.Access access;
@@ -101,11 +103,21 @@ namespace AlphaStrike.Battlefield
             painting.Configure(access, savedUnitScheme, unitScheme, applyUnitPaint);
             changeModel.gameObject.SetActive(false);
             paintToggle.gameObject.SetActive(false);
-            string label = access == MechPaintingPanel.Access.Model ? "Return to Database" : "Return to Army Builder";
-            var button = HudWidgets.Button(canvas.transform, label, label, RequestReturn);
+            string label = access == MechPaintingPanel.Access.Player ? "Return to Army Builder" : "Return to Database";
+            var button = HudWidgets.Button(sidebar, label, label, RequestReturn);
             returnButton = (RectTransform)button.transform;
-            HudWidgets.Anchor(returnButton, 1, 1);
-            HudWidgets.Place(returnButton, -12, 12, 170, 34);
+            HudWidgets.Place(returnButton, 187, 6, 125, 31);
+            var caption = button.GetComponentInChildren<HudText>();
+            caption.fontSize = 11;
+            caption.textWrappingMode = TextWrappingModes.NoWrap;
+            if (access != MechPaintingPanel.Access.Model)
+            {
+                confirmationArea = HudWidgets.Rect(canvas.transform, "Painting viewport footer");
+                HudWidgets.Fill(confirmationArea);
+                confirmationArea.offsetMin = new Vector2(SidebarWidth, 0);
+                painting.PositionConfirmation(confirmationArea);
+            }
+            orbitHint.gameObject.SetActive(true);
 
             leavePrompt = HudWidgets.Rect(canvas.transform, "Unsaved painter changes");
             HudWidgets.Fill(leavePrompt);
@@ -131,7 +143,8 @@ namespace AlphaStrike.Battlefield
             orbiting = false;
             painting.EndBrushStroke();
             painting.UpdateBrush(previewCamera, Vector2.zero, false, false, false);
-            if (!painting.HasUnsavedChanges) ReturnToGame();
+            if (!painting.HasUnsavedChanges && (yawControl == null ||
+                Mathf.Approximately(yawControl.value, models[focus].Entry.VisualYaw))) ReturnToGame();
             else
             {
                 leavePrompt.SetAsLastSibling();
@@ -290,22 +303,25 @@ namespace AlphaStrike.Battlefield
         private void CreateAlignmentControls()
         {
             if (SelectedModel == null) return;
-            alignment = HudWidgets.Rect(canvas.transform, "Model alignment");
-            HudWidgets.Anchor(alignment, 1, 0);
-            alignment.anchoredPosition = new Vector2(-12, 12);
-            alignment.sizeDelta = new Vector2(320, 140);
-            HudWidgets.Surface(alignment, HudWidgets.Graphite);
+            alignment = HudWidgets.Rect(sidebar, "Model alignment");
+            alignment.anchorMin = Vector2.zero;
+            alignment.anchorMax = Vector2.right;
+            alignment.pivot = new Vector2(0, 0);
+            alignment.offsetMin = new Vector2(8, 5);
+            alignment.offsetMax = new Vector2(-8, 113);
+            HudWidgets.Surface(alignment, HudWidgets.Title);
             yawLabel = HudWidgets.Label(alignment, "Model yaw value", "", 17);
-            HudWidgets.Place(yawLabel.rectTransform, 9, 5, 300, 27);
+            HudWidgets.Place(yawLabel.rectTransform, 8, 2, 285, 21);
             yawStatus = HudWidgets.Label(alignment, "Alignment status", "", 14);
-            HudWidgets.Place(yawStatus.rectTransform, 9, 108, 300, 26);
-            yawControl = MechPaintPalette.Slider(alignment, "Model yaw", 55, 41, 209, 359, PreviewYaw);
+            HudWidgets.Place(yawStatus.rectTransform, 8, 81, 288, 23);
+            yawControl = MechPaintPalette.Slider(alignment, "Model yaw", 53, 31, 197, 359, PreviewYaw);
             yawControl.wholeNumbers = true;
-            Command("−5°", 9, 31, 40, () => yawControl.value = Mathf.Repeat(yawControl.value - 5, 360));
-            Command("+5°", 271, 31, 40, () => yawControl.value = Mathf.Repeat(yawControl.value + 5, 360));
-            Command("Save alignment", 9, 71, 145, () => SaveAlignment(Mathf.RoundToInt(yawControl.value)));
-            Command("Reset alignment", 163, 71, 148, () => SaveAlignment(null));
+            Command("−5°", 8, 24, 40, () => yawControl.value = Mathf.Repeat(yawControl.value - 5, 360));
+            Command("+5°", 254, 24, 43, () => yawControl.value = Mathf.Repeat(yawControl.value + 5, 360));
+            Command("Save alignment", 8, 54, 143, () => SaveAlignment(Mathf.RoundToInt(yawControl.value)));
+            Command("Reset alignment", 155, 54, 142, () => SaveAlignment(null));
             SetYaw(models[focus].Entry.VisualYaw);
+            recordedYaw = yawControl.value;
 
             alignmentBase = new GameObject("Stationary alignment hex", typeof(MeshFilter), typeof(MeshRenderer));
             alignmentBase.transform.SetParent(transform, false);
@@ -336,19 +352,62 @@ namespace AlphaStrike.Battlefield
                 alignmentMarkerMaterial = new Material(outlineMaterial.shader) { color = HudWidgets.Amber };
 
             void Command(string caption, int x, int y, int width, Action action) =>
-                HudWidgets.Place((RectTransform)HudWidgets.Button(alignment, caption, caption, action).transform, x, y, width, 31);
+                HudWidgets.Place((RectTransform)HudWidgets.Button(alignment, caption, caption, action).transform, x, y, width, 24);
         }
 
         private void SaveAlignment(int? value)
         {
             try
             {
+                RecordYawPreview();
                 var entry = models[focus].Entry;
-                DatabaseOverrides.SaveYaw(entry.assetId, value);
-                SetYaw(entry.VisualYaw);
+                int? previous = DatabaseOverrides.SavedYaw(entry.assetId);
+                if (previous != value)
+                {
+                    float before = recordedYaw;
+                    DatabaseOverrides.SaveYaw(entry.assetId, value);
+                    SetRecordedYaw(entry.VisualYaw);
+                    float after = recordedYaw;
+                    painting.Edits.Record(
+                        () => RestoreSavedYaw(entry.assetId, previous, before),
+                        () => RestoreSavedYaw(entry.assetId, value, after));
+                    painting.RefreshHistoryButtons();
+                }
+                else
+                {
+                    float before = recordedYaw;
+                    SetRecordedYaw(entry.VisualYaw);
+                    float after = recordedYaw;
+                    if (!Mathf.Approximately(before, after))
+                        painting.Edits.Record(() => SetRecordedYaw(before), () => SetRecordedYaw(after));
+                    painting.RefreshHistoryButtons();
+                }
                 yawStatus.text = value.HasValue ? "Alignment saved" : "Automatic alignment restored";
             }
             catch (Exception error) when (ArmyLibrary.FileError(error)) { yawStatus.text = error.Message; }
+        }
+
+        private void RestoreSavedYaw(string asset, int? persisted, float angle)
+        {
+            DatabaseOverrides.SaveYaw(asset, persisted);
+            SetRecordedYaw(angle);
+        }
+
+        private void SetRecordedYaw(float angle)
+        {
+            applyingYawHistory = true;
+            SetYaw(angle);
+            recordedYaw = yawControl.value;
+            applyingYawHistory = false;
+        }
+
+        private void RecordYawPreview()
+        {
+            if (yawControl == null || applyingYawHistory || Mathf.Approximately(recordedYaw, yawControl.value)) return;
+            float before = recordedYaw, after = yawControl.value;
+            recordedYaw = after;
+            painting.Edits.Record(() => SetRecordedYaw(before), () => SetRecordedYaw(after));
+            painting.RefreshHistoryButtons();
         }
 
         private void SetYaw(float angle)
@@ -385,7 +444,7 @@ namespace AlphaStrike.Battlefield
 
         private void ApplyCamera()
         {
-            float offset = Mathf.Min(.38f, PanelWidth * canvas.scaleFactor / Mathf.Max(1, Screen.width));
+            float offset = Mathf.Min(.67f, SidebarWidth * canvas.scaleFactor / Mathf.Max(1, Screen.width));
             previewCamera.rect = new Rect(offset, 0, 1 - offset, 1);
             previewCamera.orthographicSize = .035f * zoom;
             Vector3 target = focus >= 0
@@ -410,6 +469,7 @@ namespace AlphaStrike.Battlefield
             if (painting.PaletteOpen)
             {
                 orbiting = false;
+                if (EditorHistoryInput.TryRead(out bool paletteRedo, mouseButtons: true)) painting.History(paletteRedo);
                 if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) painting.ClosePalette();
                 return;
             }
@@ -435,16 +495,15 @@ namespace AlphaStrike.Battlefield
                 if (mouse.position.ReadValue().x >= previewCamera.pixelRect.xMin)
                     zoom = Mathf.Clamp(zoom * Mathf.Exp(-mouse.scroll.ReadValue().y * .0012f), .35f, 2.2f);
             }
+            if (mouse?.leftButton.isPressed != true) RecordYawPreview();
+            if (painting.Active && !orbiting && mouse?.leftButton.isPressed != true &&
+                EditorHistoryInput.TryRead(out bool redo, mouseButtons: true))
+                painting.History(redo);
             var keyboard = Keyboard.current;
             var focused = EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>();
             if (keyboard != null && focused?.isFocused != true)
             {
                 bool control = keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed;
-                if (painting.Active && control)
-                {
-                    if (keyboard.zKey.wasPressedThisFrame) painting.History(false);
-                    else if (keyboard.yKey.wasPressedThisFrame) painting.History(true);
-                }
                 if (returnToGame == null && !control && keyboard.rKey.wasPressedThisFrame) ResetPreview();
                 if (returnButton != null && keyboard.escapeKey.wasPressedThisFrame)
                 {
@@ -457,7 +516,7 @@ namespace AlphaStrike.Battlefield
             {
                 Vector2 pointer = mouse.position.ReadValue();
                 bool overReturn = returnButton != null && RectTransformUtility.RectangleContainsScreenPoint(returnButton, pointer);
-                bool inViewport = !orbiting && !overReturn && previewCamera.pixelRect.Contains(pointer);
+                bool inViewport = !orbiting && !overReturn && !painting.ContainsConfirmation(pointer) && previewCamera.pixelRect.Contains(pointer);
                 if (painting.SurfaceMode)
                     painting.UpdateBrush(previewCamera, pointer, inViewport, mouse.leftButton.wasPressedThisFrame,
                         mouse.leftButton.isPressed);
@@ -485,13 +544,20 @@ namespace AlphaStrike.Battlefield
             scaler.referenceResolution = new Vector2(1280, 720);
             scaler.matchWidthOrHeight = 1;
 
-            var panel = HudWidgets.Rect(root.transform, "Controls panel");
+            var panel = sidebar = HudWidgets.Rect(root.transform, "Controls panel");
             panel.anchorMin = Vector2.zero;
             panel.anchorMax = new Vector2(0, 1);
-            panel.sizeDelta = new Vector2(PanelWidth, 0);
+            panel.sizeDelta = new Vector2(SidebarWidth, 0);
             HudWidgets.Surface(panel, HudWidgets.Graphite);
-            chassisCaption = Label(models.Count > 0 ? "" : "Import local painting assets via Tools.", 8, 20);
-            orbitHint = Label("Right-drag to orbit  /  Scroll to zoom", 34, 13);
+            var sidebarHeader = HudWidgets.Rect(panel, "Miniature editor header");
+            HudWidgets.Place(sidebarHeader, 0, 0, SidebarWidth, 42);
+            HudWidgets.Surface(sidebarHeader, HudWidgets.Title);
+            chassisCaption = Label(models.Count > 0 ? "" : "Import models through Tools", 4, 19);
+            HudWidgets.Place(chassisCaption.rectTransform, 10, 4, 170, 34);
+            chassisCaption.textWrappingMode = TextWrappingModes.NoWrap;
+            chassisCaption.overflowMode = TextOverflowModes.Ellipsis;
+            orbitHint = Label("Right-drag to orbit  ·  Scroll to zoom", 78, 12);
+            HudWidgets.Place(orbitHint.rectTransform, 10, 81, SidebarWidth - 20, 23);
             var change = changeModel = HudWidgets.Button(panel, "Change BattleMech", "Change BattleMech", () =>
             {
                 painting.EndBrushStroke();
@@ -508,9 +574,11 @@ namespace AlphaStrike.Battlefield
             paintCaption = paintButton.GetComponentInChildren<HudText>();
             paintCaption.text = "Paint miniature";
             paintError = HudWidgets.Label(panel, "Paint error", "", 12, HudWidgets.Damage);
-            HudWidgets.Place(paintError.rectTransform, 14, 118, 250, 23);
+            HudWidgets.Place(paintError.rectTransform, 10, 104, SidebarWidth - 20, 25);
 
             painting = new MechPaintingPanel(panel);
+            painting.HoverHint = tip => orbitHint.text = tip ?? "Right-drag to orbit  ·  Scroll to zoom";
+            painting.AttachTooltips();
             visualControls = HudWidgets.Rect(panel, "Appearance controls");
             HudWidgets.Place(visualControls, 0, 146, 278, 574);
             var baseLabel = HudWidgets.Label(visualControls, "Base color", "Base color", 16);

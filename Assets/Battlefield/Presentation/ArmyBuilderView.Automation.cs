@@ -78,6 +78,7 @@ namespace AlphaStrike.Battlefield
                 automation = new ArmyAutomation(mode ?? automation.Mode, allied ?? automation.Allied,
                     enemy ?? automation.Enemy, seed ?? automation.BattleSeed, count ?? automation.BatchCount);
                 Caption(automationButton, $"Battle control · {automation.Mode}");
+                RecordArmy();
             }
         }
     }
