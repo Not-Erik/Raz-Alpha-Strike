@@ -79,6 +79,26 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
+        public IEnumerator SettingsValuesUseReadableTextAndDisableOnlyStepsAtLimits()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            foreach (string name in new[] { "Menu", "Settings", "Audio" })
+                GameObject.Find(name).GetComponent<Button>().onClick.Invoke();
+            var readout = GameObject.Find("Music volume").GetComponent<HudText>();
+            Assert.That(readout, Is.Not.Null);
+            Assert.That(readout.GetComponent<Button>(), Is.Null);
+            Assert.That(readout.fontWeight, Is.EqualTo(TMPro.FontWeight.Regular));
+            Assert.That(readout.color, Is.EqualTo(HudWidgets.Ink));
+            for (int i = 0; i < 11; i++)
+            {
+                var down = GameObject.Find("Music volume decrease").GetComponent<Button>();
+                if (down.interactable) down.onClick.Invoke();
+            }
+            Assert.That(GameObject.Find("Music volume decrease").GetComponent<Button>().interactable, Is.False);
+            Assert.That(GameObject.Find("Music volume increase").GetComponent<Button>().interactable, Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator MainMenuOpensEditorsAndDisplayConfirmation()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");

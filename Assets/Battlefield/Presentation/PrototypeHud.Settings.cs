@@ -118,10 +118,8 @@ namespace AlphaStrike.Battlefield
             Switch("Mute interface", state.uiMuted, x => x.uiMuted = !x.uiMuted);
             SettingsRow("Menu soundtrack", state.menuTrack == 0 ? "I Knew a Guy" : "Smooth Jazz 120 BPM",
                 () => Change(x => x.menuTrack = 1 - x.menuTrack));
-            AddButton("Crossfade decrease", "−", () => Change(x => x.crossfade = Mathf.Max(.5f, x.crossfade - .5f)), 0, .18f);
-            AddButton("Combat crossfade", $"Crossfade · {state.crossfade:0.0} s", () => { }, .19f, .62f).interactable = false;
-            AddButton("Crossfade increase", "+", () => Change(x => x.crossfade = Mathf.Min(6, x.crossfade + .5f)), .81f, .18f);
-            drawerCursor += touch + 4;
+            Step("Combat crossfade", state.crossfade, .5f, .5f, 6, (x, value) => x.crossfade = value,
+                value => $"Crossfade · {value:0.0} s");
         }
 
         private void DrawCameraSettings()
@@ -133,11 +131,20 @@ namespace AlphaStrike.Battlefield
             Step("Pointer sensitivity", state.pointer, .25f, .25f, 3, (x, value) => x.pointer = value);
         }
 
-        private void Step(string label, float value, float step, float min, float max, Action<TacticalSettings, float> apply)
+        private void Step(string label, float value, float step, float min, float max, Action<TacticalSettings, float> apply,
+            Func<float, string> format = null)
         {
-            AddButton(label + " decrease", "−", () => Change(state => apply(state, Mathf.Clamp(value - step, min, max))), 0, .18f);
-            AddButton(label, $"{label} · {value * 100:0}%", () => { }, .19f, .62f).interactable = false;
-            AddButton(label + " increase", "+", () => Change(state => apply(state, Mathf.Clamp(value + step, min, max))), .81f, .18f);
+            var decrement = AddButton(label + " decrease", "−", () => Change(state => apply(state,
+                Mathf.Clamp(value - step, min, max))), 0, .18f);
+            decrement.interactable = value > min + .0001f;
+            var readout = HudWidgets.Label(drawerContent, label, format?.Invoke(value) ?? $"{label} · {value * 100:0}%", 15);
+            readout.alignment = TMPro.TextAlignmentOptions.Midline;
+            float inner = drawerWidth - 16;
+            HudWidgets.Place(readout.rectTransform, inner * .19f, drawerCursor, inner * .62f, touch);
+            drawerRows.Add(readout.rectTransform);
+            var increment = AddButton(label + " increase", "+", () => Change(state => apply(state,
+                Mathf.Clamp(value + step, min, max))), .81f, .18f);
+            increment.interactable = value < max - .0001f;
             drawerCursor += touch + 4;
         }
 
