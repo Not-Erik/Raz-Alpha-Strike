@@ -28,6 +28,12 @@ namespace AlphaStrike.Battlefield
         public event Action<UnitState> UnitDestroyed;
         public event Action<UnitState> VtolCrashed;
         public event Action<AttackResult> AttackResolved;
+        public event Action<UnitState, int, int> DamageAllocated
+        {
+            add { damage.Allocated += value; immediateStructuralDamage.Allocated += value; }
+            remove { damage.Allocated -= value; immediateStructuralDamage.Allocated -= value; }
+        }
+        public event Action<UnitState, bool> ArtilleryLaunched;
         public event Action<UnitState> PassengerChanged;
         public event Action<Hex, int> ArtilleryImpact;
         public UnitState DismountCarrier { get; private set; }

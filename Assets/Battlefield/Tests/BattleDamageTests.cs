@@ -8,6 +8,19 @@ namespace AlphaStrike.Battlefield
     public sealed class BattleDamageTests
     {
         [Test]
+        public void PresentationReceivesAllocatedDamageAndNoEventForAMiss()
+        {
+            var (_, turn, blue, red) = Setup(3, new[] { 5, 5, 1, 1 });
+            var events = new List<(UnitState, int, int)>();
+            turn.DamageAllocated += (unit, armor, structure) => events.Add((unit, armor, structure));
+            Assert.That(turn.DeclareAttack(blue, red), Is.True);
+            turn.FinishCombatSide(Team.Allied);
+            Assert.That(turn.DeclareAttack(red, blue), Is.True);
+            turn.FinishCombatSide(Team.Enemy);
+            Assert.That(events, Is.EqualTo(new[] { (red, 3, 1) }));
+        }
+
+        [Test]
         public void LethalDamageAllowsReturnFireAndEndRemovesBothUnits()
         {
             var (roster, turn, blue, red) = Setup(1, new[] { 5, 5, 5, 5 });

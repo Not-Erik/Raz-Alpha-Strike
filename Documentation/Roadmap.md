@@ -129,3 +129,7 @@ The [Scenario Editor](Scenario_Editor.md) authors and playtests stock and custom
 ## Phase 5I
 
 The tactical alpha audit exercises both battle setup routes, editors, checkpoints and mission outcomes. The known Retreat imbalance remains tracked for tuning under the existing objective rules.
+
+## Phase 6A
+
+[Tactical sound effects](Audio_Assets.md#tactical-effects) connect the local Razgriz catalog to gameplay and interface presentation.

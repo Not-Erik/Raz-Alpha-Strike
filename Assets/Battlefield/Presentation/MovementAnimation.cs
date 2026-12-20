@@ -19,6 +19,7 @@ namespace AlphaStrike.Battlefield
         private MovementMode mode;
         private float nextTrail;
         internal CombatFeedback Feedback { get; set; }
+        internal TacticalAudio Audio { get; set; }
         internal Func<Hex, float, float> RampRestHeight { get; set; }
         internal Func<Vector3, float, float, float> RampTransitHeight { get; set; }
 
@@ -87,6 +88,7 @@ namespace AlphaStrike.Battlefield
             travel = length * cap;
             total = (length + tail) * cap;
             if (Speed == PlaybackSpeed.Instant || total <= 0) Finish();
+            else if (travel > 0) Audio?.StartMotion(unit, mode);
         }
 
         internal void Tick(float delta)
@@ -99,7 +101,11 @@ namespace AlphaStrike.Battlefield
             {
                 var landed = piece;
                 Finish();
-                if (jump && jumpDistance > 0) Feedback?.Trail(landed, mode, rate, landing: true);
+                if (jump && jumpDistance > 0)
+                {
+                    Feedback?.Trail(landed, mode, rate, landing: true);
+                    Audio?.Play("sfx.movement.landing", landed.FocusPoint);
+                }
                 return;
             }
             if (flightBases != null)
@@ -169,6 +175,7 @@ namespace AlphaStrike.Battlefield
             piece.transform.SetLocalPositionAndRotation(flightBases == null ? points[^1] : flightBases[^1], finishFacing);
             if (flightBases != null) piece.SetFlightHeight(points[^1].y);
             piece = null;
+            Audio?.StopMotion();
             Physics.SyncTransforms();
         }
 

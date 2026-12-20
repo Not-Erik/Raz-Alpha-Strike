@@ -9,6 +9,7 @@ namespace AlphaStrike.Battlefield
     {
         private enum Effect { None, Ammo, Engine, FireControl, Movement, Weapon, CrewStunned, CrewKilled, MotiveLoss, MotiveHalf, MotiveStop, Destroy }
         private readonly List<(UnitState Unit, Effect Effect)> pending = new();
+        internal event Action<UnitState, int, int> Allocated;
         internal bool HasPending => pending.Count != 0;
         private Func<int> die;
         private Action<string, string> writeLog;
@@ -163,6 +164,7 @@ namespace AlphaStrike.Battlefield
             if (damage > 0)
             {
                 unit.UpdateReadout(before.Armor - armor, before.Structure - structure);
+                if (armor + structure > 0) Allocated?.Invoke(unit, armor, structure);
                 Log($"{Name(unit)} takes {damage}: {armor} armor, {structure} structure.",
                     $"{Name(unit)} allocation: armor {before.Armor} − {armor} = {unit.Readout.Armor}; " +
                     $"structure {before.Structure} − {structure} = {unit.Readout.Structure}; excess {damage - armor - structure}.");

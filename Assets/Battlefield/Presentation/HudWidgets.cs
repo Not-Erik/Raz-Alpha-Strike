@@ -6,6 +6,20 @@ using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
+    internal sealed class HudAudioPointer : MonoBehaviour, IPointerEnterHandler, IPointerClickHandler
+    {
+        public void OnPointerEnter(PointerEventData data)
+        {
+            if (TryGetComponent<Button>(out var button) && button.IsInteractable()) TacticalAudio.Ui("hover");
+        }
+
+        public void OnPointerClick(PointerEventData data)
+        {
+            if (data.button == PointerEventData.InputButton.Left && TryGetComponent<Button>(out var button) && !button.IsInteractable())
+                TacticalAudio.Ui("error");
+        }
+    }
+
     internal static class HudWidgets
     {
         internal static readonly Color Amber = new Color32(0xD4, 0xA3, 0x4F, 255);
@@ -80,7 +94,13 @@ namespace AlphaStrike.Battlefield
                 text.alignment = TextAlignmentOptions.Midline;
                 Fill(text.rectTransform, 2);
             }
-            button.onClick.AddListener(() => action());
+            button.onClick.AddListener(() =>
+            {
+                TacticalAudio.Ui(name.Contains("Cancel", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Return", StringComparison.OrdinalIgnoreCase) ? "cancel" :
+                    name.Contains("Confirm", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Apply", StringComparison.OrdinalIgnoreCase) ? "confirm" : "select");
+                action();
+            });
+            rect.gameObject.AddComponent<HudAudioPointer>();
             return button;
         }
 

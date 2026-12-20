@@ -38,10 +38,12 @@ namespace AlphaStrike.Battlefield
             map.TerrainChanged += RefreshChangedHex;
             units.Turn.BridgeChanged += OnBridgeChanged;
             units.Turn.BuildingChanged += OnBuildingChanged;
+            AttachBattleAudio();
         }
 
         private void DetachMapVisualEvents()
         {
+            DetachBattleAudio();
             if (map != null) map.TerrainChanged -= RefreshChangedHex;
             if (units?.Turn is not { } turn) return;
             turn.BridgeChanged -= OnBridgeChanged;

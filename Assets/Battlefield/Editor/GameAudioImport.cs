@@ -9,7 +9,8 @@ namespace AlphaStrike.Battlefield
     public static class GameAudioImport
     {
         private const string Root = "Assets/Audio/";
-        public const string CatalogPath = Root + "RazgrizAudioCatalog.asset";
+        private const string PreviousCatalog = Root + "RazgrizAudioCatalog.asset";
+        public const string CatalogPath = Root + "Resources/RazgrizAudioCatalog.asset";
 
         [Serializable]
         private sealed class Manifest
@@ -57,6 +58,13 @@ namespace AlphaStrike.Battlefield
                 entries[i] = new GameAudioCatalog.Entry { id = source.id, eventId = source.eventId, kind = source.kind, clip = clip };
             }
 
+            if (!AssetDatabase.IsValidFolder(Root + "Resources")) AssetDatabase.CreateFolder("Assets/Audio", "Resources");
+            if (AssetDatabase.LoadAssetAtPath<GameAudioCatalog>(PreviousCatalog) != null &&
+                AssetDatabase.LoadAssetAtPath<GameAudioCatalog>(CatalogPath) == null)
+            {
+                string problem = AssetDatabase.MoveAsset(PreviousCatalog, CatalogPath);
+                if (!string.IsNullOrEmpty(problem)) throw new IOException(problem);
+            }
             var catalog = AssetDatabase.LoadAssetAtPath<GameAudioCatalog>(CatalogPath);
             if (catalog == null)
             {

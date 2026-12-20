@@ -122,6 +122,7 @@ namespace AlphaStrike.Battlefield
             originalVsync = QualitySettings.vSyncCount;
             originalFps = Application.targetFrameRate;
             originalVolume = AudioListener.volume;
+            ConfigureTacticalAudio();
             ApplyTacticalSettings(false);
             if (PlayerPrefs.HasKey(TacticalSettings.Key)) ApplyDisplay();
             hud.ConfigureTacticalSettings(() => settings, ChangeSettings, PreviewDisplay, ConfirmDisplay, RestoreSettings,

@@ -95,6 +95,7 @@ namespace AlphaStrike.Battlefield
         public UnitState Commander(Team side) => commanders[(int)side];
         public bool HasReserves(Team side) => reserves.Any(entry => entry.Team == side);
         public event Action<UnitState> Arrived;
+        public event Action<UnitState> ScanStarted;
 
         internal MissionBattle(BattleTurn battle, MissionDefinition definition, IReadOnlyList<MissionSite> sites)
         {
@@ -290,6 +291,7 @@ namespace AlphaStrike.Battlefield
         {
             if (!ScanContact(scanner, target, site, out bool probe)) return false;
             scans.Add(new PendingScan { Scanner = scanner, Target = target, Site = site, Start = battle.Number, Probe = probe });
+            ScanStarted?.Invoke(scanner);
             TacticalChanged();
             battle.MissionLog($"{scanner.Team} begins a scan; result due at End of turn {battle.Number + 1}.");
             return true;

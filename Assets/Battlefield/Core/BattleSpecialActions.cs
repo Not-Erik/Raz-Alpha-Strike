@@ -390,6 +390,7 @@ namespace AlphaStrike.Battlefield
                 AirborneLaunch = unit.Airborne, DirectTarget = target,
                 PriorShots = priorShots, SpotterModifier = preview.OffBoard ? OffBoardSpotterModifier(preview.Spotter) :
                     preview.Spotter == null ? 0 : IndirectArtilleryModifier(preview.Spotter, point) });
+            ArtilleryLaunched?.Invoke(unit, preview.Profile.SupportsHoming || preview.Profile.Code.StartsWith("ART-CM", StringComparison.Ordinal));
             if (preview.Spotter != null) artillerySpots[preview.Spotter] = point;
             Log($"{ArtilleryName(preview)} at {point.ToOffset()}, " +
                 $"impact turn {Number + preview.FlightTurns} (TN {preview.Number}) — {BattleDamage.Name(unit)}.",
