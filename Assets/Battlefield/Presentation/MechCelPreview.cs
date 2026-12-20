@@ -314,8 +314,7 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(yawLabel.rectTransform, 8, 2, 285, 21);
             yawStatus = HudWidgets.Label(alignment, "Alignment status", "", 14);
             HudWidgets.Place(yawStatus.rectTransform, 8, 81, 288, 23);
-            yawControl = MechPaintPalette.Slider(alignment, "Model yaw", 53, 31, 197, 359, PreviewYaw);
-            yawControl.wholeNumbers = true;
+            yawControl = MechPaintPalette.Slider(alignment, "Model yaw", 53, 27, 197, 359, PreviewYaw);
             Command("−5°", 8, 24, 40, () => yawControl.value = Mathf.Repeat(yawControl.value - 5, 360));
             Command("+5°", 254, 24, 43, () => yawControl.value = Mathf.Repeat(yawControl.value + 5, 360));
             Command("Save alignment", 8, 54, 143, () => SaveAlignment(Mathf.RoundToInt(yawControl.value)));

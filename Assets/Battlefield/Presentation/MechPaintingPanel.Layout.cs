@@ -41,9 +41,9 @@ namespace AlphaStrike.Battlefield
             Put(ToolTitle, inset, 0, wide, 22);
             for (int i = 0; i < tools.Length; i++) Put(tools[i], inset + i * 102, 25, 98);
             Put(toleranceLabel, inset, 52, 107);
-            Put(angle, 121, 57, 189, 14);
+            Put(angle, 121, 55, 189, MechPaintPalette.SliderHeight);
             Put(brushLabel, inset, 75, 107);
-            Put(brushSize, 121, 80, 189, 14);
+            Put(brushSize, 121, 78, 189, MechPaintPalette.SliderHeight);
 
             bool regionMode = mode == Mode.Regions, recolor = mode == Mode.Recolor;
             int categoryY = regionMode ? 104 : 0;

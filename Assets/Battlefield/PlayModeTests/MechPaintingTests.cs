@@ -341,21 +341,21 @@ namespace AlphaStrike.Battlefield
             Assert.That(buttons.Count(button => button.name.StartsWith("Palette ", StringComparison.Ordinal)), Is.EqualTo(128));
             var hex = Find<TMP_InputField>("Paint hex");
             var swatch = Find<Image>("Color preview");
-            var red = Find<Slider>("Paint R");
-            var green = Find<Slider>("Paint G");
-            var blue = Find<Slider>("Paint B");
+            var red = Find<TMP_InputField>("Paint R");
+            var green = Find<TMP_InputField>("Paint G");
+            var blue = Find<TMP_InputField>("Paint B");
             Canvas.ForceUpdateCanvases();
             Assert.That(hex.textViewport.rect.height, Is.GreaterThan(hex.textComponent.fontSize));
-            Assert.That(swatch.rectTransform.rect.height, Is.GreaterThan(70));
+            Assert.That(swatch.rectTransform.rect.height, Is.GreaterThan(20));
 
             Find<Button>("Palette 42").onClick.Invoke();
             var selected = MechPaintPalette.Presets[42];
             Assert.That(hex.text, Is.EqualTo("#" + ColorUtility.ToHtmlStringRGB(selected)));
             Assert.That((Color32)swatch.color, Is.EqualTo(selected));
             hex.text = "#0180FE";
-            Assert.That((red.value, green.value, blue.value), Is.EqualTo((1f, 128f, 254f)));
+            Assert.That((red.text, green.text, blue.text), Is.EqualTo(("1", "128", "254")));
             Assert.That((Color32)swatch.color, Is.EqualTo(new Color32(1, 128, 254, 255)));
-            green.value = 64;
+            green.text = "64";
             Assert.That(hex.text, Is.EqualTo("#0140FE"));
             Assert.That((Color32)swatch.color, Is.EqualTo(new Color32(1, 64, 254, 255)));
             preview.Painting.SelectEntire();
@@ -399,6 +399,8 @@ namespace AlphaStrike.Battlefield
                 Assert.That(preview.Painting.SurfaceMode, Is.True);
                 Assert.That(Find<Slider>(preview.transform, "Brush Size").value, Is.EqualTo(15));
                 Assert.That(Find<Slider>(preview.transform, "Normal angle").value, Is.EqualTo(25));
+                foreach (var name in new[] { "Normal angle", "Brush Size" })
+                    VerifySliderBounds(Find<Slider>(preview.transform, name));
 
                 var compact = preview.transform.Find("Preview controls/Controls panel/Painting controls");
                 var expanded = preview.transform.Find("Preview controls/Expanded palette/Palette window");
@@ -443,7 +445,25 @@ namespace AlphaStrike.Battlefield
                 Assert.That(compactHex.text, Is.EqualTo("#500B25"));
                 expandedHex.text = "#1256BC";
                 Assert.That(compactHex.text, Is.EqualTo("#1256BC"));
-                Find<Slider>(expanded, "Paint G").value = 0x45;
+                Assert.That(Find<TMP_InputField>(compact, "Paint R").text, Is.EqualTo("18"));
+                Assert.That(Find<TMP_InputField>(expanded, "Paint B").text, Is.EqualTo("188"));
+                var red = Find<TMP_InputField>(expanded, "Paint R");
+                var green = Find<TMP_InputField>(expanded, "Paint G");
+                red.text = "-5";
+                red.onEndEdit.Invoke(red.text);
+                Assert.That(red.text, Is.EqualTo("0"));
+                Assert.That(compactHex.text, Is.EqualTo("#0056BC"));
+                green.text = "999";
+                green.onEndEdit.Invoke(green.text);
+                Assert.That(green.text, Is.EqualTo("255"));
+                Assert.That(compactHex.text, Is.EqualTo("#00FFBC"));
+                green.text = "";
+                green.onEndEdit.Invoke(green.text);
+                Assert.That(green.text, Is.EqualTo("255"));
+                red.text = "18";
+                green.text = "69";
+                Assert.That(expandedHex.text, Is.EqualTo("#1245BC"));
+                Assert.That(Find<TMP_InputField>(compact, "Paint G").text, Is.EqualTo("69"));
                 var customColor = new Color32(0x12, 0x45, 0xBC, 255);
                 Assert.That((Color32)Find<Image>(compact, "Color preview").color, Is.EqualTo(customColor));
                 VerifyRenderedPalette(expanded, Find<Canvas>(preview.transform, "Preview controls"));
@@ -491,6 +511,30 @@ namespace AlphaStrike.Battlefield
             static void RightClick(Button button) => ExecuteEvents.Execute(button.gameObject,
                 new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Right },
                 ExecuteEvents.pointerClickHandler);
+        }
+
+        private static void VerifySliderBounds(Slider slider)
+        {
+            var bounds = (RectTransform)slider.transform;
+            float start = slider.value;
+            foreach (float value in new[] { slider.minValue, slider.maxValue })
+            {
+                slider.SetValueWithoutNotify(value);
+                Canvas.ForceUpdateCanvases();
+                Assert.That(slider.handleRect.rect.height, Is.EqualTo(MechPaintPalette.SliderHandleHeight));
+                foreach (var graphic in new[] { slider.handleRect, slider.fillRect })
+                {
+                    var corners = new Vector3[4];
+                    graphic.GetWorldCorners(corners);
+                    foreach (var point in corners)
+                    {
+                        Vector2 local = bounds.InverseTransformPoint(point);
+                        Assert.That(local.x, Is.InRange(bounds.rect.xMin - .01f, bounds.rect.xMax + .01f), slider.name);
+                        Assert.That(local.y, Is.InRange(bounds.rect.yMin - .01f, bounds.rect.yMax + .01f), slider.name);
+                    }
+                }
+            }
+            slider.SetValueWithoutNotify(start);
         }
 
         private static void VerifyRenderedPalette(Transform view, Canvas canvas)

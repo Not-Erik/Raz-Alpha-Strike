@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -79,19 +80,19 @@ namespace AlphaStrike.Battlefield
         internal void Close()
         {
             expanded.CancelSlotEdit();
-            expanded.Hex.DeactivateInputField();
+            expanded.FinishEditing();
             overlay.gameObject.SetActive(false);
             sidebar.interactable = true;
         }
 
         internal void Select(Color32 color) => Select(color, null);
 
-        private void Select(Color32 color, View editing)
+        private void Select(Color32 color, TMP_InputField editing)
         {
             color.a = 255;
             Selected = color;
-            compact.Refresh(compact != editing);
-            expanded.Refresh(expanded != editing);
+            compact.Refresh(editing);
+            expanded.Refresh(editing);
         }
 
         private void Save()
@@ -137,7 +138,7 @@ namespace AlphaStrike.Battlefield
         private sealed class View
         {
             private readonly MechPaintPalette palette;
-            private readonly Slider[] channels = new Slider[3];
+            private readonly TMP_InputField[] channels = new TMP_InputField[3];
             private readonly Image[] custom = new Image[CustomSlots];
             private readonly RectTransform presetMarker;
             private readonly RectTransform customMarker;
@@ -191,36 +192,34 @@ namespace AlphaStrike.Battlefield
                 customMarker = Marker(grid);
 
                 int controlY = large ? 428 : 0;
-                int step = large ? 22 : 17;
+                int columnWidth = large ? 130 : 93;
                 for (int i = 0; i < channels.Length; i++)
                 {
-                    Label(root, "RGB"[i].ToString(), 10, controlY + i * step, 20, step);
-                    channels[i] = Slider(root, "Paint " + "RGB"[i], 32, controlY + 1 + i * step, large ? 224 : 143,
-                        255, _ => palette.Select(new Color32((byte)channels[0].value, (byte)channels[1].value,
-                            (byte)channels[2].value, 255)));
+                    int channel = i;
+                    string name = "RGB"[i].ToString();
+                    int left = x + i * (columnWidth + 8);
+                    Label(root, name, left, controlY, 16, 28);
+                    var input = channels[i] = ColorInput("Paint " + name, "0–255", left + 20, controlY, columnWidth - 20);
+                    input.contentType = TMP_InputField.ContentType.IntegerNumber;
+                    // Allow out-of-range numbers to be entered or pasted, then clamp them as a whole.
+                    input.characterLimit = 12;
+                    input.onValueChanged.AddListener(value => ReadChannel(channel, value, input));
+                    input.onEndEdit.AddListener(value => ReadChannel(channel, value, null));
                 }
+                int hexY = controlY + 35;
                 var swatchFrame = HudWidgets.Rect(root, "Selected color");
-                HudWidgets.Place(swatchFrame, large ? 276 : 188, controlY + 2, large ? 142 : 100, large ? 92 : 75);
+                HudWidgets.Place(swatchFrame, x + (large ? 196 : 168), hexY, large ? 210 : 127, 30);
                 HudWidgets.Surface(swatchFrame, HudWidgets.Background).raycastTarget = false;
                 var swatchRect = HudWidgets.Rect(swatchFrame, "Color preview");
                 HudWidgets.Fill(swatchRect, 2);
                 preview = HudWidgets.Surface(swatchRect, Color.white);
                 preview.raycastTarget = false;
 
-                Hex = HudWidgets.Input(root, "Paint hex", "#RRGGBB");
+                Hex = ColorInput("Paint hex", "#RRGGBB", x, hexY, large ? 188 : 160);
                 Hex.characterLimit = 7;
-                HudWidgets.Place((RectTransform)Hex.transform, 10, controlY + (large ? 66 : 52), large ? 245 : 165, large ? 33 : 25);
-                Hex.textViewport.offsetMin = new Vector2(8, 3);
-                Hex.textViewport.offsetMax = new Vector2(-8, -3);
-                Hex.textComponent.fontSize = 18;
-                Hex.textComponent.alignment = TextAlignmentOptions.Midline;
-                Hex.textComponent.textWrappingMode = TextWrappingModes.NoWrap;
-                var hint = (TMP_Text)Hex.placeholder;
-                hint.alignment = TextAlignmentOptions.Midline;
-                hint.fontSize = 16;
                 Hex.onValueChanged.AddListener(value =>
                 {
-                    if (TryHex(value, out var parsed)) palette.Select(parsed, this);
+                    if (TryHex(value, out var parsed)) palette.Select(parsed, Hex);
                 });
                 Hex.onEndEdit.AddListener(value =>
                 {
@@ -244,6 +243,21 @@ namespace AlphaStrike.Battlefield
                 Button(slotActions, "Cancel custom color", "Cancel", 172, 0, 78, 23, CancelSlotEdit);
                 CancelSlotEdit();
 
+                TMP_InputField ColorInput(string name, string hint, int left, int top, int width)
+                {
+                    var input = HudWidgets.Input(root, name, hint);
+                    HudWidgets.Place((RectTransform)input.transform, left, top, width, 30);
+                    input.textViewport.offsetMin = new Vector2(6, 3);
+                    input.textViewport.offsetMax = new Vector2(-6, -3);
+                    input.textComponent.fontSize = 18;
+                    input.textComponent.alignment = TextAlignmentOptions.Midline;
+                    input.textComponent.textWrappingMode = TextWrappingModes.NoWrap;
+                    var placeholder = (TMP_Text)input.placeholder;
+                    placeholder.alignment = TextAlignmentOptions.Midline;
+                    placeholder.fontSize = 13;
+                    return input;
+                }
+
                 RectTransform Grid(string name, int left, int top, int rows)
                 {
                     var rect = HudWidgets.Rect(root, name);
@@ -258,13 +272,29 @@ namespace AlphaStrike.Battlefield
                 Help.text = "Right-click a custom slot to edit.";
             }
 
-            internal void Refresh(bool updateHex)
+            internal void FinishEditing()
+            {
+                foreach (var channel in channels) channel.DeactivateInputField();
+                Hex.DeactivateInputField();
+            }
+
+            private void ReadChannel(int channel, string text, TMP_InputField editing)
             {
                 Color32 selected = palette.Selected;
-                channels[0].SetValueWithoutNotify(selected.r);
-                channels[1].SetValueWithoutNotify(selected.g);
-                channels[2].SetValueWithoutNotify(selected.b);
-                if (updateHex) Hex.SetTextWithoutNotify("#" + ColorUtility.ToHtmlStringRGB(selected));
+                if (long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long value))
+                    selected[channel] = (byte)Math.Clamp(value, 0, 255);
+                else if (editing != null)
+                    return;
+                palette.Select(selected, editing);
+            }
+
+            internal void Refresh(TMP_InputField editing)
+            {
+                Color32 selected = palette.Selected;
+                for (int i = 0; i < channels.Length; i++)
+                    if (channels[i] != editing)
+                        channels[i].SetTextWithoutNotify(selected[i].ToString(CultureInfo.InvariantCulture));
+                if (Hex != editing) Hex.SetTextWithoutNotify("#" + ColorUtility.ToHtmlStringRGB(selected));
                 // uGUI receives sRGB vertex colors and handles conversion for the canvas color space.
                 preview.color = selected;
                 PlaceMarker(presetMarker, Array.IndexOf(Presets, selected));
@@ -329,21 +359,44 @@ namespace AlphaStrike.Battlefield
             return label;
         }
 
+        internal const int SliderHeight = 18;
+        internal const int SliderHandleWidth = 12;
+        internal const int SliderHandleHeight = 14;
+
         internal static Slider Slider(Transform parent, string name, float x, float y, float width, int max, Action<float> update)
         {
             var rect = HudWidgets.Rect(parent, name);
-            HudWidgets.Place(rect, x, y, width, 15);
-            HudWidgets.Surface(rect, HudWidgets.Background);
-            var handle = HudWidgets.Rect(rect, "Handle");
-            handle.sizeDelta = new Vector2(10, 10);
+            HudWidgets.Place(rect, x, y, width, SliderHeight);
+            HudWidgets.Surface(rect, Color.clear);
+            var track = Band(rect, "Track", 6, 0);
+            HudWidgets.Surface(track, HudWidgets.Background).raycastTarget = false;
+            var fillArea = Band(rect, "Fill area", 6, SliderHandleWidth / 2);
+            var fill = HudWidgets.Rect(fillArea, "Fill");
+            HudWidgets.Fill(fill);
+            HudWidgets.Surface(fill, Color.Lerp(HudWidgets.Title, HudWidgets.Amber, .42f)).raycastTarget = false;
+            var travel = Band(rect, "Handle travel", SliderHandleHeight, SliderHandleWidth / 2);
+            var handle = HudWidgets.Rect(travel, "Handle");
+            handle.pivot = new Vector2(.5f, .5f);
+            handle.sizeDelta = new Vector2(SliderHandleWidth, 0);
             var swatch = HudWidgets.Surface(handle, HudWidgets.Amber);
             var slider = rect.gameObject.AddComponent<Slider>();
+            slider.fillRect = fill;
             slider.handleRect = handle;
             slider.targetGraphic = swatch;
             slider.maxValue = max;
             slider.wholeNumbers = true;
             slider.onValueChanged.AddListener(value => update(value));
             return slider;
+
+            static RectTransform Band(RectTransform parent, string label, float height, float inset)
+            {
+                var band = HudWidgets.Rect(parent, label);
+                band.anchorMin = new Vector2(0, .5f);
+                band.anchorMax = new Vector2(1, .5f);
+                band.offsetMin = new Vector2(inset, -height / 2);
+                band.offsetMax = new Vector2(-inset, height / 2);
+                return band;
+            }
         }
     }
 }
