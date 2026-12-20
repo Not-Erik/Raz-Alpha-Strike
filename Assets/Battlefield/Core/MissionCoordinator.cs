@@ -204,6 +204,28 @@ namespace AlphaStrike.Battlefield
                     best = rank; scanner = unit; target = other; point = null;
                 }
             }
+            if (scanner == null)
+            {
+                // The planned scout may have lost contact during Movement. A nearby unassigned unit can still
+                // take the legal scan now. The work list contains only this side’s known, pending objectives.
+                foreach (var task in work.Where(candidate => candidate.Duty == MissionDuty.Scan))
+                foreach (var unit in friends)
+                {
+                    if (!unit.CanAttack || task.Type.HasValue && unit.Definition.Profile.Kind != task.Type.Value) continue;
+                    var objective = mission.Definition.Layout?.CustomObjectives == true
+                        ? mission.Definition.Objectives.FirstOrDefault(rule => rule.Id == task.Id) : null;
+                    if (objective is { CountsOpponents: false } && !objective.Includes(unit.Definition.Profile.Kind, unit.Pilot?.Id)) continue;
+                    var other = task.Partner;
+                    if (task.SiteScan ? mission.ScanReserved(side, null, task.Point) || !mission.CanScan(unit, task.Point) :
+                        other == null || !foes.Contains(other) || mission.ScanReserved(side, other) || !mission.CanScan(unit, other)) continue;
+                    double rank = task.Priority - unit.Position.Distance(other?.Position ?? task.Point) * .18;
+                    if (rank <= best) continue;
+                    best = rank;
+                    scanner = unit;
+                    target = other;
+                    point = task.SiteScan ? task.Point : null;
+                }
+            }
             if (scanner == null || !(target != null ? mission.StartScan(scanner, target) : mission.StartScan(scanner, point.Value))) return false;
             decision = $"Scan {target?.Definition.DisplayName ?? point.Value.ToOffset().ToString()} · {Reason(scanner)}";
             return true;

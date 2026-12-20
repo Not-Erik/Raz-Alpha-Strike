@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phase 5I tactical alpha audit
+
+AI can give up a legal attack to scan a known objective when the assigned scout cannot. Battle saves no longer expose an old battlefield after a headless run and report missing visual substitutes in the log.
+
 ## 2026-12-20 - Phase 5H main menu and settings
 
 Grouped editors, gameplay and settings, and added persistent display, audio and camera controls. Display previews revert unless confirmed.

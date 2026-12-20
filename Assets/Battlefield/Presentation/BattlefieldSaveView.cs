@@ -46,7 +46,7 @@ namespace AlphaStrike.Battlefield
 
         private string CheckpointIssue()
         {
-            if (fixture is not (BattlefieldFixture.ConstructedArmy or BattlefieldFixture.Mission) || editingPreview || AutomatedInput && visualAutomation == null ||
+            if (fixture is not (BattlefieldFixture.ConstructedArmy or BattlefieldFixture.Mission) || editingPreview || headlessTask != null ||
                 (fixture == BattlefieldFixture.ConstructedArmy ? constructedBattle : missionFixture) == null)
                 return "Start a Skirmish, Sandbox or mission battle to save.";
             if (animation.Busy || movement.IsAiming || movement.ContactPending || movement.Plan?.LockedCost > 0 || aimBsp)
@@ -109,7 +109,7 @@ namespace AlphaStrike.Battlefield
             autosaveTurn = saved.Turn.Number;
             bool missingModel = saved.Turn.CheckpointUnits.Any(unit => unit.Definition.VisualAsset is string id &&
                 MechGameplayVisuals.AssetIdFor(unit.Definition) != id);
-            if (missingModel) hud.ShowHint("Battle loaded. Some models were replaced with available visuals.");
+            if (missingModel) hud.RecordEvent("Battle loaded. Some models were replaced with available visuals.");
             return null;
         }
 

@@ -177,6 +177,28 @@ namespace AlphaStrike.Battlefield
             Assert.That(target.IsDestroyed, Is.False);
         }
 
+        [Test]
+        public void AUnitWithACombatAssignmentCanTakeAnOpportunisticLegalScan()
+        {
+            var map = BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0));
+            var roster = new UnitRoster(map);
+            var scanner = Place(roster, Team.Allied, 5, 7);
+            var target = Place(roster, Team.Enemy, 5, 8);
+            var turn = Begin(roster);
+            var mission = turn.ConfigureMission(new MissionDefinition(MissionKind.Retreat, Team.Allied, ForceScale.Scale1, 6,
+                new[] { new MissionObjective("attack", "Engage the retreating force", Team.Allied, ObjectiveKind.Eliminate, 1, 400),
+                    new MissionObjective("scan", "Scan unit", Team.Allied, ObjectiveKind.Scan, 1, 10) }), Array.Empty<MissionSite>());
+            turn.RollInitiative();
+            while (turn.Phase == TurnPhase.Movement)
+                Assert.That(turn.Hold(MovementUtilityAi.NextMover(roster, turn.ActiveTeam.Value)), Is.True);
+            var ai = new MissionCoordinator(turn, Team.Allied);
+            Assert.That(ai.Guidance(scanner).Duty, Is.EqualTo(MissionDuty.Intercept));
+            Assert.That(mission.CanScan(scanner, target), Is.True);
+            Assert.That(ai.TryScan(out var chosen, out _), Is.True);
+            Assert.That(chosen, Is.SameAs(scanner));
+            Assert.That(ai.TryScan(out _, out _), Is.False);
+        }
+
         [TestCase(24)]
         [TestCase(48)]
         [TestCase(80)]

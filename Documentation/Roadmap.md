@@ -125,3 +125,7 @@ The [Scenario Editor](Scenario_Editor.md) authors and playtests stock and custom
 ## Phase 5H
 
 [Tactical settings](Tactical_Settings.md) organize the main menu and retain display, visual, audio, camera and gameplay preferences.
+
+## Phase 5I
+
+The tactical alpha audit exercises both battle setup routes, editors, checkpoints and mission outcomes. The known Retreat imbalance remains tracked for tuning under the existing objective rules.
