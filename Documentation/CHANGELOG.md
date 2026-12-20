@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phase 6G tactical alpha validation
+
+Added reproducible 24/48/80-unit rendering measurements and preserved the unit heat emission shader variant in builds. Ran the full tactical validation gate.
+
 ## 2026-12-20 - Phase 6F interface refinement
 
 Settings values use readable Roboto TMP text. Step controls disable independently at their valid limits. Existing tactical and editor layouts are retained.

@@ -7,3 +7,6 @@ Push future validated commits to `origin/main` on the public `Not-Erik/Raz-Alpha
 Write all generated reports to `D:\UnityDev\Reports`. Create the directory when needed. Use this location for new reports and updates across sessions and compactions. The desktop shortcut remains on the Desktop.
 
 For tactical alpha Phases 5G through 6G, validate each milestone before continuing and keep separate local commits and reports. Publication for this series requires a verified private origin as well as the existing exclusions audit.
+
+Use [the tactical alpha gate](Documentation/Tactical_Alpha.md) to reproduce the tactical regression, seeded battles, and
+Windows rendering measurements. Read the individual and consolidated reports before starting Phase 7 work.

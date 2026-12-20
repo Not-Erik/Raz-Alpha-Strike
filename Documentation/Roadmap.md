@@ -153,3 +153,7 @@ The [miniature coverage audit](Miniature_Painter.md#tactical-alpha-visual-covera
 ## Phase 6F
 
 The UI review retains existing screen layouts and typography. Persistent settings use clear value readouts and disable only unavailable adjustments.
+
+## Phase 6G
+
+The [tactical alpha validation gate](Tactical_Alpha.md) covers the Windows player, seeded battle results, save replay, assets and audio. Phase 7 campaign work is separate.

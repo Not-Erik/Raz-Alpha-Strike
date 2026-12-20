@@ -174,7 +174,7 @@ namespace AlphaStrike.Battlefield
             ShowMap(MapSize.Small);
             ConfigureCatalogFixtures();
             StartStaticTerrainCommand();
-            if (!Application.isEditor && Array.IndexOf(Environment.GetCommandLineArgs(), AtlasBenchmark.Flag) >= 0)
+            if (!Application.isEditor && AtlasBenchmark.Requested(Environment.GetCommandLineArgs()))
                 StartCoroutine(gameObject.AddComponent<AtlasBenchmark>().Measure(this));
         }
 

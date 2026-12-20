@@ -40,6 +40,8 @@ namespace AlphaStrike.Battlefield
             var coldLight = piece.transform.Find("Heat light").GetComponent<Light>();
             Assert.That(coldLight.enabled, Is.False);
             Assert.That(coldLight.intensity, Is.Zero);
+            Assert.That(Resources.Load<Material>("UnitBodyHeat").IsKeywordEnabled("_EMISSION"), Is.True,
+                "URP must retain the unit emission shader variant after asset validation.");
             var flash = GameObject.Find("Impact flash").GetComponent<ParticleSystem>();
             feedback.Play(Resolve(5), piece, null, PlaybackSpeed.Instant);
             feedback.AllocatedImpact(piece, 2, PlaybackSpeed.Instant);
