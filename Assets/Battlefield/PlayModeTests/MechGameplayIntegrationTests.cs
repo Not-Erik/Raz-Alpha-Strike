@@ -1,0 +1,226 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.TestTools;
+using Debug = UnityEngine.Debug;
+using Object = UnityEngine.Object;
+
+namespace AlphaStrike.Battlefield
+{
+    public sealed class MechGameplayIntegrationTests
+    {
+        [TestCase(26f)]
+        [TestCase(39f)]
+        [TestCase(50.8f)]
+        public void HeightIncludesExistingHexBase(float target)
+        {
+            const float shapeHeight = .0624f;
+            float scale = MechGameplayVisuals.ScaleFor(shapeHeight, target);
+            Assert.That((UnitPiece.BaseHeight + shapeHeight * scale) / MechGameplayVisuals.UnityPerMm,
+                Is.EqualTo(target).Within(.0001f));
+        }
+
+        [UnityTest]
+        public IEnumerator ShowcasePreservesUnitsAndUsesPreparedLodsAndHeat()
+        {
+            string catalogPath = Environment.GetEnvironmentVariable("ALPHASTRIKE_PHASE8_TEST_CATALOG");
+            if (string.IsNullOrWhiteSpace(catalogPath) || !File.Exists(catalogPath))
+                Assert.Ignore("Local MekBay catalog was not supplied.");
+            var database = LocalUnitDatabase.Load(catalogPath);
+            var lineup = BattlefieldView.BuildMechShowcase(database);
+            Assert.That(lineup, Is.Not.Null);
+            Assert.That(lineup, Has.Count.EqualTo(8));
+            var distinct = new[] { "Light", "Medium", "Heavy", "Assault" };
+            for (int i = 0; i < lineup.Count; i++)
+            {
+                var mapping = MechGameplayVisuals.MappingFor(lineup[i].Id);
+                Assert.That(mapping.weightClass, Is.EqualTo(distinct[i / 2]));
+                Assert.That(mapping.exact, Is.EqualTo(i % 2 == 0));
+            }
+
+            var root = new GameObject("Showcase fixture");
+            var hex = HexGeometry.CreateMesh();
+            var board = BattlefieldMap.CreateGroundFixture();
+            var pieces = new BattlefieldUnits(hex, Shader.Find("Universal Render Pipeline/Lit"));
+            try
+            {
+                pieces.Reset(root.transform, board, BattlefieldView.ElevationStep, 0, 0, 0, catalogLineup: lineup);
+                Assert.That(pieces.Visuals, Has.Count.EqualTo(8));
+                for (int i = 0; i < lineup.Count; i++)
+                {
+                    UnitPiece unit = pieces.Visuals[i];
+                    Assert.That(unit.State.Definition, Is.SameAs(lineup[i]));
+                    Assert.That(pieces.Roster.TryGet(unit.State.Position, out var occupant), Is.True);
+                Assert.That(occupant, Is.SameAs(unit.State));
+                    Assert.That(unit.HasPreparedModel, Is.True, lineup[i].DisplayName);
+                    var mountedModel = unit.transform.Find("Model pivot/Prepared BattleMech");
+                    Assert.That(Vector3.Dot(mountedModel.forward, unit.transform.forward), Is.EqualTo(1f).Within(.001f));
+                    float height = unit.ModelBounds.max.y / MechGameplayVisuals.UnityPerMm;
+                    Assert.That(height, Is.EqualTo(MechGameplayVisuals.MappingFor(lineup[i].Id).totalMm).Within(.01f));
+                    Assert.That(unit.ModelBounds.min.y, Is.EqualTo(UnitPiece.BaseHeight).Within(.0001f));
+                    Assert.That(unit.GetComponent<BoxCollider>().size.y,
+                        Is.EqualTo(UnitPiece.BaseHeight + 2 * BattlefieldView.ElevationStep).Within(.0001f));
+                    Assert.That(unit.GetComponentsInChildren<Collider>(), Has.Length.EqualTo(1));
+                    var group = unit.GetComponentInChildren<LODGroup>();
+                    var levels = group.GetLODs();
+                    Assert.That(levels.Select(level => level.screenRelativeTransitionHeight),
+                        Is.EqualTo(new[] { .12f, .055f, .001f }));
+                    var materials = levels.Select(level => level.renderers.Single().sharedMaterial).ToArray();
+                    Assert.That(materials.All(material => material == materials[0]), Is.True);
+                    Assert.That(materials[0].GetFloat("_AOStrength"), Is.EqualTo(.3f));
+                    Assert.That(materials[0].GetFloat("_OutlineEnabled"), Is.Zero);
+                }
+
+                var heated = pieces.Visuals.First(unit => unit.State.TracksHeat).State.Definition;
+                var warmRoster = new UnitRoster(BattlefieldMap.CreateGroundFixture());
+                var snapshot = new UnitReadout(heated.Profile, heated.Profile.Armor, heated.Profile.Structure, HeatStage.Two);
+                Assert.That(warmRoster.TryPlace(heated, Team.Allied, new Hex(5, 7), HexDirection.North,
+                    out var warm, snapshot), Is.True);
+                var sample = new GameObject("Heat test BattleMech").AddComponent<UnitPiece>();
+                sample.transform.SetParent(root.transform, false);
+                var body = Resources.Load<Material>("UnitBodyHeat");
+                sample.Initialize(warm, null, hex, body, body, body, body);
+                sample.HeatPlayback = PlaybackSpeed.Instant;
+                sample.SetSelected(true);
+                yield return null;
+                var props = new MaterialPropertyBlock();
+                foreach (var lod in sample.GetComponentInChildren<LODGroup>().GetLODs())
+                {
+                    lod.renderers[0].GetPropertyBlock(props);
+                    Assert.That(props.GetColor("_EmissionColor").maxColorComponent, Is.GreaterThan(.1f));
+                }
+                sample.gameObject.SetActive(false);
+                if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
+                    Measure(pieces.Visuals, root.transform);
+            }
+            finally
+            {
+                pieces.Dispose();
+                Object.Destroy(root);
+                Object.Destroy(hex);
+            }
+
+        }
+
+        [UnityTest]
+        public IEnumerator SubstituteReadsPaintAndTemplateFromItsPreparedAsset()
+        {
+            string catalogPath = Environment.GetEnvironmentVariable("ALPHASTRIKE_PHASE8_TEST_CATALOG");
+            if (string.IsNullOrWhiteSpace(catalogPath) || !File.Exists(catalogPath))
+                Assert.Ignore("Local MekBay catalog was not supplied.");
+            var database = LocalUnitDatabase.Load(catalogPath);
+            var lineup = BattlefieldView.BuildMechShowcase(database);
+            Assert.That(lineup, Is.Not.Null);
+            var mapping = MechGameplayVisuals.MappingFor(lineup[1].Id);
+            Assert.That(mapping.exact, Is.False);
+            var asset = MechPaintCatalog.Load().Single(entry => entry.assetId == mapping.assetId);
+            string root = Path.Combine(Path.GetTempPath(), "Phase8Paint-" + Guid.NewGuid().ToString("N"));
+            var mesh = new Mesh
+            {
+                vertices = new[] { Vector3.zero, Vector3.right, Vector3.up },
+                uv = new[] { Vector2.zero, Vector2.right, Vector2.up },
+                triangles = new[] { 0, 1, 2 }
+            };
+            MechGameplayVisuals.VisualSet visual = null;
+            try
+            {
+                var surface = new MechPaintSurface(mesh, asset.Resolution);
+                using var paint = new MechPaintDocument(surface);
+                using var region = new MechPaintDocument(surface, categorical: true);
+                var rgb = new Color32(9, 81, 141, 255);
+                var colors = new Color32[MechRegionDocument.Definitions.Length];
+                colors[1] = rgb;
+                paint.Apply(new[] { 0 }, false, rgb);
+                region.Apply(new[] { 0 }, false, MechRegionDocument.Encode(1));
+                var schemes = new MechPaintSchemes(root, asset.chassisId, asset.assetId, asset.Resolution);
+                schemes.Save("Combined", paint, colors);
+                var templates = new MechRegionTemplates(schemes.Folder, asset.chassisId, asset.assetId, asset.Resolution);
+                templates.Save(MechRegionTemplates.DefaultName, region);
+                visual = MechGameplayVisuals.LoadSet(asset, (asset.assetId, "Combined"), root);
+                Assert.That(visual, Is.Not.Null);
+                Assert.That(visual.Material.GetTexture("_PaintMap"), Is.SameAs(visual.Paint));
+                Assert.That(visual.Material.GetTexture("_RegionIdMap"), Is.SameAs(visual.Regions));
+                Assert.That(visual.Material.GetTexture("_RegionPalette"), Is.SameAs(visual.Palette));
+                Assert.That(visual.Regions.filterMode, Is.EqualTo(FilterMode.Point));
+                Assert.That(visual.Regions.isDataSRGB, Is.False);
+                Assert.That(visual.Paint.isDataSRGB, Is.True);
+                Assert.That(visual.Material.GetFloat("_RegionView"), Is.Zero);
+                Assert.That(lineup[1].Id, Is.Not.EqualTo(mapping.chassisId));
+                yield return null;
+            }
+            finally
+            {
+                if (visual != null)
+                {
+                    visual.References = 1;
+                    MechGameplayVisuals.Release(visual);
+                }
+                Object.Destroy(mesh);
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+            }
+        }
+
+        private static void Measure(System.Collections.Generic.IReadOnlyList<UnitPiece> units, Transform parent)
+        {
+            var camera = new GameObject("Showcase performance camera").AddComponent<Camera>();
+            camera.enabled = false;
+            camera.orthographic = true;
+            camera.orthographicSize = 11;
+            camera.transform.SetParent(parent, false);
+            Vector3 center = units.Aggregate(Vector3.zero, (sum, piece) => sum + piece.transform.position) / units.Count;
+            camera.transform.position = center + new Vector3(0, 16, -13);
+            camera.transform.LookAt(center);
+            var light = new GameObject("Showcase performance light").AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.transform.SetParent(parent, false);
+            light.transform.rotation = Quaternion.Euler(40, -30, 0);
+            var target = new RenderTexture(1280, 720, 24);
+            var pixel = new Texture2D(1, 1);
+            var previous = RenderTexture.active;
+            try
+            {
+                camera.targetTexture = target;
+                var groups = units.Select(piece => piece.GetComponentInChildren<LODGroup>()).ToArray();
+                for (int level = 0; level < 3; level++)
+                {
+                    foreach (var group in groups) group.ForceLOD(level);
+                    for (int i = 0; i < 4; i++) Frame();
+                    var stopwatch = new Stopwatch();
+                    var times = new double[24];
+                    for (int i = 0; i < times.Length; i++)
+                    {
+                        stopwatch.Restart();
+                        Frame();
+                        times[i] = stopwatch.Elapsed.TotalMilliseconds;
+                    }
+                    Array.Sort(times);
+                    int triangles = groups.Sum(group => (int)group.GetLODs()[level].renderers[0]
+                        .GetComponent<MeshFilter>().sharedMesh.GetIndexCount(0) / 3);
+                    Debug.Log(FormattableString.Invariant(
+                        $"Phase8 render {SystemInfo.graphicsDeviceName} 1280x720 LOD{level}: {triangles} triangles, median {(times[11]+times[12])*.5:F2} ms, p95 {times[22]:F2} ms."));
+                }
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                camera.targetTexture = null;
+                Object.Destroy(target);
+                Object.Destroy(pixel);
+            }
+
+            void Frame()
+            {
+                camera.Render();
+                RenderTexture.active = target;
+                pixel.ReadPixels(new Rect(640, 360, 1, 1), 0, 0, false);
+            }
+        }
+    }
+}
+#endif

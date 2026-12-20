@@ -1,0 +1,328 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace AlphaStrike.Battlefield
+{
+    internal static class MechGameplayVisuals
+    {
+        internal const float MinimumMm = 26;
+        internal const float MaximumMm = 50.8f;
+        internal const float UnityPerMm = BattlefieldView.ElevationStep / 25.4f;
+        internal static string PaintRoot => Path.Combine(Application.persistentDataPath, "MiniaturePaint");
+
+        [Serializable]
+        internal sealed class Mapping
+        {
+            public string chassisId, chassis, weightClass, assetId, assetChassis, assetPath, confidence, reason;
+            public float totalMm;
+            public bool exact;
+            public string[] variants, aliases, exactAssetIds;
+        }
+
+        [Serializable]
+        internal sealed class Override
+        {
+            public string chassisId, assetId, paintScheme;
+            public float heightMm, uniformScale, yaw;
+        }
+
+        [Serializable]
+        private sealed class Database
+        {
+            public int version;
+            public Mapping[] entries;
+        }
+
+        [Serializable]
+        private sealed class Overrides
+        {
+            public Override[] entries;
+        }
+
+        internal sealed class VisualSet
+        {
+            internal GameObject Prefab;
+            internal Bounds Bounds;
+            internal Material Material;
+            internal Texture2D Paint, Regions, Palette;
+            internal int References;
+            internal (string Asset, string Scheme) Key;
+        }
+
+        internal readonly struct Instance
+        {
+            internal readonly VisualSet Source;
+            internal readonly Bounds Bounds;
+            internal Instance(VisualSet source, Bounds bounds) => (Source, Bounds) = (source, bounds);
+        }
+
+        private static Dictionary<string, MechPaintCatalog.Entry> assets;
+        private static Dictionary<string, Mapping> mappings, variantMappings;
+        private static Dictionary<string, Override> overrides;
+        private static Dictionary<string, MechPaintCatalog.Entry> exactStems;
+        private static readonly Dictionary<(string, string), VisualSet> sets = new();
+        private static int unloadedOnFrame = -1;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void Reset()
+        {
+            assets = null;
+            mappings = null;
+            variantMappings = null;
+            overrides = null;
+            exactStems = null;
+            sets.Clear();
+            unloadedOnFrame = -1;
+        }
+
+        internal static Mapping MappingFor(string variantId)
+        {
+            LoadMappings();
+            return variantId != null && variantMappings.TryGetValue(variantId, out var entry) ? entry : null;
+        }
+
+        internal static bool TryAttach(UnitDefinition definition, Transform parent, Material ghost, out Instance visual)
+        {
+            visual = default;
+            return definition.Profile?.Kind == UnitKind.BattleMech &&
+                TryAttach(definition.Id, definition.DisplayName, definition.Profile.Size, parent, ghost, out visual);
+        }
+
+        internal static bool TryAttach(string variant, string name, int size, Transform parent, Material ghost, out Instance visual)
+        {
+            visual = default;
+            LoadMappings();
+            var mapping = MappingFor(variant);
+            var custom = mapping != null && overrides.TryGetValue(mapping.chassisId, out var found) ? found : null;
+            var asset = ResolveAsset(name, size, mapping, custom);
+            if (asset == null) return false;
+            string scheme = custom?.paintScheme?.Trim() ?? "";
+            var key = (asset.assetId, scheme);
+            if (!sets.TryGetValue(key, out var set))
+            {
+                set = LoadSet(asset, key, PaintRoot);
+                if (set == null) return false;
+                sets.Add(key, set);
+            }
+
+            float height = mapping?.totalMm ?? DefaultHeight(size);
+            if (custom != null && Positive(custom.heightMm)) height = custom.heightMm;
+            if (!Positive(height)) height = DefaultHeight(size);
+            float scale = Positive(custom?.uniformScale ?? 0)
+                ? custom.uniformScale : ScaleFor(set.Bounds.size.y, height);
+            scale = ClampScale(set.Bounds.size.y, scale);
+            var assembly = Object.Instantiate(set.Prefab, parent);
+            assembly.name = "Prepared BattleMech";
+            assembly.transform.localRotation = Quaternion.Euler(0, custom != null && float.IsFinite(custom.yaw) ? custom.yaw : 0, 0);
+            assembly.transform.localScale = Vector3.one * scale;
+            assembly.transform.localPosition = Vector3.up * (UnitPiece.BaseHeight - set.Bounds.min.y * scale);
+            foreach (var collider in assembly.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
+            var group = assembly.GetComponent<LODGroup>();
+            var levels = group.GetLODs();
+            float[] transitions = { .12f, .055f, .001f };
+            for (int i = 0; i < levels.Length; i++)
+            {
+                levels[i].screenRelativeTransitionHeight = transitions[i];
+                foreach (var renderer in levels[i].renderers) renderer.sharedMaterial = ghost ?? set.Material;
+            }
+            group.SetLODs(levels);
+            group.RecalculateBounds();
+            set.References++;
+            var bounds = TransformBounds(assembly.transform, set.Bounds, parent);
+            visual = new Instance(set, bounds);
+            return true;
+        }
+
+        internal static float ScaleFor(float meshHeight, float targetMm) =>
+            (Mathf.Clamp(targetMm, MinimumMm, MaximumMm) * UnityPerMm - UnitPiece.BaseHeight) / meshHeight;
+
+        private static float ClampScale(float meshHeight, float scale) =>
+            Mathf.Clamp(scale, ScaleFor(meshHeight, MinimumMm), ScaleFor(meshHeight, MaximumMm));
+
+        private static bool Positive(float value) => float.IsFinite(value) && value > 0;
+        private static float DefaultHeight(int size) => size switch { 1 => 29, 2 => 35, 3 => 42, _ => MaximumMm };
+
+        internal static void Release(VisualSet set)
+        {
+            if (set == null || --set.References > 0) return;
+            sets.Remove(set.Key);
+            Object.Destroy(set.Material);
+            Object.Destroy(set.Paint);
+            Object.Destroy(set.Regions);
+            Object.Destroy(set.Palette);
+            set.Prefab = null;
+            if (unloadedOnFrame == Time.frameCount) return;
+            unloadedOnFrame = Time.frameCount;
+            Resources.UnloadUnusedAssets();
+        }
+
+        private static MechPaintCatalog.Entry ResolveAsset(string name, int size, Mapping mapping, Override custom)
+        {
+            if (custom != null && !string.IsNullOrWhiteSpace(custom.assetId) &&
+                assets.TryGetValue(custom.assetId, out var forced)) return forced;
+            if (mapping != null)
+            {
+                foreach (string id in mapping.exactAssetIds ?? Array.Empty<string>())
+                    if (assets.TryGetValue(id, out var exact)) return exact;
+                foreach (string alias in mapping.aliases ?? Array.Empty<string>())
+                    if (exactStems.TryGetValue(Normalize(alias), out var exact)) return exact;
+                if (mapping.assetId != null && assets.TryGetValue(mapping.assetId, out var saved)) return saved;
+            }
+            if (exactStems.TryGetValue(Normalize(name), out var named)) return named;
+            string fallback = size switch
+            {
+                1 => "Locust", 2 => "Hunchback", 3 => "Timber Wolf", _ => "Atlas"
+            };
+            return exactStems.TryGetValue(Normalize(fallback), out var choice) ? choice : assets.Values.FirstOrDefault();
+        }
+
+        private static void LoadMappings()
+        {
+            if (assets != null) return;
+            assets = new Dictionary<string, MechPaintCatalog.Entry>(StringComparer.Ordinal);
+            exactStems = new Dictionary<string, MechPaintCatalog.Entry>(StringComparer.Ordinal);
+            var aliases = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var asset in MechPaintCatalog.Load().OrderBy(a => a.modelPath, StringComparer.Ordinal))
+            {
+                if (string.IsNullOrEmpty(asset.assetId) || !assets.TryAdd(asset.assetId, asset)) continue;
+                Index(Normalize(asset.chassis), asset);
+                string stem = Normalize(Path.GetFileName(asset.modelPath));
+                Index(stem, asset);
+                // Printed designations often omit the sculpt revision suffix.
+                if (!stem.Contains("iic", StringComparison.Ordinal))
+                {
+                    string noRevision = stem.TrimEnd("0123456789".ToCharArray());
+                    if (noRevision != stem)
+                        for (int i = stem.Length - 1; i >= noRevision.Length && i > 3; i--) Index(stem[..i], asset);
+                }
+            }
+            mappings = new Dictionary<string, Mapping>(StringComparer.Ordinal);
+            variantMappings = new Dictionary<string, Mapping>(StringComparer.Ordinal);
+            overrides = new Dictionary<string, Override>(StringComparer.Ordinal);
+            var database = Read<Database>(Option("-mech-visual-map", "GameplayMappings.json"));
+            if (database?.version == 1)
+                foreach (var entry in database.entries ?? Array.Empty<Mapping>())
+                {
+                    if (string.IsNullOrEmpty(entry?.chassisId) || !mappings.TryAdd(entry.chassisId, entry)) continue;
+                    foreach (string variant in entry.variants ?? Array.Empty<string>())
+                        if (!string.IsNullOrWhiteSpace(variant)) variantMappings.TryAdd(variant, entry);
+                    if (Normalize(entry.chassis) == "atlas") variantMappings.TryAdd("atlas", entry);
+                }
+            var manual = Read<Overrides>(Option("-mech-visual-overrides", "GameplayOverrides.json"));
+            foreach (var entry in manual?.entries ?? Array.Empty<Override>())
+                if (!string.IsNullOrWhiteSpace(entry?.chassisId)) overrides[entry.chassisId] = entry;
+
+            void Index(string key, MechPaintCatalog.Entry asset)
+            {
+                if (key.Length < 4 || aliases.Contains(key)) return;
+                if (exactStems.TryGetValue(key, out var existing) && existing != asset)
+                {
+                    exactStems.Remove(key);
+                    aliases.Add(key);
+                }
+                else exactStems[key] = asset;
+            }
+        }
+
+        private static string Normalize(string value) =>
+            string.IsNullOrEmpty(value) ? "" : new string(value.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+
+        private static string Option(string argument, string fallback)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int index = Array.IndexOf(args, argument);
+            return index >= 0 && index + 1 < args.Length ? args[index + 1] : Path.Combine(PaintRoot, fallback);
+        }
+
+        private static T Read<T>(string path) where T : class
+        {
+            try { return File.Exists(path) ? JsonUtility.FromJson<T>(File.ReadAllText(path)) : null; }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                Debug.LogWarning($"BattleMech visual settings unavailable: {ex.Message}");
+                return null;
+            }
+        }
+
+        internal static VisualSet LoadSet(MechPaintCatalog.Entry asset, (string, string) key, string paintRoot)
+        {
+            var prefab = Resources.Load<GameObject>(asset.modelPath);
+            var shader = Resources.Load<Shader>(MechCelPreview.ShaderResource);
+            if (prefab == null || shader == null || !prefab.TryGetComponent<LODGroup>(out var group) || group.lodCount != 3)
+                return null;
+            var levels = group.GetLODs();
+            var first = levels[0].renderers[0];
+            Bounds bounds = TransformBounds(first.transform, first.localBounds, prefab.transform);
+            foreach (var level in levels)
+                foreach (var renderer in level.renderers)
+                    bounds.Encapsulate(TransformBounds(renderer.transform, renderer.localBounds, prefab.transform));
+            if (!Positive(bounds.size.y)) return null;
+
+            var material = new Material(shader) { name = asset.chassis + " tactical cel", renderQueue = 2010 };
+            material.SetColor("_BaseColor", new Color(.49f, .56f, .57f));
+            material.SetTexture("_AOMap", Resources.Load<Texture2D>($"{asset.AssetFolder}/AO"));
+            material.SetShaderPassEnabled("SRPDefaultUnlit", false);
+            var set = new VisualSet { Prefab = prefab, Bounds = bounds, Material = material, Key = key };
+            var schemes = new MechPaintSchemes(paintRoot, asset.chassisId, asset.assetId, asset.Resolution);
+            var templates = new MechRegionTemplates(schemes.Folder, asset.chassisId, asset.assetId, asset.Resolution);
+            Color32[] colors = null;
+            if (!string.IsNullOrWhiteSpace(key.Item2))
+            {
+                try
+                {
+                    var paint = schemes.Load(key.Item2, out colors);
+                    set.Paint = Upload(asset.Resolution, paint, false);
+                    material.SetTexture("_PaintMap", set.Paint);
+                    material.SetFloat("_PaintStrength", 1);
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+                { Debug.LogWarning($"BattleMech paint unavailable for {asset.chassis}: {ex.Message}"); }
+            }
+            try
+            {
+                if (!templates.HasDefault) return set;
+                var mask = templates.Load(MechRegionTemplates.DefaultName);
+                set.Regions = Upload(asset.Resolution, mask, true);
+                set.Palette = new Texture2D(MechRegionDocument.Definitions.Length, 2, TextureFormat.RGBA32, false)
+                { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+                if (colors == null) colors = new Color32[MechRegionDocument.Definitions.Length];
+                for (int i = 0; i < colors.Length; i++)
+                {
+                    set.Palette.SetPixel(i, 0, colors[i]);
+                    set.Palette.SetPixel(i, 1, MechRegionDocument.LegendColor(i));
+                }
+                set.Palette.Apply(false, true);
+                material.SetTexture("_RegionIdMap", set.Regions);
+                material.SetTexture("_RegionPalette", set.Palette);
+                material.SetFloat("_RegionsEnabled", 1);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            { Debug.LogWarning($"BattleMech template unavailable for {asset.chassis}: {ex.Message}"); }
+            return set;
+        }
+
+        private static Texture2D Upload(int size, Color32[] pixels, bool ids)
+        {
+            var texture = MechPaintDocument.NewTexture(size, ids);
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            return texture;
+        }
+
+        private static Bounds TransformBounds(Transform source, Bounds local, Transform target)
+        {
+            var transform = target.worldToLocalMatrix * source.localToWorldMatrix;
+            var result = new Bounds(transform.MultiplyPoint3x4(local.min), Vector3.zero);
+            for (int bits = 1; bits < 8; bits++)
+                result.Encapsulate(transform.MultiplyPoint3x4(new Vector3(
+                    (bits & 1) != 0 ? local.max.x : local.min.x,
+                    (bits & 2) != 0 ? local.max.y : local.min.y,
+                    (bits & 4) != 0 ? local.max.z : local.min.z)));
+            return result;
+        }
+    }
+}

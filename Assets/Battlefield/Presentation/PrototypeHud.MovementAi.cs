@@ -5,6 +5,9 @@ namespace AlphaStrike.Battlefield
     internal sealed partial class PrototypeHud
     {
         private Action aiOpen, aiUrban, aiMixed, aiBridges;
+        private Action mechShowcase;
+
+        internal void ConfigureMechShowcase(Action show) => mechShowcase = show;
         private (Func<string> Label, Action Change) aiControl, aiPersonality, aiLog;
         private (Func<string> Label, Action Change) aiCombatControl;
         private Action aiCombatPriority, aiCombatMixed, aiHeatCooling, aiHeatFinishing, aiCombinedArms, aiAirlift;
@@ -31,6 +34,7 @@ namespace AlphaStrike.Battlefield
 
         private void AddMovementAiScenarios()
         {
+            if (mechShowcase != null) AddScenario("BattleMech model showcase", mechShowcase);
             if (aiOpen == null) return;
             AddScenario("AI movement · Open", aiOpen);
             AddScenario("AI movement · Urban", aiUrban);

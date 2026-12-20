@@ -132,7 +132,8 @@ namespace AlphaStrike.Battlefield
                     previewDefinition = definition;
                     string key = definition == null ? null : catalog?.ModelAssetKeyFor(slot.VariantId);
                     preview.Show(PreviewClass(profile), CatalogModelPreview.AssetKey(key,
-                        definition != null && slot.DisplayName.StartsWith("Atlas", StringComparison.OrdinalIgnoreCase)));
+                        definition != null && slot.DisplayName.StartsWith("Atlas", StringComparison.OrdinalIgnoreCase)),
+                        slot.VariantId, slot.DisplayName, profile?.Size ?? 2);
                 }
                 else if (!preview.IsShowing) preview.Reveal();
             }

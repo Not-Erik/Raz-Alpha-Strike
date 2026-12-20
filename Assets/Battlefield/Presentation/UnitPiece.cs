@@ -12,6 +12,9 @@ namespace AlphaStrike.Battlefield
         private bool selected;
         private Transform model;
         private Bounds modelBounds;
+        private MechGameplayVisuals.VisualSet prepared;
+        internal bool HasPreparedModel => prepared != null;
+        internal Bounds ModelBounds => modelBounds;
         private float fallFrom, fallTo, fallDuration, fallTime;
         internal Vector3 FocusPoint => State.Definition.Profile?.IsVtol == true ? model.position : transform.position;
         private MeshRenderer[] heatRenderers;
@@ -48,7 +51,12 @@ namespace AlphaStrike.Battlefield
 
             model = new GameObject("Model pivot").transform;
             model.SetParent(transform, false);
-            if (proxyBox != null && (state.Definition.Profile?.IsInfantry == true || state.Definition.Profile?.Kind is
+            if (MechGameplayVisuals.TryAttach(state.Definition, model, ghost ? body : null, out var miniature))
+            {
+                prepared = miniature.Source;
+                modelBounds = miniature.Bounds;
+            }
+            else if (proxyBox != null && (state.Definition.Profile?.IsInfantry == true || state.Definition.Profile?.Kind is
                 UnitKind.IndustrialMech or UnitKind.CombatVehicle or UnitKind.SupportVehicle or UnitKind.Vtol))
                 BuildGroundProxy(proxyBox, body);
             else if (models == null)
@@ -77,7 +85,9 @@ namespace AlphaStrike.Battlefield
             if (ghost) return;
             if (state.TracksHeat) SetupHeat(body);
             var collider = gameObject.AddComponent<BoxCollider>();
-            float pickHeight = BaseHeight + modelBounds.size.y;
+            // Preserve the established selection volume and gameplay dimensions when art changes.
+            float pickHeight = BaseHeight + (prepared == null ? modelBounds.size.y :
+                models == null ? 2 * BattlefieldView.ElevationStep : models[0].bounds.size.y);
             collider.center = Vector3.up * (pickHeight * 0.5f);
             collider.size = new Vector3(1.15f, pickHeight, 1.15f);
             if (state.Definition.Profile?.IsVtol == true)
@@ -90,6 +100,8 @@ namespace AlphaStrike.Battlefield
                 modelCollider.size = modelBounds.size;
             }
         }
+
+        private void OnDestroy() => MechGameplayVisuals.Release(prepared);
 
         private void SetupHeat(Material body)
         {

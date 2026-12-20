@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 
 namespace AlphaStrike.Battlefield
@@ -9,10 +10,16 @@ namespace AlphaStrike.Battlefield
     {
         private LocalUnitDatabase unitCatalog;
         private IReadOnlyList<UnitDefinition> historicalLineup, unrestrictedLineup;
+        private bool usingMechShowcase;
 
         private void ConfigureCatalogFixtures()
         {
             var args = Environment.GetCommandLineArgs();
+            if (Array.IndexOf(args, "-miniature-painting") >= 0)
+            {
+                UnityEngine.SceneManagement.SceneManager.LoadScene("MechCelPreview");
+                return;
+            }
             int pathArgument = Array.IndexOf(args, "-unit-catalog");
             bool openArmy = Array.IndexOf(args, "-army-builder") >= 0;
             if (pathArgument < 0 || pathArgument + 1 >= args.Length)
@@ -35,6 +42,7 @@ namespace AlphaStrike.Battlefield
 
             hud.ConfigureUnitBrowser(unitCatalog);
             hud.ConfigureCatalogFixtures(() => ShowCatalogFixture(false), () => ShowCatalogFixture(true));
+            hud.ConfigureMechShowcase(ShowMechShowcase);
             if (openArmy)
             {
                 hud.OpenArmyBuilder();
@@ -45,6 +53,11 @@ namespace AlphaStrike.Battlefield
             {
                 hud.OpenUnitBrowser();
                 Debug.Log("Unit Browser opened with the local catalog.");
+                return;
+            }
+            if (Array.IndexOf(args, "-mech-showcase") >= 0)
+            {
+                ShowMechShowcase();
                 return;
             }
             int modeArgument = Array.IndexOf(args, "-catalog-fixture");
@@ -58,6 +71,11 @@ namespace AlphaStrike.Battlefield
         private void ShowCatalogFixture(bool unrestricted)
         {
             if (unitCatalog == null || animation.Busy) return;
+            if (unrestricted && usingMechShowcase)
+            {
+                unrestrictedLineup = null;
+                usingMechShowcase = false;
+            }
             var lineup = unrestricted ? unrestrictedLineup : historicalLineup;
             if (lineup == null)
             {
@@ -73,6 +91,47 @@ namespace AlphaStrike.Battlefield
 
             ShowMap(MapSize.Small, 0, scenario: unrestricted ? BattlefieldFixture.CatalogUnrestricted : BattlefieldFixture.CatalogHistorical);
             Debug.Log($"Catalog fixture loaded: {(unrestricted ? "unrestricted" : "3061 faction lists")}. {lineup.Count} imported units.");
+        }
+
+        private void ShowMechShowcase()
+        {
+            if (unitCatalog == null || animation.Busy) return;
+            var lineup = BuildMechShowcase(unitCatalog);
+            if (lineup == null)
+            {
+                Debug.LogWarning("BattleMech showcase requires prepared visual mappings and four compatible weight classes.");
+                return;
+            }
+            unrestrictedLineup = lineup;
+            usingMechShowcase = true;
+            ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.CatalogUnrestricted);
+            Debug.Log($"BattleMech showcase loaded with {lineup.Count} units. " +
+                string.Join(", ", lineup.Select(unit => $"{unit.DisplayName} ? {MechGameplayVisuals.MappingFor(unit.Id).assetChassis}")));
+        }
+
+        internal static IReadOnlyList<UnitDefinition> BuildMechShowcase(LocalUnitDatabase database)
+        {
+            var query = new UnitCatalogQuery { UnitClass = "BattleMech", PlayableOnly = true, ApplyCutoff = false };
+            var catalog = database.Query(query)
+                .Select(card => (Card: card, Mapping: MechGameplayVisuals.MappingFor(card.Id)))
+                .Where(candidate => candidate.Mapping != null)
+                .GroupBy(candidate => candidate.Mapping.chassisId, StringComparer.Ordinal)
+                .Select(group => group.First())
+                .ToArray();
+            var lineup = new List<UnitDefinition>(8);
+            foreach (string weight in new[] { "Light", "Medium", "Heavy", "Assault" })
+                foreach (bool exact in new[] { true, false })
+                {
+                    var selected = catalog.Where(pair => pair.Mapping.weightClass == weight && pair.Mapping.exact == exact)
+                        .OrderByDescending(pair => pair.Mapping.confidence == "moderate")
+                        .ThenBy(pair => pair.Mapping.chassis, StringComparer.Ordinal)
+                        .FirstOrDefault();
+                    if (selected.Mapping == null ||
+                        !database.TryCreateDefinition(selected.Card.Id, 4, out var definition, out _, applyCutoff: false))
+                        return null;
+                    lineup.Add(definition);
+                }
+            return lineup.AsReadOnly();
         }
 
         internal static IReadOnlyList<UnitDefinition> BuildCatalogLineup(LocalUnitDatabase database, bool unrestricted)

@@ -20,6 +20,7 @@ namespace AlphaStrike.Battlefield
         private Mesh pedestal;
         private Material material;
         private RawImage image;
+        private MechGameplayVisuals.VisualSet prepared;
 
         internal void Initialize(RawImage target, Action selectOnClick = null)
         {
@@ -28,12 +29,12 @@ namespace AlphaStrike.Battlefield
         }
 
         internal bool Show(CatalogUnit unit, string assetKey) =>
-            Show(unit.UnitClass, AssetKey(assetKey, unit.GroupName == "Atlas"));
+            Show(unit.UnitClass, AssetKey(assetKey, unit.GroupName == "Atlas"), unit.Id, unit.Chassis, unit.Size ?? 2);
 
         internal static string AssetKey(string assetKey, bool atlas) =>
             string.IsNullOrWhiteSpace(assetKey) && atlas ? "Units/atlas/LOD0" : assetKey;
 
-        internal bool Show(string unitClass, string key)
+        internal bool Show(string unitClass, string key, string variantId = null, string chassis = null, int size = 2)
         {
             if (stage == null) BuildStage();
             for (int index = model.childCount - 1; index >= 0; index--)
@@ -42,7 +43,23 @@ namespace AlphaStrike.Battlefield
                 old.gameObject.SetActive(false);
                 Destroy(old.gameObject);
             }
+            MechGameplayVisuals.Release(prepared);
+            prepared = null;
             model.localRotation = Quaternion.Euler(0, -20, 0);
+            if (unitClass == "BattleMech" && variantId != null &&
+                MechGameplayVisuals.TryAttach(variantId, chassis, size, model, null, out var mini))
+            {
+                prepared = mini.Source;
+                var child = model.GetChild(model.childCount - 1);
+                float fit = 1.45f / Mathf.Max(mini.Bounds.size.x, mini.Bounds.size.y, mini.Bounds.size.z);
+                child.localScale *= fit;
+                child.localPosition = (child.localPosition -
+                    new Vector3(mini.Bounds.center.x, mini.Bounds.min.y, mini.Bounds.center.z)) * fit;
+                child.GetComponent<LODGroup>().ForceLOD(0);
+                foreach (var renderer in child.GetComponentsInChildren<Renderer>()) renderer.gameObject.layer = PreviewLayer;
+                Reveal();
+                return true;
+            }
             Mesh mesh = string.IsNullOrWhiteSpace(key) ? null : Resources.Load<Mesh>(key) ?? Resources.Load<Mesh>(key + "/LOD0");
             if (mesh != null && mesh.bounds.size.sqrMagnitude > 0.0001f)
             {
@@ -207,6 +224,7 @@ namespace AlphaStrike.Battlefield
 
         private void OnDestroy()
         {
+            MechGameplayVisuals.Release(prepared);
             RenderPipelineManager.endCameraRendering -= Rendered;
             if (texture != null) texture.Release();
             Destroy(texture);
