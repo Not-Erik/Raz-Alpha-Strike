@@ -12,3 +12,5 @@ Use [the tactical alpha gate](Documentation/Tactical_Alpha.md) to reproduce the 
 Windows rendering measurements. Read the individual and consolidated reports before starting Phase 7 work.
 
 For Phase 7 strategic development, use [Strategic Map](Documentation/Strategic_Map.md) for the offline converter, source provenance and rules. Read MekHQ archives without launching MekHQ. Keep source and derived strategic data, override exports and asset-inclusive builds external and local. Require a private origin before publishing Phase 7A code and audit outgoing history against the existing exclusions. The atlas is a historical browser. Campaign progression and travel execution require their own milestones.
+
+The approved political atlas uses Terra-centered flat-top 10 LY display cells. Preserve deterministic named-system relocation and keep astronomical coordinates authoritative for navigation. Use the standalone strategic benchmark in Documentation/Strategic_Map.md for atlas rendering changes. Keep its captures and datasets local.

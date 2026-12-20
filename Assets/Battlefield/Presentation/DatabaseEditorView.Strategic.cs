@@ -16,6 +16,7 @@ namespace AlphaStrike.Battlefield
         private bool IsStrategic => tabMode is Tab.Systems or Tab.Factions;
         private bool IsSystem => tabMode == Tab.Systems;
         private StrategicCatalog strategicBaseline, strategicEffective;
+        private StrategicHexLayout strategicLayout;
         private StrategicOverrides.Document strategicData;
         private Task<(StrategicCatalog Base, StrategicOverrides.Document Data, StrategicCatalog Effective)> strategicLoading;
         private Dictionary<string, StrategicSystem> strategicSystems = new(StringComparer.Ordinal);
@@ -52,6 +53,7 @@ namespace AlphaStrike.Battlefield
 
         private void IndexStrategic()
         {
+            strategicLayout = new StrategicHexLayout(strategicEffective.Systems);
             strategicSystems = strategicEffective.Systems.Where(s => !s.Connector).ToDictionary(s => s.Id, StringComparer.Ordinal);
             strategicFactions = strategicEffective.Factions.ToDictionary(f => f.Id, StringComparer.Ordinal);
         }
@@ -264,7 +266,8 @@ namespace AlphaStrike.Battlefield
             if (id != null && IsSystem && strategicSystems.TryGetValue(id, out var system))
             {
                 var profile = new StrategicPlanetaryProfile(system, 30611231);
-                details.text = FormattableString.Invariant($"Display hex ({system.Q}, {system.R}) · Original ({system.X:0.###}, {system.Y:0.###}) LY\n3061 owners: {string.Join(" / ", system.Ownership(30611231).Owners.Select(OwnerLabel))}\n{profile.Atmosphere ?? "Atmosphere unknown"}");
+                var hex = strategicLayout.Positions[system.Id].Assigned;
+                details.text = FormattableString.Invariant($"Display hex ({hex.Q}, {hex.R}) · Original ({system.X:0.###}, {system.Y:0.###}) LY\n3061 owners: {string.Join(" / ", system.Ownership(30611231).Owners.Select(OwnerLabel))}\n{profile.Atmosphere ?? "Atmosphere unknown"}");
             }
             else if (id != null && !IsSystem && strategicFactions.TryGetValue(id, out var faction))
                 details.text = $"Source capital: {faction.Capital ?? "Unknown"}\n" +
@@ -307,7 +310,16 @@ namespace AlphaStrike.Battlefield
             }
 
             history.Sync(Capture());
-            var effective = AdoptStrategic(data, saveChanges);
+            HashSet<string> checkPlacement = null;
+            if (IsSystem)
+            {
+                var next = data.Systems.Single(e => e.Id == id);
+                var current = strategicSystems.GetValueOrDefault(id);
+                var original = strategicBaseline.Systems.FirstOrDefault(s => s.Id == id);
+                if (current == null || (next.X ?? original?.X) != current.X || (next.Y ?? original?.Y) != current.Y)
+                    checkPlacement = new(StringComparer.Ordinal) { id };
+            }
+            var effective = AdoptStrategic(data, saveChanges, checkPlacement);
             string placement = IsSystem && effective.Systems.FirstOrDefault(s => s.Id == id) is StrategicSystem system
                 ? $" Assigned hex ({system.Q}, {system.R})." : "";
             if (saveChanges) CaptureAfter();
@@ -345,9 +357,9 @@ namespace AlphaStrike.Battlefield
             status.text = "Strategic overrides imported and validated.";
         }
 
-        private StrategicCatalog AdoptStrategic(StrategicOverrides.Document data, bool persist)
+        private StrategicCatalog AdoptStrategic(StrategicOverrides.Document data, bool persist, ISet<string> checkPlacement = null)
         {
-            var effective = StrategicOverrides.Apply(strategicBaseline, data);
+            var effective = StrategicOverrides.Apply(strategicBaseline, data, checkPlacement);
             if (!persist) return effective;
             StrategicOverrides.Write(StrategicOverrides.PathName, data, true);
             strategicData = data;

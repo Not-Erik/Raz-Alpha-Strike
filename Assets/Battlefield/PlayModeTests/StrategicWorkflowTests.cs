@@ -50,7 +50,7 @@ namespace AlphaStrike.Battlefield
                     Fact("gravity", 0, "0.8")
                 } }
             } };
-            Assert.Throws<InvalidDataException>(() => Apply(atlas, data));
+            Assert.Throws<InvalidDataException>(() => Apply(atlas, data, new System.Collections.Generic.HashSet<string> { CustomPrefix + "1" }));
             data.Systems[1].Relocate = true;
             Write(PathName, data, false);
             Assert.Throws<IOException>(() => Write(PathName, data, false));
@@ -102,6 +102,8 @@ namespace AlphaStrike.Battlefield
             Edit("Find system", "Colony");
             Click("Strategic search result 1");
             StringAssert.Contains("1 jumps", GameObject.Find("System information").GetComponent<HudText>().text);
+            StringAssert.Contains("10 LY", GameObject.Find("System information").GetComponent<HudText>().text);
+            Assert.That(GameObject.Find("Hex pitch 5 LY"), Is.Null);
             Click("Strategic map mode");
             yield return null;
             ClickCaption("Environment");
@@ -167,7 +169,7 @@ namespace AlphaStrike.Battlefield
             {
                 new StrategicSystem { Id = "terra-test", Name = "Home", Primary = 0,
                     Facts = new[] { Fact("name", 30250101, "Former Home"), Fact("name", 30600101, "Home"), Fact("faction", 30610201, "F") } },
-                new StrategicSystem { Id = "colony-test", Name = "Colony", Q = 2, R = -1, X = 2 * StrategicHex.RootThree, Y = 0, Primary = 0,
+                new StrategicSystem { Id = "colony-test", Name = "Colony", Q = 2, R = -1, X = StrategicHex.Pitch * StrategicHex.RootThree, Y = 0, Primary = 0,
                     Facts = new[] { Fact("faction", 30600101, "F") } }
             },
             Factions = new[] { new StrategicFaction { Id = "F", Name = "Faction", Capital = "Home", Rgb = 0x438997 } }

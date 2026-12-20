@@ -158,15 +158,15 @@ namespace AlphaStrike.Battlefield
 
     public static class StrategicHex
     {
-        public const double Pitch = 2;
+        public const double Pitch = 10;
         public static readonly double RootThree = Math.Sqrt(3);
         public static readonly (int Q, int R)[] Directions = { (1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1), (1, -1) };
-        public static (double X, double Y) Center(int q, int r) => (RootThree * q, 2 * r + q);
+        public static (double X, double Y) Center(int q, int r) => (Pitch * RootThree * q / 2, Pitch * (r + q / 2d));
 
         public static (int Q, int R) Cell(double x, double y)
         {
-            var q = x / RootThree;
-            var r = (y - q) / 2;
+            var q = 2 * x / (Pitch * RootThree);
+            var r = y / Pitch - q / 2;
             var s = -q - r;
             var qi = (int)Math.Floor(q + .5);
             var ri = (int)Math.Floor(r + .5);

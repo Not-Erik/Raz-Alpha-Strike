@@ -73,14 +73,13 @@ namespace AlphaStrike.Battlefield
             });
         }
 
-        internal static StrategicCatalog Apply(StrategicCatalog baseline, Document data)
+        internal static StrategicCatalog Apply(StrategicCatalog baseline, Document data, ISet<string> validatePlacement = null)
         {
             if (data == null || data.Version != 1 || data.Systems == null || data.Factions == null)
                 throw new InvalidDataException("Unsupported strategic override schema.");
             if (data.Systems.Length == 0 && data.Factions.Length == 0) return baseline;
             var systems = baseline.Systems.ToDictionary(s => s.Id, StringComparer.Ordinal);
             var factions = baseline.Factions.ToDictionary(f => f.Id, StringComparer.Ordinal);
-            var moved = new SortedDictionary<string, bool>(StringComparer.Ordinal);
             var editedIds = new HashSet<string>(StringComparer.Ordinal);
             var namedBodies = baseline.Systems.Where(s => !s.Connector).Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
             foreach (var edit in data.Systems)
@@ -101,33 +100,31 @@ namespace AlphaStrike.Battlefield
                 var primary = existing == null || existing.Primary < 0 ? 0 : existing.Primary;
                 var facts = Merge(edit.Name == null ? existing?.Facts : existing?.Facts.Where(f =>
                     f.Date != 0 || f.Key != "name" || f.Body != primary).ToArray(), edit.Facts, primary, factions, false, namedBodies);
-                var cell = StrategicHex.Cell(x, y);
-                var coordsChanged = existing == null || x != existing.X || y != existing.Y;
-                if (coordsChanged) moved.Add(edit.Id, edit.Relocate);
                 systems[edit.Id] = new StrategicSystem { Id = edit.Id, Name = name, X = x, Y = y, Primary = primary,
-                    Q = coordsChanged ? cell.Q : existing.Q, R = coordsChanged ? cell.R : existing.R, Entry = existing?.Entry,
+                    Entry = existing?.Entry,
                     SucsId = existing?.SucsId, Facts = facts };
                 namedBodies.Add(edit.Id);
             }
-            var occupied = new HashSet<(int Q, int R)>();
             var coordinates = new HashSet<(double X, double Y)>();
             foreach (var system in systems.Values.Where(s => !s.Connector))
             {
                 if (!coordinates.Add((system.X, system.Y))) throw new InvalidDataException("Two named systems have identical astronomical coordinates.");
-                if (!moved.ContainsKey(system.Id) && !occupied.Add((system.Q, system.R))) throw new InvalidDataException("Duplicate baseline hex.");
             }
-            var collisions = new List<StrategicSystem>();
-            foreach (var entry in moved)
+            if (data.Systems.Length != 0)
             {
-                var system = systems[entry.Key];
-                if (occupied.Add((system.Q, system.R))) continue;
-                if (!entry.Value) throw new InvalidDataException($"Hex ({system.Q}, {system.R}) is occupied. Adjust coordinates or allow nearest-free placement.");
-                collisions.Add(system);
-            }
-            foreach (var system in collisions)
-            {
-                (system.Q, system.R) = StrategicHex.NearestFree(system.X, system.Y, occupied);
-                occupied.Add((system.Q, system.R));
+                var layout = new StrategicHexLayout(systems.Values);
+                var collisions = layout.Positions.Values.GroupBy(p => p.Preferred)
+                    .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet();
+                foreach (var edit in data.Systems)
+                {
+                    var position = layout.Positions[edit.Id];
+                    if (validatePlacement?.Contains(edit.Id) == true && !edit.Relocate && collisions.Contains(position.Preferred))
+                    {
+                        var cell = position.Preferred;
+                        throw new InvalidDataException($"Hex ({cell.Q}, {cell.R}) is occupied. Adjust coordinates or allow nearest-free placement.");
+                    }
+                    (systems[edit.Id].Q, systems[edit.Id].R) = position.Assigned;
+                }
             }
 
             var factionIds = new HashSet<string>(StringComparer.Ordinal);

@@ -66,7 +66,10 @@ namespace AlphaStrike.Battlefield
                 .OrderBy(file => file, StringComparer.Ordinal)
                 .Select(file => ReadFaction(file, catalog, crosswalk, audit)).ToArray();
             catalog.Validate();
-            var namedCells = systems.Where(s => !s.Connector).Select(s => (s.Q, s.R)).ToHashSet();
+            var geometry = new StrategicHexLayout(systems);
+            foreach (var world in geometry.Occupied.Values)
+                (world.Q, world.R) = geometry.Positions[world.Id].Assigned;
+            var namedCells = geometry.Occupied;
             if (namedCells.Count != 3186 || systems.Single(s => s.Id == "mekhq:system:Terra") is not { X: 0, Y: 0, Q: 0, R: 0 })
                 throw new InvalidDataException("Named system collision or incorrect Terra reference.");
             var duplicateCoordinates = systems.GroupBy(s => (s.X, s.Y)).Where(g => g.Count() > 1).ToArray();

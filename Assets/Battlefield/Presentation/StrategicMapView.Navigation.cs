@@ -84,6 +84,7 @@ namespace AlphaStrike.Battlefield
                 Debug.LogWarning("Strategic routing unavailable: " + graphLoading.Exception?.GetBaseException().Message);
             }
             graphLoading = null;
+            RefreshConnections();
             RefreshRoute();
             ShowSystem();
         }
@@ -98,6 +99,7 @@ namespace AlphaStrike.Battlefield
             routeFrom.interactable = graph != null && selected != null && Navigable(selected);
             clearRoute.interactable = routeOrigin != null;
             frameRoute.interactable = route?.Jumps > 0;
+            RefreshRouteMesh();
             markersDirty = true;
         }
 
@@ -140,26 +142,27 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        private void DrawNavigation()
+        private void RefreshRouteMesh()
         {
-            DrawJumpConnections();
-            if (route == null) return;
-            var color = new Color32(111, 218, 219, 255);
-            for (var i = 0; i < route.Nodes.Count; i++)
+            var mesh = new StrategicMapRenderer.Geometry();
+            if (route != null)
             {
-                var position = NodePoint(route.Nodes[i]);
-                if (i > 0)
-                    lines.Add(new StrategicMapGeometry.Segment(NodePoint(route.Nodes[i - 1]), position, color, 1.8f));
-                markers.Add(new StrategicMapGeometry.Marker(position, color, i == 0 ? 5 : 3));
+                var color = new Color32(111, 218, 219, 255);
+                for (var i = 0; i < route.Nodes.Count; i++)
+                {
+                    var position = WorldPoint(route.Nodes[i]);
+                    if (i > 0) mesh.Line(WorldPoint(route.Nodes[i - 1]), position, color, 1.8f);
+                    mesh.Diamond(position, color, i == 0 ? 5 : 3);
+                }
             }
+            renderer.Route(mesh);
+            renderer.Select(selected == null ? null : WorldPoint(selected));
         }
-
-        partial void DrawJumpConnections();
-
-        private Vector2 NodePoint(StrategicSystem node) => Screen(WorldPoint(node));
-
-        private static Vector2 WorldPoint(StrategicSystem node) => node.Connector
-            ? new Vector2((float)node.X, (float)node.Y) : StrategicMapGeometry.Center(node.Q, node.R);
+        private Vector2 WorldPoint(StrategicSystem node)
+        {
+            var point = geometry.Point(node);
+            return new Vector2((float)point.X, (float)point.Y);
+        }
 
         private void ShowPresets()
         {

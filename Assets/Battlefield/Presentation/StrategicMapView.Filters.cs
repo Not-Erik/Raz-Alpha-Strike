@@ -13,7 +13,9 @@ namespace AlphaStrike.Battlefield
         private HudText modeCaption, filterCaption;
         private readonly Dictionary<string, string> constraints = new(StringComparer.Ordinal);
         private bool showContested = true, showAbandoned = true, showProduction = true, showPlayer = true, connections, procedural;
-        internal string PlayerSystemId { get; set; }
+        private string playerSystemId;
+        internal string PlayerSystemId { get => playerSystemId; set { playerSystemId = value; RefreshMarkers(); } }
+        private int filterRevision;
 
         private void CreateMapControls()
         {
@@ -142,16 +144,20 @@ namespace AlphaStrike.Battlefield
         private void UpdateFilters()
         {
             filterCaption.text = constraints.Count == 0 ? "Filters" : $"Filters ({constraints.Count})";
+            filterRevision++;
             RefreshDisplayedSystems();
+            RefreshMarkers();
+            RefreshConnections();
             markersDirty = true;
             if (selected != null && !Displayed(selected)) Select(null);
             Search();
-            if (mode != StrategicMapMode.Political) RefreshTerritory();
+            RefreshTerritory();
             ShowSystem();
         }
 
         private readonly HashSet<string> shown = new(StringComparer.Ordinal);
         private readonly HashSet<string> productionSites = new(StringComparer.Ordinal);
+        private StrategicSystem[] productionCandidates;
 
         private void RefreshDisplayedSystems()
         {
@@ -159,10 +165,10 @@ namespace AlphaStrike.Battlefield
             productionSites.Clear();
             if (snapshot == null) return;
             foreach (var world in atlas.Named.Values)
-            {
                 if (Matches(world)) shown.Add(world.Id);
+            productionCandidates ??= atlas.Named.Values.Where(s => s.Facts.Any(f => StrategicOverrides.ProductionKeys.Contains(f.Key))).ToArray();
+            foreach (var world in productionCandidates)
                 if (Products(new StrategicPlanetaryProfile(world, currentDate)).Any()) productionSites.Add(world.Id);
-            }
         }
 
         private bool Displayed(StrategicSystem world) => world.Connector || shown.Contains(world.Id);
@@ -200,10 +206,10 @@ namespace AlphaStrike.Battlefield
         private static IEnumerable<string> Products(StrategicPlanetaryProfile profile) =>
             StrategicOverrides.ProductionKeys.SelectMany(key => profile.Primary(key)?.Values ?? Array.Empty<string>());
 
-        private Color ModeColor(StrategicSnapshot.Claims claims, (int Q, int R) cell)
+        private Color ModeColor(StrategicSnapshot.Claims claims)
         {
             if (mode == StrategicMapMode.Political) return CellColor(claims);
-            if (!atlas.Named.TryGetValue(cell, out var world) || !Displayed(world)) return Color.clear;
+            var world = claims.System;
             var profile = new StrategicPlanetaryProfile(world, currentDate);
             if (mode == StrategicMapMode.Environment)
             {
@@ -225,36 +231,57 @@ namespace AlphaStrike.Battlefield
                 : new Color32(47, 49, 55, 255);
         }
 
-        private void DrawSpecialMarkers()
+        private void RefreshMarkers()
         {
-            if (!showPlayer || PlayerSystemId == null || !atlas.Systems.TryGetValue(PlayerSystemId, out var player) || player.Connector) return;
-            markers.Add(new StrategicMapGeometry.Marker(NodePoint(player), new Color32(100, 220, 244, 255), 6, star: true));
+            if (snapshot == null) return;
+            renderer.Systems(MarkerPoints());
+            markersDirty = true;
         }
 
-        partial void DrawJumpConnections()
+        private IEnumerable<(Vector2 Point, Color Tint, int Type)> MarkerPoints()
         {
-            if (!connections || graph == null) return;
-            var bounds = ChunkBounds(focus, size / (2 * zoom));
-            var color = new Color32(125, 165, 182, 80);
-            var max = lines.Count + 1900;
-            for (var q = bounds.MinQ; q <= bounds.MaxQ && lines.Count < max; q++)
-            for (var r = bounds.MinR; r <= bounds.MaxR && lines.Count < max; r++)
-                if (atlas.Chunks.TryGetValue((q, r), out var systems))
-                    foreach (var system in systems)
+            foreach (var world in atlas.Catalog.Systems)
+            {
+                if (world.Connector)
+                {
+                    if (connectors) yield return (WorldPoint(world), new Color32(94, 136, 161, 190), 2);
+                    continue;
+                }
+                if (!Displayed(world)) continue;
+                var point = WorldPoint(world);
+                if (showPlayer && world.Id == PlayerSystemId) yield return (point, new Color32(100, 220, 244, 255), 1);
+                else if (capitals && snapshot.Capitals.ContainsKey(world.Id)) yield return (point, HudWidgets.Amber, 1);
+                else if (showProduction && productionSites.Contains(world.Id)) yield return (point, new Color32(239, 168, 103, 255), 1);
+                else
+                {
+                    var tint = snapshot.Ownership[world.Id].State is StrategicOwnership.Unknown or StrategicOwnership.Abandoned or
+                        StrategicOwnership.Undiscovered or StrategicOwnership.Unclaimed ? new Color32(141, 148, 158, 195) : (Color32)HudWidgets.Ink;
+                    yield return (point, tint, 0);
+                }
+            }
+        }
+
+        private void RefreshConnections()
+        {
+            if (snapshot == null) return;
+            var mesh = new StrategicMapRenderer.Geometry();
+            if (connections && graph != null)
+            {
+                var tint = new Color32(125, 165, 182, 85);
+                foreach (var system in atlas.Catalog.Systems)
+                {
+                    if (!Displayed(system) || system.Connector && !connectors || !Navigable(system)) continue;
+                    var from = WorldPoint(system);
+                    foreach (var (other, _) in graph.Connections(system.Id))
                     {
-                        if (lines.Count >= max) break;
-                        if (zoom < 3 && system != selected || !Displayed(system) || system.Connector && !connectors || !Navigable(system)) continue;
-                        var from = NodePoint(system);
-                        if (!Inside(from, (float)StrategicJumpGraph.StandardRange * zoom)) continue;
-                        foreach (var (other, _) in graph.Connections(system.Id))
-                        {
-                            if (!Displayed(other) || other.Connector && !connectors || !Navigable(other) ||
-                                zoom >= 3 && string.CompareOrdinal(system.Id, other.Id) >= 0) continue;
-                            lines.Add(new StrategicMapGeometry.Segment(from, NodePoint(other), color, .7f));
-                        }
+                        if (string.CompareOrdinal(system.Id, other.Id) >= 0 || !Displayed(other) ||
+                            other.Connector && !connectors || !Navigable(other)) continue;
+                        mesh.Line(from, WorldPoint(other), tint, .75f);
                     }
+                }
+            }
+            renderer.Connections(mesh);
         }
-
         partial void AppendStrategicDetails(List<string> rows)
         {
             var profile = new StrategicPlanetaryProfile(selected, currentDate);

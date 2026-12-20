@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phase 7A.5 political atlas
+
+Adopted the Terra-centered 10 LY layout and continuous, bounded political territories. Cached native atlas meshes, a dedicated camera and pooled labels replace per-frame UGUI geometry updates.
+
 ## 2026-12-20 - Phase 7A strategic atlas
 
 Added offline MekHQ conversion, the Terra-centered historical hexmap, exact-coordinate 30 LY route planning, transportation estimates and local system/faction overrides. Restricted datasets load externally and do not ship with the player.
