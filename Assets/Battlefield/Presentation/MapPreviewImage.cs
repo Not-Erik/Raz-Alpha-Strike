@@ -9,7 +9,7 @@ namespace AlphaStrike.Battlefield
         private Texture2D texture;
 
         internal float Draw(RawImage image, BattlefieldMap board, MissionDefinition mission, IReadOnlyList<MissionSite> sites,
-            int allied, int enemy)
+            int allied, int enemy, IReadOnlyList<MissionPlacement> placement = null, bool showExits = false)
         {
             const int width = 560;
             double worldWidth = (board.Width - 1) * 1.5 + 2.2;
@@ -22,16 +22,32 @@ namespace AlphaStrike.Battlefield
                 image.texture = texture;
             }
             var markers = new Dictionary<Hex, int>();
+            var entries = new Dictionary<Hex, int>();
+            var exits = new Dictionary<Hex, int>();
             if (mission != null)
             {
                 foreach (var side in new[] { Team.Allied, Team.Enemy })
                 {
-                    int count = Mathf.Max(3, side == Team.Allied ? allied : enemy);
+                    int count = side == Team.Allied ? allied : enemy;
+                    int bit = 1 << (int)side;
+                    var actual = placement == null ? null : System.Linq.Enumerable.Where(placement, item => item.Side == side);
                     var plans = new HashSet<MissionDeployment>();
-                    for (int slot = 0; slot < count; slot++) plans.Add(mission.Deployment(side, slot - 1, count));
+                    if (actual != null)
+                        foreach (var item in actual) { plans.Add(item.Deployment); Mark(entries, item.Hex, bit); }
+                    if (plans.Count == 0)
+                        for (int slot = 0; slot < Mathf.Max(1, count); slot++) plans.Add(mission.Deployment(side, slot - 1, count));
                     foreach (var plan in plans)
-                    foreach (var hex in MissionBattle.DeploymentCells(board, plan))
-                        markers[hex] = markers.TryGetValue(hex, out int prior) ? prior | (1 << (int)side) : 1 << (int)side;
+                        foreach (var hex in MissionBoard.DeploymentCells(board, mission, side, plan, sites))
+                            Mark(markers, hex, bit);
+                    if (!showExits) continue;
+                    foreach (var edge in (HomeEdge[])System.Enum.GetValues(typeof(HomeEdge)))
+                    {
+                        bool enabled = false;
+                        for (int turn = 1; turn <= mission.TurnLimit; turn++) enabled |= mission.CanExit(side, edge, turn);
+                        if (!enabled) continue;
+                        foreach (var hex in MissionBattle.DeploymentCells(board, new MissionDeployment(edge, 1)))
+                            Mark(exits, hex, bit);
+                    }
                 }
             }
             else
@@ -49,8 +65,7 @@ namespace AlphaStrike.Battlefield
                 Color color = board.LiveBridgeAt(hex) != null ? new Color(.72f, .63f, .45f) :
                     board.BuildingAt(hex) != null ? new Color(.53f, .56f, .60f) : Terrain(tile);
                 if (markers.TryGetValue(hex, out int marker))
-                    color = Color.Lerp(color, marker == 1 ? new Color(.22f, .54f, .87f) :
-                        marker == 2 ? new Color(.83f, .28f, .29f) : new Color(.60f, .40f, .67f), .48f);
+                    color = Color.Lerp(color, SideColor(marker), .45f);
                 if (objectives.Contains(hex)) color = new Color(.83f, .64f, .31f);
                 colors.Add(hex, color);
             }
@@ -66,12 +81,22 @@ namespace AlphaStrike.Battlefield
                 if (!colors.TryGetValue(hex, out Color color)) { pixels[y * width + x] = blank; continue; }
                 var (hx, hz) = hex.ToPlane();
                 double dx = System.Math.Abs(planeX - hx), dz = System.Math.Abs(planeZ - hz);
-                if (dz > .81 || dx * .866 + dz * .5 > .81) color *= .76f;
+                bool seam = dz > .78 || dx * .866 + dz * .5 > .78;
+                if (seam && exits.TryGetValue(hex, out int exit)) color = Color.Lerp(SideColor(exit), Color.white, .44f);
+                else if (seam) color *= .76f;
+                else if (dx * dx + dz * dz < .12 && entries.TryGetValue(hex, out int entry))
+                    color = Color.Lerp(SideColor(entry), Color.white, .28f);
                 pixels[y * width + x] = color;
             }
             texture.SetPixels32(pixels);
             texture.Apply(false);
             return (float)width / height;
+
+            static void Mark(Dictionary<Hex, int> layer, Hex hex, int bit)
+                => layer[hex] = layer.TryGetValue(hex, out int old) ? old | bit : bit;
+
+            static Color SideColor(int side) => side == 1 ? new Color(.22f, .54f, .87f) :
+                side == 2 ? new Color(.83f, .28f, .29f) : new Color(.60f, .40f, .67f);
         }
 
         private static Color Terrain(Tile tile)

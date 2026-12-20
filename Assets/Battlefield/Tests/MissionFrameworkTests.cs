@@ -101,6 +101,42 @@ namespace AlphaStrike.Battlefield
             Assert.That(turn.IsPending(reinforcement.Unit), Is.True);
         }
 
+        [TestCase(MissionKind.Pursuit, Team.Allied)]
+        [TestCase(MissionKind.Retreat, Team.Enemy)]
+        public void StaggeredChaseCountsTheActualOpeningRoster(MissionKind kind, Team attacker)
+        {
+            var definition = MissionTemplates.Create(kind, attacker, ForceScale.Scale1);
+            var map = MissionBoard.Create(MapSize.Small, definition, null, out var sites);
+            var roster = new UnitRoster(map);
+            var turn = Turn(roster);
+            var force = new SimulationForce(ProceduralMapTests.Force(3));
+            BattleDeployment.Install(turn, force, force, definition, sites, reserveSupport: false);
+            Assert.That(turn.RollInitiative(), Is.True);
+            Assert.That(turn.Mission.Results.All(entry => entry.Unit.Team == definition.Defender), Is.True);
+            CompleteRound(roster, turn);
+            Assert.That(turn.RollInitiative(), Is.True);
+            Assert.That(turn.Mission.Results.Count(entry => entry.Unit.Team == attacker && entry.StartingDeployment), Is.EqualTo(3));
+            Assert.That(turn.Mission.FinalObjectives(), Is.Empty);
+        }
+
+        [Test]
+        public void RetreatAiTreatsAnActiveScanTargetAsLessDisposable()
+        {
+            var roster = Board();
+            var scanner = Place(roster, Team.Allied, 5, 5);
+            var target = Place(roster, Team.Enemy, 5, 6);
+            var turn = Turn(roster);
+            var definition = MissionTemplates.Create(MissionKind.Retreat, Team.Allied, ForceScale.Scale1);
+            var mission = turn.ConfigureMission(definition, new MissionSite[0]);
+            Assert.That(turn.RollInitiative(), Is.True);
+            HoldAll(roster, turn);
+            var ai = new MissionCoordinator(turn, Team.Allied);
+            ai.Guidance(scanner);
+            double before = ai.AttackPriority(scanner, target);
+            Assert.That(mission.StartScan(scanner, target), Is.True);
+            Assert.That(ai.AttackPriority(scanner, target), Is.LessThan(before));
+        }
+
         [Test]
         public void CargoLoadsAndExtractsAcrossBoundaryWithoutEndingByElimination()
         {

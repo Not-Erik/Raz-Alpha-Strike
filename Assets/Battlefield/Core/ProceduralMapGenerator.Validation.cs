@@ -19,7 +19,7 @@ namespace AlphaStrike.Battlefield
             int alliedCommander = -1, int enemyCommander = -1)
         {
             var positions = new List<Deployment>();
-            if (!DeploymentSlots(map, mission, new[] { allied, enemy }, new[] { alliedCommander, enemyCommander }, positions, out string error))
+            if (!DeploymentSlots(map, mission, sites, new[] { allied, enemy }, new[] { alliedCommander, enemyCommander }, positions, out string error))
                 return error;
             Validate(map, mission, sites, positions, out error);
             return error;
@@ -28,31 +28,28 @@ namespace AlphaStrike.Battlefield
         private static readonly UnitDefinition AccessProbe = new("map-access-probe", "Map access probe", 8,
             new UnitProfile("MAP", UnitKind.CombatVehicle, true, 0, 4, 2, 1, "1", "1", "0", 0, 2, 2, motive: GroundMotive.Wheeled));
 
-        private static bool DeploymentSlots(BattlefieldMap map, MissionDefinition mission, IReadOnlyList<UnitDefinition>[] forces,
+        private static bool DeploymentSlots(BattlefieldMap map, MissionDefinition mission, IReadOnlyList<MissionSite> sites, IReadOnlyList<UnitDefinition>[] forces,
             int[] commanders, List<Deployment> positions, out string error)
         {
             error = null;
-            if (mission != null && forces[0]?.Count > 0 && forces[1]?.Count > 0)
+            if (mission != null)
             {
-                error = MissionBoard.ValidateComposition(mission, forces[0], forces[1]);
-                if (error != null) return false;
+                var plan = new List<MissionPlacement>();
+                error = MissionPreparation.Plan(map, mission, sites, forces[0], forces[1], commanders[0], commanders[1], plan);
+                positions.AddRange(plan.Select(entry => new Deployment(entry.Unit, entry.Side, entry.Hex)));
+                return error == null;
             }
             var taken = new Dictionary<int, HashSet<Hex>>();
             for (int side = 0; side < 2; side++)
             {
                 var force = forces[side];
                 if (force == null || force.Count == 0) continue;
-                int commander = commanders[side];
-                if (commander < 0) commander = Enumerable.Range(0, force.Count).OrderBy(i => force[i].Profile.Skill).First();
-                int ordinal = 0;
                 for (int slot = 0; slot < force.Count; slot++)
                 {
                     var unit = force[slot];
-                    var deployment = mission?.Deployment((Team)side, slot == commander ? -1 : ordinal++, force.Count);
-                    int turn = deployment?.Turn ?? 0;
+                    const int turn = 0;
                     if (!taken.TryGetValue(turn, out var cells)) taken.Add(turn, cells = new HashSet<Hex>());
-                    var options = deployment.HasValue ? MissionBattle.DeploymentCells(map, deployment.Value) :
-                        new[] { BattleDeployment.DeploymentHex(map, (Team)side, slot, force.Count) };
+                    var options = new[] { BattleDeployment.DeploymentHex(map, (Team)side, slot, force.Count) };
                     bool placed = false;
                     foreach (var hex in options)
                     {
@@ -99,7 +96,7 @@ namespace AlphaStrike.Battlefield
                 { error = $"{position.Side}'s deployment or reinforcement lane is obstructed."; return false; }
                 if (Math.Max(position.Unit.GroundMove, position.Unit.JumpMove) < 2) continue;
                 var reached = Reach(map, position);
-                if (!reached.Any(cell => cell.Distance(center) <= 2))
+                if (mission == null && !reached.Any(cell => cell.Distance(center) <= 2))
                 { error = $"{position.Unit.DisplayName} has no legal route from deployment to the center."; return false; }
                 sideAccess[(int)position.Side].UnionWith(reached);
             }
@@ -109,7 +106,7 @@ namespace AlphaStrike.Battlefield
                 Team side = (Team)i;
                 bool hasUnits = positions.Any(position => position.Side == side);
                 var reachable = hasUnits ? sideAccess[i] : edgeProbe;
-                foreach (var site in sites)
+                foreach (var site in sites.Where(site => !hasUnits || reachable.Count > 0))
                     if (!reachable.Any(cell => cell.Distance(site.Hex) <= (site.Structure == null ? 0 : 1)))
                     { error = $"{side} has no legal approach to a mission site."; return false; }
                 if (mission != null)

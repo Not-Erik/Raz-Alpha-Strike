@@ -29,13 +29,15 @@ namespace AlphaStrike.Battlefield
             Generate(settings, rules, random, out roster, out _);
 
         internal string Generate(RandomSettings settings, ArmySetupRules rules, Random random, out ArmySlot[] roster,
-            out ForceRosterGenerator.Result forecast)
+            out ForceRosterGenerator.Result forecast, MissionDefinition mission = null, Team team = Team.Allied)
         {
             roster = null;
             forecast = null;
             if (catalog == null) return "Load the local unit catalog first.";
             if (settings.Count is < 1 or > MaxUnits || settings.Skill is < -1 or > 7 || settings.Target <= 0)
                 return "Enter a positive PV target, a valid unit count and a skill from 0 to 7 or leave skill blank.";
+            if (mission?.Kind == MissionKind.IndividualDuel && settings.Count != 1) return "An individual duel needs one unit.";
+            if (mission?.Kind == MissionKind.TeamDuel && settings.Count < 2) return "A team duel needs at least two units.";
             if (Historical && catalog.FactionSetupBlock(Year, FactionId) is string setup) return setup;
             if (Historical && !Budget.HasValue) return "Set the historical battle PV cap first.";
             int limit = Budget.HasValue && !PvLimitWaived ? Math.Min(Budget.Value, settings.Target) : settings.Target;
@@ -56,7 +58,16 @@ namespace AlphaStrike.Battlefield
                 if (!settings.Classes.Contains(unit.UnitClass) || unit.Size is not int size || size < 1 || unit.Pv is not > 0) continue;
                 int weight = settings.SizeWeights[Math.Min(settings.SizeWeights.Length, size) - 1];
                 if (weight > 0 && catalog.TryCreateDefinition(unit.Id, 4, out var profile, out _, applyCutoff: true))
+                {
+                    if (mission?.Attacker == team && mission.Kind is MissionKind.Pursuit or MissionKind.Retreat)
+                    {
+                        if (Math.Max(profile.GroundMove, profile.JumpMove) >= 16) weight *= 3;
+                        if (mission.Kind == MissionKind.Retreat &&
+                            profile.Profile.Sua.Any(tag => tag.Code is "PRB" or "LPRB" or "BH" or "WAT"))
+                            weight *= 2;
+                    }
                     pool.Add(new ForceRosterGenerator.Entry(profile, weight));
+                }
             }
             if (pool.Count == 0) return "No eligible units match this faction, year, implementation limits and unit filters.";
             if (Commands.Count > 0 && !(settings.Skill >= 0 ? AllowsSkill(settings.Skill) : AllowsSkill(3) || AllowsSkill(4) || AllowsSkill(5)))
@@ -67,6 +78,19 @@ namespace AlphaStrike.Battlefield
                 settings.Purpose, settings.Experience, settings.Composition, Doctrine(), random, weights, AllowsSkill);
             if (forecast == null)
                 return "No eligible roster fits the requested composition, count, weighted capacity, skill and PV. Adjust a constraint and try again.";
+            if (mission != null)
+            {
+                var selected = forecast.Units.Select(item => item.Definition).ToArray();
+                string error = MissionBoard.ValidateMissionRole(mission, team, selected, forecast.Skill);
+                if (error != null)
+                {
+                    var compatible = pool.Where(item => mission.Kind == MissionKind.Pursuit && team == mission.Defender
+                        ? Math.Max(item.Definition.GroundMove, item.Definition.JumpMove) <= 16 : item.Definition.Profile.IsMech).ToArray();
+                    forecast = ForceRosterGenerator.Generate(compatible, settings.Count, capacity, limit, settings.Skill < 0 ? null : settings.Skill,
+                        settings.Purpose, settings.Experience, settings.Composition, Doctrine(), random, weights, AllowsSkill);
+                    if (forecast == null) return error;
+                }
+            }
             var ids = forecast.Units.Select(item => item.Definition.Id).ToArray();
             int selectedSkill = forecast.Skill;
             bool AllowsSkill(int skill) => Commands.Count == 0 || rules.Commands &&

@@ -123,6 +123,10 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        public IEnumerable<MissionObjectiveView> FinalObjectives() => battle.Conclusion == BattleConclusion.Ongoing
+            ? Enumerable.Empty<MissionObjectiveView>() : objectives.Select(entry =>
+                new MissionObjectiveView(entry.Rule, entry.Current, entry.Required, entry.Awards * entry.Rule.Vp, entry.Status));
+
         public IEnumerable<MissionSite> VisibleSites(Team viewer) => sites.Where(site => !site.Hidden ||
             viewer == Definition.Defender || revealed.Contains((viewer, site)));
 
@@ -155,11 +159,12 @@ namespace AlphaStrike.Battlefield
                 if (order.Deployment.Turn > battle.Number || order.Deployment.Standstill != standstill)
                 { index++; continue; }
                 UnitState unit = null;
-                foreach (var hex in DeploymentCells(map, order.Deployment))
-                    if (battle.Roster.TryPlace(order.Definition, order.Team, hex, order.Facing, out unit, pilot: order.Pilot)) break;
+                foreach (var hex in MissionBoard.DeploymentCells(map, Definition, order.Team, order.Deployment, sites))
+                    if (map.BuildingAt(hex) == null && battle.Roster.TryPlace(order.Definition, order.Team, hex, order.Facing,
+                        out unit, pilot: order.Pilot)) break;
                 if (unit == null) { index++; continue; }
                 reserves.RemoveAt(index);
-                Register(unit, battle.Number == 1);
+                Register(unit, order.Deployment.StartingForce);
                 if (standstill)
                     unit.ApplyMove(unit.Position, unit.Facing, MovementMode.Standstill);
                 if (order.Commander && commanders[(int)order.Team] == null) commanders[(int)order.Team] = unit;
@@ -340,9 +345,13 @@ namespace AlphaStrike.Battlefield
             return null;
 
             bool HasSpace(UnitState carrier) => carrier.Definition.Profile is { IsInfantry: false } profile &&
-                carrier.Carrier == null && !carrier.IsDestroyed && !carrier.Airborne && (profile.IsVehicle || profile.IsMech) &&
-                CargoOn(carrier) < Math.Max(profile.Size, Math.Floor(carrier.Definition.Transport.CargoTons / 3));
+                carrier.Carrier == null && !carrier.IsDestroyed && !carrier.Airborne &&
+                CargoOn(carrier) < CargoCapacity(carrier.Definition);
         }
+
+        internal static int CargoCapacity(UnitDefinition carrier) =>
+            carrier.Profile is { IsInfantry: false } profile && (profile.IsVehicle || profile.IsMech)
+                ? (int)Math.Max(profile.Size, Math.Floor(carrier.Transport.CargoTons / 3)) : 0;
 
         internal bool Load(UnitState unit)
         {
@@ -437,7 +446,18 @@ namespace AlphaStrike.Battlefield
 
             foreach (var entry in objectives.Where(entry => entry.Rule.Kind == ObjectiveKind.Deny &&
                 (terminal || battle.Number == (entry.Rule.Deadline == 0 ? Definition.TurnLimit : entry.Rule.Deadline))))
-                if (objectives.All(target => target.Rule.Id != entry.Rule.Alternative || target.Awards == 0)) Award(entry);
+            {
+                if (Definition.Kind == MissionKind.Pursuit && entry.Rule.Id == "Aprevent")
+                {
+                    var starting = results.Where(item => item.StartingDeployment && item.Unit.Team == Definition.Defender).ToArray();
+                    long total = starting.Sum(item => item.StartingPv);
+                    long extracted = starting.Where(item => item.Departure == MissionDeparture.Extracted).Sum(item => item.StartingPv);
+                    entry.Current = Display(extracted);
+                    entry.Required = Display(Math.Max(1, (total * 75 + 99) / 100));
+                    if (total > 0 && extracted < entry.Required) Award(entry);
+                }
+                else if (objectives.All(target => target.Rule.Id != entry.Rule.Alternative || target.Awards == 0)) Award(entry);
+            }
 
             foreach (var entry in objectives)
                 if (entry.Status == ObjectiveStatus.Pending && (terminal || battle.Number >=

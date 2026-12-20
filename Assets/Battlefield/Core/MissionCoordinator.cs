@@ -245,6 +245,8 @@ namespace AlphaStrike.Battlefield
             double priority = 1 + (task.Partner == target ? Math.Clamp(task.Priority / 6, 0, 1) * weights.focus : 0);
             if (mission.CargoOn(target) > 0 && task.Duty is (MissionDuty.Defend or MissionDuty.Intercept or MissionDuty.Escort))
                 priority += weights.focus;
+            if (mission.Definition.Kind == MissionKind.Retreat && mission.ScanReserved(side, target))
+                priority *= .35;
             if (task.Duty is (MissionDuty.Defend or MissionDuty.Preserve or MissionDuty.Extract or MissionDuty.Scan or MissionDuty.Escort) &&
                 target.Position.Distance(order.Anchor) > 8 && target.Position.Distance(attacker.Position) > 6)
                 priority *= 0.65;

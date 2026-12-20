@@ -106,7 +106,7 @@ namespace AlphaStrike.Battlefield
             queued.Add(step);
         }
 
-        private bool TryEdge(FlightStep from, FlightStep to, out int cost)
+        internal bool TryEdge(FlightStep from, FlightStep to, out int cost)
         {
             cost = 0;
             var fromBridge = AtDeck(from);

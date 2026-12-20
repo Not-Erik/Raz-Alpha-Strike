@@ -847,16 +847,26 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(battleEndLabel.rectTransform, 10, 6, 230, 42);
             HudWidgets.Place((RectTransform)HudWidgets.Button(battleEnd, "Return to battlefield", "Return", HideBattleEnd).transform, 32, 50, 112 * ButtonScale, 46 * ButtonScale);
             HudWidgets.Place((RectTransform)HudWidgets.Button(battleEnd, "Restart battle", "Restart", restart).transform, 128, 50, 112 * ButtonScale, 46 * ButtonScale);
+            ConfigureMissionResults(restart);
             HideBattleEnd();
         }
 
-        internal void HideBattleEnd() => battleEnd.gameObject.SetActive(false);
+        internal void HideBattleEnd()
+        {
+            battleEnd.gameObject.SetActive(false);
+            missionResults?.gameObject.SetActive(false);
+        }
 
         internal void ShowBattleEnd(BattleConclusion conclusion)
         {
             battleEndLabel.text = conclusion == BattleConclusion.Draw ? "Draw" :
                 conclusion == BattleConclusion.AlliedVictory ? "Victory" : "Defeat";
-            battleEnd.gameObject.SetActive(true);
+            if (turn?.Mission is { } mission)
+            {
+                battleEnd.gameObject.SetActive(false);
+                ShowMissionResults(mission, battleEndLabel.text);
+            }
+            else battleEnd.gameObject.SetActive(true);
         }
 
         internal void ShowPhysicalShot(string target, PhysicalAttackPreview attack, bool confirm)

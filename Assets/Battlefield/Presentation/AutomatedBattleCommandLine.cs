@@ -14,8 +14,10 @@ namespace AlphaStrike.Battlefield
         {
             if (Application.isEditor) return;
             var args = Environment.GetCommandLineArgs();
-            int index = Array.IndexOf(args, "-alphastrike-batch");
-            bool benchmark = index < 0;
+            int index = Array.IndexOf(args, "-alphastrike-mission-balance");
+            bool balance = index >= 0;
+            if (!balance) index = Array.IndexOf(args, "-alphastrike-batch");
+            bool benchmark = !balance && index < 0;
             if (benchmark) index = Array.IndexOf(args, "-alphastrike-benchmark");
             if (index < 0) return;
             Active = true;
@@ -35,7 +37,7 @@ namespace AlphaStrike.Battlefield
             }
             try
             {
-                int faults = Run(args[index + 1], seed, benchmark);
+                int faults = balance ? MissionBalanceBatch.Run(args[index + 1], seed) : Run(args[index + 1], seed, benchmark);
                 Application.Quit(faults > 0 ? 1 : 0);
             }
             catch (Exception error)

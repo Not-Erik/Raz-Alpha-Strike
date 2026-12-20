@@ -80,9 +80,9 @@ namespace AlphaStrike.Battlefield
                 return tiles[row * (int)Size + column];
             }, environment);
             map.OptionalRules = optional;
-            sites = mission == null ? Array.Empty<MissionSite>() : MissionBoard.PlaceSites(map, mission);
             foreach (var structure in Structures) map.AddBuilding(structure.Create());
             if (span != null) map.AddBridge(new BattlefieldBridge("River crossing", 8, 1, span, access));
+            sites = mission == null ? Array.Empty<MissionSite>() : MissionBoard.PlaceSites(map, mission);
             return map;
         }
     }

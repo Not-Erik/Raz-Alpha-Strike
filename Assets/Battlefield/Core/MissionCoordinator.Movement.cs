@@ -15,6 +15,7 @@ namespace AlphaStrike.Battlefield
             private readonly double priority;
             private readonly Hex? previous;
             private readonly UnitState scanTarget;
+            private readonly Hex? scanLead;
             private readonly bool siteScan;
             private readonly Dictionary<Hex, int> path;
             private readonly Dictionary<(Hex, MovementMode, int), bool> scanContacts = new();
@@ -34,6 +35,12 @@ namespace AlphaStrike.Battlefield
                 this.owner = owner; this.unit = unit; Duty = duty; this.anchor = anchor; this.priority = priority; start = unit.Position;
                 this.previous = previous; ObjectiveId = objective;
                 this.siteScan = siteScan; this.scanTarget = scanTarget;
+                if (duty == MissionDuty.Scan && scanTarget != null && owner.mission.Definition.Kind == MissionKind.Retreat)
+                {
+                    var exit = owner.HomePoint(scanTarget.Team, scanTarget.Position);
+                    int lead = Math.Clamp(Math.Max(scanTarget.GroundMove, scanTarget.JumpMove) / 2, 1, 5);
+                    scanLead = owner.Toward(scanTarget.Position, exit, lead);
+                }
                 this.radius = duty == MissionDuty.Scan ? siteScan && unit.Definition.Profile.IsInfantry ? 0 :
                     owner.mission.ScanRange(unit) : radius;
                 if (route != null)
@@ -62,6 +69,8 @@ namespace AlphaStrike.Battlefield
                     owner.weights.progress * Math.Clamp(priority / 3.5, 0.5, 2);
                 if (Secured(point)) value += owner.weights.secure * Math.Clamp(priority / 4, 0.5, 2);
                 if (point.Equals(anchor) && Duty != MissionDuty.Extract) value += 0.25;
+                if (scanLead is { } lead)
+                    value += Math.Clamp(start.Distance(lead) - point.Distance(lead), -4, 5) * owner.weights.progress * .65;
                 if (mode == MovementMode.Sprint && Duty is (MissionDuty.Scan or MissionDuty.Recover or MissionDuty.Defend or MissionDuty.DestroyAsset))
                     value -= 3;
                 if (owner.reservations.TryGetValue(point, out var reserved) && reserved != unit)

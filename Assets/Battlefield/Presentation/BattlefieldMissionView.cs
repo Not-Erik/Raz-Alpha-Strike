@@ -23,11 +23,12 @@ namespace AlphaStrike.Battlefield
 
         private void PickMission()
         {
-            var options = new[] { ("none", "Skirmish") }.Concat(MissionTemplates.All.Select(kind =>
+            var options = new[] { ("none", "Skirmish"), ("random", "Random mission") }.Concat(MissionTemplates.All.Select(kind =>
                 (kind.ToString(), MissionTemplates.Title(kind))));
             Pick("Mission template", options, selectedMission?.ToString() ?? "none", key =>
             {
-                MissionKind? next = Enum.TryParse<MissionKind>(key, out var kind) ? kind : null;
+                MissionKind? next = key == "random" ? MissionTemplates.All[PilotRandomizer.CreateRandom().Next(MissionTemplates.All.Count)] :
+                    Enum.TryParse<MissionKind>(key, out var kind) ? kind : null;
                 if (next != selectedMission) { missionTurnLimit = null; missionVp.Clear(); }
                 selectedMission = next;
                 Caption(missionButton, selectedMission.HasValue ? MissionTemplates.Title(selectedMission.Value) : "Skirmish");
@@ -37,11 +38,17 @@ namespace AlphaStrike.Battlefield
         private void PickMissionSide()
         {
             var options = new List<(string, string)> { ("Allied", "Allied attacks"), ("Enemy", "Enemy attacks") };
-            if (selectedMission.HasValue) options.Add(("settings", "Mission parameters"));
+            options.Add(("random", "Random attacking side"));
+            if (selectedMission.HasValue)
+            {
+                options.Add(("briefing", "Mission briefing and deployment"));
+                options.Add(("settings", "Mission parameters"));
+            }
             Pick("Mission setup", options, missionAttacker.ToString(), key =>
             {
                 if (key == "settings") { PickMissionParameters(); return; }
-                missionAttacker = Enum.Parse<Team>(key);
+                if (key == "briefing") { OpenMissionBriefing(); return; }
+                missionAttacker = key == "random" ? (Team)PilotRandomizer.CreateRandom().Next(2) : Enum.Parse<Team>(key);
                 Caption(missionSideButton, missionAttacker + " attacks");
             });
         }

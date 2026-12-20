@@ -80,19 +80,15 @@ namespace AlphaStrike.Battlefield
                     else
                     {
                         var plan = mission.Deployment(side, slot == commander ? -1 : ordinal++, force.Units.Count);
-                        var facing = plan.Edge switch
-                        {
-                            HomeEdge.LowColumn => HexDirection.NorthEast, HomeEdge.HighColumn => HexDirection.SouthWest,
-                            HomeEdge.LowRow => HexDirection.North, _ => HexDirection.South
-                        };
+                        var facing = MissionBoard.EntryFacing(plan.Edge);
                         if (plan.Turn > 0)
                         {
                             if (!objectiveBattle.Queue(force.Units[slot], side, facing, force.Pilots[slot], plan,
                                 slot == commander, Assign)) throw new InvalidOperationException("Invalid mission reserve.");
                             continue;
                         }
-                        foreach (var point in MissionBattle.DeploymentCells(map, plan))
-                            if (Place(point, facing)) break;
+                        foreach (var point in MissionBoard.DeploymentCells(map, mission, side, plan, sites))
+                            if (map.BuildingAt(point) == null && Place(point, facing)) break;
                         if (slots[slot] != null) objectiveBattle.RegisterStarting(slots[slot], slot == commander);
                     }
                     if (slots[slot] == null) throw new InvalidOperationException("No legal force deployment space.");

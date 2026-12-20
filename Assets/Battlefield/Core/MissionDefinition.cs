@@ -73,8 +73,10 @@ namespace AlphaStrike.Battlefield
         public readonly HomeEdge Edge;
         public readonly int Turn, ZoneDepth;
         public readonly bool Standstill;
-        public MissionDeployment(HomeEdge edge, int turn, int zoneDepth = 1, bool standstill = false)
-        { Edge = edge; Turn = turn; ZoneDepth = zoneDepth; Standstill = standstill; }
+        public readonly bool StartingForce;
+        public MissionDeployment(HomeEdge edge, int turn, int zoneDepth = 1, bool standstill = false,
+            bool startingForce = false)
+        { Edge = edge; Turn = turn; ZoneDepth = zoneDepth; Standstill = standstill; StartingForce = turn <= 1 || startingForce; }
     }
 
     public sealed class MissionDefinition
@@ -126,7 +128,7 @@ namespace AlphaStrike.Battlefield
         {
             var edge = Home(side);
             bool trailing = Kind is MissionKind.Pursuit or MissionKind.Retreat;
-            if (trailing) return new MissionDeployment(Home(Attacker), side == Attacker ? 2 : 1);
+            if (trailing) return new MissionDeployment(Home(Attacker), side == Attacker ? 2 : 1, startingForce: true);
             if (Kind == MissionKind.Flank && side == Attacker && nonCommandSlot >= Math.Max(1, count / 3))
                 return new MissionDeployment(HomeEdge.LowColumn, 2);
             if (Kind == MissionKind.Defend && side == Defender && nonCommandSlot >= 0 &&
@@ -154,6 +156,18 @@ namespace AlphaStrike.Battlefield
             return Kind != MissionKind.MeetingEngagement && (side != Attacker ||
                 Kind is MissionKind.Escort or MissionKind.ConvoyInterception or MissionKind.AssetCapture or MissionKind.FacilityProtection or MissionKind.Assassination);
         }
+
+        public ForcePurpose Purpose(Team side) => Kind switch
+        {
+            MissionKind.Pursuit => ForcePurpose.Raider,
+            MissionKind.Retreat or MissionKind.MeetingEngagement or MissionKind.IndividualDuel or MissionKind.TeamDuel
+                => ForcePurpose.Standard,
+            MissionKind.ConvoyInterception => side == Attacker ? ForcePurpose.Raider : ForcePurpose.Standard,
+            MissionKind.Escort => side == Attacker ? ForcePurpose.Standard : ForcePurpose.Raider,
+            MissionKind.Breakthrough or MissionKind.Flank or MissionKind.ObjectiveRaid or MissionKind.Recon or MissionKind.Strike
+                => side == Attacker ? ForcePurpose.Raider : ForcePurpose.Garrison,
+            _ => side == Attacker ? ForcePurpose.Standard : ForcePurpose.Garrison
+        };
     }
 
     public static class MissionTemplates

@@ -27,6 +27,8 @@ namespace AlphaStrike.Battlefield
         private readonly BrowserList list;
         private ArmySlot[] roster;
         private ArmyDraft draft;
+        private MissionDefinition mission;
+        private Team missionTeam;
         private Func<ArmySetupRules> rules;
         private Action<ArmySlot[]> commit;
         private Action<ArmyDraft.RandomSettings> remember;
@@ -103,9 +105,12 @@ namespace AlphaStrike.Battlefield
                 new[] { Types[0].Key }, new[] { 1, 1, 1, 1, 0 }, true, false, experience: ForceExperience.Regular);
 
         internal void Open(string side, ArmyDraft source, Func<ArmySetupRules> options, ArmyDraft.RandomSettings settings,
-            Action<ArmyDraft.RandomSettings> remember, Action<ArmySlot[]> accepted, float width, float height, float touch)
+            Action<ArmyDraft.RandomSettings> remember, Action<ArmySlot[]> accepted, float width, float height, float touch,
+            MissionDefinition mission = null, Team missionTeam = Team.Allied)
         {
             draft = source;
+            this.mission = mission;
+            this.missionTeam = missionTeam;
             rules = options;
             commit = accepted;
             this.remember = remember;
@@ -213,7 +218,7 @@ namespace AlphaStrike.Battlefield
                 }
             var classes = Types.Where((_, i) => selected[i]).Select(type => type.Key).ToArray();
             var settings = new ArmyDraft.RandomSettings(cap, units, rating, classes, sizes, pilots, spas, purpose, experience, composition);
-            var error = draft.Generate(settings, rules(), PilotRandomizer.CreateRandom(), out roster, out forecast);
+            var error = draft.Generate(settings, rules(), PilotRandomizer.CreateRandom(), out roster, out forecast, mission, missionTeam);
             if (error != null) { summary.text = error; return; }
             remember(settings);
             list.SetCount(roster.Length, true);

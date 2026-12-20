@@ -289,9 +289,9 @@ namespace AlphaStrike.Battlefield
             ClosePopup();
             int side = (int)team;
             var draft = drafts[side];
-            randomForce.Open(SideName(team), draft, rules, generationSettings[side] ?? ArmyRandomForceView.DefaultSettings(draft),
+            randomForce.Open(SideName(team), draft, rules, generationSettings[side] ?? MissionForceDefaults(team, draft),
                 settings => generationSettings[side] = settings,
-                roster => ApplyGeneratedForce(team, draft, roster, quick: false), width, height, touch);
+                roster => ApplyGeneratedForce(team, draft, roster, quick: false), width, height, touch, SelectedMission(), team);
         }
 
         internal void QuickRandomForce(Team team)
@@ -299,8 +299,9 @@ namespace AlphaStrike.Battlefield
             if (!CanGenerateForce()) return;
             int side = (int)team;
             var draft = drafts[side];
-            var settings = generationSettings[side] ?? ArmyRandomForceView.DefaultSettings(draft);
-            var error = draft.Generate(settings, rules(), PilotRandomizer.CreateRandom(), out var roster);
+            var settings = generationSettings[side] ?? MissionForceDefaults(team, draft);
+            var error = draft.Generate(settings, rules(), PilotRandomizer.CreateRandom(), out var roster, out _,
+                mission: SelectedMission(), team: team);
             if (error != null) Changed(error);
             else ApplyGeneratedForce(team, draft, roster, quick: true);
         }
@@ -607,32 +608,8 @@ namespace AlphaStrike.Battlefield
             }
             var mission = SelectedMission();
             var setup = new ArmyBattleSetup(drafts[0], drafts[1], mission, automation) { Edited = playtestMap };
-            var allied = setup.Force(Team.Allied);
-            var enemy = setup.Force(Team.Enemy);
-            if (playtestMap != null)
-            {
-                try
-                {
-                    var edited = playtestMap.Create(mission, null, out var sites, generationRules());
-                    string issue = ProceduralMapGenerator.ValidateEditedMap(edited, mission, sites,
-                        allied.Units, enemy.Units, allied.Commander, enemy.Commander);
-                    if (issue != null) { Notify(issue); return; }
-                }
-                catch (ArgumentException issue) { Notify(issue.Message); return; }
-            }
-            else if (useProcedural)
-            {
-                if (!ProceduralMapGenerator.TryGenerate(setup.BoardSize, generation, mission, out var generated, out string error,
-                    allied.Units, enemy.Units, allied.Commander, enemy.Commander, generationRules()))
-                { Notify(error); return; }
-                setup.Generated = generated;
-            }
-            else if (mission != null)
-            {
-                var field = MissionBoard.Create(setup.BoardSize, mission, null, out _);
-                string error = MissionBoard.ValidateForces(mission, field, allied.Units, enemy.Units);
-                if (error != null) { Notify(error); return; }
-            }
+            if (PrepareMissionMap(setup, out var field, out var sites) is string mapError)
+            { Notify(mapError); return; }
             if (mission != null)
             {
                 foreach (var side in new[] { Team.Allied, Team.Enemy })
@@ -643,12 +620,19 @@ namespace AlphaStrike.Battlefield
                         return;
                     }
             }
+            if (mission != null) { OpenMissionBriefing(setup, field, sites, confirmLaunch: true); return; }
+            StartPreparedBattle(setup);
+        }
+
+        private void StartPreparedBattle(ArmyBattleSetup setup)
+        {
             if (!start(setup))
             {
                 Changed("Wait for the current battle animation to finish.");
                 return;
             }
             SetNoFocus();
+            ClosePopup();
             root.gameObject.SetActive(false);
         }
 

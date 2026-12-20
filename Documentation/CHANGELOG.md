@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-19 - Phase 5C mission integration and balance
+
+Added Army Builder mission briefings, deployment and extraction previews, role-aware force generation, custom-map objective placement and structured battle results. Corrected chase starting-force accounting, added an unopposed objective timing forecast and a seeded mission balance suite. See [Mission Framework](Mission_Framework.md#phase-5c-map-integration).
+
 ## 2026-12-19 - Phase 5B.1 map editor sidebar
 
 Replaced floating editor tools with a fixed sidebar, searchable asset families and variants, cached thumbnails, contextual tools and exact hover previews. Added placement ghosts, object move/rotation, and shortcut and save/load coverage. See [Map Editor](Map_Editor.md).

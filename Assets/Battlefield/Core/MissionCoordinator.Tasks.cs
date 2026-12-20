@@ -40,9 +40,18 @@ namespace AlphaStrike.Battlefield
                             foreach (var hex in mission.KnownScanBuildings(side).OrderBy(DistanceToForce).Take(limit))
                                 if (!mission.ScanReserved(side, null, hex)) Add(MissionDuty.Scan, hex, 2, 1, siteScan: true);
                         }
-                        else foreach (var target in foes.Where(unit => !mission.AlreadyScanned(side, unit) &&
-                            !mission.ScanReserved(side, unit)).OrderBy(unit => DistanceToForce(unit.Position)).Take(limit))
-                            Add(MissionDuty.Scan, target.Position, 2, 1, target);
+                        else
+                        {
+                            if (rule.Site == "units-or-line" && round <= Math.Min(4, mission.Definition.TurnLimit))
+                            {
+                                var crossing = Toward(Center, HomePoint(BattleTurn.Other(side), Center), 3);
+                                work.Add(new Task(id, MissionDuty.Advance, crossing, 1, (friends.Count + 1) / 2,
+                                    priority * .77, latestTurn: Math.Min(4, mission.Definition.TurnLimit)));
+                            }
+                            foreach (var target in foes.Where(unit => !mission.AlreadyScanned(side, unit) &&
+                                !mission.ScanReserved(side, unit)).OrderBy(unit => DistanceToForce(unit.Position)).Take(limit))
+                                Add(MissionDuty.Scan, target.Position, 2, 1, target);
+                        }
                         break;
                     case ObjectiveKind.Scan:
                         break;

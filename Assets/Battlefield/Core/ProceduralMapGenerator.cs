@@ -19,17 +19,24 @@ namespace AlphaStrike.Battlefield
             var reserved = new HashSet<Hex>();
             var positions = new List<Deployment>();
             var forces = new[] { allied, enemy };
-            if (!DeploymentSlots(flat, mission, forces, new[] { alliedCommander, enemyCommander }, positions, out error))
+            var commanders = new[] { alliedCommander, enemyCommander };
+            if (!DeploymentSlots(flat, mission, sites, forces, commanders, positions, out error))
             { board = null; return false; }
             foreach (var position in positions) reserved.Add(position.Hex);
             foreach (var site in sites) reserved.Add(site.Hex);
             for (int attempt = 0; attempt < Attempts; attempt++)
             {
-                var layout = new Layout(size, settings, attempt, reserved, sites);
+                var layout = new Layout(size, settings, attempt, reserved, sites,
+                    mission?.Kind is MissionKind.Pursuit or MissionKind.Retreat);
                 board = layout.Build();
                 if (board == null) { error = "No straight bridge crossing fits the river and road network."; continue; }
-                var map = board.Create(mission, null, out var placed, optional);
-                if (Validate(map, mission, placed, positions, out error)) return true;
+                BattlefieldMap map;
+                IReadOnlyList<MissionSite> placed;
+                try { map = board.Create(mission, null, out placed, optional); }
+                catch (ArgumentException failure) { error = failure.Message; continue; }
+                positions.Clear();
+                if (DeploymentSlots(map, mission, placed, forces, commanders, positions, out error) &&
+                    Validate(map, mission, placed, positions, out error)) return true;
             }
             board = null;
             error = $"No legal map after {Attempts} deterministic attempts. {error}";
@@ -52,10 +59,13 @@ namespace AlphaStrike.Battlefield
             private int streetLevel = 1;
             private readonly int center;
             private readonly int riverColumn;
+            private readonly bool chase;
 
-            internal Layout(MapSize size, MapGenerationSettings settings, int attempt, HashSet<Hex> reserved, IReadOnlyList<MissionSite> sites)
+            internal Layout(MapSize size, MapGenerationSettings settings, int attempt, HashSet<Hex> reserved,
+                IReadOnlyList<MissionSite> sites, bool chase)
             {
                 this.size = size; this.settings = settings; this.attempt = attempt;
+                this.chase = chase;
                 width = (int)size; center = width / 2;
                 key = Mix(unchecked((uint)settings.Seed + (uint)attempt * 0x9e3779b9u));
                 tiles = new Tile[width * Height];
@@ -88,7 +98,7 @@ namespace AlphaStrike.Battlefield
 
             private bool Backbone(int column, int row) =>
                 column == 0 || column == width - 1 || row is 0 or Height - 1 ||
-                column == center || row == Height / 2;
+                column == center || row == Height / 2 || chase && Math.Abs(row - Height / 2) <= 2;
 
             private Tile Land(int x, int y)
             {

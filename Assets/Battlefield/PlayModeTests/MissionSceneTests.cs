@@ -79,6 +79,57 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        [UnityTest]
+        public IEnumerator ArmyBuilderBriefingShowsRolesAndKeepsStrikeIdentityHidden()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            Click("Menu");
+            Click("Army Builder");
+            Click("Mission template");
+            GameObject.Find("Filter options").GetComponent<TMP_InputField>().text = "Strike";
+            Choose("Strike");
+            Click("Mission roles");
+            Choose("Enemy attacks");
+            Click("Mission roles");
+            Choose("Mission briefing and deployment");
+            yield return null;
+            var title = GameObject.Find("Mission title").GetComponent<HudText>();
+            var briefing = GameObject.Find("Mission briefing text").GetComponent<HudText>();
+            Assert.That(title.text, Does.Contain("Strike").And.Contain("8 turns"));
+            Assert.That(briefing.text, Does.Contain("REDFOR · Attacker").And.Contain("BLUFOR · Defender"));
+            Assert.That(briefing.text, Does.Not.Contain("Destroy the identified command site"));
+            Assert.That(GameObject.Find("Mission deployment map").GetComponent<RawImage>().texture, Is.Not.Null);
+
+            static void Choose(string label) => Object.FindObjectsByType<Button>().Single(button =>
+                button.GetComponentInChildren<HudText>()?.text == label).onClick.Invoke();
+        }
+
+        [UnityTest]
+        public IEnumerator EndingAMissionOpensTheScrollableObjectiveResults()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            var profile = new UnitProfile("RESULT", UnitKind.BattleMech, true, 20, 4, 2, 1,
+                "1", "1", "0", 0, 4, 4);
+            var unit = new UnitDefinition("result-test", "Result fixture", 10, profile);
+            var force = new ArmyBattleForce(new[] { unit }, new BattlePilot[1], 0, System.Array.Empty<int>(),
+                System.Array.Empty<CommandAbility>(), 0, new int[SupportRules.Count], System.Array.Empty<ForceGroup>(), new System.Guid?[1]);
+            var mission = MissionTemplates.Create(MissionKind.Breakthrough, Team.Allied, ForceScale.Scale1, turns: 1);
+            Assert.That(view.StartArmyBattle(new ArmyBattleSetup(force, force, mission, MapSize.Small)), Is.True);
+            view.Animation.Speed = PlaybackSpeed.Instant;
+            for (int i = 0; i < 36 && GameObject.Find("Mission results") == null; i++)
+            {
+                Click("Phase action");
+                yield return null;
+            }
+            Assert.That(GameObject.Find("Mission result title").GetComponent<HudText>().text, Does.Contain("Breakthrough"));
+            var details = GameObject.Find("Mission result text").GetComponent<HudText>();
+            Assert.That(details.text, Does.Contain("BLUFOR").And.Contain("REDFOR").And.Contain("Potential salvage"));
+            Assert.That(details.GetComponentInParent<ScrollRect>(), Is.Not.Null);
+            Click("Close mission results");
+            Assert.That(GameObject.Find("Mission results"), Is.Null);
+        }
+
         private static void Click(string name) => Object.FindObjectsByType<Button>(FindObjectsInactive.Include)
             .Single(button => button.name == name && button.gameObject.activeInHierarchy).onClick.Invoke();
     }

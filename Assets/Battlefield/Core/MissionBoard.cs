@@ -7,7 +7,7 @@ namespace AlphaStrike.Battlefield
     public static class MissionBoard
     {
         public static BattlefieldMap Create(MapSize size, MissionDefinition mission, BattlefieldEnvironment environment,
-            out IReadOnlyList<MissionSite> sites, Func<Hex, Tile, Tile> surface = null)
+            out IReadOnlyList<MissionSite> sites, Func<Hex, Tile, Tile> surface = null, OptionalBattleRules optional = OptionalBattleRules.All)
         {
             int width = (int)size;
             int cx = width / 2, cy = 8;
@@ -22,6 +22,7 @@ namespace AlphaStrike.Battlefield
                 var tile = new Tile(lane ? "clear" : mix % 9 == 0 ? "woods" : mix % 11 == 0 ? "rough" : "clear", 0);
                 return surface?.Invoke(hex, tile) ?? tile;
             }, environment);
+            map.OptionalRules = optional;
             sites = PlaceSites(map, mission);
             return map;
         }
@@ -62,26 +63,83 @@ namespace AlphaStrike.Battlefield
 
             void GroundSite(string id, string name, bool cargo)
             {
-                var hex = Hex.FromOffset(cx, cy);
-                if (map[hex].TerrainId == "water" || map.BuildingAt(hex) != null)
-                    throw new ArgumentException("The existing mission's center site needs a free dry hex.");
+                var hex = FindSite(name, cx, cy, false);
                 placed.Add(new MissionSite(id, name, hex, cargo: cargo));
             }
 
             void Structure(string id, string name, int column, int row, bool hidden = false, bool cargo = false, int count = 1)
             {
-                var hex = Hex.FromOffset(column, row);
+                var hex = FindSite(name, column, row, true);
                 var building = map.BuildingAt(hex);
                 if (building == null)
                 {
                     building = new BattlefieldBuilding(name, BuildingKind.Medium, 2, new[] { hex }, construction: 6);
                     map.AddBuilding(building);
                 }
-                else if (building.Name != name || building.IsWall || building.Footprint.Count != 1)
-                    throw new ArgumentException($"The existing mission's {name} site conflicts with an authored structure.");
                 placed.Add(new MissionSite(id, name, hex, building, hidden, cargo, count));
             }
+
+            Hex FindSite(string name, int column, int row, bool structure)
+            {
+                var anchor = Hex.FromOffset(column, row);
+                int radius = mission.Kind == MissionKind.ObjectiveRaid && mission.Scale is ForceScale.Scale2 or ForceScale.Scale3 ? 6 : 4;
+                var center = Hex.FromOffset(cx, cy);
+                var alternatives = Enumerable.Range(0, map.Count).Select(i => Hex.FromOffset(i % map.Width, i / map.Width))
+                    .Where(hex => hex.Distance(center) <= radius && !placed.Any(site => site.Hex.Equals(hex)))
+                    .OrderBy(hex => hex.Distance(anchor));
+                foreach (var hex in alternatives)
+                {
+                    var tile = map[hex];
+                    if (map.LiveBridgeAt(hex) != null || tile.TerrainId is "water" or "magma-liquid" or "quicksand" ||
+                        structure && tile.TerrainId is "paved" or "rails") continue;
+                    var building = map.BuildingAt(hex);
+                    if (building != null && (!structure || building.Name != name || building.IsWall || building.Footprint.Count != 1)) continue;
+                    if (structure && !GroundApproach(hex, tile)) continue;
+                    return hex;
+                }
+                throw new ArgumentException($"{name} needs a suitable unoccupied hex near the center of the map.");
+            }
+
+            bool GroundApproach(Hex point, Tile tile)
+            {
+                for (int i = 0; i < 6; i++)
+                {
+                    var neighbor = point.Neighbor((HexDirection)i);
+                    if (map.Contains(neighbor) && map.BuildingAt(neighbor) == null && map[neighbor].TerrainId != "water" &&
+                        Math.Abs(map[neighbor].SurfaceElevation - tile.SurfaceElevation) <= 1) return true;
+                }
+                return false;
+            }
         }
+
+        public static IEnumerable<Hex> DeploymentCells(BattlefieldMap map, MissionDefinition mission, Team side,
+            MissionDeployment deployment, IReadOnlyList<MissionSite> sites)
+        {
+            if (mission != null && side == mission.Defender && deployment.Turn == 0 && sites?.Count > 0 &&
+                mission.Kind is MissionKind.ObjectiveRaid or MissionKind.Strike)
+            {
+                var home = mission.Home(side);
+                var far = mission.Home(mission.Attacker);
+                return Enumerable.Range(0, map.Count).Select(i => Hex.FromOffset(i % map.Width, i / map.Width))
+                    .Where(hex => EdgeDistance(map, hex, home) <= EdgeDistance(map, hex, far) &&
+                        sites.Any(site => hex.Distance(site.Hex) <= (mission.Kind == MissionKind.Strike ? 3 : 6)))
+                    .OrderBy(hex => sites.Min(site => hex.Distance(site.Hex))).ThenBy(hex => EdgeDistance(map, hex, home));
+            }
+            return MissionBattle.DeploymentCells(map, deployment);
+        }
+
+        internal static int EdgeDistance(BattlefieldMap map, Hex hex, HomeEdge edge)
+        {
+            var (column, row) = hex.ToOffset();
+            return edge switch { HomeEdge.LowRow => row, HomeEdge.HighRow => map.Height - 1 - row,
+                HomeEdge.LowColumn => column, _ => map.Width - 1 - column };
+        }
+
+        internal static HexDirection EntryFacing(HomeEdge edge) => edge switch
+        {
+            HomeEdge.LowColumn => HexDirection.NorthEast, HomeEdge.HighColumn => HexDirection.SouthWest,
+            HomeEdge.LowRow => HexDirection.North, _ => HexDirection.South
+        };
 
         internal static string ValidateComposition(MissionDefinition mission,
             IReadOnlyList<UnitDefinition> allied, IReadOnlyList<UnitDefinition> enemy)
@@ -91,79 +149,27 @@ namespace AlphaStrike.Battlefield
                 return "Individual duels require exactly one unit on each side.";
             if (mission.Kind == MissionKind.TeamDuel && (allied.Count < 2 || enemy.Count < 2))
                 return "Team duels require at least two units on each side.";
-            if (mission.Kind == MissionKind.Pursuit)
-            {
-                var defenders = mission.Defender == Team.Allied ? allied : enemy;
-                long allPv = defenders.Sum(unit => CombatPointValue.Adjust(unit.Profile.Pv, unit.Profile.Skill));
-                long eligiblePv = defenders.Where(unit => Math.Max(unit.GroundMove, unit.JumpMove) <= 16)
-                    .Sum(unit => CombatPointValue.Adjust(unit.Profile.Pv, unit.Profile.Skill));
-                if (eligiblePv * 2 < allPv) return "Pursuit defenders need half their starting PV at 16 inches MV or less.";
-            }
-            return null;
+            return ValidateMissionRole(mission, Team.Allied, allied) ?? ValidateMissionRole(mission, Team.Enemy, enemy);
+        }
+
+        public static string ValidateMissionRole(MissionDefinition mission, Team side, IReadOnlyList<UnitDefinition> force, int? skill = null)
+        {
+            var handler = mission.Kind == MissionKind.ConvoyInterception ? mission.Defender : mission.Attacker;
+            if (side == handler && mission.Kind is MissionKind.ObjectiveRaid or MissionKind.Escort or MissionKind.ConvoyInterception &&
+                !force.Any(unit => MissionBattle.CargoCapacity(unit) > 0 && unit.Profile.IsMech) &&
+                !(force.Any(unit => unit.Profile.IsInfantry) && force.Any(unit => MissionBattle.CargoCapacity(unit) > 0)))
+                return $"{side}'s cargo force needs a BattleMech or a carrier with infantry or battle armor to load it.";
+            if (mission.Kind != MissionKind.Pursuit || side != mission.Defender) return null;
+            long allPv = force.Sum(Pv);
+            long eligiblePv = force.Where(unit => Math.Max(unit.GroundMove, unit.JumpMove) <= 16).Sum(Pv);
+            return eligiblePv * 2 < allPv ? "Pursuit defenders need half their starting PV at 16 inches MV or less." : null;
+
+            long Pv(UnitDefinition unit) => CombatPointValue.Adjust(unit.Profile.Pv, skill ?? unit.Profile.Skill);
         }
 
         public static string ValidateForces(MissionDefinition mission, BattlefieldMap map,
-            IReadOnlyList<UnitDefinition> allied, IReadOnlyList<UnitDefinition> enemy)
-        {
-            string composition = ValidateComposition(mission, allied, enemy);
-            if (composition != null) return composition;
-            foreach (var side in new[] { Team.Allied, Team.Enemy })
-            {
-                var force = side == Team.Allied ? allied : enemy;
-                var groups = force.Select((unit, index) => (Unit: unit, Deployment: mission.Deployment(side, index - 1, force.Count)))
-                    .GroupBy(item => (item.Deployment.Edge, item.Deployment.Turn, item.Deployment.ZoneDepth, item.Deployment.Standstill));
-                foreach (var group in groups)
-                {
-                    var occupied = new HashSet<Hex>();
-                    foreach (var item in group)
-                    {
-                        bool placed = false;
-                        foreach (var hex in MissionBattle.DeploymentCells(map, item.Deployment))
-                        {
-                            if (occupied.Contains(hex) || !GroundMovement.CanOccupy(map[hex], item.Unit.Profile)) continue;
-                            occupied.Add(hex);
-                            placed = true;
-                            break;
-                        }
-                        if (!placed) return $"{side} has insufficient legal deployment spaces.";
-                    }
-                }
-                var exits = Enum.GetValues(typeof(HomeEdge)).Cast<HomeEdge>()
-                    .Where(edge => mission.CanExit(side, edge, mission.TurnLimit)).ToArray();
-                if (exits.Length > 0 && !force.Where((unit, index) => HasRoute(map, unit,
-                    mission.Deployment(side, index - 1, force.Count), exits)).Any())
-                    return $"{side} has no mobile unit with a legal route to the extraction edge.";
-            }
-            return null;
-        }
-
-        private static bool HasRoute(BattlefieldMap map, UnitDefinition unit, MissionDeployment deployment, HomeEdge[] exits)
-        {
-            if (Math.Max(unit.GroundMove, unit.JumpMove) < 2) return false;
-            var open = new Queue<Hex>();
-            var visited = new HashSet<Hex>();
-            foreach (var hex in MissionBattle.DeploymentCells(map, deployment))
-                if (GroundMovement.CanOccupy(map[hex], unit.Profile) && visited.Add(hex)) open.Enqueue(hex);
-            while (open.Count > 0)
-            {
-                var current = open.Dequeue();
-                var (col, row) = current.ToOffset();
-                if (exits.Any(edge => edge switch
-                {
-                    HomeEdge.LowRow => row == 0, HomeEdge.HighRow => row == map.Height - 1,
-                    HomeEdge.LowColumn => col == 0, _ => col == map.Width - 1
-                })) return true;
-                for (int direction = 0; direction < 6; direction++)
-                {
-                    var next = current.Neighbor((HexDirection)direction);
-                    if (!map.Contains(next) || visited.Contains(next)) continue;
-                    bool legal = unit.Profile.IsVtol ? unit.GroundMove >= 4 && VtolRoutes.SafeLanding(map[next], unit.Profile) :
-                        GroundMovement.TryCost(map[current], map[next], unit.Profile, out int inches) && inches <= unit.GroundMove ||
-                        unit.JumpMove >= 2 && CombatGeometry.CanJump(map, current, next, unit.JumpMove, unit.Profile);
-                    if (legal && visited.Add(next)) open.Enqueue(next);
-                }
-            }
-            return false;
-        }
+            IReadOnlyList<UnitDefinition> allied, IReadOnlyList<UnitDefinition> enemy) =>
+            ValidateComposition(mission, allied, enemy) ?? MissionPreparation.Plan(map, mission, Array.Empty<MissionSite>(),
+                allied, enemy, -1, -1, new List<MissionPlacement>());
     }
 }
