@@ -1,40 +1,87 @@
-# Campaign Rules — Approved Draconis Reach Revision
+# Campaign rules
 
-Status: approved design, not implementation. Supersedes conflicting earlier campaign design; preserve unrelated decisions. Draconis Reach is primary campaign reference; AS:CE and errata govern tactical rules. Older sources fill gaps only. Custom overrides below take precedence.
+This is the authoritative campaign specification. Explicit project adaptations take precedence, then *Hot Spots: Draconis Reach* with applicable errata, then *Hot Spots: Hinterlands* and its Supplemental for gaps. AS:CE and its errata govern tactical rules. Later milestones verify their detailed rules before implementation. The implementation boundary is Phase 7B.
 
-## Scale and deployment
+## 7A · Strategic map
 
-Phase 7 review must reconcile the campaign overrides below with the [Phase 3G Army Builder presets and Draconis Reach errata](Force_Organization.md#source-precedence-and-phase-8).
-- Scales 1/2/3: 110/220/330 Combat PV; 4/8/12 slots; existing map sizes. Infantry and battle armor use half a slot; other units one. Unlimited ownership and contract reserves; limits apply only to deployment. Voluntary scale progression; retain skill-adjusted Combat PV.
-- No free BSP or unused-PV conversion. Purchase support per battle with SP; mission-provided support possible. Provisional 25 SP/BSP, cap 10 BSP per scale per battle; unused purchased support expires after battle.
+Preserve the optimized 10-LY flat-top Terra-centered map with one named system per occupied hex, historical ownership, continuous political territories and external restricted data. Astronomical coordinates determine eligibility for 30-LY jumps and all authoritative routing. Connectors participate in routing without occupying visible hexes. The configurable campaign start cutoff defaults through 3061 while later historical dates remain browsable. See [Strategic Map](Strategic_Map.md).
 
-## Economy
-- Machine EPV = official Skill 7 PV. Pilot EPV by skill 0–7: 30,24,18,12,6,4,2,0. Purchase/recruit EPV × 50 SP; normal sale EPV × 25; monthly maintenance EPV × 6 for all owned machines and permanent personnel, including reserves. Preserve separate pilot/machine ownership.
-- Base pay 500 SP × contract scale × negotiated percentage. Preserve historical markets, refitting and existing repair cost system.
-- Battlefield salvage follows Draconis Reach mechanics using standard Skill 4 PV-based Salvage Points, independent of pilot and EPV. Defer exact SP conversion. Apply entitlement, retention and exchange in the official accounting. Adopt equipment buyback/ransom, official recovery and surviving personnel reclamation. Normal resale requires repair; flag potential resale arbitrage without changing formulas.
-- Adopt official support rights: Straight covers stated repair/heal/rearm percentage; Battle covers 100% repairs plus stated permanent loss percentage of machine base EPV purchase price. Only contract-incurred damage/loss eligible. Adopt transportation reimbursement rules.
-- Adopt official repair downtime, healing and rearming. Armor-only and eligible non-crippling Omni repairs avoid next-track downtime; other repaired units miss next track in same month. Pilot healing one wound between tracks, maximum two per month.
-- Hiring halls: 80% maintenance discount outside contracts for up to six months, reset after three consecutive months of normal maintenance. Official service discounts. Temporary hires for all supported unit types, EPV-based per-battle pricing deferred; normal deployment limits apply.
+## 7B · Architecture and monthly calendar
 
-## Contracts and command
-- Adopt revised negotiation tables, employer modifiers and procedural contract generation integrated with dynamic strategic universe. General Reputation supplies steps, capped at twice contract scale; maximum increase per term = scale steps; maximum two exchanges of two steps for one; reputation not consumed. Do not combine reputation scores.
-- Adopt eleven revised tracks: Assault, Breakthrough, Defend, Flank, Meeting Engagement, Objective Raid, Pursuit, Pushback, Recon, Retreat, Strike; official objectives, combat pay, complications and victory conditions adapted to procedural maps.
-- Integrated: assigned mission/deployment, frequent additional orders. House: assigned mission/deployment, moderate additional orders. Liaison: limited mission/deployment choices, occasional additional orders. Independent: all legal choices, no command-imposed additional orders. Scenario restrictions take precedence. All levels retain player unit selection and full tactical control. Adopt contract-specific Command Complications. No custom refusal/postponement; official withdrawal, debt skipping and termination apply.
+Use versioned campaign snapshots, stable IDs, deterministic saved RNG, persistent event history and explicit migration. Campaign saves reference external catalog assets. The calendar advances by whole months. Several independently identified tracks can take place within a month. No daily simulation.
 
-## Reputation
-- Separate General (professional credibility, negotiation, prestige, temporary hires, financial reliability) and Faction (political relationships, market access, discounts, contract eligibility, military promotions). Both influence loan eligibility. Persistent, uncapped, no passive decay or allied propagation. Start General +1, affiliated faction +1, others 0.
-- Successful contract: General +1, employer +1, enemy -1. Ordinary defeat, draw and individual battle results: no change. Emergency termination: General/employer -1; breach: −3 General and −3 employer reputation; excessive unauthorized destruction: General/employer -1; prolonged debt: General -1 per six months.
-- Faction thresholds: <= -10 no purchases/contracts; -9 to -5 +50% basic; -4 to -1 +25% restricted; 0 normal; 1–4 -5% standard; 5–9 -10% advanced; >=10 -15% full historical availability. Preserve unrestricted strategic travel and existing other market rules.
+Advance Month previews cash income, expenses and balance, activities completing, and required unresolved actions. Confirmation commits the entire projected revision once. Ongoing travel, repairs, recovery, contract progression and market refresh can be scheduled concurrently. Phase 7B provides the deterministic scheduler, financial postings, pending-action gate and state extension points. Later milestones supply the rules that calculate those entries, generate markets, resolve battles and progress characters. See [Campaign Calendar](Campaign_Calendar.md).
 
-## Military careers
-- Adopt Draconis Reach regular military economics, support, command and promotion/demotion rules. Own faction reputation determines rank: 0–2 Sergeant/Point Commander; 3–4 Lieutenant/Star Commander; 5+ Captain/Star Captain. Higher ranks unlock rarer historically available equipment, greater mission selection, independence and salvage privileges. Preserve parent-command benefits and faction/year restrictions.
+One SP equals 10,000 C-Bills. Player-facing economy and persisted monetary amounts use integer C-Bills. Tracked transportation costs `(50 + 50 × jumps) × Contract Scale × 10,000` C-Bills, with no interstellar charge at zero jumps. A confirmed trip posts the one-time charge and adds `floor(jumps / 4)` separate months. Trips with zero additional months arrive in the current month. This follows *Draconis Reach* p. 26 (PDF p. 28). The separate *Hinterlands* p. 18 (PDF p. 20) travel estimate and the provisional estimate in days remain atlas references. Employer transportation terms, reimbursement and Warchest Debt are applied in their own phases.
 
-## Personnel
-- All permanent pilots named, unlimited. Adopt official named-pilot progression thresholds, combat-pay allocations and MVP bonuses. Authoritative progression tables and applicable errata take precedence over contradictory examples. Allow paid training outside combat. Retain skill-adjusted Combat PV and pilot EPV; exclude handicap. Edge and Edge abilities configurable; SPAs trainable. Adopt SCA training escalating costs, one active SCA per battle and official initiative compensation. Exclude formation training and bonuses.
+## 7C · Creation
 
-## Recovery and piracy
-- Adopt Warchest Debt for maintenance/transport, mandatory repayment of at least half incoming SP, six-month rules, official track skipping once per debt episode and temporary command downgrade. Keep voluntary loans separate from Warchest Debt. Mandatory debt repayment takes priority, and debt cannot finance loan repayments. Emergency termination below two-thirds of contract scale Combat PV, counting all surviving eligible company units including reserves. Adopt official voluntary battlefield withdrawal. Allow piracy with General/Faction Reputation consequences and black-market integration.
+Choose a mercenary or military career and a historically eligible faction and starting system. Customize a deployable commander with a portrait and persistent birth faction. Protected commanders convert a death to an injury. Permadeath ends the campaign on commander death.
 
-## Implementation notes
-- Phase 1 complete, commit 7ae590f; 29 Edit Mode and 9 Play Mode tests passed, zero build warnings/errors as reported.
-- Verify official details locally before implementation. Flag contradictions (including potential salvage resale arbitrage). Do not silently resolve unapproved questions. Defer temporary-hire prices, BSP balancing, command-order frequencies and other unresolved numerical parameters. Preserve existing architecture, strategic map, dynamic universe and unrelated approved designs. No campaign implementation before its roadmap phase.
+The configurable starting treasury defaults to 30,000,000 C-Bills. Start at Scale 1, with General Reputation +1, affiliated faction +1 and other factions at 0. Assemble the starting force manually or with cohesive random generation under a separate 100 Combat PV budget. Unused starting PV has no cash value. An optional era-wide pool overrides starting faction equipment restrictions only. Historical year eligibility and implementation locks still apply.
+
+## 7D · Economy
+
+- Equipment EPV is official Skill 7 PV. Pilot EPV for Skills 7 through 0 is 0, 2, 4, 6, 12, 18, 24, 30. Equipment and pilots are owned separately. Pilots are ineligible for resale.
+- Purchase and recruitment cost 500,000 C-Bills per EPV. Normal equipment resale earns 250,000 per equipment EPV and requires prior repair. Monthly maintenance is 60,000 per EPV for all owned equipment and permanent personnel, including reserves. Nominal contract base pay is 5,000,000 per month × Contract Scale, adjusted by negotiated terms.
+- Seeded monthly markets use verified database rarity, historical legality, faction reputation, planetary technology, local production and salvage. Wealth and population influence stock. Preserve provenance and missing data. Sparse strategic facility facts do not establish a market or service entitlement.
+- Keep voluntary mercenary loans separate from Warchest Debt. The approved loan terms are up to 20,000,000 C-Bills × Scale, 20% one-time interest, 12 monthly installments, early and partial payments, and one outstanding loan. Preserve both reputation eligibility checks, nonnegative lending faction standing, default penalties and financial-service restrictions.
+- Warchest Debt funds maintenance and transportation. Mandatory repayment takes priority and uses at least half of applicable incoming funds. Debt cannot finance voluntary loan payments. Apply the six-month rules, temporary command downgrade and official one-track skip per debt episode.
+
+## 7E · Personnel
+
+All permanent pilots can progress. Adopt *Draconis Reach* combat-pay allocation, MVP bonus, cumulative Skill training, Edge, injuries, survival and temporary hires. Authoritative tables and errata override conflicting examples. Keep skill-adjusted Combat PV and pilot EPV. Automated Edge use is optional. Preserve portrait, identity, birth faction, current allegiance and service history.
+
+Allow paid training outside combat, trainable SPAs and escalating SCA training. Use one active SCA per battle and the official initiative compensation. Formation training and bonuses remain excluded. Preserve the approved pilot healing limit of one wound between tracks and two per month where eligible. Temporary hires cover all supported unit types and obey normal deployment limits. Their exact pricing is deferred.
+
+## 7F · Maintenance
+
+Use the highest applicable repair category only. Multiply tonnage by 5,000 C-Bills for armor, 20,000 for structure or criticals, 30,000 for crippled units, or 50,000 for recoverable destroyed units. Apply Clan or mixed technology ×1.5, vehicles or battle armor ×0.5 and official rounding. Preserve official recovery eligibility.
+
+Armor repairs, rearming, Omni reconfiguration and eligible Omni repairs fit between tracks. Other repairs, conventional refits and applicable injury recovery take one month. Verify eligible Omni repair severity and the interaction between between-track healing and month-long recovery against applicable tables before implementing those cases. Apply official ammunition depletion, rearming costs and employer reimbursement.
+
+Omni reconfiguration costs tonnage × 5,000 C-Bills. Conventional refits use the agreed 25% charge plus equipment price difference. Preserve the same-chassis restriction, historical eligibility, suitable facility, repaired starting condition, pilot and history, and the no-refund policy. Verify charge basis and rounding before 7F implementation.
+
+## 7G · Contracts and reputation
+
+Use *Draconis Reach* generation, duration, track intensity, negotiation, payments, complications, command rights, support and reputation. Generate era-appropriate employers and opportunities primarily within four jumps. Hiring halls increase opportunities and provide official service benefits. Preserve the approved 80% maintenance discount outside contracts for up to six months, reset after three consecutive months at normal maintenance.
+
+Track general professional reputation and per-faction political reputation independently. Both are persistent and uncapped, with no passive decay or allied propagation. Negotiation uses General Reputation steps up to twice contract scale, with at most scale steps per term and at most two exchanges of two steps for one. Reputation is not consumed or pooled.
+
+- Successful contract: General +1, employer +1, enemy −1. Ordinary defeat, draw and individual battles do not apply standing changes by themselves. Emergency termination and excessive unauthorized destruction each give General and employer −1. Breach gives General −3 and employer −3. Prolonged debt gives General −1 per six months.
+- Faction standing gates: ≤−10 closes purchases/contracts, −9 through −5 allows basic stock at +50%, −4 through −1 restricted at +25%, 0 normal, +1 through +4 standard at −5%, +5 through +9 advanced at −10%, and ≥+10 full historical availability at −15%. Strategic travel remains unrestricted by standing.
+- Contract success normally requires a majority of successful tracks. Peaceful completed garrison duty succeeds. Combat pay per Track Scale is 0 for breach or a track with neither objective success nor qualifying losses, 2,500,000 C-Bills for eligible unsuccessful tracks, 5,000,000 for success, and 7,500,000 for the all-objectives outcome. Apply the single-objective condition from Draconis Reach p. 26 and award only the highest applicable tier. Keep the eleven approved procedural mission archetypes and their variations.
+- Integrated command assigns missions/deployment with frequent additional orders. House command assigns missions/deployment with moderate additional orders. Liaison allows limited choice with occasional orders. Independent allows all legal choices without command-imposed additional orders. Scenario restrictions take precedence. All command terms retain legal unit selection and tactical control. Use official withdrawal, debt skipping and termination rather than custom refusals or postponements.
+- Straight support covers the agreed repair, healing and rearming percentage. Battle support covers all eligible repairs and the stated share of permanent loss using equipment base EPV purchase price. Only contract-incurred damage and loss qualify. Apply official transportation reimbursement.
+
+### Scale and deployment
+
+Use skill-adjusted Combat PV. Scale 1/2/3 Track limits are 100/200/300 PV, Contract limits 150/300/450 PV, and weighted capacities 4/8/12. Infantry and battle armor cost half a slot. Choose the contract roster at acceptance. Units outside it remain company property and are unavailable for its tracks. Track scale cannot exceed Contract Scale. Ownership is unlimited, scale progression is voluntary, and map presets remain overridable.
+
+Use [shared scale and Track BSP rules](Force_Organization.md#shared-scales). Mission support may add scenario-specific allowances. Purchased support remains provisional at 250,000 C-Bills per BSP, capped at ten purchased BSP per scale per battle, with unused purchased BSP expiring after battle. Resolve its interaction with the Track allowance before enabling purchases. Emergency termination below two-thirds of Contract Scale Combat PV counts surviving eligible company units, including reserves. Verify contract roster amendment timing against applicable errata before adding that operation.
+
+## 7H · Battle integration
+
+Reuse mission templates, map generation, legal force selection and tactical rules. Planetary biomes and environmental conditions inform battlefields. Manual and auto-resolved battles use the same simulation rules through the existing headless AI. Commit results once, including damage, casualties, pay, ammunition, progression and salvage.
+
+## 7I · Salvage
+
+Use official recovery, salvage shares, exchange restrictions and ransom. Retain standard Skill 4 PV-based Salvage Points for official share accounting, independent of pilot skill and equipment EPV. Use EPV resale values for equipment valuation and ransom where applicable. Verify the exact conversion between those accounting bases before implementation. Recover surviving personnel separately. Adopt persistent infantry barracks and emergency deployment. Preserve official recovery and resale restrictions. Flag any salvage/resale arbitrage before changing formulas.
+
+## 7J · Military career
+
+Use official rank progression and demotion, parent commands, procurement modifiers, training discounts, assigned missions and fixed military support and command terms. Extend to historically eligible factions. Military funds use C-Bills. Preserve the approved standing thresholds: 0–2 Sergeant/Point Commander, 3–4 Lieutenant/Star Commander, and 5+ Captain/Star Captain, subject to verification against applicable tables before implementation.
+
+Enlistment clears debt through state ownership transfer. New enlistments have a 12-month commitment. Lawful discharge after 12 months grants two unit equivalents. Apply official former-unit repurchase and rogue departure rules.
+
+## 7K · Interface
+
+Use the strategic map as headquarters, with a fixed compact company panel on the left, contextual system information on the right, and company, treasury, date and menu across the top. Bottom navigation provides Units, Pilots, Workshop, Market, Contracts, Finances, Factions and Advance Month. Reuse Army Builder, unit cards, painters and the portrait editor. Use Roboto, dark panels, #63593D headers, icon tooltips and scrollable lists. The advance dialog shows projected income, expenses, balance, completed activities and pending battles.
+
+## 7L · Validation
+
+Validate both careers on Windows with seeded 12-, 36- and 120-month runs. Verify the economy, progression, travel, save/resume, career transitions and manual/auto-resolve equivalence. Android remains deferred. Dynamic history, advanced piracy and black-market integration require their separately approved milestones. Keep source PDFs, restricted datasets, derived data and private builds local.
+
+## Phase 7 source review
+
+Use the [calendar source notes](Campaign_Calendar.md#verification) and [shared scale references](Force_Organization.md#source-precedence-and-phase-7). Reconcile military commands, contract negotiation, loss compensation, training and temporary hires at their implementation gates. Resolve contract-roster amendments, temporary-hire prices, exact salvage exchange and purchased-support accounting before enabling those operations.

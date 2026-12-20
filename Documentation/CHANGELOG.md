@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phase 7B campaign calendar
+
+Added versioned local campaign saves, deterministic monthly previews, revision-guarded confirmation, concurrent activity scheduling, integer C-Bill postings and monthly travel. Recorded the approved later campaign phases in the authoritative specification.
+
 ## 2026-12-20 - Private vehicle and infantry miniatures
 
 Extended the three-LOD painting pipeline, cosmetic database mappings and scenario object catalog to support the supplied private vehicle and infantry packs. Added a playable model showcase and retained the existing BattleMech mappings.

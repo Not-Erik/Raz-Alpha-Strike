@@ -161,3 +161,23 @@ The [tactical alpha validation gate](Tactical_Alpha.md) covers the Windows playe
 ## Phase 7A strategic atlas
 
 [Strategic Map](Strategic_Map.md) covers the offline planetary database (7A.1), hexmap (7A.2), history and navigation (7A.3), and map filters and database overrides (7A.4). The development atlas browses later source years independently of the 3061 campaign start lock. The campaign economy, contract generation, travel execution and dynamic events remain separate.
+
+## Phase 7B–7L campaign
+
+[Campaign Rules](Campaign_Rules.md) specifies the approved campaign decisions and the following sequence.
+
+| Phase | Gate |
+| --- | --- |
+| 7B | Versioned state, deterministic monthly calendar, transaction previews, integer C-Bill postings, travel, and save/load |
+| 7C | Career and commander creation, treasury, eligible starting system and starting force |
+| 7D | EPV economy, monthly markets and loans |
+| 7E | Personnel, training, Edge and injury state |
+| 7F | Maintenance, ammunition, recovery and refits |
+| 7G | Contracts, tracks, terms and reputation |
+| 7H | Manual battle and auto-resolve integration |
+| 7I | Salvage, reclamation and barracks |
+| 7J | Military commands, rank and career transitions |
+| 7K | Strategic headquarters and campaign interfaces |
+| 7L | Windows campaign validation and seeded long runs |
+
+[Campaign Calendar](Campaign_Calendar.md) defines the implemented Phase 7B boundary. No dynamic universe or Android work enters this sequence.

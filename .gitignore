@@ -55,3 +55,8 @@ mekbay-v[0-9]-*.json
 strategic-mekhq-*.json.gz
 strategic-overrides-*.json
 strategic-import-audit.txt
+
+# Local campaign saves and lock files
+campaign-*.json
+campaign-*.json.lock
+campaign-*.json.*.tmp
