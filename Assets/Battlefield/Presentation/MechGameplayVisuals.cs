@@ -91,7 +91,7 @@ namespace AlphaStrike.Battlefield
             return definition.Profile != null &&
                 (definition.Profile.Kind == UnitKind.BattleMech || definition.VisualAsset != null) &&
                 TryAttach(definition.Id, definition.DisplayName, definition.Profile.Size, parent, ghost, out visual,
-                    definition.VisualAsset, definition.VisualPaint);
+                    definition.VisualAsset, definition.VisualPaint, automatic: definition.Profile.Kind == UnitKind.BattleMech);
         }
 
         internal static string AssetIdFor(UnitDefinition definition, string individual = null) => definition == null ? null :

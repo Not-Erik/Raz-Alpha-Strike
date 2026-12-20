@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phase 6E miniature and portrait audit
+
+Stale model assignments on non-BattleMechs now fall back to the correct unit proxy in combat. Verified prepared LODs, paint and portrait coverage.
+
 ## 2026-12-20 - Phase 6D terrain and structure presentation
 
 Keep a continuous terrain foundation after deeper live tile updates. Route CF visuals and sounds through the existing structure view subscriptions.

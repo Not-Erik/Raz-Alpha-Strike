@@ -26,6 +26,22 @@ namespace AlphaStrike.Battlefield
                 Is.EqualTo(target).Within(.0001f));
         }
 
+        [Test]
+        public void MissingVehicleAssignmentUsesItsVehicleProxyRatherThanAnAutomaticMech()
+        {
+            var profile = new UnitProfile("fixture", UnitKind.CombatVehicle, false, 0, 4, 2, 1, "2", "2", "0", 0, 4, 2,
+                motive: GroundMotive.Tracked);
+            var definition = new UnitDefinition("visual-fixture", "Atlas", 12, profile).WithVisual("missing-fixture-model", null);
+            var root = new GameObject("Vehicle preview fixture");
+            try
+            {
+                Assert.That(MechGameplayVisuals.AssetIdFor(definition), Is.Null);
+                Assert.That(MechGameplayVisuals.TryAttach(definition, root.transform, null, out _), Is.False);
+                Assert.That(root.transform.childCount, Is.Zero);
+            }
+            finally { Object.Destroy(root); }
+        }
+
         [UnityTest]
         public IEnumerator ShowcasePreservesUnitsAndUsesPreparedLodsAndHeat()
         {

@@ -9,3 +9,7 @@ Use **Army Builder → Paint** for an individual roster unit, or **Database Edit
 Ctrl+Z and Ctrl+Y undo and redo across paint, recolor and region steps. Mouse 4 and Mouse 5 provide the same commands. A continuous stroke is one step. Alignment and palette edits also participate. Saving a reusable file or exporting a template is an explicit file operation. Returning prompts before discarding unsaved work.
 
 Both modes share the embedded scene, materials, brush, LODs and existing files. Paint schemes and region templates retain their original storage under `Application.persistentDataPath/MiniaturePaint`. Custom colors keep their existing player preference. Restore private prepared models through **Tools → AlphaStrike → Import prepared painting collection**.
+
+## Tactical alpha visual coverage
+
+The local prepared catalog provides 136 miniature prefabs with three LODs. Eligible BattleMech variants use exact assignments or existing cosmetic substitutes. Vehicles, VTOLs, IndustrialMechs, infantry and battle armor retain silhouette proxies unless explicitly assigned an installed model. Missing assignments on these profiles resolve to the same proxy in the model preview and battlefield. Objective markers and cargo use existing generic props.

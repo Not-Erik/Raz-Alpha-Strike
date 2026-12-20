@@ -145,3 +145,7 @@ Pooled combat and movement effects follow the same confirmed shot, damage, artil
 ## Phase 6D
 
 Terrain and structure rendering retain the existing local asset packs, visible hexes and physical depths. On deeper live edits the terrain foundation extends downward independently of the water surface.
+
+## Phase 6E
+
+The [miniature coverage audit](Miniature_Painter.md#tactical-alpha-visual-coverage) records exact and substitute model coverage. Existing pilot framing, recoloring, birth-faction rules and legacy migration remain shared among tactical and editor portraits.
