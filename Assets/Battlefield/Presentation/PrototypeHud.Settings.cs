@@ -12,7 +12,7 @@ namespace AlphaStrike.Battlefield
         private Action<bool> confirmDisplay;
         private Action resetSettings;
         private Func<bool> displayPending;
-        internal bool UsesMenuSoundtrack => HasOpenArmyBuilder || HasOpenDatabaseEditor || HasOpenUnitBrowser ||
+        internal bool UsesMenuSoundtrack => HasOpenArmyBuilder || HasOpenDatabaseEditor || HasOpenUnitBrowser || HasOpenStrategicMap ||
             open is Drawer.Menu or Drawer.Scenarios or Drawer.Editors or Drawer.Settings or Drawer.Display or
                 Drawer.Visual or Drawer.Audio or Drawer.Camera or Drawer.Gameplay or Drawer.Controls or Drawer.Credits or
                 Drawer.BattleSaves or Drawer.SettingsReset or Drawer.ExitConfirm;
@@ -27,6 +27,7 @@ namespace AlphaStrike.Battlefield
             DrawBattleSaveEntries();
             DrawTacticalEntries();
             SettingsRow("Scenarios", "Scenarios", () => SetDrawer(Drawer.Scenarios));
+            SettingsRow("Strategic Map", "Strategic Map", OpenStrategicMap);
             SettingsRow("Editors", "Editors", () => SetDrawer(Drawer.Editors));
             SettingsRow("Settings", "Settings", () => SetDrawer(Drawer.Settings));
             SettingsRow("Credits", "Credits", () => SetDrawer(Drawer.Credits));

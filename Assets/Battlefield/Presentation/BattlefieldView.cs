@@ -428,6 +428,11 @@ namespace AlphaStrike.Battlefield
             if (visualAutomation?.Status != AutomatedBattleStatus.Paused) animation.Tick(Time.unscaledDeltaTime);
             hud.UpdateLayout();
             TickTacticalSettings();
+            if (hud.HasOpenStrategicMap)
+            {
+                hud.TickStrategicMap(AcceptsPlayerInput);
+                return;
+            }
             if (hud.HasOpenDatabaseEditor)
             {
                 if (AcceptsPlayerInput && Keyboard.current?.escapeKey.wasPressedThisFrame == true) hud.DatabaseBack();

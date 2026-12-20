@@ -23,3 +23,11 @@ Faction records preserve source and historical identifiers, dates, colors, names
 ## Data handling
 
 MegaMek Data © 2025 The MegaMek Team, CC BY-NC-SA 4.0 according to the local legal text and file notices. The underlying BattleTech rights and redistribution scope remain unresolved. Keep all original and derived datasets external to Git and distributable builds, including exported overrides that contain local source data. This project contains converter code and original synthetic tests. [License text](https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en) · [Upstream data-format notes](https://megamek.org/development/2025/02/17/Planetary-System-File-Rework.html)
+
+## Historical atlas
+
+Open **Strategic Map** from the main menu. Drag the map to pan and scroll to zoom. Search current or historical names, or select a visible system. Ambiguous names stay separate. Enter a date in YYYY-MM-DD format. Frame atlas restores the overview.
+
+Named systems are centered on Terra-relative 2 LY flat-top hexes. The imported systems need no relocations. Custom coordinates use the same nearest-hex geometry and can explicitly resolve collisions to the nearest unoccupied center while keeping astronomical coordinates. Connector markers are optional and use original coordinates.
+
+Territory uses the nearest recorded owner within a 10 LY display radius around a known, singly owned named system. It never overwrites a named hex or grows from a connector or an unknown/disputed claim. Hex edges form borders. Ties use stable source IDs. The region paint is a display approximation. Capital markers use dated names and require a matching current claim.
