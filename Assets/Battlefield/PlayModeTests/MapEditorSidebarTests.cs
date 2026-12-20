@@ -211,7 +211,7 @@ namespace AlphaStrike.Battlefield
 
         private static (BattlefieldView View, MapEditorView Sidebar) Open()
         {
-            Click("Menu"); Click("Map Editor");
+            Click("Menu"); Click("Editors"); Click("Map Editor");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             var sidebar = (MapEditorView)typeof(BattlefieldView).GetField("mapEditor", Private).GetValue(view);
             return (view, sidebar);

@@ -16,17 +16,23 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Click("Menu");
+            Click("Settings");
+            Click("Gameplay");
             Assert.That(Caption("Special pilot abilities"), Does.Contain("on").And.Contain("Current: on"));
             Click("Special pilot abilities");
             Assert.That(Caption("Special pilot abilities"), Does.Contain("off").And.Contain("Current: on"));
+            Click("Menu");
             Click("Scenarios");
             Click("Pilot ability test scenario");
             yield return null;
             Assert.That(Fixture("spa-40").State.HasSpa(PilotAbility.HumanTro), Is.False);
 
             Click("Menu");
+            Click("Settings");
+            Click("Gameplay");
             Assert.That(Caption("Special pilot abilities"), Does.Contain("Current: off"));
             Click("Special pilot abilities");
+            Click("Menu");
             Click("Scenarios");
             Click("Pilot ability test scenario");
             yield return null;

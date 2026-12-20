@@ -53,6 +53,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Click("Menu");
+            Click("Editors");
             Click("Map Editor");
             yield return null;
             var battlefield = Object.FindAnyObjectByType<BattlefieldView>();

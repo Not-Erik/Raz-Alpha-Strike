@@ -168,9 +168,10 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             Click("Menu");
-            var army = GameObject.Find("Army Builder").GetComponent<RectTransform>();
+            Click("Editors");
+            var map = GameObject.Find("Map Editor").GetComponent<RectTransform>();
             var scenario = GameObject.Find("Scenario Editor").GetComponent<RectTransform>();
-            Assert.That(army.anchoredPosition, Is.Not.EqualTo(scenario.anchoredPosition));
+            Assert.That(map.anchoredPosition, Is.Not.EqualTo(scenario.anchoredPosition));
             view.OpenScenarioEditor();
             Assert.That(GameObject.Find("Map editor title").GetComponent<HudText>().text, Is.EqualTo("Scenario Editor"));
             Click("Map tab Objects");

@@ -62,6 +62,8 @@ namespace AlphaStrike.Battlefield
                 Click("Toggle combat log");
                 Assert.That(TextAt("Recent combat log text"), Does.Contain(HudIcons.Mark(HudIcon.Initiative)));
                 Click("Menu");
+                Click("Settings");
+                Click("Gameplay");
                 var labels = hud.GetComponentsInChildren<TMP_Text>(true);
                 Assert.That(labels, Is.Not.Empty);
                 foreach (var label in labels)
@@ -104,6 +106,8 @@ namespace AlphaStrike.Battlefield
                 Assert.That(GameObject.Find("Battlefield HUD").GetComponent<CanvasScaler>().scaleFactor,
                     Is.EqualTo(ExpectedHudScale(1.2f)).Within(0.001f));
                 Click("Menu");
+                Click("Settings");
+                Click("Gameplay");
                 Click("Increase UI scale");
                 Click("Increase UI scale");
                 Assert.That(PlayerPrefs.GetFloat(key), Is.EqualTo(1.625f).Within(0.001f));
@@ -292,8 +296,11 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Click("Menu");
+            Click("Settings");
+            Click("Gameplay");
             Assert.That(GameObject.Find("Digging in").GetComponentInChildren<TMP_Text>().text, Does.EndWith("on"));
             Click("Digging in");
+            Click("Menu");
             Click("Scenarios");
             Click("Optional rules scenario");
             yield return null;

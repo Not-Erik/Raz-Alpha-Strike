@@ -6,6 +6,7 @@ namespace AlphaStrike.Battlefield
     internal sealed class CombatFeedback : MonoBehaviour
     {
         private ParticleSystem flash, sparks, smoke, trail;
+        internal bool ParticlesEnabled { get; set; } = true;
 
         internal void Initialize(Material ink)
         {
@@ -22,15 +23,15 @@ namespace AlphaStrike.Battlefield
             if (target != null)
             {
                 target.ReactToRolls(result.Hits, result.Rolls.Count, rate);
-                if (result.TargetDamage > 0) StartCoroutine(Impact(target, result.TargetDamage, rate));
+                if (ParticlesEnabled && result.TargetDamage > 0) StartCoroutine(Impact(target, result.TargetDamage, rate));
             }
-            if (attacker != null && result.SelfDamage > 0)
+            if (ParticlesEnabled && attacker != null && result.SelfDamage > 0)
                 StartCoroutine(Impact(attacker, result.SelfDamage, rate));
         }
 
         internal void ArtilleryBurst(Vector3 position, int radius, PlaybackSpeed playback)
         {
-            if (playback == PlaybackSpeed.Instant) return;
+            if (!ParticlesEnabled || playback == PlaybackSpeed.Instant) return;
             float rate = playback == PlaybackSpeed.Double ? 2 : playback == PlaybackSpeed.Quadruple ? 4 : 1;
             Emit(flash, position, Vector3.zero, 0.2f / rate, 0.75f + radius * 0.2f, new Color(1, 0.83f, 0.54f));
             for (int i = 0; i < 8; i++)
@@ -78,6 +79,7 @@ namespace AlphaStrike.Battlefield
 
         internal void Trail(UnitPiece unit, MovementMode mode, float rate, bool landing = false)
         {
+            if (!ParticlesEnabled) return;
             Vector3 position = unit.transform.position;
             float scale = unit.EffectScale;
             bool airborne = mode == MovementMode.Jump && !landing;

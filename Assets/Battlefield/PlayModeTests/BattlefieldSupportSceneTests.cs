@@ -16,8 +16,11 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Click("Menu");
+            Click("Settings");
+            Click("Gameplay");
             Assert.That(Caption("Battlefield support"), Does.Contain("Current: on"));
             Assert.That(Caption("BSP test budget"), Does.Contain("12 per side"));
+            Click("Menu");
             Click("Scenarios");
             Click("BSP and pilot test scenario");
             yield return null;
@@ -75,6 +78,8 @@ namespace AlphaStrike.Battlefield
                 Assert.That(recent.fontSize, Is.EqualTo(12.75f));
                 Assert.That(recent.text, Does.Contain("Detailed-only result"));
                 Click("Menu");
+                Click("Settings");
+                Click("Gameplay");
                 Assert.That(Caption("Detailed combat log"), Does.Contain("on"));
                 Click("Detailed combat log");
                 Assert.That(Caption("Detailed combat log"), Does.Contain("off"));
@@ -82,6 +87,7 @@ namespace AlphaStrike.Battlefield
                 Assert.That(rect.sizeDelta, Is.EqualTo(size));
                 Assert.That(recent.fontSize, Is.EqualTo(12.75f));
                 Assert.That(recent.text, Does.Contain("Recorded attack").And.Not.Contain("Detailed-only result"));
+                Click("Menu");
                 Click("Log");
                 var entries = Object.FindObjectsByType<TMP_Text>().Where(text => text.name == "Entry").ToArray();
                 Assert.That(entries.Any(text => text.text == "Recorded attack" && text.fontSize == 12.75f), Is.True);
@@ -89,6 +95,8 @@ namespace AlphaStrike.Battlefield
 
                 yield return SceneManager.LoadSceneAsync("Battlefield");
                 Click("Menu");
+                Click("Settings");
+                Click("Gameplay");
                 Assert.That(Caption("Detailed combat log"), Does.Contain("off"));
                 Click("Detailed combat log");
                 Assert.That(PlayerPrefs.GetInt(key), Is.EqualTo(1));

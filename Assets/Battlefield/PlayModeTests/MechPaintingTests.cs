@@ -195,6 +195,7 @@ namespace AlphaStrike.Battlefield
             var battlefield = Object.FindAnyObjectByType<BattlefieldView>();
             var scene = battlefield.gameObject.scene;
             Find<Button>(battlefield.transform, "Menu").onClick.Invoke();
+            Find<Button>(battlefield.transform, "Editors").onClick.Invoke();
             Find<Button>(battlefield.transform, "Database Editor").onClick.Invoke();
             Find<Button>(battlefield.transform, "Unit Models").onClick.Invoke();
             yield return null;

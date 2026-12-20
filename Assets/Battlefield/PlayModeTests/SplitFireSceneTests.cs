@@ -71,9 +71,12 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Click("Menu");
+            Click("Settings");
+            Click("Gameplay");
             foreach (string option in new[] { "Resolution method", "Alternate ammunition", "Special pilot abilities",
                 "Battlefield support", "Expanded ground ranges", "Detailed combat log" })
                 Assert.That(GameObject.Find(option)?.GetComponent<HudHint>()?.Explanation, Is.Not.Empty, option);
+            Click("Menu");
             Click("Scenarios");
             Click("Mixed HUD review scenario");
             yield return null;

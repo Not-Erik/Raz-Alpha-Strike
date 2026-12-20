@@ -121,3 +121,7 @@ The [Scenario Editor](Scenario_Editor.md) authors and playtests stock and custom
 ## Phase 5G
 
 [Battle saves](Battle_Saves.md) preserve ongoing tactical simulations and support named slots, autosave and Continue.
+
+## Phase 5H
+
+[Tactical settings](Tactical_Settings.md) organize the main menu and retain display, visual, audio, camera and gameplay preferences.

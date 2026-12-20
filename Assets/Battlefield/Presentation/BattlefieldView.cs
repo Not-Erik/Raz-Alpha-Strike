@@ -111,6 +111,7 @@ namespace AlphaStrike.Battlefield
             hud.ConfigureArmyBuilder(CurrentArmyRules, StartArmyBattle);
             ConfigureTacticalBattles();
             ConfigureBattleSaves();
+            ConfigureTacticalSettings();
             hud.ConfigureMissions(ShowMissionFixture);
             ConfigureSupport();
             hud.ConfigureReactions(RespondToReaction, () => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.Reactions));
@@ -161,6 +162,7 @@ namespace AlphaStrike.Battlefield
             sightInk = new Material(Resources.Load<Shader>("MovementInk"));
             explosionInk = new Material(sightInk);
             combatFeedback = gameObject.AddComponent<CombatFeedback>();
+            combatFeedback.ParticlesEnabled = settings?.particles ?? true;
             combatFeedback.Initialize(explosionInk);
             animation.Feedback = combatFeedback;
             sightLine.sharedMaterial = sightInk;
@@ -373,11 +375,13 @@ namespace AlphaStrike.Battlefield
                 objectiveBattle.Arrived += unit =>
                 {
                     if (resumed != null) units.AddResumedUnit(unit, map, ElevationStep);
+                    units.Find(unit)?.SetOutlineOption(this.settings?.outlines ?? true);
                     hud.SetRoster(units.Visuals, resetLog: false);
                     Physics.SyncTransforms();
                 };
             units.Turn.DetailedHistoryLogged += hud.RecordBattleEvent;
             combatFeedback.Clear();
+            foreach (var piece in units.Visuals) piece.SetOutlineOption(this.settings?.outlines ?? true);
             units.SetHeatPlayback(animation.Speed);
             units.Turn.AttackResolved += result => combatFeedback.Play(result, units.Find(result.Declaration.Target),
                 units.Find(result.Declaration.Attacker), animation.Speed);
@@ -386,7 +390,7 @@ namespace AlphaStrike.Battlefield
             units.Turn.VtolCrashed += state => units.ShowVtolCrash(state, map, animation.Speed, units.Turn.Phase == TurnPhase.Movement);
             units.Turn.UnitDrifted += RefreshBridgeUnitPosition;
             units.Turn.UnitWithdrawn += state => units.RemoveDestroyed(state, PlaybackSpeed.Instant, explosionInk);
-            units.Turn.UnitDestroyed += state => units.RemoveDestroyed(state, animation.Speed, explosionInk);
+            units.Turn.UnitDestroyed += state => units.RemoveDestroyed(state, this.settings?.particles == false ? PlaybackSpeed.Instant : animation.Speed, explosionInk);
             units.Turn.PassengerChanged += RefreshBridgeUnitPosition;
             hud.HideBattleEnd();
             hud.SetMissionViewer(AiSide == Team.Allied ? Team.Enemy : Team.Allied);
@@ -422,6 +426,7 @@ namespace AlphaStrike.Battlefield
         {
             if (visualAutomation?.Status != AutomatedBattleStatus.Paused) animation.Tick(Time.unscaledDeltaTime);
             hud.UpdateLayout();
+            TickTacticalSettings();
             if (hud.HasOpenDatabaseEditor)
             {
                 if (AcceptsPlayerInput && Keyboard.current?.escapeKey.wasPressedThisFrame == true) hud.DatabaseBack();
@@ -461,7 +466,7 @@ namespace AlphaStrike.Battlefield
                 if (selectionPending) EnsureActingSelection();
                 if (RunEnemyMovement() || RunEnemyCombat() || RunEnemyEnd()) return;
             }
-            if (!AcceptsPlayerInput) return;
+            if (!AcceptsPlayerInput || EditorHistoryInput.Typing) return;
             Vector2 pan = Vector2.zero;
             float orbit = 0, pitch = 0, scroll = 0;
             var keys = Keyboard.current;
@@ -506,7 +511,7 @@ namespace AlphaStrike.Battlefield
             {
                 Vector2 cursor = mouse.position.ReadValue();
                 bool mouseOverUi = hud.Contains(cursor);
-                Vector2 delta = mouse.delta.ReadValue();
+                Vector2 delta = mouse.delta.ReadValue() * (settings?.pointer ?? 1);
                 rightGesture = ReadRightGesture(cursor, delta, mouse.rightButton.wasPressedThisFrame, mouse.rightButton.isPressed,
                     mouse.rightButton.wasReleasedThisFrame, mouseOverUi, !escape, Time.unscaledTime, out var rotation);
                 orbit += rotation.x * 0.25f;
@@ -1742,12 +1747,13 @@ namespace AlphaStrike.Battlefield
 
         private void MoveCamera(Vector2 pan, float orbit, float pitch, float scroll)
         {
-            yaw = Mathf.Repeat(yaw + orbit, 360);
-            tilt = Mathf.Clamp(tilt + pitch, 25, 85);
+            float rotation = settings?.rotation ?? 1;
+            yaw = Mathf.Repeat(yaw + orbit * rotation, 360);
+            tilt = Mathf.Clamp(tilt + pitch * rotation, 25, 85);
             if (pan != Vector2.zero) focusGoal = null;
             if (scroll != 0) zoomGoal = null;
-            zoom = Mathf.Clamp(zoom * Mathf.Exp(-scroll * 0.08f), 3f, FitSize() * 1.3f);
-            focus += Quaternion.Euler(0, yaw, 0) * new Vector3(pan.x, 0, pan.y) * (zoom * Time.unscaledDeltaTime);
+            zoom = Mathf.Clamp(zoom * Mathf.Exp(-scroll * 0.08f * (settings?.zoom ?? 1)), 3f, FitSize() * 1.3f);
+            focus += Quaternion.Euler(0, yaw, 0) * new Vector3(pan.x, 0, pan.y) * (zoom * Time.unscaledDeltaTime * (settings?.pan ?? 1));
             focus.x = Mathf.Clamp(focus.x, bounds.min.x, bounds.max.x);
             focus.z = Mathf.Clamp(focus.z, bounds.min.z, bounds.max.z);
             TickTargetCamera(Time.unscaledDeltaTime);
@@ -1792,6 +1798,7 @@ namespace AlphaStrike.Battlefield
         {
             if (AutomatedBattleCommandLine.Active) return;
             Application.wantsToQuit -= ConfirmMapQuit;
+            DisposeTacticalSettings();
             StopAutomation();
             DetachMapVisualEvents();
             foreach (var material in materials.Values) Destroy(material);

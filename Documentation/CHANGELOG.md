@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phase 5H main menu and settings
+
+Grouped editors, gameplay and settings, and added persistent display, audio and camera controls. Display previews revert unless confirmed.
+
 ## 2026-12-20 - Phase 5G battle saves
 
 Added versioned battle checkpoints, named slots, a rolling autosave and Continue. Preserve committed simulation state, reserve deployment, AI progress and dice streams across load.

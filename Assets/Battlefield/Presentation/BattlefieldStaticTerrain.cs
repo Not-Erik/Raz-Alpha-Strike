@@ -108,7 +108,7 @@ namespace AlphaStrike.Battlefield
             target.SetTexture("_HeightMap", source.GetTexture("_HeightMap"));
             target.SetFloat("_Tiling", source.GetFloat("_Tiling") / Mathf.Sqrt(3f));
             target.SetFloat("_NormalStrength", source.GetFloat("_NormalStrength"));
-            target.SetFloat("_ParallaxDepth", source.GetFloat("_ParallaxDepth"));
+            target.SetFloat("_ParallaxDepth", settings?.parallax == false ? 0 : source.GetFloat("_ParallaxDepth"));
         }
 
         private void DisposeStaticTerrain()

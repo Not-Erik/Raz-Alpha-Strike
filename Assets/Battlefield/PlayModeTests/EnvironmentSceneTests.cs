@@ -16,8 +16,11 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Click("Menu");
+            Click("Settings");
+            Click("Gameplay");
             Assert.That(Caption("Environmental rules"), Does.Contain("Current: on"));
             Assert.That(GameObject.Find("Environmental conditions"), Is.Null);
+            Click("Menu");
             Click("Scenarios");
             Click("Storm and corrosion scenario");
             yield return null;
@@ -27,7 +30,10 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Environmental conditions").GetComponent<Image>().raycastTarget, Is.False);
 
             Click("Menu");
+            Click("Settings");
+            Click("Gameplay");
             Click("Environmental rules");
+            Click("Menu");
             Click("Scenarios");
             Click("Storm and corrosion scenario");
             yield return null;
@@ -35,8 +41,11 @@ namespace AlphaStrike.Battlefield
             Assert.That(overlay.sharedMesh.vertexCount, Is.Zero);
 
             Click("Menu");
+            Click("Settings");
+            Click("Gameplay");
             Click("Environmental rules");
             Click("Fire and smoke");
+            Click("Menu");
             Click("Scenarios");
             Click("Low gravity and fire scenario");
             yield return null;
@@ -44,7 +53,10 @@ namespace AlphaStrike.Battlefield
             Assert.That(overlay.sharedMesh.vertexCount, Is.EqualTo(24), "Only the localized EMI perimeter remains.");
 
             Click("Menu");
+            Click("Settings");
+            Click("Gameplay");
             Click("Fire and smoke");
+            Click("Menu");
             Click("Scenarios");
             Click("Low gravity and fire scenario");
             yield return null;

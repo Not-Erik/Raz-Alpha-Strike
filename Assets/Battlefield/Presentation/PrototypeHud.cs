@@ -13,7 +13,7 @@ namespace AlphaStrike.Battlefield
     internal sealed partial class PrototypeHud
     {
         internal static Color Amber => HudWidgets.Amber;
-        private enum Drawer { None, Roster, Log, Objectives, Menu, Scenarios, Information, Explanation, BattleSaves }
+        private enum Drawer { None, Roster, Log, Objectives, Menu, Scenarios, Information, Explanation, BattleSaves, Editors, Settings, Display, Visual, Audio, Camera, Gameplay, Controls, SettingsReset, Credits, ExitConfirm }
 
         private readonly List<RectTransform> blocking = new();
         private readonly List<CombatHistoryEntry> events = new();
@@ -1002,7 +1002,8 @@ namespace AlphaStrike.Battlefield
         internal bool CloseOpenDrawer()
         {
             if (open == Drawer.None) return false;
-            SetDrawer(open is Drawer.Scenarios or Drawer.BattleSaves ? Drawer.Menu : Drawer.None);
+            if (open == Drawer.Display && displayPending?.Invoke() == true) confirmDisplay(false);
+            SetDrawer(ParentMenu(open));
             return true;
         }
 
@@ -1010,7 +1011,7 @@ namespace AlphaStrike.Battlefield
         {
             if (target != Drawer.BattleSaves) saveConfirmation = null;
             open = target;
-            closeDrawer.GetComponentInChildren<HudText>().text = target is Drawer.Scenarios or Drawer.BattleSaves ? "Back" : "Close";
+            closeDrawer.GetComponentInChildren<HudText>().text = ParentMenu(target) == Drawer.None ? "Close" : "Back";
             drawer.gameObject.SetActive(target != Drawer.None);
             ShowHint(null);
             if (target != Drawer.None) DrawDrawer();
@@ -1076,30 +1077,30 @@ namespace AlphaStrike.Battlefield
                 case Drawer.Objectives:
                     DrawMissionObjectives();
                     break;
-                case Drawer.Menu:
-                    DrawAutomationControls();
-                    AddButton("Unit Browser", "Unit Browser", OpenUnitBrowser);
-                    drawerCursor += touch + 4;
-                    DrawBattleSaveEntries();
-                    DrawTacticalEntries();
-                    AddButton("Army Builder", "Army Builder", OpenArmyBuilder);
-                    drawerCursor += touch + 4;
-                    if (openScenarioEditor != null)
-                        AddScenario(resumeScenarioEditor?.Invoke() == true ? "Return to Scenario Editor" : "Scenario Editor", openScenarioEditor);
-                    if (openMapEditor != null) AddScenario("Map Editor", openMapEditor);
-                    if (openDatabaseEditor != null)
-                    {
-                        AddButton("Database Editor", "Database Editor", openDatabaseEditor);
-                        drawerCursor += touch + 4;
-                    }
-                    AddButton("Objectives", "Objectives", () => SetDrawer(Drawer.Objectives));
-                    drawerCursor += touch + 4;
-                    AddButton("Roster", "Roster", () => SetDrawer(Drawer.Roster));
-                    drawerCursor += touch + 4;
-                    AddButton("Log", "Log", () => SetDrawer(Drawer.Log));
-                    drawerCursor += touch + 4;
-                    AddButton("Scenarios", "Scenarios", () => SetDrawer(Drawer.Scenarios));
-                    drawerCursor += touch + 4;
+                case Drawer.Menu: DrawMainMenu(); break;
+                case Drawer.Editors: DrawEditors(); break;
+                case Drawer.Settings: DrawSettings(); break;
+                case Drawer.Display: DrawDisplaySettings(); break;
+                case Drawer.Visual: DrawVisualSettings(); break;
+                case Drawer.Audio: DrawAudioSettings(); break;
+                case Drawer.Camera: DrawCameraSettings(); break;
+                case Drawer.Controls:
+                    Paragraph("Camera • WASD or arrows to pan, Q/E or right drag to orbit, wheel to zoom, F to frame.");
+                    Paragraph("Battle • Tab selects units, Ctrl+Tab selects targets, Space confirms, Shift+Space passes.");
+                    Paragraph("Editors • Ctrl+Z undoes, Ctrl+Y redoes. Miniature editors also support Mouse 4 and Mouse 5.");
+                    break;
+                case Drawer.SettingsReset:
+                    Paragraph("Restore tactical settings and preview the default display mode?");
+                    SettingsRow("Confirm settings reset", "Restore defaults", () => { resetSettings(); SetDrawer(Drawer.Display); });
+                    break;
+                case Drawer.Credits:
+                    Paragraph("AlphaStrike • Tactical alpha\nBattleTech and Alpha Strike • Catalyst Game Labs and their respective rights holders\nUnity • Unity Technologies\nUI icons • Lucide\nUnit data • local MekBay export\nMiniatures, terrain, portraits and audio • see the local asset attribution and license files.");
+                    break;
+                case Drawer.ExitConfirm:
+                    Paragraph("Exit AlphaStrike?");
+                    SettingsRow("Confirm exit", "Exit game", Application.Quit);
+                    break;
+                case Drawer.Gameplay:
                     AddMovementAiSettings();
                     AddButton("Decrease UI scale", "UI −", () => ChangeScale(-HudScaleStep), 0, 0.48f);
                     AddButton("Increase UI scale", $"UI +   {userScale * 100:0.#}%", () => ChangeScale(HudScaleStep), 0.5f, 0.5f);

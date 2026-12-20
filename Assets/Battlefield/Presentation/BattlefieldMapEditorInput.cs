@@ -40,7 +40,7 @@ namespace AlphaStrike.Battlefield
             {
                 var cursor = mouse.position.ReadValue();
                 bool mouseOver = mapEditor.Contains(cursor);
-                var delta = mouse.delta.ReadValue();
+                var delta = mouse.delta.ReadValue() * (settings?.pointer ?? 1);
                 bool captured = rightCaptured;
                 ReadRightGesture(cursor, delta, mouse.rightButton.wasPressedThisFrame, mouse.rightButton.isPressed,
                     mouse.rightButton.wasReleasedThisFrame, mouseOver, false, Time.unscaledTime, out rotation);

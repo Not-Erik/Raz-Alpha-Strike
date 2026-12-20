@@ -9,6 +9,7 @@ namespace AlphaStrike.Battlefield
         private Material normalFront;
         private Material selection;
         private Material targetOutline;
+        private bool outlinesVisible = true;
         private bool selected;
         private Transform model;
         private Bounds modelBounds;
@@ -290,9 +291,15 @@ namespace AlphaStrike.Battlefield
             UpdateOutline();
         }
 
+        internal void SetOutlineOption(bool enabled)
+        {
+            outlinesVisible = enabled;
+            UpdateOutline();
+        }
+
         private void UpdateOutline()
         {
-            ring.enabled = selected || targetOutline != null;
+            ring.enabled = outlinesVisible && (selected || targetOutline != null);
             ring.sharedMaterial = selected || targetOutline == null ? selection : targetOutline;
         }
 
