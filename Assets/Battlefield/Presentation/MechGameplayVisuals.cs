@@ -117,7 +117,8 @@ namespace AlphaStrike.Battlefield
             scale = ClampScale(set.Bounds.size.y, scale);
             var assembly = Object.Instantiate(set.Prefab, parent);
             assembly.name = "Prepared BattleMech";
-            assembly.transform.localRotation = Quaternion.Euler(0, custom != null && float.IsFinite(custom.yaw) ? custom.yaw : 0, 0);
+            float trim = custom != null && float.IsFinite(custom.yaw) ? custom.yaw : 0;
+            assembly.transform.localRotation = Quaternion.Euler(0, asset.VisualYaw + trim, 0);
             assembly.transform.localScale = Vector3.one * scale;
             assembly.transform.localPosition = Vector3.up * (UnitPiece.BaseHeight - set.Bounds.min.y * scale);
             foreach (var collider in assembly.GetComponentsInChildren<Collider>(true)) collider.enabled = false;

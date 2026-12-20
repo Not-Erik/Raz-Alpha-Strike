@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-19 - Prepared BattleMech orientation
+
+Corrected seven reversed sculpts in the shared visual resolver and made the painter open from the front. Retired the separate painter launch path. Painting continues through the main game menu using the existing paint, palette and region data.
+
 ## 2026-12-19 - Miniature Painter integration
 
 Open the existing Miniature Painter from the main menu. The searchable catalog loads one chassis at a time. Returning releases the painter and resumes the previous battlefield, with a prompt for unsaved schemes or region edits. See [Miniature Painter](Miniature_Painter.md).

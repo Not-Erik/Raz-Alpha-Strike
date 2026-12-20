@@ -23,17 +23,6 @@ namespace AlphaStrike.Battlefield
             if (!string.IsNullOrEmpty(source)) Import(source);
         }
 
-        [MenuItem("Tools/AlphaStrike/Open BattleMech cel preview")]
-        private static void OpenPreview()
-        {
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-            RefreshCatalog();
-            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null)
-                EditorSceneManager.OpenScene(ScenePath);
-            else
-                CreatePreviewScene();
-        }
-
         public static void PrepareBatch()
         {
             string[] args = Environment.GetCommandLineArgs();
@@ -242,7 +231,7 @@ namespace AlphaStrike.Battlefield
             light.type = LightType.Directional;
             light.intensity = 1.3f;
             light.shadows = LightShadows.None;
-            light.transform.rotation = new Quaternion(.418082f, -.27027258f, .13182074f, .85719514f);
+            light.transform.rotation = new Quaternion(.13182074f, .85719514f, -.418082f, .27027258f);
             RenderSettings.sun = light;
             new GameObject("BattleMech cel preview").AddComponent<MechCelPreview>().Initialize(camera);
             EditorSceneManager.SaveScene(scene, ScenePath);

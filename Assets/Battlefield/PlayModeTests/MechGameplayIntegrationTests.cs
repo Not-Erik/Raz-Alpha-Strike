@@ -59,8 +59,9 @@ namespace AlphaStrike.Battlefield
                     Assert.That(pieces.Roster.TryGet(unit.State.Position, out var occupant), Is.True);
                 Assert.That(occupant, Is.SameAs(unit.State));
                     Assert.That(unit.HasPreparedModel, Is.True, lineup[i].DisplayName);
-                    var mountedModel = unit.transform.Find("Model pivot/Prepared BattleMech");
-                    Assert.That(Vector3.Dot(mountedModel.forward, unit.transform.forward), Is.EqualTo(1f).Within(.001f));
+                    var indicator = unit.transform.Find("Front indicator");
+                    Assert.That(Vector3.Dot((indicator.position - unit.transform.position).normalized, unit.transform.forward),
+                        Is.GreaterThan(.96f));
                     float height = unit.ModelBounds.max.y / MechGameplayVisuals.UnityPerMm;
                     Assert.That(height, Is.EqualTo(MechGameplayVisuals.MappingFor(lineup[i].Id).totalMm).Within(.01f));
                     Assert.That(unit.ModelBounds.min.y, Is.EqualTo(UnitPiece.BaseHeight).Within(.0001f));

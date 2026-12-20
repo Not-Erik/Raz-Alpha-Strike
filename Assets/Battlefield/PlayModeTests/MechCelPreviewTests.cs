@@ -24,6 +24,61 @@ namespace AlphaStrike.Battlefield
         };
 
         [UnityTest]
+        public IEnumerator PainterAndBattlefieldUseTheSameFrontForAuditedSculpts()
+        {
+            RequireLocalPilot();
+            yield return Open();
+            yield return null;
+            var preview = Object.FindAnyObjectByType<MechCelPreview>();
+            var entries = MechPaintCatalog.Load();
+            string[] reversed = { "anh-1x4", "ANV-3M BN Edition", "bkp-prime-4-1", "bl6-knt2", "cda-1a4",
+                "cts-6y-bn", "whm-iic1-4" };
+            string[] forward = { "Locust", "Hunchback", "Timber Wolf", "Atlas", "King Crab" };
+            Assert.That(Vector3.Dot(preview.PreviewCamera.transform.forward, Vector3.back), Is.GreaterThan(.8f));
+
+            var mount = new GameObject("Orientation test mount").transform;
+            mount.localRotation = Quaternion.Euler(0, 120, 0);
+            try
+            {
+                foreach (var entry in entries)
+                {
+                    bool backwards = reversed.Contains(entry.DisplayName);
+                    Assert.That(entry.VisualYaw, Is.EqualTo(backwards ? 180f : 0f), entry.DisplayName);
+                    if (!backwards && !forward.Contains(entry.DisplayName)) continue;
+                    Vector3 rawFront = backwards ? Vector3.back : Vector3.forward;
+                    preview.SelectAsset(entry.assetId);
+                    var painterModel = preview.SelectedModel;
+                    Assert.That(Vector3.Dot(painterModel.transform.TransformDirection(rawFront), Vector3.forward),
+                        Is.EqualTo(1f).Within(.0001f), entry.DisplayName);
+                    Assert.That(MechGameplayVisuals.TryAttach(null, entry.chassis, 3, mount, null, out var visual),
+                        Is.True, entry.DisplayName);
+                    var tactical = mount.GetChild(mount.childCount - 1).GetComponent<LODGroup>();
+                    try
+                    {
+                        Assert.That(Vector3.Dot(tactical.transform.TransformDirection(rawFront), mount.forward),
+                            Is.EqualTo(1f).Within(.0001f), entry.DisplayName);
+                        Assert.That(tactical.transform.localPosition.x, Is.Zero);
+                        Assert.That(tactical.transform.localPosition.z, Is.Zero);
+                        Assert.That(visual.Bounds.min.y, Is.EqualTo(UnitPiece.BaseHeight).Within(.0001f));
+                        var painterLevels = painterModel.GetLODs();
+                        var tacticalLevels = tactical.GetLODs();
+                        Assert.That(tacticalLevels.Length, Is.EqualTo(3));
+                        for (int level = 0; level < 3; level++)
+                            Assert.That(tacticalLevels[level].renderers[0].GetComponent<MeshFilter>().sharedMesh,
+                                Is.SameAs(painterLevels[level].renderers[0].GetComponent<MeshFilter>().sharedMesh), entry.DisplayName);
+                    }
+                    finally
+                    {
+                        Object.Destroy(tactical.gameObject);
+                        MechGameplayVisuals.Release(visual.Source);
+                    }
+                    yield return null;
+                }
+            }
+            finally { Object.Destroy(mount.gameObject); }
+        }
+
+        [UnityTest]
         public IEnumerator PreviewPreservesLodsAndPaintImportContract()
         {
             RequireLocalPilot();

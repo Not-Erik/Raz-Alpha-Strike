@@ -49,11 +49,6 @@ namespace AlphaStrike.Battlefield
         private void ConfigureCatalogFixtures()
         {
             var args = Environment.GetCommandLineArgs();
-            if (Array.IndexOf(args, "-miniature-painting") >= 0)
-            {
-                SceneManager.LoadScene(MechCelPreview.ScenePath);
-                return;
-            }
             int pathArgument = Array.IndexOf(args, "-unit-catalog");
             bool openArmy = Array.IndexOf(args, "-army-builder") >= 0;
             if (pathArgument < 0 || pathArgument + 1 >= args.Length)

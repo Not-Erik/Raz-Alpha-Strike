@@ -142,11 +142,6 @@ namespace AlphaStrike.Battlefield
             BuildControls();
             ResetPreview();
             if (returnToGame != null) OpenGameEditor();
-            else if (Array.IndexOf(Environment.GetCommandLineArgs(), "-miniature-painting") >= 0)
-            {
-                SetPainting(true);
-                if (painting.Active) Debug.Log($"Miniature painting opened for {models[focus].Group.name} at LOD {lod}.");
-            }
         }
 
         private bool LoadModel(Model model)
@@ -155,6 +150,7 @@ namespace AlphaStrike.Battlefield
             if (prefab == null || !prefab.TryGetComponent<LODGroup>(out _)) return false;
             var instance = Instantiate(prefab, transform);
             instance.name = model.Entry.DisplayName;
+            instance.transform.localRotation = Quaternion.Euler(0, model.Entry.VisualYaw, 0);
             model.Group = instance.GetComponent<LODGroup>();
             string path = model.Entry.AssetFolder;
             model.Material = new Material(outlineMaterial.shader) { name = $"{model.Entry.chassis} cel preview" };
@@ -199,7 +195,7 @@ namespace AlphaStrike.Battlefield
         public void ResetPreview()
         {
             if (painting.Active) SetPainting(false);
-            (yaw, pitch, zoom) = (-17, 19, 1);
+            (yaw, pitch, zoom) = (163, 19, 1);
             (red, green, blue) = (.49f, .56f, .57f);
             (ao, low, high, width) = (CleanAoStrength, .26f, .68f, 1);
             foreach (var (slider, value) in sliders) slider.SetValueWithoutNotify(value);

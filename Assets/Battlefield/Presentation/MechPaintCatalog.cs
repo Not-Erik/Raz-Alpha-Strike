@@ -20,6 +20,16 @@ namespace AlphaStrike.Battlefield
             public string assetId;
             public int textureSize;
             internal int Resolution => textureSize > 0 ? textureSize : MechPaintSurface.Size;
+            // Prepared artwork uses +Z as forward except for these audited sculpts.
+            // The asset chassis ID keeps the same correction across gameplay mappings and the painter.
+            internal float VisualYaw => chassisId switch
+            {
+                "anh-1x4-6994a547850c" or "anv-3m-bn-edition-29c48d63eb08" or
+                "bkp-prime-4-1-e9e83dba2cc3" or "bl6-knt2-50abf8bcf311" or
+                "cda-1a4-bcb93353118f" or "cts-6y-bn-6e8b20a37f1e" or
+                "whm-iic1-4-6d0119478b08" => 180f,
+                _ => 0f
+            };
             public string AssetFolder => modelPath.Substring(0, modelPath.LastIndexOf('/'));
             internal string DisplayName => chassis == chassisId &&
                 modelPath.StartsWith(MechCelPreview.ResourceRoot + "/Collection/", StringComparison.Ordinal)
