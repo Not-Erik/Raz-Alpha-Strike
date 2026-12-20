@@ -35,6 +35,7 @@ namespace AlphaStrike.Battlefield
         private readonly HudText heading, training, warning, skill, summaryName, summaryCallsign, summaryTraining;
         private readonly Button apply, cancel, randomize, lessSkill, moreSkill, spa, role, command, presets;
         private readonly Button shuffleName, shuffleCallsign, shuffleAppearance, shuffleSpa;
+        private readonly Button pickBirthplace;
         private readonly List<AppearanceRow> layerRows = new();
         private readonly List<AbilityTag> abilities = new();
         private readonly HashSet<CommandAbility> commands = new();
@@ -91,11 +92,20 @@ namespace AlphaStrike.Battlefield
             name.characterLimit = 44;
             callsign = HudWidgets.Input(content, "Callsign input", "Callsign", _ => RefreshIdentity());
             callsign.characterLimit = 24;
-            originLabel = HudWidgets.Label(content, "Pilot origin label", "Faction of origin", 15);
-            origin = HudWidgets.Input(content, "Pilot origin input", "Unspecified");
+            originLabel = HudWidgets.Label(content, "Pilot origin label", "Faction Born", 15);
+            origin = HudWidgets.Input(content, "Pilot origin input", "Unknown");
             origin.characterLimit = 80;
-            foreach (var input in new[] { name, callsign, origin })
+            foreach (var input in new[] { name, callsign })
                 input.onEndEdit.AddListener(_ => TrackPilot(endText: true));
+            origin.onEndEdit.AddListener(_ =>
+            {
+                if (!IsOpen) return;
+                Refresh();
+                TrackPilot(endText: true);
+            });
+            pickBirthplace = ArmyUiIcon.Button(content, "Choose faction born", "chevron-right", () =>
+                Pick("Faction Born", draft.BirthplaceOptions.Prepend(("", "Unknown")), EditedOrigin(),
+                    key => origin.SetTextWithoutNotify(draft.OriginLabel(key) ?? "")));
             shuffleName = ArmyUiIcon.Button(content, "Shuffle pilot name", ArmyGlyph.Shuffle, () => ShuffleIdentity(true));
             shuffleCallsign = ArmyUiIcon.Button(content, "Shuffle callsign", ArmyGlyph.Shuffle, () => ShuffleIdentity(false));
             shuffleSpa = ArmyUiIcon.Button(content, "Shuffle pilot abilities", ArmyGlyph.Shuffle, () => ShuffleTraining(PilotRandomizer.CreateRandom()));
@@ -120,6 +130,7 @@ namespace AlphaStrike.Battlefield
                 HudIcons.Hint(shuffleCallsign.targetGraphic, "Shuffle callsign", hint);
                 HudIcons.Hint(shuffleAppearance.targetGraphic, "Shuffle appearance", hint);
                 HudIcons.Hint(shuffleSpa.targetGraphic, "Shuffle eligible SPAs at the current Skill", hint);
+                HudIcons.Hint(pickBirthplace.targetGraphic, "Choose the pilot’s birth faction.", hint);
             }
             foreach (var layer in catalog.Layers)
             {
@@ -186,7 +197,7 @@ namespace AlphaStrike.Battlefield
             callsign.SetTextWithoutNotify(pilot.Callsign);
             origin.SetTextWithoutNotify(draft.OriginLabel(pilot.OriginFaction) ?? "");
             cultureId = pilot.CultureId;
-            parts = catalog.Normalize(pilot.Portrait);
+            parts = catalog.Normalize(pilot.Portrait, factionBorn: pilot.FactionBorn);
             portraitEdited = false;
             abilities.Clear();
             abilities.AddRange(pilot.Abilities);
@@ -274,7 +285,7 @@ namespace AlphaStrike.Battlefield
             float row = touch + gap;
             PlaceField(nameLabel, name, shuffleName, 0);
             PlaceField(callsignLabel, callsign, shuffleCallsign, row);
-            PlaceField(originLabel, origin, null, 2 * row);
+            PlaceField(originLabel, origin, pickBirthplace, 2 * row);
             HudWidgets.Place(skillLabel.rectTransform, 2, 3 * row, labelWidth - 2, touch);
             Put(lessSkill, labelWidth, 3 * row, touch);
             HudWidgets.Place(skill.rectTransform, labelWidth + touch, 3 * row, touch, touch);
@@ -331,10 +342,16 @@ namespace AlphaStrike.Battlefield
         {
             try
             {
+                string birthplace = EditedOrigin();
+                if (birthplace == null)
+                {
+                    warning.text = "Choose an existing birth faction or leave it unknown.";
+                    return;
+                }
                 var pilot = new BattlePilot(slot.Pilot.Id, name.text, callsign.text, selectedSkill, abilities,
                     portraitEdited || slot.Pilot.Portrait.Count == 0
                         ? catalog.WithUnrecognizedParts(parts, slot.Pilot.Portrait) : slot.Pilot.Portrait,
-                    EditedOrigin(), cultureId);
+                    birthplace, cultureId);
                 warning.text = draft.ApplyPilot(slot, pilot, officer,
                     officer == ArmyOfficer.Commander ? commands.ToArray() : null, rules()) ?? "";
                 if (warning.text.Length == 0) Close();
@@ -351,8 +368,13 @@ namespace AlphaStrike.Battlefield
             Refresh();
         }
 
-        private string EditedOrigin() => origin.text.Trim() == draft.OriginLabel(slot.Pilot.OriginFaction)
-            ? slot.Pilot.OriginFaction : draft.OriginTag(origin.text);
+        private string EditedOrigin()
+        {
+            string value = origin.text.Trim();
+            if (value.Equals("Unknown", StringComparison.OrdinalIgnoreCase)) return "";
+            if (value == draft.OriginLabel(slot.Pilot.FactionBorn)) return slot.Pilot.FactionBorn;
+            return draft.OriginTag(value);
+        }
 
         private PilotNameCatalog.Culture Background(System.Random random)
         {
@@ -391,7 +413,7 @@ namespace AlphaStrike.Battlefield
 
         private void SetRandomPortrait(System.Random random)
         {
-            parts = PilotRandomizer.Portrait(random, Background(random));
+            parts = ShuffledPortrait(random, Background(random));
             portraitEdited = true;
             Refresh();
         }
@@ -406,9 +428,16 @@ namespace AlphaStrike.Battlefield
             var legal = Enumerable.Range(0, 8).Where(value => value != selectedSkill &&
                 ValidateTraining(value, Array.Empty<AbilityTag>())).ToArray();
             if (legal.Length > 0) selectedSkill = legal[random.Next(legal.Length)];
-            parts = PilotRandomizer.Portrait(random, background);
+            parts = ShuffledPortrait(random, background);
             portraitEdited = true;
             ShuffleTraining(random);
+        }
+
+        private PortraitLayerChoice[] ShuffledPortrait(System.Random random, PilotNameCatalog.Culture background)
+        {
+            var ears = PortraitCatalog.FindChoice(parts, PortraitCollection.AnimalEars).VariantId;
+            return PilotRandomizer.Portrait(random, background, EditedOrigin(),
+                rollAnimalEars: !string.IsNullOrEmpty(ears) && ears != PortraitCollection.None);
         }
 
         private void ShuffleTraining(System.Random random)
@@ -466,7 +495,7 @@ namespace AlphaStrike.Battlefield
                 callsign.SetTextWithoutNotify(pilot.Callsign);
                 origin.SetTextWithoutNotify(draft.OriginLabel(pilot.OriginFaction));
                 selectedSkill = pilot.Skill;
-                parts = catalog.Normalize(pilot.Portrait);
+                parts = catalog.Normalize(pilot.Portrait, factionBorn: pilot.FactionBorn);
                 portraitEdited = true;
                 abilities.Clear();
                 abilities.AddRange(pilot.Abilities);
@@ -505,7 +534,8 @@ namespace AlphaStrike.Battlefield
             var change = row.Tab == Tab.Colors
                 ? new PortraitLayerChoice(row.Layer.id, current.VariantId, key)
                 : new PortraitLayerChoice(row.Layer.id, key, current.ColorId);
-            parts = catalog.Normalize(parts.Where(choice => choice.LayerId != row.Layer.id).Append(change).ToArray());
+            parts = catalog.Normalize(parts.Where(choice => choice.LayerId != row.Layer.id).Append(change).ToArray(),
+                factionBorn: EditedOrigin());
             portraitEdited = true;
         }
 
@@ -531,7 +561,8 @@ namespace AlphaStrike.Battlefield
 
         private void Refresh()
         {
-            preview.Bind(parts);
+            string birthplace = EditedOrigin();
+            preview.Bind(parts, factionBorn: birthplace);
             shuffleAppearance.interactable = catalog.Collection != null;
             var (maxAbilities, points) = PilotRules.TrainingLimits(selectedSkill);
             int totalSkill = draft.Slots.Sum(item => item.Skill) - slot.Skill + selectedSkill;
@@ -562,8 +593,13 @@ namespace AlphaStrike.Battlefield
                 row.Current = tint ? part.ColorId : part.VariantId;
                 row.Options = tint
                     ? row.Layer.palette.Select(id => (id, catalog.ColorLabel(id) ?? id)).ToArray()
-                    : catalog.Choices(row.Layer.id, parts).Select(variant => (variant.id, variant.label)).ToArray();
-                SetCaption(row.Value, row.Options.FirstOrDefault(option => option.Key == row.Current).Label ?? "Unavailable");
+                    : catalog.Choices(row.Layer.id, parts, birthplace).Select(variant => (variant.id, variant.label)).ToArray();
+                string caption = row.Options.FirstOrDefault(option => option.Key == row.Current).Label;
+                if (row.Layer.id == PortraitCollection.AnimalEars && !PortraitCollection.CanUseAnimalEars(birthplace))
+                    caption = row.Current == PortraitCollection.None ? "Canopus birth required" : "Ineligible · choose None";
+                else if (row.Current == "cyber_jaw_001")
+                    caption = "Legacy jaw plating";
+                SetCaption(row.Value, caption ?? "Unavailable");
                 row.Value.interactable = row.Options.Length > 0;
                 row.Previous.interactable = row.Next.interactable = row.Options.Length > 1;
                 if (tint) row.Swatch.color = catalog.Tint(part.ColorId);

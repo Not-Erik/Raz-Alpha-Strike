@@ -40,25 +40,26 @@ namespace AlphaStrike.Battlefield
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset() => shared = null;
 
-        internal Variant[] Choices(string layerId, IReadOnlyList<PortraitLayerChoice> current)
+        internal Variant[] Choices(string layerId, IReadOnlyList<PortraitLayerChoice> current, string factionBorn = null)
         {
             var layer = Layers.FirstOrDefault(item => item.id == layerId);
-            return layer == null ? Array.Empty<Variant>() : Collection.Choices(layer, current);
+            return layer == null ? Array.Empty<Variant>() : Collection.Choices(layer, current, factionBorn);
         }
 
-        internal PortraitLayerChoice[] Normalize(IReadOnlyList<PortraitLayerChoice> current, System.Random random = null, PilotNameCatalog.Culture background = null)
+        internal PortraitLayerChoice[] Normalize(IReadOnlyList<PortraitLayerChoice> current, System.Random random = null,
+            PilotNameCatalog.Culture background = null, string factionBorn = null, bool rollAnimalEars = false)
         {
             if (Collection == null) return current?.ToArray() ?? Array.Empty<PortraitLayerChoice>();
             if (random == null && !Collection.IsModern(current) && LegacyPortrait.HasRecognizedParts(current))
                 current = LegacyPortrait.Translate(current);
-            return Collection.Normalize(current, random, background);
+            return Collection.Normalize(current, random, background, factionBorn, rollAnimalEars);
         }
 
         internal BattlePilot MigrateSavedPilot(BattlePilot pilot)
         {
             if (Collection == null || Collection.IsModern(pilot.Portrait) || !LegacyPortrait.HasRecognizedParts(pilot.Portrait))
                 return pilot;
-            var modern = Normalize(pilot.Portrait);
+            var modern = Normalize(pilot.Portrait, factionBorn: pilot.FactionBorn);
             return new BattlePilot(pilot.Id, pilot.Name, pilot.Callsign, pilot.Skill, pilot.Abilities,
                 WithUnrecognizedParts(modern, pilot.Portrait), pilot.OriginFaction, pilot.CultureId);
         }
@@ -86,6 +87,7 @@ namespace AlphaStrike.Battlefield
         private readonly PilotPortraitImage composite;
         private IReadOnlyList<PortraitLayerChoice> active;
         private string activeName;
+        private string activeBirthplace;
         internal RectTransform Root { get; }
 
         internal PilotPortraitView(Transform parent)
@@ -107,16 +109,18 @@ namespace AlphaStrike.Battlefield
             composite.gameObject.SetActive(false);
         }
 
-        internal void Bind(IReadOnlyList<PortraitLayerChoice> portrait, string pilotName = null)
+        internal void Bind(IReadOnlyList<PortraitLayerChoice> portrait, string pilotName = null, string factionBorn = null)
         {
-            if (ReferenceEquals(active, portrait) && activeName == pilotName) return;
+            if (ReferenceEquals(active, portrait) && activeName == pilotName && activeBirthplace == factionBorn) return;
             active = portrait;
             activeName = pilotName;
+            activeBirthplace = factionBorn;
             var catalog = PortraitCatalog.Shared;
             bool missingAppearance = portrait == null || portrait.Count == 0;
             bool canDraw = catalog.Collection != null && (!missingAppearance || !string.IsNullOrWhiteSpace(pilotName));
             if (canDraw)
-                composite.Bind(catalog.Normalize(portrait, missingAppearance ? new System.Random(StableSeed(pilotName)) : null));
+                composite.Bind(catalog.Normalize(portrait, missingAppearance ? new System.Random(StableSeed(pilotName)) : null,
+                    factionBorn: factionBorn), factionBorn);
             composite.gameObject.SetActive(canDraw);
             fallback.enabled = !canDraw;
         }

@@ -94,12 +94,16 @@ namespace AlphaStrike.Battlefield
         internal string OriginLabel(string tag) => catalog?.NativeFactionLabel(tag) ??
             SupplementalDatabase.DisplayName(DatabaseOverrides.Kind.Factions, tag, tag == "mul:34" ? "Mercenary" : tag);
 
+        internal IEnumerable<(string Key, string Label)> BirthplaceOptions =>
+            (catalog?.BrowserFactions ?? Enumerable.Empty<(string, string)>()).Concat(SupplementalDatabase.CustomFactions());
+
         internal string OriginTag(string label)
         {
-            string value = label.Trim();
-            if (catalog == null || value.Length == 0) return value;
-            return catalog.BrowserFactions.FirstOrDefault(faction =>
-                string.Equals(faction.Label, value, StringComparison.OrdinalIgnoreCase)).Key ?? value;
+            string value = PortraitCollection.CanonicalBirthplace(label?.Trim() ?? "");
+            if (value.Length == 0) return value;
+            if (catalog?.HasNativeFaction(value) == true) return $"mul:{int.Parse(value.AsSpan(4))}";
+            return BirthplaceOptions.FirstOrDefault(faction => string.Equals(faction.Key, value, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(faction.Label, value, StringComparison.OrdinalIgnoreCase)).Key;
         }
         internal bool Historical { get; set; } = true;
         internal bool ScaleSupportEnabled { get; set; } = true;
@@ -155,7 +159,7 @@ namespace AlphaStrike.Battlefield
             if (InsertBlock(id) is string blocked) return blocked;
             string error = Prepare(id, 4, Array.Empty<AbilityTag>(), out var definition);
             if (error != null) return error;
-            slot = new ArmySlot(definition, PilotRandomizer.NewPilot(PilotRandomizer.CreateRandom(), FactionId, OriginLabel(FactionId), Year));
+            slot = new ArmySlot(definition, PilotRandomizer.NewPilot(PilotRandomizer.CreateRandom(), OriginTag(FactionId), OriginLabel(FactionId), Year));
             slots.Insert(Math.Clamp(at, 0, slots.Count), slot);
             return null;
         }
@@ -268,6 +272,8 @@ namespace AlphaStrike.Battlefield
         {
             definition = null;
             if (!slots.Contains(slot) || pilot == null || pilot.Id != slot.Pilot.Id) return "Select a pilot assignment.";
+            var ears = PortraitCatalog.FindChoice(pilot.Portrait, PortraitCollection.AnimalEars);
+            if (PortraitCollection.AnimalEarsIssue(ears.VariantId, pilot.FactionBorn) is { } portraitIssue) return portraitIssue;
             if (!rules.Pilots && pilot.Abilities.Count != 0) return "Special Pilot Abilities are disabled.";
             if (!Enum.IsDefined(typeof(ArmyOfficer), officer)) return "Select a valid officer role.";
 

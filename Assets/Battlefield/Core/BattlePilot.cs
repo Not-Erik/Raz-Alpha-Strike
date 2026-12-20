@@ -20,6 +20,7 @@ namespace AlphaStrike.Battlefield
         public string Name { get; }
         public string Callsign { get; }
         public string OriginFaction { get; }
+        public string FactionBorn => OriginFaction;
         public string CultureId { get; }
         public int Skill { get; }
         public IReadOnlyList<AbilityTag> Abilities { get; }

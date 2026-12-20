@@ -234,7 +234,11 @@ namespace AlphaStrike.Battlefield
                 Click("Randomize pilot");
                 Assert.That(Name().text, Is.Not.Empty);
                 Name().text = "Ari Reyes";
-                root.GetComponentsInChildren<TMP_InputField>().Single(field => field.name == "Pilot origin input").text = "Independent homeworld";
+                var origin = root.GetComponentsInChildren<TMP_InputField>().Single(field => field.name == "Pilot origin input");
+                origin.text = "Independent homeworld";
+                Click("Apply pilot");
+                Assert.That(editor.IsOpen, Is.True, "New birthplaces must reference a faction ID.");
+                origin.text = "Magistracy of Canopus";
                 root.GetComponentsInChildren<TMP_InputField>().Single(field => field.name == "Callsign input").text = "Kite";
                 Click("Apply pilot");
                 Assert.That(editor.IsOpen, Is.False);
@@ -242,7 +246,7 @@ namespace AlphaStrike.Battlefield
                 Assert.That(slot.Pilot.Id, Is.EqualTo(original.Id));
                 Assert.That(draft.Blocks(Enabled), Is.Empty);
                 Assert.That(slot.Pilot.DisplayName, Is.EqualTo("Ari Reyes · Kite"));
-                Assert.That(slot.Pilot.OriginFaction, Is.EqualTo("Independent homeworld"));
+                Assert.That(slot.Pilot.FactionBorn, Is.EqualTo("mul:33"));
                 Assert.That(slot.Pilot.Portrait.Count, Is.EqualTo(PortraitCatalog.Shared.Layers.Count));
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
@@ -254,9 +258,10 @@ namespace AlphaStrike.Battlefield
             var catalog = PortraitCatalog.Shared;
             var collection = catalog.Collection;
             if (collection == null) Assert.Ignore("Local portrait collection is not imported.");
-            Assert.That(collection.Assets.Count(), Is.EqualTo(110));
+            bool updated = collection.Assets.Any(asset => asset.category == PortraitCollection.AnimalEars);
+            Assert.That(collection.Assets.Count(), Is.EqualTo(updated ? 163 : 110));
             Assert.That(collection.Layers.Where(layer => layer.palette.Length == 0)
-                .Sum(layer => layer.variants.Count(variant => variant.id != "none")), Is.EqualTo(108));
+                .Sum(layer => layer.variants.Count(variant => variant.id != "none")), Is.EqualTo(updated ? 151 : 108));
             var appearance = catalog.Normalize(new[]
             {
                 new PortraitLayerChoice("Bases", "head_m_001", null),
@@ -295,6 +300,132 @@ namespace AlphaStrike.Battlefield
                 foreach (var asset in collection.Assets.Where(asset => selected.Contains(asset.id)))
                     Assert.That((asset.conflictsWithIds ?? Array.Empty<string>()).Any(selected.Contains), Is.False);
             }
+        }
+
+        [Test]
+        public void CanopusBirthGatesCatEarsAndLegacyJawRemainsRenderable()
+        {
+            var catalog = PortraitCatalog.Shared;
+            var collection = catalog.Collection;
+            if (collection?.Assets.Any(asset => asset.category == PortraitCollection.AnimalEars) != true)
+                Assert.Ignore("Local portrait update is not installed.");
+            const string canopus = "mul:33";
+            var portrait = Replace(catalog.Normalize(null), new PortraitLayerChoice(PortraitCollection.AnimalEars, "cat_ears_001", null));
+            Assert.That(catalog.Choices(PortraitCollection.AnimalEars, portrait, canopus).Select(item => item.id),
+                Is.EqualTo(new[] { "none", "cat_ears_001", "cat_ears_002" }));
+            Assert.That(catalog.Choices(PortraitCollection.AnimalEars, portrait, "mul:34").Select(item => item.id), Is.EqualTo(new[] { "none" }));
+            Assert.That(collection.Composition(portrait, canopus).Single(asset => asset.category == PortraitCollection.AnimalEars).slots,
+                Is.EqualTo(new[] { "hairPrimary" }));
+            Assert.That(collection.Composition(portrait).Any(asset => asset.category == PortraitCollection.AnimalEars), Is.False);
+            foreach (var gear in collection.Assets.Where(asset => asset.category == "Headgear"))
+            {
+                Assert.That(gear.hiddenCategories, Does.Contain(PortraitCollection.AnimalEars));
+                var covered = Replace(portrait, new PortraitLayerChoice("Headgear", gear.id, null));
+                Assert.That(PortraitCatalog.FindChoice(covered, PortraitCollection.AnimalEars).VariantId, Is.EqualTo("cat_ears_001"));
+                Assert.That(collection.Composition(covered, canopus).Any(asset => asset.category == PortraitCollection.AnimalEars), Is.False);
+            }
+
+            var legacy = Replace(catalog.Normalize(null), new PortraitLayerChoice("Cybernetics", "cyber_jaw_001", null));
+            Assert.That(collection.Composition(legacy).Select(asset => asset.id), Does.Contain("cyber_jaw_001"));
+            Assert.That(catalog.Choices("Cybernetics", legacy).Select(variant => variant.id), Does.Not.Contain("cyber_jaw_001"));
+            var legacySave = ArmyFilePilot.From(new BattlePilot(Guid.NewGuid(), "Legacy", "", 4, portrait: legacy));
+            legacySave.Validate();
+            Assert.That(catalog.Normalize(legacySave.ToPilot().Portrait), Is.EqualTo(legacy));
+            Assert.That(collection.Assets.Where(asset => asset.category == "Eyes").All(asset =>
+                asset.slots.SequenceEqual(new[] { "eyeLeft", "eyeRight", "skin" })), Is.True);
+            var parts = collection.Assets.ToDictionary(asset => asset.id);
+            foreach (var front in parts.Values.Where(asset => asset.category == "Hair" && asset.layerRole != "rear"))
+            {
+                foreach (string pair in front.pairedPartIds ?? Array.Empty<string>())
+                    Assert.That(parts[pair].layerRole, Is.EqualTo("rear"), front.id);
+            }
+            foreach (var beard in parts.Values.Where(asset => asset.category == "FacialHair"))
+            foreach (string head in beard.compatibleHeadFamilies)
+            foreach (string mouth in parts.Values.Where(asset => asset.category == "Mouths").Select(asset => asset.id))
+            {
+                var baseParts = new[] { new PortraitLayerChoice("Bases", "head_" + head, null),
+                    new PortraitLayerChoice("Mouths", mouth, null) };
+                Assert.That(catalog.Choices("FacialHair", baseParts).Any(choice => choice.id == beard.id),
+                    Is.EqualTo(beard.compatibleMouthIds.Contains(mouth)), $"{head} {mouth} {beard.id}");
+            }
+
+            var random = new System.Random(31);
+            var variants = new System.Collections.Generic.HashSet<string>();
+            for (int i = 0; i < 60; i++)
+            {
+                string Ears(string origin, bool optIn) => PortraitCatalog.FindChoice(
+                    PilotRandomizer.Portrait(random, factionBorn: origin, rollAnimalEars: optIn), PortraitCollection.AnimalEars).VariantId;
+                Assert.That(Ears(canopus, false), Is.EqualTo("none"));
+                Assert.That(Ears(null, true), Is.EqualTo("none"));
+                Assert.That(Ears("mul:34", true), Is.EqualTo("none"));
+                variants.Add(Ears(canopus, true));
+            }
+            Assert.That(variants, Is.EquivalentTo(new[] { "none", "cat_ears_001", "cat_ears_002" }));
+        }
+
+        [Test]
+        public void BirthplaceChangesInvalidateThePortraitAcrossRosterEditorAndTacticalCard()
+        {
+            var catalog = PortraitCatalog.Shared;
+            if (catalog.Collection?.Assets.Any(asset => asset.category == PortraitCollection.AnimalEars) != true)
+                Assert.Ignore("Local portrait update is not installed.");
+            var draft = Draft(out var slot, out var database);
+            const string canopus = "mul:33";
+            Assert.That(database.NativeFactionName(33), Is.EqualTo("Magistracy of Canopus"));
+            var portrait = Replace(catalog.Normalize(null), new PortraitLayerChoice(PortraitCollection.AnimalEars, "cat_ears_002", null));
+            var pilot = new BattlePilot(slot.Pilot.Id, "Canopus", "", 4, portrait: portrait, originFaction: canopus);
+            slot.Pilot = pilot;
+            var saved = ArmyFilePilot.From(pilot);
+            saved.Validate();
+            Assert.That(saved.ToPilot().FactionBorn, Is.EqualTo(canopus));
+            saved.OriginFaction = null;
+            Assert.Throws<InvalidDataException>(saved.Validate);
+            saved.OriginFaction = canopus;
+            saved.Portrait.Single(part => part.LayerId == PortraitCollection.AnimalEars).LayerId = "LegacyExtra";
+            Assert.Throws<InvalidDataException>(saved.Validate);
+            var invalid = new BattlePilot(pilot.Id, pilot.Name, pilot.Callsign, pilot.Skill, portrait: portrait);
+            Assert.That(draft.ValidatePilot(slot, invalid, ArmyOfficer.None, null, Enabled, out _),
+                Does.Contain("Magistracy of Canopus"));
+
+            var root = new GameObject("Faction born portrait test", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                var army = new PilotPortraitView(root.transform);
+                army.Bind(portrait, pilot.Name);
+                var portraitImage = army.Root.GetComponentInChildren<PilotPortraitImage>();
+                var unknown = portraitImage.texture;
+                army.Bind(portrait, pilot.Name, canopus);
+                var eligible = portraitImage.texture;
+                Assert.That(eligible, Is.Not.SameAs(unknown));
+                var armyCard = new ArmyUnitCard(root.transform, _ => { }, _ => { }, _ => { }, _ => { }, _ => { });
+                armyCard.Bind(slot, selected: true, expanded: true, trained: true, group: null, blocked: null,
+                    catalog: database, width: 470);
+                Assert.That(armyCard.Root.GetComponentInChildren<PilotPortraitImage>().texture, Is.SameAs(eligible));
+                var editor = new PilotEditorView(root.transform, () => Enabled, _ => { });
+                editor.Open(draft, slot, 1920, 1080, 48);
+                Assert.That(root.transform.Find("Pilot editor overlay/Pilot editor/Live pilot summary")
+                    .GetComponentInChildren<PilotPortraitImage>().texture, Is.SameAs(eligible));
+                var card = new TacticalUnitCard(root.transform, () => { }, _ => { }, _ => { });
+                var roster = new UnitRoster(BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0)));
+                Assert.That(roster.TryPlace(slot.Definition, Team.Allied, Hex.FromOffset(3, 4), HexDirection.North,
+                    out var piece, pilot: pilot), Is.True);
+                card.Bind(piece);
+                Assert.That(card.Root.GetComponentInChildren<PilotPortraitImage>().texture, Is.SameAs(eligible));
+
+                var changedHair = Replace(portrait, new PortraitLayerChoice("tint:hairPrimary", "color", "gold"));
+                army.Bind(changedHair, pilot.Name, canopus);
+                var recolored = portraitImage.texture;
+                Assert.That(recolored, Is.Not.SameAs(eligible));
+                var bare = Pixels((RenderTexture)unknown);
+                var original = Pixels((RenderTexture)eligible);
+                var tinted = Pixels((RenderTexture)recolored);
+                var earPixels = Enumerable.Range(0, original.Length).Where(i => !original[i].Equals(bare[i])).ToArray();
+                Assert.That(earPixels.Any(i => !original[i].Equals(tinted[i])), Is.True, "Hair tint changes outer fur.");
+                Assert.That(earPixels.Any(i => original[i].Equals(tinted[i])), Is.True, "The untinted part of the ear retains its color.");
+                army.Bind(portrait, pilot.Name, "mul:34");
+                Assert.That(portraitImage.texture, Is.SameAs(unknown));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
         [Test]
@@ -347,21 +478,22 @@ namespace AlphaStrike.Battlefield
                 PilotPortraitCache.Release(b);
             }
 
-            static Color32[] Pixels(RenderTexture target)
+        }
+
+        private static Color32[] Pixels(RenderTexture target)
+        {
+            var previous = RenderTexture.active;
+            var pixels = new Texture2D(target.width, target.height, TextureFormat.RGBA32, false);
+            try
             {
-                var previous = RenderTexture.active;
-                var pixels = new Texture2D(target.width, target.height, TextureFormat.RGBA32, false);
-                try
-                {
-                    RenderTexture.active = target;
-                    pixels.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
-                    return pixels.GetPixels32();
-                }
-                finally
-                {
-                    RenderTexture.active = previous;
-                    UnityEngine.Object.DestroyImmediate(pixels);
-                }
+                RenderTexture.active = target;
+                pixels.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+                return pixels.GetPixels32();
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                UnityEngine.Object.DestroyImmediate(pixels);
             }
         }
 
@@ -460,12 +592,12 @@ namespace AlphaStrike.Battlefield
         public void PilotOriginAndBackgroundSurviveEditingTransferAndSave()
         {
             var source = Draft(out _, out var catalog);
-            source.FactionId = "mul:34";
+            source.FactionId = "mul:33";
             Assert.That(source.TryAdd("other", out var slot), Is.Null);
             var original = slot.Pilot;
-            Assert.That(original.OriginFaction, Is.EqualTo("mul:34"));
+            Assert.That(original.FactionBorn, Is.EqualTo("mul:33"));
             Assert.That(original.CultureId, Is.Not.Empty);
-            var destination = new ArmyDraft(catalog) { Historical = false, FactionId = "Draconis Combine" };
+            var destination = new ArmyDraft(catalog) { Historical = false, FactionId = "mul:34" };
             Assert.That(source.TransferTo(destination, slot, 0), Is.Null);
             Assert.That(destination.TrySetSkill(slot, 3), Is.Null);
             Assert.That(slot.Pilot.OriginFaction, Is.EqualTo(original.OriginFaction));
@@ -479,7 +611,7 @@ namespace AlphaStrike.Battlefield
                 var library = new ArmyLibrary(root);
                 var entry = library.Save(destination.ToFile(Guid.NewGuid(), "Origins"));
                 var saved = library.Read(entry.Id).File;
-                Assert.That(saved.Units[0].Pilot.OriginFaction, Is.EqualTo("mul:34"));
+                Assert.That(saved.Units[0].Pilot.OriginFaction, Is.EqualTo("mul:33"));
                 Assert.That(saved.Units[0].Pilot.CultureId, Is.EqualTo(original.CultureId));
                 saved.Units[0].Pilot.OriginFaction = null;
                 saved.Units[0].Pilot.CultureId = null;
@@ -528,7 +660,8 @@ namespace AlphaStrike.Battlefield
                 File.WriteAllText(file, "{\"schemaVersion\":" + LocalUnitDatabase.SchemaVersion +
                     ",\"modelReferences\":[{\"id\":\"model\",\"assetKey\":\"test-model\"}]," +
                     "\"chassis\":[{\"id\":\"chassis\",\"name\":\"Test\",\"unitClass\":\"BattleMech\",\"modelReferenceId\":\"model\"}]," +
-                    "\"variants\":[" + variant + "," + variant.Replace("\"id\":\"unit\"", "\"id\":\"other\"") + "]}");
+                    "\"variants\":[" + variant + "," + variant.Replace("\"id\":\"unit\"", "\"id\":\"other\"") + "]," +
+                    "\"nativeAvailability\":{\"factions\":[{\"id\":33,\"name\":\"Magistracy of Canopus\"},{\"id\":34,\"name\":\"Mercenary\"}]}}");
                 catalog = LocalUnitDatabase.Load(file);
                 var draft = new ArmyDraft(catalog) { Historical = false };
                 Assert.That(draft.TryAdd("unit", out slot), Is.Null);

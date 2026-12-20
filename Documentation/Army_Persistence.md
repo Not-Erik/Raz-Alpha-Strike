@@ -25,7 +25,7 @@ JSON stores roster configuration. The local catalog, canonical card statistics, 
 
 Writes take a local library lock, flush a temporary file in the destination directory and atomically move or replace it. A changed revision blocks stale save, rename or delete operations. The limit is 4 MiB per file. Invalid JSON, unknown structural fields and unsupported versions are reported and left on disk. There is no prior army version to migrate. The game can retain an unknown SPA code within a valid v1 roster so it can be reviewed or removed deliberately.
 
-Pilot records can include optional `OriginFaction` and `CultureId` tags. A pilot’s origin is independent of the force’s faction and survives roster transfers. Existing v1 files without these tags load with their saved name and appearance and unspecified origin.
+Pilot records can include optional `OriginFaction` and `CultureId` tags. `OriginFaction` stores **Faction Born**, independently of a force’s faction and roster transfers. New values reference existing faction IDs. Existing v1 files without these tags load with unknown birthplace and keep their saved name and appearance. An explicit legacy Canopus label resolves to `mul:33`. The two cat-ear variants require that birthplace, and headgear does not erase a valid saved selection.
 
 Phase 3G extends v1 with optional scale, Custom limits, map override, group metadata and per-unit group IDs. Legacy files without explicit groups reconstruct their old order-based groups on load. Save, import and export preserve explicit memberships and roles. Duplicating a saved force remaps group IDs along with the unit and pilot IDs. Loading a force into the editor keeps the current shared battle settings.
 

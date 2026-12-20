@@ -10,16 +10,18 @@ namespace AlphaStrike.Battlefield
         internal static string Name(Random random, PilotNameCatalog.Culture background, string faction, int year) =>
             PilotNameCatalog.Shared.Name(random, background, faction, year);
         internal static string Callsign(Random random) => PilotNameCatalog.Shared.Callsign(random);
-        internal static PortraitLayerChoice[] Portrait(Random random, PilotNameCatalog.Culture background = null) =>
-            PortraitCatalog.Shared.Normalize(null, random, background);
+        internal static PortraitLayerChoice[] Portrait(Random random, PilotNameCatalog.Culture background = null,
+            string factionBorn = null, bool rollAnimalEars = false) =>
+            PortraitCatalog.Shared.Normalize(null, random, background, factionBorn, rollAnimalEars);
 
         internal static BattlePilot NewPilot(Random random, string origin, string faction, int year,
-            int skill = 4, AbilityTag[] abilities = null, bool randomizeIdentity = true)
+            int skill = 4, AbilityTag[] abilities = null, bool randomizeIdentity = true, bool rollAnimalEars = false)
         {
+            origin = PortraitCollection.CanonicalBirthplace(origin);
             var background = randomizeIdentity ? PilotNameCatalog.Shared.Background(random) : null;
             return new BattlePilot(Guid.NewGuid(), randomizeIdentity ? Name(random, background, faction, year) : "",
                 randomizeIdentity ? Callsign(random) : "", skill, abilities,
-                randomizeIdentity ? Portrait(random, background) : PortraitCatalog.Shared.Normalize(null),
+                randomizeIdentity ? Portrait(random, background, origin, rollAnimalEars) : PortraitCatalog.Shared.Normalize(null),
                 origin, background?.id);
         }
 

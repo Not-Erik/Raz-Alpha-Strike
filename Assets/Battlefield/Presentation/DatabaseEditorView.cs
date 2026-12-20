@@ -479,7 +479,7 @@ namespace AlphaStrike.Battlefield
             editModel.gameObject.SetActive(tabMode == Tab.Models);
             editModel.interactable = model != null;
             portrait.Root.gameObject.SetActive(kind == Kind.Pilots && draft != null);
-            if (portrait.Root.gameObject.activeSelf) portrait.Bind(PilotParts(), Name(draft));
+            if (portrait.Root.gameObject.activeSelf) portrait.Bind(PilotParts(), Name(draft), PresetBirthplace);
             if (model == null) preview.Hide();
             else preview.Show("BattleMech", null, assigned: model,
                 paint: tabMode == Tab.Units && kind == Kind.Units ? PaintFor(id, model) : null);

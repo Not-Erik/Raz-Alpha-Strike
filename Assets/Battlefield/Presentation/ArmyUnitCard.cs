@@ -109,7 +109,7 @@ namespace AlphaStrike.Battlefield
             {
                 string pilotName = slot.Pilot.DisplayName;
                 pilot.text = string.IsNullOrEmpty(pilotName) ? "Unnamed pilot" : pilotName;
-                pilotPortrait.Bind(slot.Pilot.Portrait, pilotName);
+                pilotPortrait.Bind(slot.Pilot.Portrait, pilotName, slot.Pilot.FactionBorn);
                 var profile = definition?.Profile;
                 string officer = slot.Officer == ArmyOfficer.None ? null : slot.Officer.ToString();
                 type.text = string.Join(" · ", new[] { profile == null ? "Profile unavailable" : TacticalUnitCard.UnitType(profile), group, officer }

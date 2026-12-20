@@ -242,8 +242,8 @@ namespace AlphaStrike.Battlefield
             Text(draft, "Name", "Name", limit: 44);
             Text(draft, "Callsign", "Callsign", limit: 24);
             Number(draft, "Skill", "Skill (0–7)");
-            Choice(draft, "OriginFaction", "Faction of origin", effective.BrowserFactions
-                .Concat(SupplementalDatabase.CustomFactions()).Prepend(("", "Unspecified")));
+            Choice(draft, "OriginFaction", "Faction Born", effective.BrowserFactions
+                .Concat(SupplementalDatabase.CustomFactions()).Prepend(("", "Unknown")));
             Choice(draft, "CultureId", "Culture", PilotNameCatalog.Shared.Cultures
                 .Select(culture => (culture.id, ArmyBuilderView.Readable(culture.id))).Prepend(("", "Unspecified")));
             foreach (var layer in PortraitCatalog.Shared.Layers)
@@ -251,7 +251,7 @@ namespace AlphaStrike.Battlefield
                 var parts = PilotParts();
                 var current = parts.FirstOrDefault(part => part.LayerId == layer.id);
                 if (current.LayerId == null) continue;
-                var choices = PortraitCatalog.Shared.Choices(layer.id, parts);
+                var choices = PortraitCatalog.Shared.Choices(layer.id, parts, PresetBirthplace);
                 if (layer.palette is { Length: > 0 } && choices.Length == 0)
                 {
                     var value = new JObject { ["value"] = current.ColorId };
@@ -270,15 +270,18 @@ namespace AlphaStrike.Battlefield
         private PortraitLayerChoice[] PilotParts()
         {
             var existing = (draft?["Portrait"] as JArray)?.ToObject<ArmyPortraitPart[]>() ?? Array.Empty<ArmyPortraitPart>();
-            return PortraitCatalog.Shared.Normalize(existing.Select(part => new PortraitLayerChoice(part.LayerId, part.VariantId, part.ColorId)).ToArray());
+            return PortraitCatalog.Shared.Normalize(existing.Select(part => new PortraitLayerChoice(part.LayerId, part.VariantId, part.ColorId)).ToArray(),
+                factionBorn: PresetBirthplace);
         }
+
+        private string PresetBirthplace => PortraitCollection.CanonicalBirthplace((string)draft?["OriginFaction"]);
 
         private void SetPilotPart(string layer, string variant, string color)
         {
             var previous = (draft["Portrait"] as JArray)?.ToObject<ArmyPortraitPart[]>() ?? Array.Empty<ArmyPortraitPart>();
             var parts = PilotParts().Select(part => part.LayerId == layer
                 ? new PortraitLayerChoice(layer, variant ?? part.VariantId, color ?? part.ColorId) : part).ToArray();
-            var resolved = PortraitCatalog.Shared.WithUnrecognizedParts(PortraitCatalog.Shared.Normalize(parts),
+            var resolved = PortraitCatalog.Shared.WithUnrecognizedParts(PortraitCatalog.Shared.Normalize(parts, factionBorn: PresetBirthplace),
                 previous.Select(part => new PortraitLayerChoice(part.LayerId, part.VariantId, part.ColorId)).ToArray());
             draft["Portrait"] = JArray.FromObject(resolved.Select(part => new ArmyPortraitPart
                 { LayerId = part.LayerId, VariantId = part.VariantId, ColorId = part.ColorId }));

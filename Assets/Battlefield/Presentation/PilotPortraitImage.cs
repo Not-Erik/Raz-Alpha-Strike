@@ -8,11 +8,13 @@ namespace AlphaStrike.Battlefield
     internal sealed class PilotPortraitImage : RawImage
     {
         private PortraitLayerChoice[] appearance;
+        private string factionBorn;
         private PilotPortraitCache.Entry entry;
 
-        internal void Bind(PortraitLayerChoice[] next)
+        internal void Bind(PortraitLayerChoice[] next, string birthplace)
         {
             appearance = next;
+            factionBorn = birthplace;
             if (isActiveAndEnabled) Display();
         }
 
@@ -31,7 +33,7 @@ namespace AlphaStrike.Battlefield
         private void Display()
         {
             if (appearance == null) return;
-            var next = PilotPortraitCache.Acquire(appearance);
+            var next = PilotPortraitCache.Acquire(appearance, factionBorn);
             Release();
             entry = next;
             texture = entry.Texture;
@@ -73,10 +75,10 @@ namespace AlphaStrike.Battlefield
             clock = 0;
         }
 
-        internal static Entry Acquire(PortraitLayerChoice[] appearance)
+        internal static Entry Acquire(PortraitLayerChoice[] appearance, string factionBorn = null)
         {
             var catalog = PortraitCatalog.Shared;
-            var visible = catalog.Collection.Composition(appearance);
+            var visible = catalog.Collection.Composition(appearance, factionBorn);
             var colors = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var part in appearance)
                 if (part.LayerId.StartsWith(PortraitCollection.ColorPrefix, StringComparison.Ordinal))

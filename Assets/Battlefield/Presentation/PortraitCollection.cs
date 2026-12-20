@@ -10,6 +10,8 @@ namespace AlphaStrike.Battlefield
         internal const string ResourcePath = "AlphaStrikePortraitCollection/";
         internal const string ColorPrefix = "tint:";
         internal const string None = "none";
+        internal const string CanopusFactionId = "mul:33";
+        internal const string AnimalEars = "AnimalEars";
 
         [Serializable] internal sealed class Asset
         {
@@ -17,6 +19,7 @@ namespace AlphaStrike.Battlefield
             public string[] slots, compatibleHeadFamilies, compatibleMouthIds, conflictsWithIds, pairedPartIds,
                 hiddenCategories, compatibleHairIds;
             public int sortingOrder;
+            public bool deprecated;
             public float midtone, highlightStrength;
 
             internal string TextureKey(string path) => ResourcePath + path.Substring(0, path.Length - 4);
@@ -35,7 +38,8 @@ namespace AlphaStrike.Battlefield
             ("Bases", "Head", false), ("Clothing", "Clothing", false), ("Eyes", "Eyes", false),
             ("Eyebrows", "Eyebrows", false), ("Noses", "Nose", false), ("Mouths", "Mouth", false),
             ("Hair", "Hair", true), ("FacialHair", "Facial hair", true), ("Details", "Details", true),
-            ("Glasses", "Glasses", true), ("Cybernetics", "Cybernetics", true), ("Headgear", "Headgear", true)
+            ("Glasses", "Glasses", true), ("Cybernetics", "Cybernetics", true),
+            (AnimalEars, "Cat ears", true), ("Headgear", "Headgear", true)
         };
 
         internal static readonly string[] SkinPalette = { "pale", "peach", "sand", "copper", "brown", "umber", "ebony" };
@@ -85,7 +89,8 @@ namespace AlphaStrike.Battlefield
             var layers = new List<PortraitCatalog.Layer>();
             foreach (var (category, label, optional) in Categories)
             {
-                var choices = manifest.assets.Where(asset => asset.category == category && asset.layerRole != "rear")
+                if (category == AnimalEars && !manifest.assets.Any(asset => asset.category == AnimalEars)) continue;
+                var choices = manifest.assets.Where(asset => asset.category == category && asset.layerRole != "rear" && !asset.deprecated)
                     .Select(asset => new PortraitCatalog.Variant { id = asset.id, label = PartLabel(asset.id) });
                 if (optional) choices = choices.Prepend(new PortraitCatalog.Variant { id = None, label = "None" });
                 layers.Add(new PortraitCatalog.Layer { id = category, label = label, variants = choices.ToArray() });
@@ -112,8 +117,27 @@ namespace AlphaStrike.Battlefield
             _ => slot
         };
 
-        private static string PartLabel(string value) =>
-            System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace("_front", "").Replace('_', ' '));
+        private static string PartLabel(string value) => value switch
+        {
+            "cat_ears_001" => "Upright",
+            "cat_ears_002" => "Outward",
+            _ => System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace("_front", "").Replace('_', ' '))
+        };
+
+        internal static string CanonicalBirthplace(string value) =>
+            string.Equals(value, "MOC", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(value, "Magistracy of Canopus", StringComparison.OrdinalIgnoreCase) ? CanopusFactionId : value;
+
+        internal static bool CanUseAnimalEars(string factionBorn) => factionBorn == CanopusFactionId;
+
+        internal static bool IsAnimalEarsVariant(string variant) => variant is "cat_ears_001" or "cat_ears_002";
+
+        internal static string AnimalEarsIssue(string variant, string factionBorn)
+        {
+            if (string.IsNullOrEmpty(variant) || variant == None) return null;
+            if (!IsAnimalEarsVariant(variant)) return "Unknown cat-ear variant.";
+            return CanUseAnimalEars(factionBorn) ? null : "Cat ears require Faction Born to be Magistracy of Canopus.";
+        }
 
         private static bool Includes(string[] options, string id) => options == null || Array.IndexOf(options, id) >= 0;
         private Asset Get(string id) => string.IsNullOrEmpty(id) ? null : assets.GetValueOrDefault(id);
@@ -124,9 +148,12 @@ namespace AlphaStrike.Battlefield
         internal bool IsModern(IReadOnlyList<PortraitLayerChoice> portrait) =>
             !string.IsNullOrEmpty(PortraitCatalog.FindChoice(portrait, "Bases").VariantId);
 
-        internal PortraitCatalog.Variant[] Choices(PortraitCatalog.Layer layer, IReadOnlyList<PortraitLayerChoice> current)
+        internal PortraitCatalog.Variant[] Choices(PortraitCatalog.Layer layer, IReadOnlyList<PortraitLayerChoice> current,
+            string factionBorn = null)
         {
             if (layer.palette.Length != 0) return layer.variants;
+            if (layer.id == AnimalEars && !CanUseAnimalEars(factionBorn))
+                return layer.variants.Where(option => option.id == None).ToArray();
             string head = PortraitCatalog.FindChoice(current, "Bases").VariantId;
             string mouth = PortraitCatalog.FindChoice(current, "Mouths").VariantId;
             var chosen = current?.Where(item => item.LayerId != layer.id).Select(item => Get(item.VariantId)).ToArray() ?? Array.Empty<Asset>();
@@ -134,7 +161,8 @@ namespace AlphaStrike.Battlefield
                 Get(option.id).Fits(HeadFamily(head), mouth) && !chosen.Any(other => Conflicts(Get(option.id), other))).ToArray();
         }
 
-        internal PortraitLayerChoice[] Normalize(IReadOnlyList<PortraitLayerChoice> current, System.Random random, PilotNameCatalog.Culture background = null)
+        internal PortraitLayerChoice[] Normalize(IReadOnlyList<PortraitLayerChoice> current, System.Random random,
+            PilotNameCatalog.Culture background = null, string factionBorn = null, bool rollAnimalEars = false)
         {
             var result = new List<PortraitLayerChoice>(Layers.Length);
             foreach (var layer in Layers)
@@ -154,17 +182,28 @@ namespace AlphaStrike.Battlefield
                     result.Add(new PortraitLayerChoice(layer.id, "color", color));
                     continue;
                 }
-                var choices = Choices(layer, result);
+                var choices = Choices(layer, result, factionBorn);
                 if (choices.Length == 0) continue;
+                if (random == null && Get(prior.VariantId) is { } saved && saved.category == layer.id &&
+                    (saved.deprecated || layer.id == AnimalEars))
+                {
+                    string head = PortraitCatalog.FindChoice(result, "Bases").VariantId;
+                    string mouth = PortraitCatalog.FindChoice(result, "Mouths").VariantId;
+                    if (saved.Fits(HeadFamily(head), mouth) && !result.Any(part => Conflicts(saved, Get(part.VariantId))))
+                    {
+                        result.Add(prior);
+                        continue;
+                    }
+                }
                 var variant = choices.FirstOrDefault(choice => choice.id == prior.VariantId) ?? choices[0];
-                if (random != null)
+                if (random != null && (layer.id != AnimalEars || rollAnimalEars && CanUseAnimalEars(factionBorn)))
                     variant = choices[choices[0].id == None && random.Next(3) != 0 ? 0 : random.Next(choices.Length)];
                 result.Add(new PortraitLayerChoice(layer.id, variant.id, null));
             }
             return result.ToArray();
         }
 
-        internal Asset[] Composition(IReadOnlyList<PortraitLayerChoice> normalized)
+        internal Asset[] Composition(IReadOnlyList<PortraitLayerChoice> normalized, string factionBorn = null)
         {
             var headgear = Get(PortraitCatalog.FindChoice(normalized, "Headgear").VariantId);
             var layers = new List<Asset>();
@@ -172,6 +211,7 @@ namespace AlphaStrike.Battlefield
             {
                 var asset = Get(choice.VariantId);
                 if (asset == null || headgear?.hiddenCategories?.Contains(asset.category) == true) continue;
+                if (asset.category == AnimalEars && (headgear != null || AnimalEarsIssue(asset.id, factionBorn) != null)) continue;
                 if (asset.category == "Hair" && headgear?.hairPolicy == "compatibleOnly" &&
                     headgear.compatibleHairIds?.Contains(asset.id) != true) continue;
                 layers.Add(asset);

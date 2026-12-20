@@ -173,11 +173,17 @@ namespace AlphaStrike.Battlefield
             if (Portrait.Any(part => part == null || string.IsNullOrWhiteSpace(part.LayerId) ||
                 string.IsNullOrWhiteSpace(part.VariantId) || !layers.Add(part.LayerId)))
                 throw new InvalidDataException("A pilot portrait layer is missing or repeated.");
+            var ears = Array.Find(Portrait, part => part.LayerId == PortraitCollection.AnimalEars);
+            if (Portrait.Any(part => part.LayerId != PortraitCollection.AnimalEars && PortraitCollection.IsAnimalEarsVariant(part.VariantId)))
+                throw new InvalidDataException("Cat ears must use the independent accessory layer.");
+            if (PortraitCollection.AnimalEarsIssue(ears?.VariantId, PortraitCollection.CanonicalBirthplace(OriginFaction)) is { } issue)
+                throw new InvalidDataException(issue);
         }
 
         internal BattlePilot ToPilot() => new(Id, Name, Callsign, Skill, Spa.Select(code =>
             PilotRules.TrainingCost(code) > 0 ? PilotRules.Tag(code) : new AbilityTag(code, "Unsupported saved SPA.")),
-                Portrait.Select(part => new PortraitLayerChoice(part.LayerId, part.VariantId, part.ColorId)), OriginFaction, CultureId);
+                Portrait.Select(part => new PortraitLayerChoice(part.LayerId, part.VariantId, part.ColorId)),
+                PortraitCollection.CanonicalBirthplace(OriginFaction), CultureId);
 
         internal static ArmyFilePilot From(BattlePilot pilot) => new()
         {

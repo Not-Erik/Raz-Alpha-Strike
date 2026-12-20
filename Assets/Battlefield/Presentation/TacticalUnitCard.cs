@@ -101,7 +101,7 @@ namespace AlphaStrike.Battlefield
             string pilotName = state.Pilot != null && string.IsNullOrEmpty(state.PilotName) ? "Unnamed pilot" : state.PilotName;
             pilot.text = string.IsNullOrEmpty(condition) ? pilotName :
                 string.IsNullOrEmpty(pilotName) ? condition : $"{pilotName} · {condition}";
-            portrait.Bind(state.Pilot?.Portrait, state.PilotName);
+            portrait.Bind(state.Pilot?.Portrait, state.PilotName, state.Pilot?.FactionBorn);
             portrait.Root.gameObject.SetActive(!string.IsNullOrEmpty(pilotName));
             FitTitle();
             string move = MovementStats(state, compact: true);
