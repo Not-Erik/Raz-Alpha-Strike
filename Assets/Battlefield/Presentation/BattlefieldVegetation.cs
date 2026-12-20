@@ -86,8 +86,11 @@ namespace AlphaStrike.Battlefield
                 var state = piece.State;
                 if (state.IsDestroyed || state.Withdrawn || state.Carrier != null) continue;
                 Hide(state.Position);
-                var position = terrainRoot.transform.InverseTransformPoint(piece.transform.position);
-                Hide(Hex.FromPlane(position.x, position.z));
+                if (animation.Busy)
+                {
+                    var position = terrainRoot.transform.InverseTransformPoint(piece.transform.position);
+                    Hide(Hex.FromPlane(position.x, position.z));
+                }
             }
             foreach (var hex in previousVegetationObscuringUnits)
                 if (!vegetationObscuringUnits.Contains(hex) && vegetation.TryGetValue(hex, out var view))

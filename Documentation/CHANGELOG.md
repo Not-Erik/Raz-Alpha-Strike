@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phase 6D terrain and structure presentation
+
+Keep a continuous terrain foundation after deeper live tile updates. Route CF visuals and sounds through the existing structure view subscriptions.
+
 ## 2026-12-20 - Phase 6C combat and movement feedback
 
 Added pooled weapon trails and structural effects. Unit impacts follow allocated damage. Terrain tints movement dust and splashes.

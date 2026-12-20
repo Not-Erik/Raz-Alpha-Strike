@@ -325,7 +325,7 @@ namespace AlphaStrike.Battlefield
             for (int column = 0; column < map.Width; column++)
                 lowestElevation = Mathf.Min(lowestElevation, map[Hex.FromOffset(column, row)].Elevation);
             // The shared mesh extends down one local unit. Positive scaling preserves its face winding.
-            float baseHeight = lowestElevation * ElevationStep - 1.1f;
+            terrainBaseHeight = lowestElevation * ElevationStep - TerrainFoundation;
             for (int row = 0; row < map.Height; row++)
             for (int column = 0; column < map.Width; column++)
             {
@@ -337,7 +337,7 @@ namespace AlphaStrike.Battlefield
                 cell.transform.SetParent(terrainRoot.transform, false);
                 var top = new Vector3((float)x, tile.Elevation * ElevationStep, (float)z);
                 cell.transform.localPosition = top;
-                cell.transform.localScale = new Vector3(1, top.y - baseHeight, 1);
+                cell.transform.localScale = new Vector3(1, top.y - terrainBaseHeight, 1);
                 cell.GetComponent<MeshFilter>().sharedMesh = EditedSurfaceMesh(hex, terrainMesh);
                 var renderer = cell.GetComponent<MeshRenderer>();
                 SetTerrainMaterials(renderer, hex, tile);

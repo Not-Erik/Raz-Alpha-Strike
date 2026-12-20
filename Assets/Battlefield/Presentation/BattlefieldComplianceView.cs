@@ -6,6 +6,8 @@ namespace AlphaStrike.Battlefield
     public sealed partial class BattlefieldView
     {
         private readonly Dictionary<Hex, MeshRenderer> evolvingTerrain = new();
+        private const float TerrainFoundation = 1.1f;
+        private float terrainBaseHeight;
 
         private static BattlefieldMap CreateComplianceMap(MapSize size, BattlefieldEnvironment environment) =>
             BattlefieldMap.Create(size, hex => hex.ToOffset() switch
@@ -36,14 +38,12 @@ namespace AlphaStrike.Battlefield
         {
             CreateVegetation();
             map.TerrainChanged += RefreshChangedHex;
-            units.Turn.BridgeChanged += OnBridgeChanged;
-            units.Turn.BuildingChanged += OnBuildingChanged;
+            units.Turn.BridgeChanged += RefreshBridgeView;
+            units.Turn.BuildingChanged += RefreshBuildingView;
             if (!editingPreview)
             {
                 units.Turn.DamageAllocated += ShowAllocatedImpact;
                 units.Turn.ArtilleryLaunched += ShowArtilleryLaunch;
-                units.Turn.BuildingChanged += ShowStructureImpact;
-                units.Turn.BridgeChanged += ShowStructureImpact;
                 foreach (var building in map.Buildings) visualStructureCf[building] = building.Cf;
                 foreach (var bridge in map.Bridges) visualStructureCf[bridge] = bridge.Cf;
             }
@@ -55,12 +55,10 @@ namespace AlphaStrike.Battlefield
             DetachBattleAudio();
             if (map != null) map.TerrainChanged -= RefreshChangedHex;
             if (units?.Turn is not { } turn) return;
-            turn.BridgeChanged -= OnBridgeChanged;
-            turn.BuildingChanged -= OnBuildingChanged;
+            turn.BridgeChanged -= RefreshBridgeView;
+            turn.BuildingChanged -= RefreshBuildingView;
             turn.DamageAllocated -= ShowAllocatedImpact;
             turn.ArtilleryLaunched -= ShowArtilleryLaunch;
-            turn.BuildingChanged -= ShowStructureImpact;
-            turn.BridgeChanged -= ShowStructureImpact;
             visualStructureCf.Clear();
         }
 
@@ -72,11 +70,24 @@ namespace AlphaStrike.Battlefield
         private void ShowArtilleryLaunch(UnitState unit, Hex point, bool missile) =>
             combatFeedback.ArtilleryLaunch(units.Find(unit), AudioPoint(point), missile, animation.Speed);
 
+        private void RefreshBuildingView(BattlefieldBuilding building)
+        {
+            OnBuildingChanged(building);
+            if (!editingPreview) ShowStructureImpact(building);
+        }
+
+        private void RefreshBridgeView(BattlefieldBridge bridge)
+        {
+            OnBridgeChanged(bridge);
+            if (!editingPreview) ShowStructureImpact(bridge);
+        }
+
         private void ShowStructureImpact(BattlefieldStructure structure)
         {
             if (visualStructureCf.TryGetValue(structure, out int before) && before > structure.Cf)
             {
                 var center = transform.TransformPoint(MovementOverlay.Position(map, structure.Footprint[0], ElevationStep));
+                tacticalAudio?.Play(structure.Collapsed ? "sfx.combat.destruction.building_collapse" : "sfx.combat.hit.building", center);
                 combatFeedback.ArtilleryBurst(center + Vector3.up * .2f, structure.Collapsed ? 2 : 0, animation.Speed);
             }
             visualStructureCf[structure] = structure.Cf;
@@ -89,16 +100,26 @@ namespace AlphaStrike.Battlefield
             var tile = map[hex];
             var cell = renderer.transform;
             var position = cell.localPosition;
-            var scale = cell.localScale;
-            float bottom = position.y - scale.y;
             position.y = tile.Elevation * ElevationStep;
             cell.localPosition = position;
-            scale.y = Mathf.Max(0.1f, position.y - bottom);
-            cell.localScale = scale;
+            float requiredBase = position.y - TerrainFoundation;
+            if (requiredBase < terrainBaseHeight - .001f)
+            {
+                terrainBaseHeight = requiredBase;
+                foreach (var neighbor in evolvingTerrain.Values) FitTerrainColumn(neighbor.transform);
+            }
+            else FitTerrainColumn(cell);
             SetTerrainMaterials(renderer, hex, tile);
             RefreshWater(hex, tile);
             RefreshVegetation(hex, tile, RoundedWoodsAt(hex));
             Physics.SyncTransforms();
+        }
+
+        private void FitTerrainColumn(Transform cell)
+        {
+            var scale = cell.localScale;
+            scale.y = cell.localPosition.y - terrainBaseHeight;
+            cell.localScale = scale;
         }
     }
 }

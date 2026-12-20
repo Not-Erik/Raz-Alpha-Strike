@@ -141,3 +141,7 @@ The tactical alpha audit exercises both battle setup routes, editors, checkpoint
 ## Phase 6C
 
 Pooled combat and movement effects follow the same confirmed shot, damage, artillery and structural events as sound. The original static miniatures, heat light and ECM perimeter remain in use.
+
+## Phase 6D
+
+Terrain and structure rendering retain the existing local asset packs, visible hexes and physical depths. On deeper live edits the terrain foundation extends downward independently of the water surface.

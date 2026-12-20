@@ -9,7 +9,6 @@ namespace AlphaStrike.Battlefield
         private BattleTurn audioTurn;
         private int playedBattleSetups;
         private readonly Dictionary<UnitState, (UnitReadout Readout, ElectronicMode Mode, UnitState Carrier, int Cargo)> audioUnits = new();
-        private readonly Dictionary<BattlefieldStructure, int> audioStructures = new();
         private readonly Dictionary<string, ObjectiveStatus> audioObjectives = new();
         private float audioNextUpdate;
         private TurnPhase audioPhase;
@@ -37,15 +36,11 @@ namespace AlphaStrike.Battlefield
             playedBattleSetups++;
             audioPhase = audioTurn.Phase;
             audioConclusion = audioTurn.Conclusion;
-            foreach (var building in map.Buildings) audioStructures[building] = building.Cf;
-            foreach (var bridge in map.Bridges) audioStructures[bridge] = bridge.Cf;
             audioTurn.AttackResolved += PlayAttackAudio;
             audioTurn.ArtilleryLaunched += PlayArtilleryAudio;
             audioTurn.ArtilleryImpact += PlayArtilleryImpactAudio;
             audioTurn.DamageAllocated += PlayDamageAudio;
             audioTurn.UnitDestroyed += PlayDestructionAudio;
-            audioTurn.BuildingChanged += PlayStructureAudio;
-            audioTurn.BridgeChanged += PlayStructureAudio;
             if (audioTurn.Mission is { } mission) mission.ScanStarted += PlayScanAudio;
             RefreshAudioState(false);
         }
@@ -59,14 +54,11 @@ namespace AlphaStrike.Battlefield
                 audioTurn.ArtilleryImpact -= PlayArtilleryImpactAudio;
                 audioTurn.DamageAllocated -= PlayDamageAudio;
                 audioTurn.UnitDestroyed -= PlayDestructionAudio;
-                audioTurn.BuildingChanged -= PlayStructureAudio;
-                audioTurn.BridgeChanged -= PlayStructureAudio;
                 if (audioTurn.Mission is { } mission) mission.ScanStarted -= PlayScanAudio;
                 audioTurn = null;
             }
             tacticalAudio?.StopEffects();
             audioUnits.Clear();
-            audioStructures.Clear();
             audioObjectives.Clear();
         }
 
@@ -85,14 +77,6 @@ namespace AlphaStrike.Battlefield
         {
             if (unit.Team != AiSide) tacticalAudio.Play("sfx.mechanical.scan", AudioPoint(unit));
         }
-        private void PlayStructureAudio(BattlefieldStructure structure)
-        {
-            if (audioStructures.TryGetValue(structure, out int previous) && previous > structure.Cf)
-                tacticalAudio.Play(structure.Collapsed ? "sfx.combat.destruction.building_collapse" : "sfx.combat.hit.building",
-                    AudioPoint(structure.Footprint[0]));
-            audioStructures[structure] = structure.Cf;
-        }
-
         private void PlayDamageAudio(UnitState unit, int armor, int structure)
         {
             var position = AudioPoint(unit);

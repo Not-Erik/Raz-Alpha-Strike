@@ -135,6 +135,13 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Water surface (0, 0)"), Is.SameAs(water));
             Assert.That(water.transform.localScale.y, Is.EqualTo(3 * BattlefieldView.ElevationStep));
             Assert.That(Object.FindObjectsByType<MeshRenderer>().Count(renderer => renderer.name == water.name), Is.EqualTo(1));
+            var adjacent = Cell(Hex.FromOffset(1, 0));
+            ChangeTerrain(riverMap, cell, new Tile("water", -24, waterSurface: 0));
+            Assert.That(current.localPosition.y - current.localScale.y,
+                Is.EqualTo(adjacent.localPosition.y - adjacent.localScale.y).Within(.001f));
+            Assert.That(current.localScale.y, Is.GreaterThan(1f), "A deeper terrain update keeps continuous exterior walls.");
+            Assert.That(water.transform.localPosition.y, Is.Zero);
+            Assert.That(riverMap[cell].WaterDepth, Is.EqualTo(24));
             ChangeTerrain(riverMap, cell, new Tile("clear", 0));
             Assert.That(water.activeSelf, Is.False);
 
