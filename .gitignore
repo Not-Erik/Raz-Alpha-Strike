@@ -46,3 +46,7 @@ mekbay-v[0-9]-*.json
 # Private modular portrait collection
 /Assets/Battlefield/Presentation/Resources/AlphaStrikePortraitCollection/
 /Assets/Battlefield/Presentation/Resources/AlphaStrikePortraitCollection.meta
+
+# Locally restored Razgriz audio, source credits and generated clip catalog
+/Assets/Audio/
+/Assets/Audio.meta
