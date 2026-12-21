@@ -325,7 +325,7 @@ namespace AlphaStrike.Battlefield
             if (disposed) return;
             disposed = true;
             RenderPipelineManager.endCameraRendering -= AfterRender;
-            camera.enabled = false;
+            if (camera != null) camera.enabled = false;
             if (tacticalCamera != null) tacticalCamera.cullingMask = tacticalMask;
             if (target != null) { target.Release(); UnityEngine.Object.Destroy(target); }
             foreach (var frame in cached) frame.Dispose();
@@ -353,6 +353,7 @@ namespace AlphaStrike.Battlefield
             }
             public void Dispose()
             {
+                if (Root == null) return;
                 Root.SetActive(false);
                 UnityEngine.Object.Destroy(Root);
             }

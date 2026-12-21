@@ -56,7 +56,11 @@ namespace AlphaStrike.Battlefield
             uint seed = BitConverter.ToUInt32(campaign.Id.ToByteArray(), 0) ^ 0x8531B58Bu;
             var simulation = new StrategicSimulation(saved ?? StrategicSimulation.Open(catalog, graph, month, seed == 0 ? 1 : seed), graph);
             if (saved == null) simulation.InitializeHistory(catalog, events);
-            else simulation.BindHistory(catalog);
+            else
+            {
+                simulation.BindHistory(catalog);
+                simulation.UpgradeHistoricalSchedule(events);
+            }
             return simulation;
         }
 

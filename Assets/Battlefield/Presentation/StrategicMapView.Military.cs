@@ -51,6 +51,7 @@ namespace AlphaStrike.Battlefield
                         !atlas.Systems.TryGetValue(invasion.Target, out var target) || !Displayed(target)) continue;
                     var from = WorldPoint(origin);
                     var to = WorldPoint(target);
+                    if (showContested) mesh.Circle(to, new Color32(251, 192, 119, 255), 6, true);
                     if (from == to) continue;
                     var heading = (to - from).normalized;
                     var side = new Vector2(-heading.y, heading.x);
@@ -60,7 +61,6 @@ namespace AlphaStrike.Battlefield
                     float arrowSize = 2.6f;
                     mesh.Line(tip, tip - heading * arrowSize + side * arrowSize * .7f, tint, 2.3f);
                     mesh.Line(tip, tip - heading * arrowSize - side * arrowSize * .7f, tint, 2.3f);
-                    if (showContested) mesh.Circle(to, new Color32(251, 192, 119, 255), 6, true);
                 }
                 if (mode == StrategicMapMode.Logistics)
                     foreach (var transfer in military.Transit)

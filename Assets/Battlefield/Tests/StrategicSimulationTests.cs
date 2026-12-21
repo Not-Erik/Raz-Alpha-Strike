@@ -31,7 +31,8 @@ namespace AlphaStrike.Battlefield.Tests
             var atlas = Fixture(World("home", "A", 0, Fact("socioIndustrial", "B-A-F-A-F"), Fact("regularGarrisonPv", "180")),
                 World("nearby", "B", 20), World("abandoned", "ABN", 40, Fact("population", "0")),
                 new StrategicSystem { Id = "connector", Name = "connector", Connector = true, X = 60 });
-            atlas.Factions[0].Capital = "home";
+            atlas.Factions[0].Capital = "historical name";
+            atlas.Factions[0].CapitalSystemId = "home";
             atlas.Factions[0].Facts = new[] { Fact("regularReferencePv", "2700"), Fact("openingCommittedPv", "300") };
             var result = new StrategicCalibration(atlas, CampaignCalendar.FirstDay(Opening), new StrategicParameters());
             var capital = result.Systems.Single(world => world.Id == "home");
@@ -216,6 +217,106 @@ namespace AlphaStrike.Battlefield.Tests
             Assert.That(state.Worlds.Single(world => world.Id == "taken").Owner, Is.Null);
             Assert.That(sim.Advance(306103), Is.False);
             Assert.That(state.AppliedHistory, Has.Count.EqualTo(3));
+            sim.CheckConservation();
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void CivilDeploymentsRequireDocumentedPresenceAndDoNotCreateSupply(bool divergent)
+        {
+            var catalog = Fixture(World("home-a", "A", 0), World("post-a", "A", 12, Fact("garrisonTier", "6")),
+                World("home-b", "B", 100), World("post-b", "B", 112, Fact("garrisonTier", "6")));
+            var graph = new StrategicJumpGraph(catalog.Systems);
+            var state = StrategicSimulation.Open(catalog, graph, Opening, 91);
+            var sim = new StrategicSimulation(state, graph);
+            if (divergent) state.Worlds.Single(row => row.Id == "post-b").Owner = null;
+            sim.InitializeHistory(catalog, new[]
+            {
+                new StrategicHistoricalEvent { Id = "war", Label = "Civil war", Kind = StrategicEventKind.War,
+                    War = "civil", A = "A", B = "B", Date = 30610201 },
+                Deployment("at-a", "B", "A", "post-a"),
+                Deployment("at-b", "A", "B", "post-b"),
+                new StrategicHistoricalEvent { Id = "peace", Label = "Peace", Kind = StrategicEventKind.Peace,
+                    War = "civil", Date = 30610301 }
+            });
+            sim.Advance(306102);
+            Assert.That(state.Invasions.Select(row => row.Attacker), Is.EquivalentTo(divergent ? new[] { "B" } : new[] { "A", "B" }));
+            Assert.That(state.Invasions.All(row => row.Staging == row.Target && row.SupplyCut), Is.True);
+            Assert.That(state.Transit.Where(row => row.Operation != null), Is.Empty);
+            Assert.That(sim.SupplyRoute("A", "post-b"), Is.Null);
+            Assert.That(sim.SupplyRoute("B", "post-a"), Is.Null);
+            Assert.That(state.Worlds.Single(row => row.Id == "post-a").Owner, Is.EqualTo("A"));
+            Assert.That(sim.Advance(306102), Is.False);
+            sim.Advance(306103);
+            Assert.That(state.Wars, Is.Empty);
+            Assert.That(state.Invasions, Is.Empty);
+            sim.CheckConservation();
+
+            static StrategicHistoricalEvent Deployment(string id, string side, string opponent, string site) => new()
+            {
+                Id = id, Label = "Stationed regular formation", Kind = StrategicEventKind.Deployment,
+                War = "civil", A = side, B = opponent, Site = site, Date = 30610202, DeploymentRegiments = 1
+            };
+        }
+
+        [TestCase("A")]
+        [TestCase("B")]
+        public void EitherWarParticipantCanUseConnectorFrontiers(string offensiveSide)
+        {
+            var catalog = Fixture(World("hub-a", "A", 0, Fact("logisticsHub", "Primary")),
+                new StrategicSystem { Id = "connector", Name = "connector", X = 25, Connector = true },
+                World("hub-b", "B", 50, Fact("logisticsHub", "Primary")));
+            var initiator = catalog.Factions.Single(row => row.Id == offensiveSide);
+            initiator.Facts = new[] { Fact("regularReferencePv", "6000") };
+            var graph = new StrategicJumpGraph(catalog.Systems);
+            var state = StrategicSimulation.Open(catalog, graph, Opening, 91);
+            var sim = new StrategicSimulation(state, graph);
+            Assert.That(sim.DeclareWar("war", "A", "B"), Is.True);
+            sim.Advance(306102);
+            var invasion = state.Invasions.Single();
+            Assert.That(invasion.Attacker, Is.EqualTo(offensiveSide));
+            Assert.That(sim.SupplyRoute(offensiveSide, invasion.Target).Jumps, Is.EqualTo(2));
+            sim.CheckConservation();
+        }
+
+        [Test]
+        public void HistoricalScheduleUpgradeAddsFutureEventsWithoutReplayingThePast()
+        {
+            var catalog = Fixture(World("home", "A", 0), World("target", "B", 25));
+            var graph = new StrategicJumpGraph(catalog.Systems);
+            var state = StrategicSimulation.Open(catalog, graph, Opening, 91);
+            var sim = new StrategicSimulation(state, graph);
+            var authored = new StrategicHistoricalEvent { Id = "authored", Label = "Custom date", Kind = StrategicEventKind.Record, Date = 30610301 };
+            state.Timeline = new[] { authored };
+            var past = new StrategicHistoricalEvent { Id = "past", Label = "Past war", Kind = StrategicEventKind.War,
+                A = "A", B = "B", War = "past", Date = 30600101 };
+            var future = new StrategicHistoricalEvent { Id = "future", Label = "Future war", Kind = StrategicEventKind.War,
+                A = "A", B = "B", War = "future", Date = 30610201 };
+            sim.UpgradeHistoricalSchedule(new[] { past, future, new StrategicHistoricalEvent { Id = "authored", Date = 30610201,
+                Label = "Base entry", Kind = StrategicEventKind.Record } });
+            sim.UpgradeHistoricalSchedule(new[] { past, future });
+            Assert.That(state.Timeline.Single(item => item.Id == "authored"), Is.SameAs(authored));
+            Assert.That(state.AppliedHistory, Is.EqualTo(new[] { "past" }));
+            sim.Advance(306102);
+            Assert.That(state.Wars.Single().Id, Is.EqualTo("future"));
+            sim.CheckConservation();
+        }
+
+        [Test]
+        public void ADisputeCapsDefensiveReplacementWithoutChangingTheOrdinaryCap()
+        {
+            var catalog = Fixture(World("origin", "A", 0, Fact("logisticsHub", "Primary")),
+                World("target", "B", 20, Fact("logisticsHub", "Primary")));
+            var graph = new StrategicJumpGraph(catalog.Systems);
+            var rules = new StrategicParameters { DisputeThresholds = new int[5] };
+            var state = StrategicSimulation.Open(catalog, graph, Opening, 123, rules);
+            var sim = new StrategicSimulation(state, graph);
+            sim.SetRelationship("A", "B", StrategicRelations.BorderDispute);
+            Assert.That(sim.StartDispute("origin", "target"), Is.True);
+            sim.Advance(306102);
+            var defender = state.Worlds.Single(row => row.Id == "target");
+            Assert.That(defender.GarrisonDispatch, Is.GreaterThan(0).And.LessThanOrEqualTo(defender.Capacity * 8 / 100));
+            Assert.That(rules.OrdinaryReinforcementPercent, Is.EqualTo(12));
             sim.CheckConservation();
         }
 

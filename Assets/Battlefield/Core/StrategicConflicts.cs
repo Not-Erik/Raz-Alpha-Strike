@@ -159,7 +159,9 @@ namespace AlphaStrike.Battlefield
                 Staging = staging, SupplyCut = staging != null
             };
             State.Invasions.Add(operation);
-            Publish("invasion", target.Id, $"{operation.Attacker} invades {target.Id} from {from.Id}", operation.Id);
+            Publish("invasion", target.Id, staging == target.Id ?
+                $"{operation.Attacker} opens a front with forces already at {target.Id}" :
+                $"{operation.Attacker} invades {target.Id} from {staging ?? from.Id}", operation.Id);
         }
 
         partial void StartOffensives()
@@ -217,13 +219,16 @@ namespace AlphaStrike.Battlefield
                             (war.FrontSystems.Length == 0 || war.FrontSystems.Contains(target.Id) || war.FrontSystems.Contains(origin.Id)))
                             fronts.TryAdd(target, origin);
                 }
-                if (side == war.A)
-                    foreach (var id in war.FrontSystems)
-                        if (!occupiedTargets.Contains(id) && worlds.TryGetValue(id, out var objective) && objective.Owner == enemy &&
-                            !fronts.ContainsKey(objective) && SupplyRoute(side, id) is { } route)
+                // A legal frontier can run through connectors or allied waypoints. Check it for either side.
+                if (fronts.Count == 0 || war.FrontSystems.Length > 0)
+                    foreach (var objective in State.Worlds)
+                        if (objective.Owner == enemy && !occupiedTargets.Contains(objective.Id) && !fronts.ContainsKey(objective) &&
+                            (war.FrontSystems.Length == 0 || war.FrontSystems.Contains(objective.Id)) &&
+                            SupplyRoute(side, objective.Id) is { } route)
                         {
                             var stage = route.Nodes.Reverse().Skip(1).Select(node => worlds.GetValueOrDefault(node.Id))
-                                .FirstOrDefault(world => world?.Owner == side);
+                                .FirstOrDefault(world => world?.Owner == side ||
+                                    world?.Owner != null && Relationship(side, world.Owner) == StrategicRelations.Allied);
                             if (stage != null) fronts.Add(objective, stage);
                         }
                 foreach (var front in fronts.OrderByDescending(pair => TargetScore(pair.Value, pair.Key)).ThenBy(pair => pair.Key.Id, StringComparer.Ordinal))
@@ -232,7 +237,7 @@ namespace AlphaStrike.Battlefield
                     long size = Math.Max(100, Percent(target.Garrison, State.Parameters.WarForcePercent));
                     if (war.Balance(side) < size || SupplyRoute(side, target.Id) == null) continue;
                     war.Transfer(side, -size);
-                    OpenInvasion(front.Value, target, war.Id, 0, size, size);
+                    OpenInvasion(front.Value, target, war.Id, 0, size, size, side);
                     occupiedTargets.Add(target.Id);
                 }
                 if (side != war.A || State.Month != war.FrontierDeploymentMonth) return;

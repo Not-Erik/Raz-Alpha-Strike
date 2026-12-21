@@ -86,6 +86,24 @@ namespace AlphaStrike.Battlefield
         }
 
         [UnityTest]
+        public IEnumerator AtlasCanDisposeAfterUnityDestroysItsNativeCameraAndLayers()
+        {
+            var viewport = new GameObject("Atlas disposal fixture", typeof(RectTransform));
+            using var renderer = new StrategicMapRenderer((RectTransform)viewport.transform);
+            try
+            {
+                renderer.Systems(new[] { (Vector2.zero, Color.white, 0) });
+                UnityEngine.Object.Destroy(GameObject.Find("Strategic atlas native rendering"));
+                yield return null;
+                Assert.DoesNotThrow(renderer.Dispose);
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(viewport);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator MainMenuAtlasSearchRouteModesAndDatabaseOverridesUseTheSameLocalFiles()
         {
             StrategicCatalogFile.Write(Path.Combine(folder, StrategicCatalog.FileName), Fixture());

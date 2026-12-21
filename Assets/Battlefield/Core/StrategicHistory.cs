@@ -4,13 +4,14 @@ using System.Linq;
 
 namespace AlphaStrike.Battlefield
 {
-    public enum StrategicEventKind { Alliance, Hostility, Neutrality, War, Peace, Partition, Union, Conference }
+    public enum StrategicEventKind { Alliance, Hostility, Neutrality, War, Peace, Partition, Union, Conference, Record, Deployment }
 
     public sealed class StrategicHistoricalEvent
     {
         public string Id, A, B, Label, War, Site, Source, AlternateA, AlternateB;
         public StrategicEventKind Kind;
         public int Date, AllegianceDate, FrontierDeploymentDate;
+        public int DeploymentRegiments;
         public int? ReserveShare;
         public string[] Systems = Array.Empty<string>();
         public string[] AlternateOwners = Array.Empty<string>();
@@ -20,10 +21,12 @@ namespace AlphaStrike.Battlefield
     {
         public List<string> AppliedHistory = new();
         public StrategicHistoricalEvent[] Timeline = Array.Empty<StrategicHistoricalEvent>();
+        public int HistoricalRevision;
     }
 
     public sealed partial class StrategicSimulation
     {
+        private const int HistoryRevision = 1;
         private Dictionary<string, StrategicSystem> historicalWorlds;
         private Dictionary<string, StrategicFaction> historicalFactions;
 
@@ -36,7 +39,10 @@ namespace AlphaStrike.Battlefield
                     item.AllegianceDate != 0 && !StrategicDate.Valid(item.AllegianceDate) ||
                     item.FrontierDeploymentDate != 0 && !StrategicDate.Valid(item.FrontierDeploymentDate) ||
                     item.ReserveShare is < 0 or > 100 || !Enum.IsDefined(typeof(StrategicEventKind), item.Kind) ||
-                    item.Systems == null || item.AlternateOwners == null || string.IsNullOrWhiteSpace(item.Label))
+                    item.Systems == null || item.AlternateOwners == null || string.IsNullOrWhiteSpace(item.Label) ||
+                    item.Kind == StrategicEventKind.Deployment &&
+                    (item.DeploymentRegiments is < 1 or > 100 || string.IsNullOrEmpty(item.A) ||
+                        string.IsNullOrEmpty(item.B) || string.IsNullOrEmpty(item.Site) || string.IsNullOrEmpty(item.War)))
                     throw new ArgumentException("Invalid or duplicated historical event.");
         }
 
@@ -52,17 +58,43 @@ namespace AlphaStrike.Battlefield
                 throw new InvalidOperationException("Strategic history is already initialized.");
             ValidateHistory(events);
             BindHistory(catalog);
+            State.HistoricalRevision = HistoryRevision;
             State.Timeline = events.OrderBy(item => item.Date).ThenBy(item => item.Id, StringComparer.Ordinal).ToArray();
             foreach (var item in State.Timeline.Where(item => item.Date / 100 <= State.Month))
             {
                 bool current = item.Date / 100 == State.Month;
                 bool ongoingWar = item.Kind == StrategicEventKind.War && !State.Timeline.Any(other =>
                     other.Kind == StrategicEventKind.Peace && other.War == item.War && other.Date / 100 <= State.Month);
-                if (current || ongoingWar || item.Kind is StrategicEventKind.Alliance or StrategicEventKind.Hostility or StrategicEventKind.Neutrality)
+                if (current || ongoingWar ||
+                    item.Kind is StrategicEventKind.Alliance or StrategicEventKind.Hostility or StrategicEventKind.Neutrality)
                     ResolveEvent(item);
-                else State.AppliedHistory.Add(item.Id);
+                else
+                {
+                    if (item.Kind == StrategicEventKind.Peace && State.Timeline.LastOrDefault(other =>
+                        other.Kind == StrategicEventKind.War && other.War == item.War && other.Date <= item.Date) is { } closed)
+                    {
+                        var a = Participant(closed.A, closed.AlternateA);
+                        var b = Participant(closed.B, closed.AlternateB);
+                        if (ActiveFaction(a) && ActiveFaction(b)) SetRelationship(a, b, StrategicRelations.Neutral);
+                    }
+                    State.AppliedHistory.Add(item.Id);
+                }
             }
             CheckConservation();
+        }
+
+        // A played campaign keeps its version of an event and never receives a retroactive rewrite.
+        public void UpgradeHistoricalSchedule(StrategicHistoricalEvent[] current)
+        {
+            if (State.HistoricalRevision >= HistoryRevision) return;
+            ValidateHistory(current);
+            var existing = State.Timeline.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+            var additions = current.Where(item => !existing.Contains(item.Id)).ToArray();
+            State.Timeline = State.Timeline.Concat(additions).OrderBy(item => item.Date)
+                .ThenBy(item => item.Id, StringComparer.Ordinal).ToArray();
+            foreach (var item in additions.Where(item => item.Date / 100 <= State.Month))
+                if (!State.AppliedHistory.Contains(item.Id)) State.AppliedHistory.Add(item.Id);
+            State.HistoricalRevision = HistoryRevision;
         }
 
         partial void ApplyHistoricalEvents()
@@ -87,6 +119,8 @@ namespace AlphaStrike.Battlefield
                 StrategicEventKind.Peace => EndWar(item.War),
                 StrategicEventKind.Partition or StrategicEventKind.Union => TransferOwnership(item),
                 StrategicEventKind.Conference => Conference(item),
+                StrategicEventKind.Record => true,
+                StrategicEventKind.Deployment => DeployHistoricalGarrison(item),
                 _ => false
             };
             if (resolved && item.Kind != StrategicEventKind.Conference)
@@ -95,13 +129,33 @@ namespace AlphaStrike.Battlefield
                 Publish("divergence", item.Site, $"{item.Label} · no eligible participants or locations", item.Source);
         }
 
+        private bool DeployHistoricalGarrison(StrategicHistoricalEvent item)
+        {
+            var conflict = War(item.War);
+            if (conflict == null || !ValidPair(item.A, item.B) || !conflict.Includes(item.A) ||
+                !conflict.Includes(item.B) || !worlds.TryGetValue(item.Site, out var target) ||
+                target.Owner != item.B || !target.Inhabited || State.Invasions.Any(row => row.Target == target.Id))
+                return false;
+            var origin = State.Worlds.FirstOrDefault(world => world.Owner == item.A && world.Hub == StrategicHub.Primary) ??
+                State.Worlds.FirstOrDefault(world => world.Owner == item.A);
+            if (origin == null) return false;
+            long size = Math.Min(conflict.Balance(item.A), StrategicCalibration.FormationPv(0, 0, 0, item.DeploymentRegiments, 0));
+            if (size < 100) return false;
+            conflict.Transfer(item.A, -size);
+            // This formation was already at the target before the conflict. No passage or logistics hub is granted.
+            OpenInvasion(origin, target, conflict.Id, 0, size, size, item.A, target.Id);
+            return true;
+        }
+
         private bool OpenHistoricalWar(StrategicHistoricalEvent item)
         {
-            string attacker = ActiveFaction(item.A) ? item.A : item.AlternateA;
-            string defender = ActiveFaction(item.B) ? item.B : item.AlternateB;
+            string attacker = Participant(item.A, item.AlternateA);
+            string defender = Participant(item.B, item.AlternateB);
             return ActiveFaction(attacker) && ActiveFaction(defender) &&
                 DeclareWar(item.War, attacker, defender, WarFronts(item, attacker, defender), item.FrontierDeploymentDate / 100);
         }
+
+        private string Participant(string primary, string alternate) => ActiveFaction(primary) ? primary : alternate;
 
         private string[] WarFronts(StrategicHistoricalEvent item, string attacker, string defender)
         {

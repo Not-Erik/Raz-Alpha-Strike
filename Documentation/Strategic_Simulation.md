@@ -108,3 +108,38 @@ Cover RNG/save replay, older save migration, exactly-once monthly and tactical s
 - Each company save stores a versioned strategic extension. Before the first strategic transaction, a Phase 7 save
   derives its opening snapshot from the campaign ID and month. Political meshes reuse their geometry when
   campaign ownership stays the same.
+
+## Phase 8.1 · Historical audit
+
+- The expanded timeline includes documented Reunification, Amaris and early Succession War fronts, plus later
+  accessions, treaties and campaigns. The Third Succession War uses periodic border disputes to represent its
+  long period of low-intensity raids. Dates retain source precision where available and are applied at monthly
+  resolution. Year-only events use documented calendar boundaries or the first applicable month. Coalition
+  entries represent the supported faction fronts. They do not reconstruct individual regiments or impose outcomes.
+- Starting ownership still comes from the external atlas. Settlement retains the simulated border. National
+  capital classification uses the stable historical system ID where available. Robinson and New Syrtis are
+  recognized as regional seats when controlled by the Federated Suns or Federated Commonwealth in the supported
+  period. Their modeled garrison sizes still use the approved tier table. Local overrides take precedence.
+  Complete regular strength and deployment ledgers remain unavailable. Published formation counts are partial
+  checks on the estimated regular reference.
+- War fronts can reach enemy destinations through valid connectors or permitted allies for either combatant.
+  The 3061 snapshot separates the Lyran and FedCom sovereign regions. Kathil and Fort Loudon therefore use
+  cited regular regiments already deployed locally when hostilities break out. They draw one regiment equivalent
+  from the matching War Pool, bounded by its available PV. They only activate against the expected surviving
+  opposing faction. They cannot replenish unless the ordinary astronomical hub route is legal.
+- A threatened garrison in a Border Dispute can replace up to 8% of its capacity per month. Ordinary and war
+  garrison reinforcement retain the 12% limit. The narrower cap reduces the repeated replacement of combat
+  losses during nearly even disputes. The reserve-band odds, damage, progress, and retreat rules stay the same.
+- Existing strategic saves add newly scheduled future events by stable ID and preserve played history and saved
+  event definitions. Phase 7 saves still initialize from the starting month. Later campaign start locks, the
+  Jihad and the Blackout remain outside the active scope.
+
+Historical references: [Reunification War](https://www.sarna.net/wiki/Operation_UNION_HOLD),
+[Amaris Civil War](https://www.sarna.net/wiki/Star_League_Civil_War),
+[Succession Wars](https://www.sarna.net/wiki/History_of_the_Succession_Wars),
+[FedCom Civil War](https://www.sarna.net/wiki/FedCom_Civil_War),
+[Kathil](https://www.sarna.net/wiki/Battle_of_Kathil_(3062)),
+[Fourth Davion Guards](https://www.sarna.net/wiki/4th_Davion_Guards),
+[Draconis March](https://www.sarna.net/wiki/Draconis_March) and
+[Capellan March](https://www.sarna.net/wiki/Capellan_March). The local audit records source discrepancies and
+calibration limits.

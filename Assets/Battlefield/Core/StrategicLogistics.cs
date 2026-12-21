@@ -171,18 +171,22 @@ namespace AlphaStrike.Battlefield
             var active = new HashSet<string>(StringComparer.Ordinal);
             var committed = new HashSet<string>(StringComparer.Ordinal);
             ReadThreats(active, committed);
+            var disputes = State.Invasions.Where(row => row.War == null).Select(row => row.Target).ToHashSet(StringComparer.Ordinal);
             foreach (var world in State.Worlds.Where(world => active.Contains(world.Id) && world.GarrisonTier >= 4)
                 .OrderByDescending(world => world.GarrisonTier))
                 if (!committed.Contains(world.Id))
-                    ReinforceGarrison(world.Id, long.MaxValue);
+                    ReinforceGarrison(world.Id, DefendingQuota(world));
             AllocateOperations(true);
             foreach (var world in State.Worlds)
                 if (active.Contains(world.Id) && world.GarrisonTier < 4 && !committed.Contains(world.Id))
-                    ReinforceGarrison(world.Id, long.MaxValue);
+                    ReinforceGarrison(world.Id, DefendingQuota(world));
             AllocateOperations(false);
             foreach (var world in State.Worlds)
                 if (!active.Contains(world.Id) && !committed.Contains(world.Id) && world.Garrison < world.Capacity)
                     ReinforceGarrison(world.Id, long.MaxValue);
+
+            long DefendingQuota(StrategicWorldState world) => disputes.Contains(world.Id) ?
+                Percent(world.Capacity, State.Parameters.DisputeDefenseReinforcementPercent) : long.MaxValue;
         }
 
         partial void CountDeployments(ref long total)

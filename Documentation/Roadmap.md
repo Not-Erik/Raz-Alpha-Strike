@@ -190,3 +190,9 @@ Phase 7L is accepted. Follow the authoritative [Strategic Simulation design and 
 
 The Phase 8 validation report tracks remaining historical coverage and balance limitations. Later historical
 start locks and external dataset requirements remain in effect.
+
+## Phase 8.1 historical audit and strategic corrections
+
+The [Phase 8.1 audit](Strategic_Simulation.md#phase-81--historical-audit) expands the historical timeline,
+corrects the FedCom Civil War front model and tunes defensive replacement for Border Disputes. Local reports
+record preset coverage, seeded comparisons, and remaining source limitations.

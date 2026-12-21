@@ -222,6 +222,7 @@ namespace AlphaStrike.Battlefield
                 .Select(item => (item.Id, item.Name)).Prepend(("", "None")));
             Number(draft, "AllegianceDate", "Allegiance/front date (0 = none)");
             Number(draft, "FrontierDeploymentDate", "Forward deployment date (0 = none)");
+            Number(draft, "DeploymentRegiments", "Already stationed regiments");
             Text(draft, "ReserveShare", "Reserve split % (blank = roll)", limit: 3);
             Text(draft, "Systems", "System references", limit: 1000);
             Text(draft, "AlternateOwners", "Alternate host faction codes", limit: 300);
@@ -246,7 +247,7 @@ namespace AlphaStrike.Battlefield
                 item.AlternateOwners.Any(key => !strategicFactions.ContainsKey(key)))
                 throw new InvalidDataException("Use existing system and faction references.");
             if (item.Kind is StrategicEventKind.War or StrategicEventKind.Peace && string.IsNullOrWhiteSpace(item.War) ||
-                item.Kind is not StrategicEventKind.Peace and not StrategicEventKind.Conference &&
+                item.Kind is not StrategicEventKind.Peace and not StrategicEventKind.Conference and not StrategicEventKind.Record &&
                 (item.A == null || item.B == null || item.A == item.B) ||
                 item.Kind == StrategicEventKind.Conference && item.Site == null)
                 throw new InvalidDataException("Set the required war, participants or conference location.");

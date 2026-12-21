@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-21 - Phase 8.1 historical audit
+
+Expanded dated historical events and corrected named references against the external atlas. FedCom Civil War
+fronts can begin where documented opposing troops were already stationed. Replacement PV still needs a legal
+supply route. Recognized documented regional seats, reduced defensive replacement in Border Disputes, and
+added future historical events to existing saves without replaying settled events.
+
 ## 2026-12-21 - Phase 8 strategic simulation
 
 Added strategic economies, conserved military PV, 30-LY logistics, border disputes, War Pools, dated historical

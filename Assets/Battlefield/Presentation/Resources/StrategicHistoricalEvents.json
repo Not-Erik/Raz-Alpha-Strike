@@ -1,7 +1,383 @@
 ﻿[
   {
-    "Id": "capellan-border",
+    "Id": "star-league-accords",
+    "Date": 25710709,
+    "Kind": 8,
+    "Label": "Star League Accords",
+    "Source": "https://www.sarna.net/wiki/Star_League"
+  },
+  {
+    "Id": "reunification-canopus-begin",
+    "Date": 25770601,
+    "Kind": 3,
+    "Label": "Canopian Campaign",
+    "Source": "https://www.sarna.net/wiki/Operation_UNION_HOLD",
+    "A": "FWL",
+    "B": "MOC",
+    "War": "reunification-canopus"
+  },
+  {
+    "Id": "reunification-outworlds-begin",
+    "Date": 25780430,
+    "Kind": 3,
+    "Label": "Outworlds Campaign",
+    "Source": "https://www.sarna.net/wiki/Tancredi_Accord",
+    "A": "FS",
+    "B": "OA",
+    "War": "reunification-outworlds"
+  },
+  {
+    "Id": "reunification-taurian-begin",
+    "Date": 25780430,
+    "Kind": 3,
+    "Label": "Reunification War (Taurian front)",
+    "Source": "https://www.sarna.net/wiki/Operation_UNION_HOLD",
+    "A": "TH",
+    "B": "TC",
+    "War": "reunification-taurian"
+  },
+  {
+    "Id": "reunification-outworlds-end",
+    "Date": 25850801,
+    "Kind": 4,
+    "Label": "Outworlds Campaign ends",
+    "Source": "https://www.sarna.net/wiki/Tancredi_Accord",
+    "War": "reunification-outworlds"
+  },
+  {
+    "Id": "reunification-canopus-end",
+    "Date": 25890101,
+    "Kind": 4,
+    "Label": "Canopian Campaign ends",
+    "Source": "https://www.sarna.net/wiki/Operation_UNION_HOLD",
+    "War": "reunification-canopus"
+  },
+  {
+    "Id": "reunification-taurian-end",
+    "Date": 25970101,
+    "Kind": 4,
+    "Label": "Reunification War (Taurian front) ends",
+    "Source": "https://www.sarna.net/wiki/Operation_UNION_HOLD",
+    "War": "reunification-taurian"
+  },
+  {
+    "Id": "reunification-treaties",
+    "Date": 25970101,
+    "Kind": 8,
+    "Label": "Reunification War settlement",
+    "Source": "https://www.sarna.net/wiki/Operation_UNION_HOLD"
+  },
+  {
+    "Id": "amaris-coup",
+    "Date": 27661226,
+    "Kind": 8,
+    "Label": "Amaris coup",
+    "Source": "https://www.sarna.net/wiki/Star_League_Civil_War"
+  },
+  {
+    "Id": "amaris-kerensky-begin",
+    "Date": 27670101,
+    "Kind": 3,
+    "Label": "Amaris Civil War (Hegemony front)",
+    "Source": "https://www.sarna.net/wiki/Star_League_Civil_War",
+    "A": "SL",
+    "B": "AE",
+    "War": "amaris-kerensky",
+    "AlternateA": "TH"
+  },
+  {
+    "Id": "amaris-proclamation",
+    "Date": 27670101,
+    "Kind": 5,
+    "Label": "Amaris Empire proclaimed",
+    "Source": "https://www.sarna.net/wiki/Star_League_Civil_War",
+    "A": "TH",
+    "B": "AE",
+    "AllegianceDate": 27671231
+  },
+  {
+    "Id": "rimworlds-campaign-begin",
+    "Date": 27670101,
+    "Kind": 3,
+    "Label": "Amaris Civil War (Rim Worlds campaign)",
+    "Source": "https://www.sarna.net/wiki/Star_League_Civil_War",
+    "A": "SL",
+    "B": "RWR",
+    "War": "rimworlds-campaign",
+    "AlternateA": "TH"
+  },
+  {
+    "Id": "rimworlds-campaign-end",
+    "Date": 27720101,
+    "Kind": 4,
+    "Label": "Amaris Civil War (Rim Worlds campaign) ends",
+    "Source": "https://www.sarna.net/wiki/Star_League_Civil_War",
+    "War": "rimworlds-campaign"
+  },
+  {
+    "Id": "amaris-kerensky-end",
+    "Date": 27791101,
+    "Kind": 4,
+    "Label": "Amaris Civil War (Hegemony front) ends",
+    "Source": "https://www.sarna.net/wiki/Star_League_Civil_War",
+    "War": "amaris-kerensky"
+  },
+  {
+    "Id": "star-league-dissolution",
+    "Date": 27810812,
+    "Kind": 8,
+    "Label": "First Star League dissolved",
+    "Source": "https://www.sarna.net/wiki/Operation_Exodus"
+  },
+  {
+    "Id": "kerensky-exodus",
+    "Date": 27841105,
+    "Kind": 8,
+    "Label": "Kerensky's SLDF exodus",
+    "Source": "https://www.sarna.net/wiki/2784"
+  },
+  {
+    "Id": "first-la-fwl-begin",
+    "Date": 27850501,
+    "Kind": 3,
+    "Label": "First Succession War (Bella front)",
+    "Source": "https://www.sarna.net/wiki/First_Succession_War",
+    "A": "LA",
+    "B": "FWL",
+    "War": "first-la-fwl"
+  },
+  {
+    "Id": "first-dc-la-begin",
+    "Date": 27861201,
+    "Kind": 3,
+    "Label": "First Succession War (Combine–Lyran front)",
+    "Source": "https://www.sarna.net/wiki/First_Succession_War",
+    "A": "DC",
+    "B": "LA",
+    "War": "first-dc-la"
+  },
+  {
+    "Id": "first-succession-opening",
+    "Date": 27861201,
+    "Kind": 8,
+    "Label": "Opening hostilities of the First Succession War",
+    "Source": "https://www.sarna.net/wiki/First_Succession_War"
+  },
+  {
+    "Id": "first-cc-fs-begin",
+    "Date": 27870101,
+    "Kind": 3,
+    "Label": "First Succession War (Capellan–Suns front)",
+    "Source": "https://www.sarna.net/wiki/First_Succession_War",
+    "A": "CC",
+    "B": "FS",
+    "War": "first-cc-fs"
+  },
+  {
+    "Id": "first-cc-fwl-begin",
+    "Date": 27870101,
+    "Kind": 3,
+    "Label": "First Succession War (Capellan–League front)",
+    "Source": "https://www.sarna.net/wiki/First_Succession_War",
+    "A": "CC",
+    "B": "FWL",
+    "War": "first-cc-fwl"
+  },
+  {
+    "Id": "first-dc-fs-begin",
+    "Date": 27870501,
+    "Kind": 3,
+    "Label": "First Succession War (Combine–Suns front)",
+    "Source": "https://www.sarna.net/wiki/First_Succession_War",
+    "A": "DC",
+    "B": "FS",
+    "War": "first-dc-fs"
+  },
+  {
+    "Id": "first-cc-fs-end",
+    "Date": 28220101,
+    "Kind": 4,
+    "Label": "First Succession War (Capellan–Suns front) ends",
+    "Source": "https://www.sarna.net/wiki/First_Succession_War",
+    "War": "first-cc-fs"
+  },
+  {
+    "Id": "first-cc-fwl-end",
+    "Date": 28220101,
+    "Kind": 4,
+    "Label": "First Succession War (Capellan–League front) ends",
+    "Source": "https://www.sarna.net/wiki/First_Succession_War",
+    "War": "first-cc-fwl"
+  },
+  {
+    "Id": "first-dc-fs-end",
+    "Date": 28220101,
+    "Kind": 4,
+    "Label": "First Succession War (Combine–Suns front) ends",
+    "Source": "https://www.sarna.net/wiki/First_Succession_War",
+    "War": "first-dc-fs"
+  },
+  {
+    "Id": "first-dc-la-end",
+    "Date": 28220101,
+    "Kind": 4,
+    "Label": "First Succession War (Combine–Lyran front) ends",
+    "Source": "https://www.sarna.net/wiki/First_Succession_War",
+    "War": "first-dc-la"
+  },
+  {
+    "Id": "first-la-fwl-end",
+    "Date": 28220101,
+    "Kind": 4,
+    "Label": "First Succession War (Bella front) ends",
+    "Source": "https://www.sarna.net/wiki/First_Succession_War",
+    "War": "first-la-fwl"
+  },
+  {
+    "Id": "second-cc-fwl-begin",
+    "Date": 28300101,
+    "Kind": 3,
+    "Label": "Second Succession War (Capellan–League front)",
+    "Source": "https://www.sarna.net/wiki/Second_Succession_War",
+    "A": "CC",
+    "B": "FWL",
+    "War": "second-cc-fwl"
+  },
+  {
+    "Id": "second-dc-fs-begin",
+    "Date": 28300101,
+    "Kind": 3,
+    "Label": "Second Succession War (Combine–Suns front)",
+    "Source": "https://www.sarna.net/wiki/Second_Succession_War",
+    "A": "DC",
+    "B": "FS",
+    "War": "second-dc-fs"
+  },
+  {
+    "Id": "second-dc-la-begin",
+    "Date": 28300101,
+    "Kind": 3,
+    "Label": "Second Succession War (Combine–Lyran front)",
+    "Source": "https://www.sarna.net/wiki/Second_Succession_War",
+    "A": "DC",
+    "B": "LA",
+    "War": "second-dc-la"
+  },
+  {
+    "Id": "second-cc-fwl-end",
+    "Date": 28650101,
+    "Kind": 4,
+    "Label": "Second Succession War (Capellan–League front) ends",
+    "Source": "https://www.sarna.net/wiki/Second_Succession_War",
+    "War": "second-cc-fwl"
+  },
+  {
+    "Id": "second-dc-fs-end",
+    "Date": 28650101,
+    "Kind": 4,
+    "Label": "Second Succession War (Combine–Suns front) ends",
+    "Source": "https://www.sarna.net/wiki/Second_Succession_War",
+    "War": "second-dc-fs"
+  },
+  {
+    "Id": "second-dc-la-end",
+    "Date": 28650101,
+    "Kind": 4,
+    "Label": "Second Succession War (Combine–Lyran front) ends",
+    "Source": "https://www.sarna.net/wiki/Second_Succession_War",
+    "War": "second-dc-la"
+  },
+  {
+    "Id": "third-CC-FS-begin",
+    "Date": 28660101,
+    "Kind": 1,
+    "Label": "Third Succession War frontier raiding",
+    "Source": "https://www.sarna.net/wiki/Third_Succession_War",
+    "A": "CC",
+    "B": "FS"
+  },
+  {
+    "Id": "third-CC-FWL-begin",
+    "Date": 28660101,
+    "Kind": 1,
+    "Label": "Third Succession War frontier raiding",
+    "Source": "https://www.sarna.net/wiki/Third_Succession_War",
+    "A": "CC",
+    "B": "FWL"
+  },
+  {
+    "Id": "third-DC-FS-begin",
+    "Date": 28660101,
+    "Kind": 1,
+    "Label": "Third Succession War frontier raiding",
+    "Source": "https://www.sarna.net/wiki/Third_Succession_War",
+    "A": "DC",
+    "B": "FS"
+  },
+  {
+    "Id": "third-DC-LA-begin",
+    "Date": 28660101,
+    "Kind": 1,
+    "Label": "Third Succession War frontier raiding",
+    "Source": "https://www.sarna.net/wiki/Third_Succession_War",
+    "A": "DC",
+    "B": "LA"
+  },
+  {
+    "Id": "fedcom-accords-3022",
+    "Date": 30220601,
+    "Kind": 0,
+    "Label": "Federated Commonwealth Accords",
+    "Source": "https://www.sarna.net/wiki/Federated_Commonwealth_Accords",
+    "A": "FS",
+    "B": "LA"
+  },
+  {
+    "Id": "kapteyn-ratification",
+    "Date": 30240810,
+    "Kind": 8,
+    "Label": "Concord of Kapteyn ratified",
+    "Source": "https://www.sarna.net/wiki/Kapteyn_Accords"
+  },
+  {
+    "Id": "third-CC-FS-end",
     "Date": 30250101,
+    "Kind": 2,
+    "Label": "Third Succession War ends",
+    "Source": "https://www.sarna.net/wiki/Third_Succession_War",
+    "A": "CC",
+    "B": "FS"
+  },
+  {
+    "Id": "third-CC-FWL-end",
+    "Date": 30250101,
+    "Kind": 2,
+    "Label": "Third Succession War ends",
+    "Source": "https://www.sarna.net/wiki/Third_Succession_War",
+    "A": "CC",
+    "B": "FWL"
+  },
+  {
+    "Id": "third-DC-FS-end",
+    "Date": 30250101,
+    "Kind": 2,
+    "Label": "Third Succession War ends",
+    "Source": "https://www.sarna.net/wiki/Third_Succession_War",
+    "A": "DC",
+    "B": "FS"
+  },
+  {
+    "Id": "third-DC-LA-end",
+    "Date": 30250101,
+    "Kind": 2,
+    "Label": "Third Succession War ends",
+    "Source": "https://www.sarna.net/wiki/Third_Succession_War",
+    "A": "DC",
+    "B": "LA"
+  },
+  {
+    "Id": "capellan-border",
+    "Date": 30250102,
     "Kind": 1,
     "A": "FS",
     "B": "CC",
@@ -10,7 +386,7 @@
   },
   {
     "Id": "combine-border",
-    "Date": 30250101,
+    "Date": 30250102,
     "Kind": 1,
     "A": "LA",
     "B": "DC",
@@ -49,8 +425,19 @@
     "AllegianceDate": 30300101
   },
   {
+    "Id": "st-ives-formation",
+    "Date": 30290101,
+    "Kind": 5,
+    "A": "CC",
+    "B": "SIC",
+    "AllegianceDate": 30301231,
+    "ReserveShare": 0,
+    "Label": "St. Ives Compact secedes",
+    "Source": "https://www.sarna.net/wiki/St._Ives_Compact"
+  },
+  {
     "Id": "fourth-capellan-end",
-    "Date": 30300101,
+    "Date": 30300219,
     "Kind": 4,
     "A": "FS",
     "B": "CC",
@@ -60,7 +447,7 @@
   },
   {
     "Id": "fourth-combine-end",
-    "Date": 30300101,
+    "Date": 30300219,
     "Kind": 4,
     "A": "LA",
     "B": "DC",
@@ -109,6 +496,13 @@
     "ReserveShare": 0
   },
   {
+    "Id": "rasalhague-ronin",
+    "Date": 30340331,
+    "Kind": 8,
+    "Label": "Ronin resistance to Rasalhague independence",
+    "Source": "https://www.sarna.net/wiki/Ronin_War"
+  },
+  {
     "Id": "war3039-begin",
     "Date": 30390416,
     "Kind": 3,
@@ -132,7 +526,7 @@
   },
   {
     "Id": "war3039-end",
-    "Date": 30400101,
+    "Date": 30400119,
     "Kind": 4,
     "A": "FC",
     "B": "DC",
@@ -142,7 +536,7 @@
   },
   {
     "Id": "war3039-lyran-end",
-    "Date": 30400101,
+    "Date": 30400119,
     "Kind": 4,
     "Label": "War of 3039 (Lyran front) ends",
     "War": "war3039-lyran",
@@ -200,16 +594,10 @@
   {
     "Id": "revival-periphery-jaguar-begin",
     "Date": 30490801,
-    "FrontierDeploymentDate": 30490801,
-    "Kind": 3,
-    "A": "CSJ",
-    "B": "SW",
-    "Label": "Operation REVIVAL Periphery offensive",
-    "War": "revival-periphery-jaguar",
-    "Systems": [
-      "mekhq:system:Santander's World"
-    ],
-    "Source": "https://www.sarna.net/wiki/Operation_REVIVAL"
+    "Kind": 8,
+    "Label": "Smoke Jaguar expedition to independent Santander V",
+    "Source": "https://www.sarna.net/wiki/Operation_REVIVAL",
+    "Site": "mekhq:system:Santander V (Santander's World)"
   },
   {
     "Id": "revival-periphery-wolf-begin",
@@ -228,9 +616,8 @@
   {
     "Id": "revival-periphery-jaguar-end",
     "Date": 30500307,
-    "Kind": 4,
-    "Label": "Periphery expedition concludes",
-    "War": "revival-periphery-jaguar",
+    "Kind": 8,
+    "Label": "Smoke Jaguar Inner Sphere offensive begins",
     "Source": "https://www.sarna.net/wiki/Operation_REVIVAL"
   },
   {
@@ -261,7 +648,7 @@
   },
   {
     "Id": "revival-cgb-end",
-    "Date": 30520520,
+    "Date": 30520521,
     "Kind": 4,
     "A": "CGB",
     "B": "FRR",
@@ -271,7 +658,7 @@
   },
   {
     "Id": "revival-cjf-end",
-    "Date": 30520520,
+    "Date": 30520521,
     "Kind": 4,
     "A": "CJF",
     "B": "FC",
@@ -281,7 +668,7 @@
   },
   {
     "Id": "revival-csj-end",
-    "Date": 30520520,
+    "Date": 30520521,
     "Kind": 4,
     "A": "CSJ",
     "B": "DC",
@@ -291,7 +678,7 @@
   },
   {
     "Id": "revival-cw-end",
-    "Date": 30520520,
+    "Date": 30520521,
     "Kind": 4,
     "A": "CW",
     "B": "FRR",
@@ -327,6 +714,37 @@
     "Source": "https://www.sarna.net/wiki/Operation_GUERRERO"
   },
   {
+    "Id": "guerrero-cc-begin",
+    "Date": 30570901,
+    "Kind": 3,
+    "Label": "Operation GUERRERO (Capellan front)",
+    "Source": "https://www.sarna.net/wiki/Operation_Guerrero",
+    "A": "CC",
+    "B": "FC",
+    "War": "guerrero-cc",
+    "AllegianceDate": 30580101
+  },
+  {
+    "Id": "guerrero-fwl-begin",
+    "Date": 30570901,
+    "Kind": 3,
+    "Label": "Operation GUERRERO (League front)",
+    "Source": "https://www.sarna.net/wiki/Operation_Guerrero",
+    "A": "FWL",
+    "B": "FC",
+    "War": "guerrero-fwl",
+    "AllegianceDate": 30580101
+  },
+  {
+    "Id": "lyran-neutrality",
+    "Date": 30570918,
+    "Kind": 2,
+    "Label": "Lyran neutrality and League peace",
+    "Source": "https://www.sarna.net/wiki/LC",
+    "A": "LA",
+    "B": "FWL"
+  },
+  {
     "Id": "lyran-secession",
     "Date": 30570918,
     "Kind": 5,
@@ -335,6 +753,91 @@
     "Label": "Lyran secession",
     "Source": "https://www.sarna.net/wiki/FedCom_Civil_War",
     "AllegianceDate": 30580101
+  },
+  {
+    "Id": "guerrero-cc-end",
+    "Date": 30580101,
+    "Kind": 4,
+    "Label": "Operation GUERRERO (Capellan front) ends",
+    "Source": "https://www.sarna.net/wiki/Operation_Guerrero",
+    "War": "guerrero-cc"
+  },
+  {
+    "Id": "guerrero-fwl-end",
+    "Date": 30580101,
+    "Kind": 4,
+    "Label": "Operation GUERRERO (League front) ends",
+    "Source": "https://www.sarna.net/wiki/Operation_Guerrero",
+    "War": "guerrero-fwl"
+  },
+  {
+    "Id": "jade-falcon-incursion-begin",
+    "Date": 30580130,
+    "Kind": 3,
+    "Label": "Jade Falcon Incursion",
+    "Source": "https://www.sarna.net/wiki/Battle_of_Coventry_(3058)",
+    "A": "CJF",
+    "B": "LA",
+    "War": "jade-falcon-incursion",
+    "Systems": [
+      "mekhq:system:Coventry",
+      "mekhq:system:Bucklands",
+      "mekhq:system:Engadine",
+      "mekhq:system:Willunga",
+      "mekhq:system:Neerabup"
+    ]
+  },
+  {
+    "Id": "jade-falcon-incursion-end",
+    "Date": 30580615,
+    "Kind": 4,
+    "Label": "Jade Falcon Incursion ends",
+    "Source": "https://www.sarna.net/wiki/Battle_of_Coventry_(3058)",
+    "War": "jade-falcon-incursion"
+  },
+  {
+    "Id": "second-star-league",
+    "Date": 30581001,
+    "Kind": 8,
+    "Label": "Second Star League Whitting Conference",
+    "Source": "https://www.sarna.net/wiki/Whitting_Conference"
+  },
+  {
+    "Id": "bulldog-begin",
+    "Date": 30590501,
+    "Kind": 3,
+    "Label": "Operation BULLDOG (Combine contingent)",
+    "Source": "https://www.sarna.net/wiki/Operation_BULLDOG",
+    "A": "DC",
+    "B": "CSJ",
+    "War": "bulldog",
+    "AllegianceDate": 30600101
+  },
+  {
+    "Id": "bulldog-end",
+    "Date": 30590918,
+    "Kind": 4,
+    "Label": "Operation BULLDOG (Combine contingent) ends",
+    "Source": "https://www.sarna.net/wiki/Operation_BULLDOG",
+    "War": "bulldog"
+  },
+  {
+    "Id": "great-refusal",
+    "Date": 30600423,
+    "Kind": 8,
+    "Label": "Great Refusal campaign closes",
+    "Source": "https://www.sarna.net/wiki/Great_Refusal"
+  },
+  {
+    "Id": "st-ives-begin",
+    "Date": 30610207,
+    "Kind": 3,
+    "Label": "Capellan–St. Ives War",
+    "Source": "https://www.sarna.net/wiki/St._Ives_War",
+    "A": "CC",
+    "B": "SIC",
+    "War": "st-ives",
+    "AllegianceDate": 30630701
   },
   {
     "Id": "fedcom-civil-begin",
@@ -348,6 +851,38 @@
     "AllegianceDate": 0
   },
   {
+    "Id": "fedcom-kathil",
+    "Date": 30621116,
+    "Kind": 9,
+    "Label": "Loyalist Eighth FedCom deployment at Kathil",
+    "Source": "https://www.sarna.net/wiki/Battle_of_Kathil_(3062)",
+    "A": "LA",
+    "B": "FC",
+    "War": "fedcom-civil",
+    "Site": "mekhq:system:Kathil",
+    "DeploymentRegiments": 1
+  },
+  {
+    "Id": "fedcom-fort-loudon",
+    "Date": 30621202,
+    "Kind": 9,
+    "Label": "Allied Fourth Davion deployment on Fort Loudon",
+    "Source": "https://www.sarna.net/wiki/4th_Davion_Guards",
+    "A": "FC",
+    "B": "LA",
+    "War": "fedcom-civil",
+    "Site": "mekhq:system:Fort Loudon",
+    "DeploymentRegiments": 1
+  },
+  {
+    "Id": "st-ives-end",
+    "Date": 30630610,
+    "Kind": 4,
+    "Label": "Capellan–St. Ives War ends",
+    "Source": "https://www.sarna.net/wiki/St._Ives_War",
+    "War": "st-ives"
+  },
+  {
     "Id": "fedcom-civil-end",
     "Date": 30670420,
     "Kind": 4,
@@ -356,5 +891,14 @@
     "Label": "FedCom Civil War ends",
     "Source": "https://www.sarna.net/wiki/FedCom_Civil_War",
     "War": "fedcom-civil"
+  },
+  {
+    "Id": "fedcom-dissolution",
+    "Date": 30670424,
+    "Kind": 6,
+    "Label": "Federated Commonwealth dissolves into its successor",
+    "Source": "https://www.sarna.net/wiki/Federated_Commonwealth_Accords",
+    "A": "FC",
+    "B": "FS"
   }
 ]
