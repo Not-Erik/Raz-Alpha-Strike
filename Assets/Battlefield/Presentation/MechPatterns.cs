@@ -50,13 +50,17 @@ namespace AlphaStrike.Battlefield
     internal sealed class MechPatternLibrary
     {
         internal const string Collection = "MegaMek-0.51.00";
+        private const long MaxTileBytes = 512L * 512 * 4 * 4 / 3 + 4;
         internal static readonly string Root = Path.Combine(MechGameplayVisuals.PaintRoot, "Patterns");
         internal static MechPatternLibrary Local { get; } = new(Root);
         private readonly string root;
-        private readonly Dictionary<string, (Texture2D Texture, int Uses)> active = new(StringComparer.Ordinal);
+        private readonly long detailBudget;
+        private readonly Dictionary<(string Id, bool Preview), (Texture2D Texture, int Uses, long Detail)> active = new();
         private Dictionary<string, string> paths;
+        internal long DetailBytes { get; private set; }
 
-        internal MechPatternLibrary(string root) => this.root = root;
+        internal MechPatternLibrary(string root, long detailBudget = 64 * 1024 * 1024) =>
+            (this.root, this.detailBudget) = (root, detailBudget);
 
         internal static bool ValidId(string id) =>
             id.Length <= 240 && id.StartsWith(Collection + "/", StringComparison.Ordinal) &&
@@ -93,27 +97,56 @@ namespace AlphaStrike.Battlefield
             { Debug.LogWarning("Could not list the local camouflage library: " + error.Message); }
         }
 
-        internal Texture2D Acquire(string id)
+        internal Texture2D Acquire(string id, bool preview = false)
         {
             if (string.IsNullOrEmpty(id)) return null;
-            if (active.TryGetValue(id, out var loaded))
+            var key = (id, preview);
+            if (active.TryGetValue(key, out var loaded))
             {
-                active[id] = (loaded.Texture, loaded.Uses + 1);
+                active[key] = (loaded.Texture, loaded.Uses + 1, loaded.Detail);
                 return loaded.Texture;
             }
             Index();
             if (!paths.TryGetValue(id, out string path)) return null;
             Texture2D texture = null;
+            long detail = 0;
+            if (preview || detailBudget - DetailBytes >= MaxTileBytes)
+            {
+                string derived = Path.Combine(root, "Derived", "SharpV1", preview ? "Preview" : "Model", id + ".png");
+                if (File.Exists(derived))
+                {
+                    texture = Load(derived, id, preview);
+                    if (texture != null && !preview)
+                    {
+                        detail = (long)texture.width * texture.height * 4 * 4 / 3 + 4;
+                        if (detail <= detailBudget - DetailBytes) DetailBytes += detail;
+                        else
+                        {
+                            Object.Destroy(texture);
+                            texture = null;
+                            detail = 0;
+                        }
+                    }
+                }
+            }
+            texture ??= Load(path, id, preview);
+            if (texture != null) active.Add(key, (texture, 1, detail));
+            return texture;
+        }
+
+        private static Texture2D Load(string path, string id, bool preview)
+        {
+            Texture2D texture = null;
             try
             {
                 if (new FileInfo(path).Length > 8 * 1024 * 1024) return null;
-                texture = new Texture2D(2, 2, TextureFormat.RGBA32, true)
-                    { name = id, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 2 };
-                if (ImageConversion.LoadImage(texture, File.ReadAllBytes(path), markNonReadable: true))
+                texture = new Texture2D(2, 2, TextureFormat.RGBA32, !preview)
                 {
-                    active.Add(id, (texture, 1));
+                    name = id, wrapMode = TextureWrapMode.Repeat,
+                    filterMode = preview ? FilterMode.Bilinear : FilterMode.Trilinear, anisoLevel = 2
+                };
+                if (ImageConversion.LoadImage(texture, File.ReadAllBytes(path), markNonReadable: true))
                     return texture;
-                }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             { Debug.LogWarning("Could not load camouflage " + id + ": " + error.Message); }
@@ -121,13 +154,15 @@ namespace AlphaStrike.Battlefield
             return null;
         }
 
-        internal void Release(string id)
+        internal void Release(string id, bool preview = false)
         {
-            if (id == null || !active.TryGetValue(id, out var loaded)) return;
-            if (loaded.Uses > 1) active[id] = (loaded.Texture, loaded.Uses - 1);
+            var key = (id, preview);
+            if (id == null || !active.TryGetValue(key, out var loaded)) return;
+            if (loaded.Uses > 1) active[key] = (loaded.Texture, loaded.Uses - 1, loaded.Detail);
             else
             {
-                active.Remove(id);
+                active.Remove(key);
+                DetailBytes -= loaded.Detail;
                 Object.Destroy(loaded.Texture);
             }
         }

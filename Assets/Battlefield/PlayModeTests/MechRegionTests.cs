@@ -23,6 +23,71 @@ namespace AlphaStrike.Battlefield
     {
         private const int Tertiary = MechRegionDocument.TertiaryId;
 
+        [UnityTest, Explicit("Writes comparison renders using the local camouflage library.")]
+        public IEnumerator CapturePatternQualityAt1080p()
+        {
+            RequirePilot();
+            yield return Open();
+            yield return null;
+            var preview = Object.FindAnyObjectByType<MechCelPreview>();
+            preview.SelectChassis("Atlas");
+            preview.SetPainting(true);
+            var panel = preview.Painting;
+            panel.SetMode(MechPaintingPanel.Mode.Recolor);
+            panel.ChooseRegion(1);
+            var regions = panel.Regions;
+            var mask = regions.Mask.Texture;
+            var ids = Enumerable.Repeat(MechRegionDocument.Encode(1), mask.width * mask.height).ToArray();
+            mask.SetPixels32(ids);
+            mask.Apply(false);
+            regions.SetColor(1, default);
+            using var capture = new Capture(preview.PreviewCamera, 1920, 1080);
+            if (!capture.Available) Assert.Ignore("Render comparison requires a graphics device.");
+            string directory = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "Reports",
+                "MiniaturePattern1080-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")));
+            Directory.CreateDirectory(directory);
+            var examples = new[]
+            {
+                ("Camouflage", "Standard Camouflage/Akira/Akira Desert.jpg"),
+                ("Geometric", "Standard Camouflage/Checker/Checker Board Blue.jpg"),
+                ("Faction", "Draconis Combine/Alshain Avengers/11th Alshain Avengers.jpg")
+            };
+            foreach (var (name, path) in examples)
+            {
+                string id = MechPatternLibrary.Collection + "/" + path;
+                Assert.That(MechPatternLibrary.Local.Entries, Does.Contain(id));
+                regions.SetPattern(0, new MechPattern { id = id, scale = .46f, rotation = 17, x = .1f });
+                yield return null;
+                capture.Save(Path.Combine(directory, name + ".png"));
+            }
+            string atlasId = MechPaintCatalog.Load().First(entry => entry.chassisId == "atlas").assetId;
+            preview.EnterFromGame(() => { }, MechPaintingPanel.Access.Player, atlasId);
+            panel.SetMode(MechPaintingPanel.Mode.Recolor);
+            var canvas = preview.GetComponentInChildren<Canvas>();
+            var cameraMode = canvas.renderMode;
+            int originalMask = preview.PreviewCamera.cullingMask;
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = preview.PreviewCamera;
+            canvas.planeDistance = .2f;
+            preview.PreviewCamera.cullingMask |= 1 << canvas.gameObject.layer;
+            try
+            {
+                preview.GetComponentsInChildren<Button>(true).Single(button => button.name == "Patterns").onClick.Invoke();
+                var search = preview.GetComponentsInChildren<TMP_InputField>(true).Single(field => field.name == "Search patterns");
+                search.text = "Checker";
+                yield return null;
+                capture.Save(Path.Combine(directory, "Picker.png"));
+                panel.ClosePalette();
+                capture.Save(Path.Combine(directory, "Recolor.png"));
+            }
+            finally
+            {
+                canvas.renderMode = cameraMode;
+                preview.PreviewCamera.cullingMask = originalMask;
+            }
+            Debug.Log("Pattern comparison renders: " + directory);
+        }
+
         [UnityTest]
         public IEnumerator PatternsLinkAnyArmorPairAndRoundTripWithIndependentColors()
         {
@@ -87,10 +152,73 @@ namespace AlphaStrike.Battlefield
             Assert.That(button.gameObject.activeInHierarchy, Is.True);
             button.onClick.Invoke();
             Assert.That(panel.PaletteOpen, Is.True);
+            var picker = preview.GetComponentsInChildren<RectTransform>(true).Single(item => item.name == "Armor pattern picker");
+            var recolor = (RectTransform)picker.parent.Find("Paint and Recolor panel");
+            Canvas.ForceUpdateCanvases();
+            var pickerCorners = new Vector3[4];
+            var recolorCorners = new Vector3[4];
+            picker.GetWorldCorners(pickerCorners);
+            recolor.GetWorldCorners(recolorCorners);
+            Assert.That(pickerCorners, Is.EqualTo(recolorCorners));
+            Assert.That(recolor.gameObject.activeInHierarchy, Is.False);
             Assert.That(preview.GetComponentsInChildren<TMP_InputField>(true)
                 .Single(field => field.name == "Pattern Scale").text, Is.EqualTo("0.8"));
             panel.ClosePalette();
             Assert.That(panel.PaletteOpen, Is.False);
+            Assert.That(recolor.gameObject.activeInHierarchy, Is.True);
+            Assert.That(button.gameObject.activeInHierarchy, Is.True);
+            Assert.That(regions.Patterns[1].rotation, Is.EqualTo(-35));
+        }
+
+        [Test]
+        public void QualityTilesAndThumbnailsHaveSeparateBoundedLifetimes()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "AlphaStrikePatternCache-" + Guid.NewGuid().ToString("N"));
+            string id = MechPatternLibrary.Collection + "/Colors.png";
+            var library = new MechPatternLibrary(root);
+            var constrained = new MechPatternLibrary(root, detailBudget: 0);
+            try
+            {
+                Write(id, 16);
+                Write("Derived/SharpV1/Model/" + id + ".png", 512);
+                Write("Derived/SharpV1/Preview/" + id + ".png", 144);
+                Assert.That(library.Entries, Is.EqualTo(new[] { id }));
+                var model = library.Acquire(id);
+                var second = library.Acquire(id);
+                var thumb = library.Acquire(id, preview: true);
+                Assert.That(model.width, Is.EqualTo(512));
+                Assert.That(second, Is.SameAs(model));
+                Assert.That(thumb.width, Is.EqualTo(144));
+                Assert.That(constrained.Acquire(id).width, Is.EqualTo(16));
+                Assert.That(constrained.DetailBytes, Is.Zero);
+                library.Release(id, preview: true);
+                library.Release(id);
+                Assert.That(library.DetailBytes, Is.GreaterThan(0));
+                library.Release(id);
+                Assert.That(library.DetailBytes, Is.Zero);
+            }
+            finally
+            {
+                library.Release(id, preview: true);
+                library.Release(id);
+                library.Release(id);
+                constrained.Release(id);
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+            }
+
+            void Write(string relative, int width)
+            {
+                string path = Path.Combine(root, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                var texture = new Texture2D(width, width / 2, TextureFormat.RGB24, false);
+                try
+                {
+                    texture.SetPixels32(Enumerable.Repeat((Color32)Color.red, width * (width / 2)).ToArray());
+                    texture.Apply(false);
+                    File.WriteAllBytes(path, texture.EncodeToPNG());
+                }
+                finally { Object.Destroy(texture); }
+            }
         }
 
         [UnityTest]
@@ -467,12 +595,12 @@ namespace AlphaStrike.Battlefield
             private readonly Texture2D capture;
             internal bool Available => target != null;
 
-            internal Capture(Camera camera)
+            internal Capture(Camera camera, int width = 256, int height = 256)
             {
                 this.camera = camera;
                 if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
-                target = new RenderTexture(256, 256, 24);
-                capture = new Texture2D(256, 256, TextureFormat.RGB24, false);
+                target = new RenderTexture(width, height, 24);
+                capture = new Texture2D(width, height, TextureFormat.RGB24, false);
             }
 
             internal Color32[] Pixels()
@@ -484,6 +612,7 @@ namespace AlphaStrike.Battlefield
                 camera.rect = new Rect(0, 0, 1, 1);
                 try
                 {
+                    Canvas.ForceUpdateCanvases();
                     camera.Render();
                     RenderTexture.active = target;
                     capture.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0, false);
@@ -495,6 +624,12 @@ namespace AlphaStrike.Battlefield
                     camera.rect = oldRect;
                     RenderTexture.active = oldTarget;
                 }
+            }
+
+            internal void Save(string path)
+            {
+                Pixels();
+                File.WriteAllBytes(path, capture.EncodeToPNG());
             }
 
             public void Dispose()

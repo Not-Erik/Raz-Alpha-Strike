@@ -12,7 +12,7 @@ namespace AlphaStrike.Battlefield
     {
         private const int PageSize = 6;
         private static readonly string[] Slots = { "Primary", "Secondary", "Tertiary" };
-        private readonly RectTransform overlay;
+        private readonly RectTransform view, recolor;
         private readonly TMP_InputField search;
         private readonly TMP_InputField[] numbers = new TMP_InputField[4];
         private readonly Button[] links = new Button[MechPattern.Count];
@@ -26,61 +26,60 @@ namespace AlphaStrike.Battlefield
         private readonly MechPatternLibrary library = MechPatternLibrary.Local;
         private string[] filtered = Array.Empty<string>();
         private int slot, page;
-        internal bool IsOpen => overlay.gameObject.activeSelf;
+        internal bool IsOpen => view.gameObject.activeSelf;
 
-        internal MechPatternPicker(Transform canvas, Func<MechRegionDocument> document, Action<Func<bool>, string> edit)
+        internal MechPatternPicker(RectTransform panel, RectTransform recolor, Func<MechRegionDocument> document, Action<Func<bool>, string> edit)
         {
             this.document = document;
             this.edit = edit;
-            overlay = HudWidgets.Rect(canvas, "Pattern overlay");
-            HudWidgets.Fill(overlay);
-            HudWidgets.Surface(overlay, new Color(0, 0, 0, .26f));
-            var window = HudWidgets.Rect(overlay, "Armor pattern picker");
-            HudWidgets.Place(window, 20, 105, 361, 360);
+            this.recolor = recolor;
+            var window = view = HudWidgets.Rect(panel, "Armor pattern picker");
+            HudWidgets.Fill(window);
             HudWidgets.Surface(window, HudWidgets.Graphite);
             var title = HudWidgets.Rect(window, "Pattern header");
-            HudWidgets.Place(title, 0, 0, 361, 36);
+            HudWidgets.Place(title, 0, 0, MechCelPreview.SidebarWidth, 36);
             HudWidgets.Surface(title, HudWidgets.Title);
-            heading = Label(title, "Armor pattern", 9, 4, 272, 28);
-            MakeButton(title, "Close Patterns", "Close", 282, 5, 70, 26, Close);
+            heading = Label(title, "Armor pattern", 10, 4, 221, 28);
+            MakeButton(title, "Close Patterns", "Close", 242, 5, 70, 26, Close);
             search = HudWidgets.Input(window, "Search patterns", "Search names or factions", Filter);
             Fit(search);
-            HudWidgets.Place((RectTransform)search.transform, 9, 43, 343, 27);
+            HudWidgets.Place((RectTransform)search.transform, 10, 43, 302, 27);
 
             for (int i = 0; i < PageSize; i++)
             {
                 int index = i;
-                int x = 9 + i % 3 * 116, y = 78 + i / 3 * 68;
-                var tile = MakeButton(window, $"Pattern swatch {i + 1}", "", x, y, 111, 64,
+                int x = 10 + i % 2 * 152, y = 78 + i / 2 * 127;
+                var tile = MakeButton(window, $"Pattern swatch {i + 1}", "", x, y, 150, 122,
                     () => Choose(displayed[index]));
                 tiles[i] = tile;
                 var caption = tile.GetComponentInChildren<HudText>();
                 HudWidgets.Anchor(caption.rectTransform, 0, 1);
-                HudWidgets.Place(caption.rectTransform, 3, 42, 105, 20);
-                caption.fontSize = 11;
+                HudWidgets.Place(caption.rectTransform, 5, 99, 140, 21);
+                caption.fontSize = 13;
                 caption.textWrappingMode = TextWrappingModes.NoWrap;
                 caption.overflowMode = TextOverflowModes.Ellipsis;
                 var rect = HudWidgets.Rect(tile.transform, "Pattern preview");
-                HudWidgets.Place(rect, 4, 3, 103, 38);
+                HudWidgets.Place(rect, 5, 4, 140, 93);
                 images[i] = rect.gameObject.AddComponent<RawImage>();
                 images[i].raycastTarget = false;
             }
-            previous = MakeButton(window, "Previous pattern page", "<", 9, 215, 32, 24, () => { page--; ShowPage(); });
-            next = MakeButton(window, "Next pattern page", ">", 44, 215, 32, 24, () => { page++; ShowPage(); });
-            pages = Label(window, "", 82, 215, 112, 24);
-            MakeButton(window, "Solid pattern", "Solid / None", 196, 215, 91, 24, () => Choose(null));
-            credits = MakeButton(window, "Pattern attribution", "Credits", 291, 215, 61, 24, () =>
+            previous = MakeButton(window, "Previous pattern page", "<", 10, 459, 30, 24, () => { page--; ShowPage(); });
+            next = MakeButton(window, "Next pattern page", ">", 43, 459, 30, 24, () => { page++; ShowPage(); });
+            pages = Label(window, "", 78, 459, 80, 24);
+            pages.fontSize = 12;
+            MakeButton(window, "Solid pattern", "Solid / None", 161, 459, 88, 24, () => Choose(null));
+            credits = MakeButton(window, "Pattern attribution", "Credits", 253, 459, 59, 24, () =>
                 Application.OpenURL(new Uri(CreditPath).AbsoluteUri));
 
             string[] labels = { "Scale", "Angle °", "Offset X", "Offset Y" };
             for (int i = 0; i < numbers.Length; i++)
             {
                 int index = i;
-                int x = 9 + i * 87;
-                Label(window, labels[i], x, 245, 82, 19);
+                int x = 10 + i * 76;
+                Label(window, labels[i], x, 489, 73, 19);
                 var field = HudWidgets.Input(window, "Pattern " + labels[i], labels[i]);
                 Fit(field);
-                HudWidgets.Place((RectTransform)field.transform, x, 267, 81, 25);
+                HudWidgets.Place((RectTransform)field.transform, x, 510, 73, 25);
                 field.characterLimit = 9;
                 field.onEndEdit.AddListener(text => SetNumber(index, text));
                 numbers[i] = field;
@@ -88,15 +87,19 @@ namespace AlphaStrike.Battlefield
             for (int i = 0; i < links.Length; i++)
             {
                 int index = i;
-                links[i] = MakeButton(window, "Link pattern " + Slots[i], "", 9 + i * 115, 297, 112, 25, () =>
+                links[i] = MakeButton(window, "Link pattern " + Slots[i], "", 10 + i * 102, 542, 98, 25, () =>
                 {
                     if (!IsOpen) return;
                     edit(() => document().TogglePatternLink(slot, index), "Armor pattern links updated.");
                     Refresh();
                 });
+                var caption = links[i].GetComponentInChildren<HudText>();
+                caption.fontSize = 11;
+                caption.textWrappingMode = TextWrappingModes.NoWrap;
+                caption.overflowMode = TextOverflowModes.Ellipsis;
             }
-            status = Label(window, "", 9, 328, 343, 24);
-            Close();
+            status = Label(window, "", 10, 577, 302, 24);
+            view.gameObject.SetActive(false);
         }
 
         private static string CreditPath => Path.Combine(MechPatternLibrary.Root, MechPatternLibrary.Collection, "ATTRIBUTION.txt");
@@ -105,8 +108,8 @@ namespace AlphaStrike.Battlefield
         {
             slot = value;
             search.SetTextWithoutNotify("");
-            overlay.SetAsLastSibling();
-            overlay.gameObject.SetActive(true);
+            recolor.gameObject.SetActive(false);
+            view.gameObject.SetActive(true);
             credits.interactable = File.Exists(CreditPath);
             Filter("");
             Refresh();
@@ -118,7 +121,8 @@ namespace AlphaStrike.Battlefield
             foreach (var input in numbers)
                 if (input != null && input.isFocused) input.DeactivateInputField();
             search.DeactivateInputField();
-            overlay.gameObject.SetActive(false);
+            view.gameObject.SetActive(false);
+            recolor.gameObject.SetActive(true);
             ClearTiles();
         }
 
@@ -167,12 +171,13 @@ namespace AlphaStrike.Battlefield
                 tiles[i].gameObject.SetActive(id != null);
                 if (id == null) continue;
                 displayed[i] = id;
-                images[i].texture = library.Acquire(id);
+                images[i].texture = library.Acquire(id, preview: true);
                 if (images[i].texture == null) displayed[i] = null;
                 else
                 {
-                    int width = Mathf.Min(103, Mathf.RoundToInt(38f * images[i].texture.width / images[i].texture.height));
-                    HudWidgets.Place(images[i].rectTransform, (111 - width) / 2f, 3, width, 38);
+                    float scale = Mathf.Min(140f / images[i].texture.width, 93f / images[i].texture.height);
+                    float width = images[i].texture.width * scale, height = images[i].texture.height * scale;
+                    HudWidgets.Place(images[i].rectTransform, (150 - width) / 2f, 4 + (93 - height) / 2f, width, height);
                 }
                 tiles[i].interactable = images[i].texture != null;
                 tiles[i].GetComponentInChildren<HudText>().text = MechPatternLibrary.Name(id);
@@ -188,7 +193,7 @@ namespace AlphaStrike.Battlefield
         {
             for (int i = 0; i < displayed.Length; i++)
             {
-                library.Release(displayed[i]);
+                library.Release(displayed[i], preview: true);
                 displayed[i] = null;
                 images[i].texture = null;
             }

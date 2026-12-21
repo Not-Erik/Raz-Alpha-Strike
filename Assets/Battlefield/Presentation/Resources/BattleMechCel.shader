@@ -145,11 +145,13 @@ Shader "AlphaStrike/BattleMech Cel"
             {
                 // Select the mip from model-space gradients before branching on the region ID.
                 float3 position = input.patternPosition;
-                float3 dx = ddx(position);
-                float3 dy = ddy(position);
+                // A modest bias holds locally sharpened edges while retaining trilinear minification.
+                float3 dx = ddx(position) * 0.8;
+                float3 dy = ddy(position) * 0.8;
                 float3 weight = abs(normalize(input.patternNormal));
                 weight *= weight;
                 weight *= weight;
+                weight = weight * weight * weight;
                 weight /= max(dot(weight, float3(1, 1, 1)), 1e-6);
                 half4 sampled = half4(0, 0, 0, 0);
                 if (id == 1 && _PatternEnabled.x > 0.5)

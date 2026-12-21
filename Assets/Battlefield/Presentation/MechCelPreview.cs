@@ -466,7 +466,12 @@ namespace AlphaStrike.Battlefield
                 cleanupPending = false;
                 assetCleanup = Resources.UnloadUnusedAssets();
             }
-            if (painting.PaletteOpen)
+            if (painting.PatternOpen && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            {
+                painting.ClosePalette();
+                return;
+            }
+            if (painting.PaletteOpen && !painting.PatternOpen)
             {
                 orbiting = false;
                 if (EditorHistoryInput.TryRead(out bool paletteRedo, mouseButtons: true)) painting.History(paletteRedo);

@@ -6,11 +6,13 @@ Tertiary appends region ID 7. Existing IDs 0–6 and mask pixels stay intact. Se
 
 ## Camouflage patterns
 
-In Recolor, select Primary, Secondary or Tertiary and open **Patterns**. Search by name or faction, preview a tile, and set its scale, rotation and offsets. **Solid / None** removes the texture. A scale of 1 repeats the tile once per model span. **Link** copies the current region's pattern and placement into the group. Later changes apply to the group, and **Unlink** keeps the current placement as that region's starting point. Set each region's tint with the existing color palette. **Use base** clears that tint and shows the camouflage's original colors.
+In Recolor, select Primary, Secondary or Tertiary and open **Patterns**. The picker replaces the Recolor panel in place, keeping the miniature visible and rotatable. **Close** restores the selected region and color controls. Search by name or faction, preview a tile, and set its scale, rotation and offsets. **Solid / None** removes the texture. A scale of 1 repeats the tile once per model span. **Link** copies the current region's pattern and placement into the group. Later changes apply to the group, and **Unlink** keeps the current placement as that region's starting point. Set each region's tint with the existing color palette. **Use base** clears that tint and shows the camouflage's original colors.
 
 The pattern projects in normalized miniature space across UV islands and all LODs. Cockpit, Weapons, Mechanical components and Exhausts remain solid. Army Builder and campaign customization use the same scheme format. Version 3 saves pattern IDs, transforms and links. Older paint and recolor schemes load as before. **Save / export** and **Load** preserve settings through the existing PNG/JSON workflow. A missing local pattern falls back to the region tint or base color while retaining its saved ID.
 
 Run `Tools/Import-MegaMek-Camo.ps1 -MekHQ <suite folder>` to populate the local pattern library. The importer preserves source filenames and copies the bundled asset license under `Application.persistentDataPath/MiniaturePaint/Patterns`. GIFs use their first frame in-game. Pattern **Credits** opens local attribution. The game and scheme exports reference the external originals by ID.
+
+Run `Tools/Optimize-MegaMek-Camo.ps1` to create local, aspect-preserving 512-pixel model tiles and 144-pixel picker previews with periodic resampling and bounded edge sharpening. The original files and scheme IDs stay intact. The painter loads only visible thumbnails and active model tiles. The detailed model tiles share a 64 MiB residency budget, with originals used when a derivative is unavailable or the budget is full.
 
 ## Batch region assignment
 

@@ -21,6 +21,7 @@ namespace AlphaStrike.Battlefield
         private readonly Button applyUnitButton;
         private static readonly IReadOnlyList<int> NoFaces = Array.Empty<int>();
         private readonly RectTransform panel;
+        private readonly RectTransform controls;
         private readonly Dictionary<(string Chassis, string Asset), (MechPaintDocument Paint, MechPaintSchemes Schemes,
             MechRegionDocument Regions, MechRegionTemplates Templates)> sessions = new();
         private (string Chassis, string Asset) activeSession;
@@ -105,6 +106,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool Active => panel.gameObject.activeSelf;
         internal bool PaletteOpen => palette.IsOpen || patternPicker.IsOpen;
+        internal bool PatternOpen => patternPicker.IsOpen;
         internal void ClosePalette()
         {
             patternPicker.Close();
@@ -121,6 +123,8 @@ namespace AlphaStrike.Battlefield
         {
             panel = HudWidgets.Rect(parent, "Painting controls");
             HudWidgets.Place(panel, 0, 108, MechCelPreview.SidebarWidth, 612);
+            controls = HudWidgets.Rect(panel, "Paint and Recolor panel");
+            HudWidgets.Fill(controls);
             canvas = parent.GetComponentInParent<Canvas>();
             var sidebar = parent.gameObject.AddComponent<CanvasGroup>();
             modeTabs = HudWidgets.Rect(parent, "Painting modes");
@@ -132,15 +136,15 @@ namespace AlphaStrike.Battlefield
             void tab(Mode value, string name, int x, int width) =>
                 modeButtons[(int)value] = Button(name, x, 0, width, () => SetMode(value), root: modeTabs);
 
-            toolControls = HudWidgets.Rect(panel, "Surface tools");
+            toolControls = HudWidgets.Rect(controls, "Surface tools");
             HudWidgets.Fill(toolControls);
-            paletteControls = HudWidgets.Rect(panel, "Color controls");
+            paletteControls = HudWidgets.Rect(controls, "Color controls");
             HudWidgets.Fill(paletteControls);
-            manualControls = HudWidgets.Rect(panel, "Paint actions");
+            manualControls = HudWidgets.Rect(controls, "Paint actions");
             HudWidgets.Fill(manualControls);
-            regionControls = HudWidgets.Rect(panel, "Region template controls");
+            regionControls = HudWidgets.Rect(controls, "Region template controls");
             HudWidgets.Fill(regionControls);
-            categories = HudWidgets.Rect(panel, "Region categories");
+            categories = HudWidgets.Rect(controls, "Region categories");
             var cursor = HudWidgets.Rect(canvas.transform, "Surface brush cursor");
             HudWidgets.Anchor(cursor, .5f, .5f);
             cursor.SetAsFirstSibling();
@@ -271,12 +275,12 @@ namespace AlphaStrike.Battlefield
             status = Label("", 14, 559, 250, 38);
             status.textWrappingMode = TextWrappingModes.Normal;
             ToolTitle = Heading(toolControls, "Selection tools");
-            ColorTitle = Heading(panel, "Color palette");
-            patternPicker = new MechPatternPicker(canvas.transform, () => regions, (change, message) => Edit(change, message));
+            ColorTitle = Heading(controls, "Color palette");
+            patternPicker = new MechPatternPicker(panel, controls, () => regions, (change, message) => Edit(change, message));
             patternButton = Button("Patterns", 201, 1, 99,
                 () => patternPicker.Open(MechPattern.Slot(regionId)), root: ColorTitle);
             HudWidgets.Place((RectTransform)patternButton.transform, 201, 1, 99, 18);
-            RegionTitle = Heading(panel, "Region groups");
+            RegionTitle = Heading(controls, "Region groups");
             useBase = Button("Use base", 228, 0, 73,
                 () => Edit(() => regions.SetColor(regionId, default), "Base color restored."), root: RegionTitle);
             TemplateTitle = Heading(regionControls, "Region templates");
@@ -314,6 +318,7 @@ namespace AlphaStrike.Battlefield
 
         internal void Show(LODGroup group, string chassisId, string assetId, int resolution)
         {
+            patternPicker.Close();
             EndBrushStroke();
             ClearSelection();
             regions?.SetView(false, false);
@@ -763,7 +768,7 @@ namespace AlphaStrike.Battlefield
 
         private Button Button(string text, float x, float y, float width, Action action, bool label = true, Transform root = null)
         {
-            var button = HudWidgets.Button(root ?? panel, text, text, action, label: label);
+            var button = HudWidgets.Button(root ?? controls, text, text, action, label: label);
             HudWidgets.Place((RectTransform)button.transform, x, y, width, 24);
             if (label) button.GetComponentInChildren<HudText>().fontSize = 13;
             return button;
@@ -771,7 +776,7 @@ namespace AlphaStrike.Battlefield
 
         private HudText Label(string text, float x, float y, float width, float height = 22, Transform root = null)
         {
-            var label = HudWidgets.Label(root ?? panel, text, text, 13);
+            var label = HudWidgets.Label(root ?? controls, text, text, 13);
             HudWidgets.Place(label.rectTransform, x, y, width, height);
             return label;
         }
