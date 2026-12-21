@@ -95,3 +95,7 @@ Validate both careers on Windows with seeded 12-, 36- and 120-month runs. Verify
 ## Phase 7 source review
 
 Use the [calendar source notes](Campaign_Calendar.md#verification) and [shared scale references](Force_Organization.md#source-precedence-and-phase-7). Reconcile military commands, contract negotiation, loss compensation, training and temporary hires at their implementation gates. Resolve contract-roster amendments, temporary-hire prices, exact salvage exchange and purchased-support accounting before enabling those operations.
+
+## Phase 8 · Dynamic universe
+
+[Strategic Simulation](Strategic_Simulation.md) records the approved 8A–8H design and execution checklist. Its faction and system PV economy is independent of the company's C-Bill accounts, tactical rosters and agreed campaign rules.

@@ -182,4 +182,8 @@ The [tactical alpha validation gate](Tactical_Alpha.md) covers the Windows playe
 | 7K | Strategic map headquarters, company and system panels, and advance and travel previews |
 | 7L | Windows campaign validation and seeded 12-, 36- and 120-month runs. See the local Phase 7 completion report for open gates. |
 
-[Campaign Calendar](Campaign_Calendar.md) defines the implemented Phase 7B boundary. No dynamic universe or Android work enters this sequence.
+[Campaign Calendar](Campaign_Calendar.md) defines the implemented Phase 7B boundary.
+
+## Phase 8A–8H dynamic universe
+
+Phase 7L is accepted. Follow the authoritative [Strategic Simulation design and execution checklist](Strategic_Simulation.md). The sequence is historical data and calibration (8A), military economy (8B), logistics (8C), disputes and wars (8D), historical diplomacy and civil wars (8E), player campaigns (8F), strategic interface (8G), and validation and balancing (8H). Android remains Phase 10.
