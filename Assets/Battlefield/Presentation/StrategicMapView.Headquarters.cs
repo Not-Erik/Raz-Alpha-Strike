@@ -18,9 +18,7 @@ namespace AlphaStrike.Battlefield
         private Button CreateHeadquartersMenu()
         {
             var menu = HudWidgets.Button(header, "Campaign menu", "", ToggleHeadquartersMenu, label: false);
-            var icon = HudWidgets.Lucide(menu.transform, "menu");
-            HudWidgets.Anchor(icon.rectTransform, .5f, .5f);
-            icon.rectTransform.sizeDelta = Vector2.one * 21;
+            BattleActionBar.CreateIcon(menu.transform, BattleAction.Menu).color = Color.white;
             return menu;
         }
 

@@ -16,3 +16,5 @@ For Phase 7 strategic development, use [Strategic Map](Documentation/Strategic_M
 The approved political atlas uses Terra-centered flat-top 10 LY display cells. Preserve deterministic named-system relocation and keep astronomical coordinates authoritative for navigation. Use the standalone strategic benchmark in Documentation/Strategic_Map.md for atlas rendering changes. Keep its captures and datasets local.
 
 Campaign work follows [Campaign Rules](Documentation/Campaign_Rules.md) and the [monthly transaction boundary](Documentation/Campaign_Calendar.md). Preserve external campaign saves, integer C-Bill amounts and deterministic previews. Require confirmation and a persisted revision check for campaign transactions. Keep campaign snapshots and trade, travel or contract exports out of Git.
+
+Phase 7 validation uses the campaign Edit/Play Mode suites and the standalone atlas benchmark. Keep military service, salvage, battleground settlement and pending battle saves independently idempotent. A milestone report lists which manual flows and long-running fixtures were exercised and which campaign systems remain partial.

@@ -324,6 +324,7 @@ namespace AlphaStrike.Battlefield
                 yield return null;
             Assert.That(Field<StrategicSystem>(strategic, "selected")?.Id, Is.EqualTo("terra"));
             Assert.That(GameObject.Find("Strategic date").GetComponent<TMP_InputField>().readOnly, Is.True);
+            Assert.That(Button("Campaign menu").GetComponentInChildren<ActionGlyph>()?.Icon, Is.EqualTo(BattleAction.Menu));
             Click("Personnel");
             Assert.That(GameObject.Find("Personnel roster"), Is.Not.Null);
             Click("Edit campaign pilot identity");

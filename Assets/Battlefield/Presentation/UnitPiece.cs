@@ -33,11 +33,13 @@ namespace AlphaStrike.Battlefield
         internal const float SelectionRadius = .89f;
 
         public UnitState State { get; private set; }
+        internal bool IsMovementGhost { get; private set; }
 
         public void Initialize(UnitState state, Mesh[] models, Mesh hex, Material team, Material body,
             Material indicator, Material amber, bool ghost = false, Mesh proxyBox = null)
         {
             State = state;
+            IsMovementGhost = ghost;
             normalFront = indicator;
             selection = amber;
             Face(state.Facing);

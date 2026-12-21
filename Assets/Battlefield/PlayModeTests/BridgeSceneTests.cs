@@ -40,7 +40,8 @@ namespace AlphaStrike.Battlefield
 
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             view.Animation.Speed = PlaybackSpeed.Instant;
-            var atlas = Object.FindObjectsByType<UnitPiece>().Single(piece => piece.State.Position.Equals(Hex.FromOffset(11, 7)));
+            var atlas = Object.FindObjectsByType<UnitPiece>().Single(piece =>
+                !piece.IsMovementGhost && piece.State.Position.Equals(Hex.FromOffset(11, 7)));
             view.SelectUnit(atlas, 1);
             yield return null;
             Assert.That(GameObject.Find("Bridge Deck"), Is.Null);
@@ -69,7 +70,8 @@ namespace AlphaStrike.Battlefield
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             view.Animation.Speed = PlaybackSpeed.Instant;
-            var atlas = Object.FindObjectsByType<UnitPiece>().Single(piece => piece.State.Position.Equals(Hex.FromOffset(6, 7)));
+            var atlas = Object.FindObjectsByType<UnitPiece>().Single(piece =>
+                !piece.IsMovementGhost && piece.State.Position.Equals(Hex.FromOffset(6, 7)));
             view.SelectUnit(atlas, 1);
             Assert.That(GameObject.Find("Bridge Below"), Is.Null);
             Assert.That(GameObject.Find("Destination elevation"), Is.Null);

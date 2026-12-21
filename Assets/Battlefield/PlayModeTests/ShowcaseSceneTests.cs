@@ -47,7 +47,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Hex 16,6").transform.position.y, Is.EqualTo(-16 * BattlefieldView.ElevationStep));
             AssertPlayable();
             var view = Object.FindAnyObjectByType<BattlefieldView>();
-            var atlas = Object.FindObjectsByType<UnitPiece>().Single(u => u.State.Position.Equals(Hex.FromOffset(11, 5)));
+            var atlas = Object.FindObjectsByType<UnitPiece>().Single(u => !u.IsMovementGhost && u.State.Position.Equals(Hex.FromOffset(11, 5)));
             Assert.That(atlas.transform.position.y, Is.EqualTo(BattlefieldView.ElevationStep));
             Assert.That(atlas.State.BridgeDeckLevel, Is.Null);
             view.SelectUnit(atlas, 1);
@@ -61,7 +61,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(atlas.transform.position.y, Is.EqualTo(BattlefieldView.ElevationStep));
 
             if (view.Movement.Plan?.Unit.Team == Team.Enemy) Assert.That(view.CombatShortcut(true), Is.True);
-            var mover = Object.FindObjectsByType<UnitPiece>().Single(u => u.State.Position.Equals(Hex.FromOffset(11, 9)));
+            var mover = Object.FindObjectsByType<UnitPiece>().Single(u => !u.IsMovementGhost && u.State.Position.Equals(Hex.FromOffset(11, 9)));
             var rampHex = Hex.FromOffset(11, 10);
             var rampTop = GameObject.Find("Street (11, 10)").GetComponent<MeshRenderer>().bounds.max.y;
             view.SelectUnit(mover, 2);

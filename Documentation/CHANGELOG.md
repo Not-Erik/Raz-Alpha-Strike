@@ -543,3 +543,7 @@ Added legal overheat evaluation and next-turn heat risk to enemy combat, cooling
 ## 2026-12-19 - Phase passing and Windows focus
 
 The phase icon passes the acting side's remaining optional actions in quota order. Unit skipping and mandatory effects still use the existing rules. Windows builds release a promoted topmost window and cancel held input gestures when focus changes.
+
+## 2026-12-21 - Campaign battle integration and headquarters
+
+Added advanced campaign Edge reactions for movement, indirect weapon spotting, split-fire Patient and eligible weapon setup. Added salvage valuation and acquisitions, ransom, emergency infantry detachments, regular military assignments and career transitions. The strategic map now provides company readiness, quick access to campaign services and direct Advance Month and travel previews. Campaign tests cover seeded 12-, 36- and 120-month runs for both careers.

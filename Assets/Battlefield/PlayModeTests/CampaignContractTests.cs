@@ -239,6 +239,70 @@ namespace AlphaStrike.Battlefield
             Assert.That(session.PreviewAction(rules.RepurchaseFormer(former.FormerPilots[0].Id, true)).CanConfirm, Is.False);
         }
 
+        [TestCase(12, false)]
+        [TestCase(36, false)]
+        [TestCase(120, false)]
+        [TestCase(12, true)]
+        [TestCase(36, true)]
+        [TestCase(120, true)]
+        public void SeededCampaignSustainsMultipleAssignmentsAcrossCalendar(int months, bool military)
+        {
+            catalog.Grade = 1;
+            catalog.AddMilitaryEnemy = military;
+            if (military)
+            {
+                Apply(rules.Enlist());
+                Apply(rules.SetParentCommand("native"));
+            }
+            var units = state.Units.Select(unit => unit.Id).ToArray();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            int fought = 0;
+            for (int month = 0; month < months; month++)
+            {
+                var current = session.Snapshot();
+                if (CampaignContracts.Current(current) == null)
+                {
+                    if (military) Apply(rules.RequestOrders(units, autonomy: month % 2 == 0));
+                    else
+                    {
+                        if (CampaignContracts.Read(current).OfferMonth != current.Month) Apply(rules.RefreshOffers());
+                        var offer = CampaignContracts.Read(session.Snapshot()).Offers.First();
+                        Apply(rules.Accept(offer.Id, 1, offer.Terms, units));
+                    }
+                }
+                while (CampaignContracts.Next(CampaignContracts.Current(session.Snapshot())) is { } track)
+                {
+                    Apply(rules.Prepare(track.Id, 1, units));
+                    Apply(rules.Settle(new CampaignTrackResult
+                    {
+                        Track = track.Id, Objectives = 2, TotalObjectives = 2, Vp = 3,
+                        Equipment = state.Units.Select(unit => new WorkshopBattleDamage { UnitId = unit.Id, Participated = true }).ToArray(),
+                        Personnel = new CampaignPersonnelResult
+                        {
+                            Pilots = state.Units.Select(unit => new CampaignTrackPilot { UnitId = unit.Id, PilotId = unit.PilotId.Value }).ToArray()
+                        }
+                    }));
+                    fought++;
+                }
+                var advance = session.PreviewAdvance();
+                var repeat = session.PreviewAdvance();
+                Assert.That(advance.CanConfirm, Is.True, string.Join("; ", advance.Blockers));
+                Assert.That(advance.Events, Is.EqualTo(repeat.Events));
+                Assert.That(advance.Snapshot().RandomState, Is.EqualTo(repeat.Snapshot().RandomState));
+                Assert.That(session.Confirm(advance), Is.True);
+                Assert.That(session.Confirm(repeat), Is.False);
+                if (month % 12 == 11) session.Reload();
+            }
+            var final = store.Load(state.Id);
+            var archived = CampaignContracts.Read(final).Archive;
+            Assert.That(final.Month, Is.EqualTo(CampaignCalendar.Add(state.Month, months)));
+            Assert.That(archived.Length, Is.GreaterThanOrEqualTo(2));
+            Assert.That(final.History.Select(row => row.Id).Distinct().Count(), Is.EqualTo(final.History.Length));
+            Assert.That(final.Units.Select(row => row.Id), Is.EquivalentTo(units));
+            TestContext.Out.WriteLine($"{final.Career}: {months} months, {archived.Length} completed contracts, {fought} tracks, " +
+                $"{final.Treasury} C-Bills, {watch.ElapsedMilliseconds} ms including disk.");
+        }
+
         [Test]
         public void HiringHallUpkeepRunsForSixMonthsAndResetsAfterThreeNormalMonths()
         {

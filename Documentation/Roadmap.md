@@ -176,9 +176,10 @@ The [tactical alpha validation gate](Tactical_Alpha.md) covers the Windows playe
 | 7G | [Campaign Contracts](Campaign_Contracts.md), including regional offers, negotiations, monthly tracks, support and reputation |
 | 7H | [Campaign Battles](Campaign_Battles.md), including manual deployment, headless resolution, resume and settlement |
 | 7H.1 | Predeployment terrain relocation, hire obligations, three-roll employer procurement and manual or automatic campaign Edge reactions |
-| 7I | Salvage, reclamation and barracks |
-| 7J | Military commands, rank and career transitions |
-| 7K | Strategic headquarters and campaign interfaces |
-| 7L | Windows campaign validation and seeded long runs |
+| 7H.2 | Advanced movement, spotting, split-fire and before-dice Edge reactions. See remaining gaps in [Campaign Battles](Campaign_Battles.md#edge). |
+| 7I | [Campaign Salvage](Campaign_Salvage.md), ransom, barracks and emergency deployment |
+| 7J | [Military Career](Campaign_Military.md), assignments, rank, enlistment and discharge |
+| 7K | Strategic map headquarters, company and system panels, and advance and travel previews |
+| 7L | Windows campaign validation and seeded 12-, 36- and 120-month runs. See the local Phase 7 completion report for open gates. |
 
 [Campaign Calendar](Campaign_Calendar.md) defines the implemented Phase 7B boundary. No dynamic universe or Android work enters this sequence.
