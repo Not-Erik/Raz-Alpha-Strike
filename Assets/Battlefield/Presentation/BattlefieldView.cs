@@ -743,21 +743,29 @@ namespace AlphaStrike.Battlefield
             var turn = units.Turn;
             while (turn?.PendingCombatReaction is { IsCampaignEdge: true } reaction && turn.AutomatesCampaignEdge(reaction.Unit))
             {
-                if (!turn.RespondToCombatReaction(reaction.AutomaticEdgeChoice, reaction.EligibleRolls?[0] ?? 0)) break;
+                if (!turn.RespondToCombatReaction(reaction.AutomaticEdgeChoice, reaction.AutomaticIndex)) break;
                 if (reaction.IsMovementEdge) movement.RefreshEdgePlan();
+                if (reaction.IsFacingEdge) SyncEdgeFacing(reaction.Unit);
             }
             hud.ShowReaction(turn?.PendingCombatReaction, turn?.PendingCommandChoice, turn?.TacticalGeniusPending == true);
         }
 
         private void RespondToReaction(int choice, int roll)
         {
-            bool movementEdge = units.Turn.PendingCombatReaction?.IsMovementEdge == true;
+            var edge = units.Turn.PendingCombatReaction;
             if (animation.Busy || !(units.Turn.PendingCommandChoice.HasValue ?
                 units.Turn.RespondToCommandChoice(choice > 0) : units.Turn.RespondToCombatReaction(choice, roll))) return;
-            if (movementEdge) movement.RefreshEdgePlan();
+            if (edge?.IsMovementEdge == true) movement.RefreshEdgePlan();
+            if (edge?.IsFacingEdge == true) SyncEdgeFacing(edge.Unit);
             hud.ShowTurn(units.Turn);
             RefreshReaction();
             EnsureActingSelection();
+        }
+
+        private void SyncEdgeFacing(UnitState unit)
+        {
+            foreach (var piece in units.Visuals)
+                if (piece.State == unit) { piece.Face(unit.Facing); return; }
         }
 
         private void AbortFacingGesture()

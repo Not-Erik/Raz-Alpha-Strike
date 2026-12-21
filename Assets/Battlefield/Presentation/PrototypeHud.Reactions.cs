@@ -49,13 +49,14 @@ namespace AlphaStrike.Battlefield
                 reactionReadout.text = genius ? $"{command} · Reroll lost initiative? {turn.AlliedRoll} Allied · {turn.EnemyRoll} Enemy." :
                     $"{command} · Go berserk for the rest of battle? −1 attack TN and −1 TMM (minimum 0).";
                 useReaction.GetComponentInChildren<HudText>().text = genius ? "Reroll" : "Go berserk";
+                useReaction.interactable = true;
                 interceptReaction.gameObject.SetActive(false);
                 cycleReactionRoll.gameObject.SetActive(false);
                 LayoutReaction();
                 return;
             }
             if (reaction == null) return;
-            reactionRoll = reaction.EligibleRolls?[0] ?? 0;
+            reactionRoll = reaction.IsFacingEdge ? (int)reaction.Unit.Facing : reaction.EligibleRolls?[0] ?? 0;
             if (reaction.Kind == CombatReactionKind.WeaponSpecialist)
                 while (reaction.Rolls[reactionRoll].Hit || reaction.Rolls[reactionRoll].FlakNearMiss) reactionRoll++;
             reactionTitle.text = reaction.Kind switch
@@ -70,8 +71,9 @@ namespace AlphaStrike.Battlefield
             bool pointDefense = reaction.Kind is CombatReactionKind.PointDefense or CombatReactionKind.ArrowDefense;
             interceptReaction.gameObject.SetActive((pointDefense || reaction.Kind == CombatReactionKind.EdgeCoolant) && reaction.Available >= 2);
             interceptReaction.GetComponentInChildren<HudText>().text = pointDefense ? "Intercept · 2" : "Spend 2 Edge";
-            cycleReactionRoll.gameObject.SetActive(reaction.Kind == CombatReactionKind.WeaponSpecialist || reaction.EligibleRolls?.Length > 1);
-            cycleReactionRoll.GetComponentInChildren<HudText>().text = reaction.IsCampaignEdge ? "Next roll" : "Next failed point";
+            cycleReactionRoll.gameObject.SetActive(reaction.IsFacingEdge || reaction.Kind == CombatReactionKind.WeaponSpecialist || reaction.EligibleRolls?.Length > 1);
+            cycleReactionRoll.GetComponentInChildren<HudText>().text = reaction.IsFacingEdge ? "Next facing" :
+                reaction.IsCampaignEdge ? "Next roll" : "Next failed point";
             useReaction.GetComponentInChildren<HudText>().text = pointDefense ? "Defend · 1" :
                 reaction.IsCampaignEdge ? $"Spend {reaction.EdgeCost} Edge" : "Use";
             RefreshReactionReadout();
@@ -79,7 +81,8 @@ namespace AlphaStrike.Battlefield
 
         private void CycleReactionRoll()
         {
-            if (shownReaction.EligibleRolls is { Length: > 0 } choices)
+            if (shownReaction.IsFacingEdge) reactionRoll = (reactionRoll + 1) % 6;
+            else if (shownReaction.EligibleRolls is { Length: > 0 } choices)
                 reactionRoll = choices[(Array.IndexOf(choices, reactionRoll) + 1) % choices.Length];
             else
             {
@@ -102,7 +105,9 @@ namespace AlphaStrike.Battlefield
                 ? $" · {odds.DamageChance:P1} damage · {DamageRange(odds.MinimumDamage, odds.MaximumDamage)}" : "";
             reactionReadout.text = $"{reaction.Unit.Team} · {reaction.Unit.Definition.DisplayName}\n" +
                 $"{roles} · {(reaction.CriticalRoll ?? $"TN {reaction.Number}")}{preview}{dice}" +
+                (reaction.IsFacingEdge ? $"\nFacing {((HexDirection)reactionRoll)}" : "") +
                 (reaction.IsCampaignEdge ? $"\n{reaction.Available} Edge remaining" : "");
+            useReaction.interactable = !reaction.IsFacingEdge || reactionRoll != (int)reaction.Unit.Facing;
             LayoutReaction();
         }
 
@@ -122,6 +127,9 @@ namespace AlphaStrike.Battlefield
             CombatReactionKind.EdgeSpeedDemon => "Edge · Speed Demon",
             CombatReactionKind.EdgeAssassin => "Edge · Assassin",
             CombatReactionKind.EdgeJumpingJack => "Edge · Jumping Jack",
+            CombatReactionKind.EdgeCautious => "Edge · Cautious",
+            CombatReactionKind.EdgeProtector => "Edge · Protector",
+            CombatReactionKind.EdgeBulwark => "Edge · Bulwark",
             CombatReactionKind.EdgeCoolant => "Edge · Coolant Flush",
             _ => "Edge"
         };

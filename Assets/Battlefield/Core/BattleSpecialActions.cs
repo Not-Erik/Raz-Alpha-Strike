@@ -45,7 +45,7 @@ namespace AlphaStrike.Battlefield
         public bool CanScan(UnitState unit, UnitState target) => target != null && roster.Owns(target) &&
             unit != null && roster.Owns(unit) && ElectronicRules.CanScan(roster, unit, target);
 
-        public bool CanUseSupplemental(UnitState unit) => combatWork == null && Conclusion == BattleConclusion.Ongoing &&
+        public bool CanUseSupplemental(UnitState unit) => combatWork == null && PendingCombatReaction == null && Conclusion == BattleConclusion.Ongoing &&
             Phase == TurnPhase.Combat && unit != null && ActiveTeam == unit.Team && roster.Owns(unit) &&
             unit.CanAttack && !unit.DiggingIn && unit.Movement != MovementMode.Sprint && Environment?.CanAttack(unit) != false &&
             !declinedSupport.Contains(unit);

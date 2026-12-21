@@ -32,7 +32,11 @@ Draconis Reach p. 166 governs the advanced reactions:
 - Speed Demon adds 2 inches to Ground or 4 inches to Sprint. Nimble adds one TMM and permits paths through occupied enemy hexes, while destination occupancy and clearance remain authoritative. Nimble costs two Edge at sprinted TMM 3 or higher. The prompt is per movement mode. A spend affects only that mode this turn and immediately invalidates old route calculations.
 - When a unit has declared both spotting and fire, Forward Observer is offered before resolution and removes the extra firing-spotter penalty for both attacks. The normal indirect-fire and movement penalties remain. This is implemented for indirect weapon fire.
 - Patient reviews both targets of a split declaration before allocating either hit. One spend replaces each surviving attack's dice and preserves an intercepted attack. The same reactive reroll lock used for whole attacks applies to the split group. The prompt appears when at least one roll failed.
-- Jumping Jack reduces a short-range jumping weapon penalty from +2 to +1. Assassin adds one to a conventional rear-arc weapon attack's damage rating. Both are offered before dice. Alternate ammunition Assassin, artillery-specific prompts, Cautious facing and Protector/Bulwark damage prevention remain unimplemented.
+- Jumping Jack reduces a short-range jumping weapon penalty from +2 to +1. Assassin adds one to a conventional rear-arc weapon attack's damage rating. Both are offered before dice.
+- Cautious offers a facing choice before either side declares its attacks. Automatic use turns toward the nearest enemy with LOS when that changes the facing.
+- Protector and Bulwark prevent one point each before allocating conventional attack damage. Bulwark includes self-damage from physical attacks. Protector checks team, relative size and adjacency. The log retains the actual rolls and records the prevention separately.
+
+Alternate-ammunition Assassin, artillery-specific rolls and spotting, damage redirected to external riders, separate Swarm retargets and non-Combat damage do not use these additional reactions.
 
 The automated policy chooses the first eligible point, accepts applicable advanced opportunities and uses the largest legal coolant spend. It follows the same opportunities and rules as manual play.
 

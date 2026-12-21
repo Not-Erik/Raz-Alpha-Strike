@@ -160,6 +160,48 @@ namespace AlphaStrike.Battlefield.Tests
         }
 
         [Test]
+        public void CautiousChangesFacingBeforeEitherSideDeclares()
+        {
+            var (turn, roster) = Setup(AttackMethod.Standard, () => throw new AssertionException("Facing consumed a combat die."));
+            var pilot = new BattlePilot(Guid.NewGuid(), "Cautious pilot", "", 3);
+            var unit = Place(roster, Team.Allied, Origin, "2", pilot: pilot);
+            var target = Place(roster, Team.Enemy, Contact, "1");
+            InstallEdge(turn, pilot, 1, false, CampaignEdgeUse.Cautious);
+            Start(turn, unit, target);
+            Assert.That(turn.PendingCombatReaction.Kind, Is.EqualTo(CombatReactionKind.EdgeCautious));
+            Assert.That(turn.DeclareAttack(unit, target), Is.False);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.False);
+            Assert.That(turn.RespondToCombatReaction(1, (int)HexDirection.South), Is.True);
+            Assert.That(unit.Facing, Is.EqualTo(HexDirection.South));
+            Assert.That(turn.CampaignEdgeRemaining(unit), Is.Zero);
+            Assert.That(turn.PendingCombatReaction, Is.Null);
+        }
+
+        [Test]
+        public void ProtectorPreventsDamagingHitWithoutRerolling()
+        {
+            int dice = 0;
+            var (turn, roster) = Setup(AttackMethod.Standard, () => { dice++; return 5; });
+            var pilot = new BattlePilot(Guid.NewGuid(), "Protector", "", 3);
+            var attacker = Place(roster, Team.Allied, Origin, "1");
+            var target = Place(roster, Team.Enemy, Contact, "1");
+            var protector = Place(roster, Team.Enemy, Contact.Neighbor(HexDirection.NorthEast), "1", pilot: pilot, size: 3);
+            InstallEdge(turn, pilot, 1, false, CampaignEdgeUse.Protector);
+            Start(turn, attacker, target, protector);
+            Assert.That(turn.DeclareAttack(attacker, target), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(turn.PendingCombatReaction.Kind, Is.EqualTo(CombatReactionKind.EdgeProtector));
+            Assert.That(turn.PendingCombatReaction.Unit, Is.SameAs(protector));
+            Assert.That(turn.CombatResults, Is.Empty);
+            Assert.That(turn.RespondToCombatReaction(1), Is.True);
+            var result = turn.CombatResults.Single();
+            Assert.That(result.Hits, Is.EqualTo(1));
+            Assert.That(result.TargetDamage, Is.Zero);
+            Assert.That(result.Rolls.Single().First, Is.EqualTo(5));
+            Assert.That(dice, Is.EqualTo(2));
+        }
+
+        [Test]
         public void MovementEdgeExtendsGroundRouteAndCannotEndInAnOccupiedHex()
         {
             var (turn, roster) = Setup(AttackMethod.Standard, () => throw new AssertionException("Movement consumed combat dice."));
@@ -615,9 +657,9 @@ namespace AlphaStrike.Battlefield.Tests
 
         private static UnitState Place(UnitRoster roster, Team team, Hex hex, string damage, string[] tags = null, string[] spa = null,
             UnitKind kind = UnitKind.BattleMech, SpecialMunitions munitions = SpecialMunitions.None, ArtilleryAmmo artillery = ArtilleryAmmo.Standard,
-            BattlePilot pilot = null)
+            BattlePilot pilot = null, int size = 2)
         {
-            var profile = new UnitProfile("RX", kind, true, 0, 3, 2, 2, damage, damage, damage, 2, 20, 8,
+            var profile = new UnitProfile("RX", kind, true, 0, 3, size, 2, damage, damage, damage, 2, 20, 8,
                 Array.ConvertAll(tags ?? Array.Empty<string>(), tag => new AbilityTag(tag, "")),
                 Array.ConvertAll(spa ?? Array.Empty<string>(), PilotRules.Tag),
                 motive: kind == UnitKind.CombatVehicle ? GroundMotive.Tracked : GroundMotive.Mech);

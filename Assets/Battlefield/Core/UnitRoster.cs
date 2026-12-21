@@ -307,6 +307,8 @@ namespace AlphaStrike.Battlefield
         [field: CheckpointOptional] internal bool NimbleMove { get; private set; }
         public PhysicalAttackIntent MovementAttackIntent { get; private set; }
 
+        internal void Face(HexDirection facing) => Facing = facing;
+
         internal void ResetActivation()
         {
             CrewStunned = stunNextTurn;

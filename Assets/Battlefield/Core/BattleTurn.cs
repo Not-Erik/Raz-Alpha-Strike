@@ -381,6 +381,8 @@ namespace AlphaStrike.Battlefield
                 Phase = TurnPhase.Combat;
                 ActiveTeam = loser;
                 Log($"Combat begins • {loser} acts first.");
+                edgeFacingIndex = 0;
+                RequestCautious();
                 return;
             }
             quota[0] = enemy == 0 || allied == 0 ? allied : Math.Max(1, allied / enemy);
@@ -436,7 +438,8 @@ namespace AlphaStrike.Battlefield
             ? CombatGeometry.PreviewBuilding(roster.Map, attacker, target)
             : AttackPreview.Unavailable("Attacker is outside its combat activation.");
 
-        public bool IsCombatAttacker(UnitState unit) => combatWork == null && Conclusion == BattleConclusion.Ongoing && Phase == TurnPhase.Combat && unit != null &&
+        public bool IsCombatAttacker(UnitState unit) => combatWork == null && PendingCombatReaction == null &&
+            Conclusion == BattleConclusion.Ongoing && Phase == TurnPhase.Combat && unit != null &&
             unit.Team == ActiveTeam && !unit.IsDestroyed && roster.Owns(unit) && !declared.Contains(unit) &&
             unit.CanAttack && !unit.DiggingIn && unit.Movement != MovementMode.Sprint && Environment?.CanAttack(unit) != false;
 
@@ -791,7 +794,7 @@ namespace AlphaStrike.Battlefield
 
         public bool FinishCombatSide(Team side)
         {
-            if (combatWork != null || Conclusion != BattleConclusion.Ongoing || Phase != TurnPhase.Combat || ActiveTeam != side ||
+            if (combatWork != null || PendingCombatReaction != null || Conclusion != BattleConclusion.Ongoing || Phase != TurnPhase.Combat || ActiveTeam != side ||
                 SupportDefender.HasValue) return false;
             if (HasUnguidedChoice(side))
             {

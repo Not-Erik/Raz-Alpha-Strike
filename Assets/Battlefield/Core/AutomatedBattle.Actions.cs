@@ -15,7 +15,7 @@ namespace AlphaStrike.Battlefield
             if (Turn.PendingCombatReaction is { } reaction)
             {
                 if (!reaction.IsCampaignEdge) return Turn.RespondToCombatReaction(0, 0);
-                var choice = Turn.AutomatesCampaignEdge(reaction.Unit) ? (reaction.AutomaticEdgeChoice, reaction.EligibleRolls?[0] ?? 0) :
+                var choice = Turn.AutomatesCampaignEdge(reaction.Unit) ? (reaction.AutomaticEdgeChoice, reaction.AutomaticIndex) :
                     CampaignEdgeDecision?.Invoke(reaction) ?? (0, 0);
                 return Turn.RespondToCombatReaction(choice.Item1, choice.Item2);
             }

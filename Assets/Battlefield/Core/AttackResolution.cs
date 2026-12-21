@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace AlphaStrike.Battlefield
 {
@@ -145,6 +146,21 @@ namespace AlphaStrike.Battlefield
             SelfChecks = selfChecks;
             SelfHullSave = selfHullSave;
             AmmunitionChecks = ammunitionChecks ?? Array.Empty<(int, int)>();
+        }
+
+        internal AttackResult WithCampaignPrevention(int targetPoints, int selfPoints)
+        {
+            if (targetPoints == 0 && selfPoints == 0) return this;
+            int dealt = TargetDamage - targetPoints, self = SelfDamage - selfPoints;
+            var targetChecks = Checks;
+            if (dealt == 0 && targetPoints > 0)
+                targetChecks &= CriticalTrigger.AntiMech |
+                    (TargetHeat > 0 ? CriticalTrigger.NaturalTwelve | CriticalTrigger.AimedFire : CriticalTrigger.None);
+            return new AttackResult(Declaration, Method, TargetNumber, Rolls.ToArray(), Hits, MinimalDie, dealt, self,
+                CoverBuildingDamage, targetChecks, HullSave, self == 0 && selfPoints > 0 ? CriticalTrigger.None : SelfChecks,
+                SelfHullSave, FlakDamage, FlakMinimalDie, TargetHeat, AmmunitionChecks, DamageBeforeDefense,
+                HeatBeforeDefense, MinimalHeatDie, Calculations.Append(
+                    $"Edge prevention: target {TargetDamage} − {targetPoints} = {dealt}; self {SelfDamage} − {selfPoints} = {self}.").ToArray());
         }
         // Phase 2D supplies the structure damage it actually allocated in attack order.
         public CriticalTrigger ChecksAfterAllocation(int structureDamage, int structureRemaining, bool selfDamage = false)

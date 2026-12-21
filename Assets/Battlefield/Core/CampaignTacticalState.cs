@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace AlphaStrike.Battlefield
 {
@@ -47,6 +48,7 @@ namespace AlphaStrike.Battlefield
         [CheckpointOptional] private HashSet<UnitState> edgeObservers;
         [CheckpointOptional] private Dictionary<(UnitState Unit, MovementMode Mode, CampaignEdgeUse Use), bool> movementEdge;
         [CheckpointOptional] private MovementMode edgeMovementMode;
+        [CheckpointOptional] private int edgeFacingIndex;
 
         internal void InstallCampaignEdge(CampaignEdgeTrack edge) => campaignEdge = edge?.Copy();
         public int CampaignEdgeRemaining(UnitState unit) => unit?.Pilot is { } pilot ? campaignEdge?.Remaining(pilot.Id) ?? 0 : 0;
@@ -103,6 +105,47 @@ namespace AlphaStrike.Battlefield
         internal int EdgeMoveBonus(UnitState unit, MovementMode mode) =>
             movementEdge?.GetValueOrDefault((unit, mode, CampaignEdgeUse.SpeedDemon)) == true
                 ? mode == MovementMode.Sprint ? 4 : 2 : 0;
+
+        private void RequestCautious()
+        {
+            if (campaignEdge == null) return;
+            while (edgeFacingIndex < roster.AllUnits.Count)
+            {
+                var unit = roster.AllUnits[edgeFacingIndex++];
+                if (!roster.Owns(unit) || !unit.Definition.Profile.HasFacing || unit.IsDestroyed ||
+                    !CanUseCampaignEdge(unit, CampaignEdgeUse.Cautious)) continue;
+                var enemy = roster.Units.Where(other => unit.Team != other.Team && !other.IsDestroyed &&
+                    CombatGeometry.Trace(roster.Map, unit.Position, other.Position, attackerProfile: unit.Definition.Profile,
+                        targetProfile: other.Definition.Profile, attackerAltitude: CombatGeometry.SightAltitude(roster.Map, unit),
+                        targetAltitude: CombatGeometry.SightAltitude(roster.Map, other)).BlockedBy == null)
+                    .OrderBy(other => unit.Position.Distance(other.Position)).FirstOrDefault();
+                int automatic = (int)unit.Facing;
+                if (enemy != null)
+                    automatic = Enumerable.Range(0, 6).OrderBy(direction =>
+                        unit.Position.Neighbor((HexDirection)direction).Distance(enemy.Position))
+                        .ThenBy(direction => direction == (int)unit.Facing ? 0 : 1).First();
+                PendingCombatReaction = new CombatReaction(CombatReactionKind.EdgeCautious, unit, new AttackDeclaration(null, unit),
+                    CampaignEdgeRemaining(unit), criticalRoll: "Change facing at the start of Combat.", automaticFacing: automatic);
+                return;
+            }
+        }
+
+        private bool RespondCautious(CombatReaction prompt, int choice, int direction)
+        {
+            var unit = prompt.Unit;
+            if (Phase != TurnPhase.Combat || !roster.Owns(unit) || choice is < 0 or > 1 ||
+                choice != 0 && ((uint)direction >= 6 || (HexDirection)direction == unit.Facing)) return false;
+            if (choice != 0)
+            {
+                if (!UseCampaignEdge(unit, CampaignEdgeUse.Cautious, new CampaignEdgeFacts { Window = CampaignEdgeWindow.CombatStart },
+                    out _)) return false;
+                unit.Face((HexDirection)direction);
+                Log($"{BattleDamage.Name(unit)} faces {unit.Facing} before Combat declarations.");
+            }
+            PendingCombatReaction = null;
+            RequestCautious();
+            return true;
+        }
 
         private bool RequestCoolantFlush()
         {

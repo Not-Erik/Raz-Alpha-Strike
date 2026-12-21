@@ -6,7 +6,7 @@ namespace AlphaStrike.Battlefield
 {
     public enum CombatReactionKind { PointDefense, Rams, Lucky, Butterfly, WeaponSpecialist, CriticalButterfly, ArrowDefense,
         EdgeAttack, EdgeCritical, EdgeMotive, EdgeMarksman, EdgeMelee, EdgePatient, EdgeCoolant, EdgeSplitPatient, EdgeObserver,
-        EdgeSpeedDemon, EdgeNimble, EdgeAssassin, EdgeJumpingJack }
+        EdgeSpeedDemon, EdgeNimble, EdgeAssassin, EdgeJumpingJack, EdgeCautious, EdgeProtector, EdgeBulwark }
 
     public sealed class CombatReaction
     {
@@ -21,14 +21,18 @@ namespace AlphaStrike.Battlefield
         public string CriticalRoll { get; }
         [field: CheckpointOptional] public int[] EligibleRolls { get; }
         [field: CheckpointOptional] public int EdgeCost { get; }
+        [field: CheckpointOptional] public int AutomaticFacing { get; }
 
         public bool IsCampaignEdge => Kind >= CombatReactionKind.EdgeAttack;
         public bool IsMovementEdge => Kind is CombatReactionKind.EdgeSpeedDemon or CombatReactionKind.EdgeNimble;
-        public int AutomaticEdgeChoice => Kind == CombatReactionKind.EdgeCoolant ? Available : IsMovementEdge ? EdgeCost : 1;
+        public bool IsFacingEdge => Kind == CombatReactionKind.EdgeCautious;
+        public int AutomaticIndex => IsFacingEdge ? AutomaticFacing : EligibleRolls?[0] ?? 0;
+        public int AutomaticEdgeChoice => Kind == CombatReactionKind.EdgeCoolant ? Available : IsMovementEdge ? EdgeCost :
+            IsFacingEdge && AutomaticFacing == (int)Unit.Facing ? 0 : 1;
 
         internal CombatReaction(CombatReactionKind kind, UnitState unit, AttackDeclaration attack,
             int available = 1, AttackDice[] rolls = null, int? number = null, string criticalRoll = null, int[] eligibleRolls = null,
-            int edgeCost = 1)
+            int edgeCost = 1, int automaticFacing = 0)
         {
             Kind = kind;
             Unit = unit;
@@ -41,6 +45,7 @@ namespace AlphaStrike.Battlefield
             CriticalRoll = criticalRoll;
             EligibleRolls = eligibleRolls;
             EdgeCost = edgeCost;
+            AutomaticFacing = automaticFacing;
         }
     }
 
@@ -71,6 +76,9 @@ namespace AlphaStrike.Battlefield
             [CheckpointOptional] internal Shot FirstSplit, SecondSplit;
             [CheckpointOptional] internal bool SplitReviewed;
             [CheckpointOptional] internal int EdgeObserverIndex;
+            [CheckpointOptional] internal AttackResult EdgePendingDamage;
+            [CheckpointOptional] internal int EdgeDefenseIndex, EdgePreventedTarget, EdgePreventedSelf;
+            [CheckpointOptional] internal bool EdgeReviewSelf;
             internal CombatWork(Team side, AttackDeclaration[] batch) { Side = side; Batch = batch; }
         }
 
@@ -209,7 +217,17 @@ namespace AlphaStrike.Battlefield
                         }
                         if (work.Intercepted) Log($"{BattleDamage.Name(attack.Target)} intercepted {BattleDamage.Name(attack.Attacker)}'s attack.",
                             detail: "PNT removed the attack before rolling; no dice, damage, heat, or on-hit effects. Declared overheat is still generated.");
-                        ApplyWeaponResult(attack, work.Intercepted ? null : work.Dice, work.Intercepted);
+                        if (work.Intercepted) ApplyWeaponResult(attack, null, true);
+                        else if (campaignEdge == null) ApplyWeaponResult(attack, work.Dice, false);
+                        else
+                        {
+                            work.EdgePendingDamage ??= AttackResolution.Resolve(attack, Method, CombatD6, work.Dice);
+                            if (RequestEdgeDefense(work)) return;
+                            RecordResolvedAttack(work.EdgePendingDamage.WithCampaignPrevention(work.EdgePreventedTarget, work.EdgePreventedSelf));
+                            work.EdgePendingDamage = null;
+                            work.EdgeDefenseIndex = work.EdgePreventedTarget = work.EdgePreventedSelf = 0;
+                            work.EdgeReviewSelf = false;
+                        }
                         if (!work.Intercepted) work.Swarm = StartSwarm(attack, work.Dice);
                         work.Index++;
                         work.Step = ReactionStep.Prepare;
@@ -230,6 +248,69 @@ namespace AlphaStrike.Battlefield
         }
 
         private static bool Successful(AttackDice dice) => dice.Hit || dice.FlakNearMiss;
+
+        private int EdgeDamageRemaining(CombatWork work, UnitState victim)
+        {
+            if (work.EdgeReviewSelf) return work.EdgePendingDamage.SelfDamage - work.EdgePreventedSelf;
+            if (victim == null || victim.ExternalPassenger != null) return 0;
+            var attack = work.Attack;
+            var shielding = victim.BuildingPosition == BuildingPosition.Interior ? roster.Map.BuildingAt(victim.Position) :
+                attack.Weapon.ShieldingWall is { } wall ? roster.Map.BuildingAt(wall) : null;
+            int absorption = shielding is { Collapsed: false } ? BuildingAbsorption(shielding, victim, attack.Attacker, false) : 0;
+            return Math.Max(0, work.EdgePendingDamage.TargetDamage - absorption - work.EdgePreventedTarget);
+        }
+
+        private bool RequestEdgeDefense(CombatWork work)
+        {
+            if (work.Attack.Target == null && !work.Attack.Physical.HasValue) return false;
+            while (true)
+            {
+                var victim = work.EdgeReviewSelf ? work.Attack.Attacker : work.Attack.Target;
+                int incoming = EdgeDamageRemaining(work, victim);
+                if (incoming > 0 && roster.Owns(victim) && !victim.Lethal)
+                {
+                    while (work.EdgeDefenseIndex <= roster.AllUnits.Count)
+                    {
+                        int index = work.EdgeDefenseIndex++;
+                        var protector = index == 0 ? victim : roster.AllUnits[index - 1];
+                        bool bulwark = index == 0;
+                        if (bulwark ? !work.Attack.Physical.HasValue || !CanUseCampaignEdge(victim, CampaignEdgeUse.Bulwark) :
+                            protector == victim || protector.Team != victim.Team || !roster.Owns(protector) || protector.Lethal ||
+                            protector.Definition.Profile.Size <= victim.Definition.Profile.Size ||
+                            protector.Position.Distance(victim.Position) > 1 || !CanUseCampaignEdge(protector, CampaignEdgeUse.Protector)) continue;
+                        PendingCombatReaction = new CombatReaction(
+                            bulwark ? CombatReactionKind.EdgeBulwark : CombatReactionKind.EdgeProtector,
+                            protector, new AttackDeclaration(null, victim), CampaignEdgeRemaining(protector),
+                            criticalRoll: $"Prevent one of {incoming} incoming damage to {BattleDamage.Name(victim)}?");
+                        return true;
+                    }
+                }
+                if (work.EdgeReviewSelf) return false;
+                work.EdgeReviewSelf = true;
+                work.EdgeDefenseIndex = 0;
+            }
+        }
+
+        private bool RespondEdgeDefense(CombatReaction prompt, CombatWork work, int choice)
+        {
+            if (choice != 0)
+            {
+                var victim = prompt.Target;
+                bool bulwark = prompt.Kind == CombatReactionKind.EdgeBulwark;
+                if (!UseCampaignEdge(prompt.Unit, bulwark ? CampaignEdgeUse.Bulwark : CampaignEdgeUse.Protector,
+                    new CampaignEdgeFacts
+                    {
+                        Window = bulwark ? CampaignEdgeWindow.PhysicalDamage : CampaignEdgeWindow.FriendlyDamage,
+                        FriendlySmaller = victim.Team == prompt.Unit.Team && victim.Definition.Profile.Size < prompt.Unit.Definition.Profile.Size,
+                        DistanceHexes = victim.Position.Distance(prompt.Unit.Position), IncomingDamage = EdgeDamageRemaining(work, victim)
+                    }, out var effect)) return false;
+                if (work.EdgeReviewSelf) work.EdgePreventedSelf += effect.Prevention;
+                else work.EdgePreventedTarget += effect.Prevention;
+            }
+            PendingCombatReaction = null;
+            ContinueCombatReactions();
+            return true;
+        }
 
         private bool RequestEdgeObserver(CombatWork work)
         {
@@ -366,11 +447,13 @@ namespace AlphaStrike.Battlefield
             var prompt = PendingCombatReaction;
             if (prompt?.Kind == CombatReactionKind.EdgeCoolant) return RespondCoolant(prompt, choice);
             if (prompt?.IsMovementEdge == true) return RespondMovementEdge(prompt, choice);
+            if (prompt?.IsFacingEdge == true) return RespondCautious(prompt, choice, rollIndex);
             var work = combatWork;
             if (prompt == null || work == null || choice < 0 || choice > prompt.Available ||
                 (prompt.Kind != CombatReactionKind.PointDefense && prompt.Kind != CombatReactionKind.ArrowDefense && choice > 1)) return false;
             if (prompt.IsCampaignEdge && prompt.EligibleRolls != null && choice != 0 && !prompt.EligibleRolls.Contains(rollIndex)) return false;
             if (prompt.Kind == CombatReactionKind.EdgeSplitPatient) return RespondSplitPatient(prompt, work, choice);
+            if (prompt.Kind is CombatReactionKind.EdgeProtector or CombatReactionKind.EdgeBulwark) return RespondEdgeDefense(prompt, work, choice);
             if (prompt.Kind == CombatReactionKind.EdgeObserver)
             {
                 if (choice != 0)
