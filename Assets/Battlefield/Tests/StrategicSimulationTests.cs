@@ -1,0 +1,46 @@
+using System;
+using System.Linq;
+using NUnit.Framework;
+
+namespace AlphaStrike.Battlefield.Tests
+{
+    public sealed partial class StrategicSimulationTests
+    {
+        private const int Opening = 306101;
+
+        private static StrategicSystem World(string id, string owner, double x, params StrategicFact[] facts) => new()
+        {
+            Id = id, Name = id, X = x,
+            Facts = new[] { Fact("faction", owner) }.Concat(facts).ToArray()
+        };
+
+        private static StrategicFact Fact(string key, string value) => new()
+        {
+            Key = key, Values = new[] { value }, Evidence = StrategicEvidence.Source
+        };
+
+        private static StrategicCatalog Fixture(params StrategicSystem[] systems) => new()
+        {
+            Systems = systems,
+            Factions = new[] { new StrategicFaction { Id = "A", Name = "A" }, new StrategicFaction { Id = "B", Name = "B" } }
+        };
+
+        [Test]
+        public void CalibrationDistinguishesEconomicEvidenceAndSubtractsRegularCommitments()
+        {
+            var atlas = Fixture(World("home", "A", 0, Fact("socioIndustrial", "B-A-F-A-F"), Fact("regularGarrisonPv", "180")),
+                World("nearby", "B", 20), World("abandoned", "ABN", 40, Fact("population", "0")),
+                new StrategicSystem { Id = "connector", Name = "connector", Connector = true, X = 60 });
+            atlas.Factions[0].Capital = "home";
+            atlas.Factions[0].Facts = new[] { Fact("regularReferencePv", "2700"), Fact("openingCommittedPv", "300") };
+            var result = new StrategicCalibration(atlas, CampaignCalendar.FirstDay(Opening), new StrategicParameters());
+            var capital = result.Systems.Single(world => world.Id == "home");
+            Assert.That((capital.Garrison, capital.Hub, capital.Economy, capital.InitialRegular), Is.EqualTo((6, StrategicHub.Primary, 5, 180)));
+            Assert.That(result.Systems.Single(world => world.Id == "nearby").EconomyEvidence, Is.EqualTo(StrategicEvidence.Procedural));
+            Assert.That(result.Systems.Single(world => world.Id == "abandoned").Economy, Is.Zero);
+            Assert.That(result.Systems.Length, Is.EqualTo(3));
+            Assert.That(result.Factions.Single(faction => faction.Id == "A").OpeningReserves, Is.EqualTo(2220));
+            Assert.That(StrategicCalibration.FormationPv(1, 1, 1, 1, 1), Is.EqualTo(12100));
+        }
+    }
+}

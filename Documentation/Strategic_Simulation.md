@@ -78,7 +78,7 @@ Cover RNG/save replay, older save migration, exactly-once monthly and tactical s
 ## Execution checklist
 
 - [x] Record the approved design and roadmap.
-- [ ] 8A · Source evidence, classification and reference force calibration.
+- [x] 8A · Source audit, classification and configurable reference forces. Dated all-faction regular deployments remain incomplete. See the local calibration reports.
 - [ ] 8B · Persistent economy, production, reserve accounting and priorities.
 - [ ] 8C · Routing, arrival, cancellation and supply.
 - [ ] 8D · Border conflicts, War Pools and simultaneous invasion resolution.
