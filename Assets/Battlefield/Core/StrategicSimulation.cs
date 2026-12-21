@@ -37,7 +37,7 @@ namespace AlphaStrike.Battlefield
         public int Version = Schema, Month;
         public uint Random;
         public long OpeningPv, ProducedPv, LostPv;
-        public int TerritorialRevision;
+        public int TerritorialRevision, PoliticalRevision;
         public StrategicParameters Parameters = new();
         public StrategicWorldState[] Worlds = Array.Empty<StrategicWorldState>();
         public StrategicMilitaryState[] Factions = Array.Empty<StrategicMilitaryState>();
@@ -109,7 +109,9 @@ namespace AlphaStrike.Battlefield
             State.Month = month;
             ApplyHistoricalEvents();
             ArriveReinforcements();
+            int activeBeforeCombat = State.Invasions.Count;
             ResolveInvasions();
+            if (State.Invasions.Count != activeBeforeCombat) RevalidateTransit();
             ReadProduction();
             production.Clear();
             foreach (var faction in State.Factions)

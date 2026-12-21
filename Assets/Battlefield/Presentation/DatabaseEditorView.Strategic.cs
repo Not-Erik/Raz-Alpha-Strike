@@ -221,6 +221,7 @@ namespace AlphaStrike.Battlefield
             Choice(draft, "Site", "Location", strategicSystems.Values.OrderBy(item => item.Name, StringComparer.Ordinal)
                 .Select(item => (item.Id, item.Name)).Prepend(("", "None")));
             Number(draft, "AllegianceDate", "Allegiance/front date (0 = none)");
+            Number(draft, "FrontierDeploymentDate", "Forward deployment date (0 = none)");
             Text(draft, "ReserveShare", "Reserve split % (blank = roll)", limit: 3);
             Text(draft, "Systems", "System references", limit: 1000);
             Text(draft, "AlternateOwners", "Alternate host faction codes", limit: 300);

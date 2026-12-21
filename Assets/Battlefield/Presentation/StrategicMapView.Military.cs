@@ -13,12 +13,15 @@ namespace AlphaStrike.Battlefield
         private int snapshotMilitaryRevision = -1, pendingMilitaryRevision = -1;
         private string militaryFocusFaction;
         private bool detailedNews;
+        private string militaryPayload;
 
         private bool RefreshMilitary()
         {
             if (campaign == null || graph == null || atlas == null) return false;
             try
             {
+                var payload = campaign.Extensions.FirstOrDefault(row => row.Id == CampaignStrategic.Extension).Payload;
+                if (military != null && ReferenceEquals(militaryPayload, payload)) return false;
                 military = CampaignStrategic.Read(campaign) ?? military;
                 if (military == null)
                 {
@@ -27,6 +30,7 @@ namespace AlphaStrike.Battlefield
                 }
                 militaryWorlds = military.Worlds.ToDictionary(world => world.Id, StringComparer.Ordinal);
                 activeFronts = military.Invasions.ToDictionary(front => front.Target, StringComparer.Ordinal);
+                militaryPayload = payload;
                 return true;
             }
             catch (Exception error) when (ArmyLibrary.FileError(error))
@@ -43,7 +47,7 @@ namespace AlphaStrike.Battlefield
             {
                 foreach (var invasion in military.Invasions)
                 {
-                    if (!atlas.Systems.TryGetValue(invasion.Origin, out var origin) ||
+                    if (!atlas.Systems.TryGetValue(invasion.Staging ?? invasion.Origin, out var origin) ||
                         !atlas.Systems.TryGetValue(invasion.Target, out var target) || !Displayed(target)) continue;
                     var from = WorldPoint(origin);
                     var to = WorldPoint(target);
@@ -156,7 +160,7 @@ namespace AlphaStrike.Battlefield
 
         private string MilitaryNews() => military == null || military.News.Count == 0 ? "No strategic reports this campaign." :
             string.Join("\n", military.News.Skip(Math.Max(0, military.News.Count - 250)).Select(news =>
-                $"{CampaignWorkshop.MonthText(news.Month)} · {news.Summary}" +
-                (detailedNews && news.Detail != null ? "\n" + news.Detail : "")));
+                $"{CampaignWorkshop.MonthText(news.Month)} · {news.Summary.Replace("mekhq:system:", "")}" +
+                (detailedNews && news.Detail != null ? "\n" + news.Detail.Replace("mekhq:system:", "") : "")));
     }
 }

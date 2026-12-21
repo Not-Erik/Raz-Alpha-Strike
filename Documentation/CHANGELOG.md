@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-21 - Phase 8 strategic simulation
+
+Added strategic economies, conserved military PV, 30-LY logistics, border disputes, War Pools, dated historical
+events, and campaign track contributions. The strategic HQ now displays live territorial outcomes, military overlays,
+faction accounts and news. Systems, factions and historical events have local Database Editor overrides. Recorded
+deterministic multi-decade benchmarks and revised the provisional reinforcement and dispute settings.
+
 ## 2026-12-21 - Phase 7H.1 campaign battle follow-up
 
 Added legal predeployment hex relocation, temporary-hire repair, healing and same-type replacement settlement, and confirmed employer procurement with three rolls for complication 15. Manual battles and headless resolution share campaign Edge reactions and persistent sortie budgets.

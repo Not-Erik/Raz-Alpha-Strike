@@ -187,3 +187,6 @@ The [tactical alpha validation gate](Tactical_Alpha.md) covers the Windows playe
 ## Phase 8A–8H dynamic universe
 
 Phase 7L is accepted. Follow the authoritative [Strategic Simulation design and execution checklist](Strategic_Simulation.md). The sequence is historical data and calibration (8A), military economy (8B), logistics (8C), disputes and wars (8D), historical diplomacy and civil wars (8E), player campaigns (8F), strategic interface (8G), and validation and balancing (8H). Android remains Phase 10.
+
+The Phase 8 validation report tracks remaining historical coverage and balance limitations. Later historical
+start locks and external dataset requirements remain in effect.

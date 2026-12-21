@@ -10,7 +10,7 @@ namespace AlphaStrike.Battlefield
     {
         public string Id, A, B, Label, War, Site, Source, AlternateA, AlternateB;
         public StrategicEventKind Kind;
-        public int Date, AllegianceDate;
+        public int Date, AllegianceDate, FrontierDeploymentDate;
         public int? ReserveShare;
         public string[] Systems = Array.Empty<string>();
         public string[] AlternateOwners = Array.Empty<string>();
@@ -34,6 +34,7 @@ namespace AlphaStrike.Battlefield
             foreach (var item in timeline)
                 if (item == null || string.IsNullOrWhiteSpace(item.Id) || !seen.Add(item.Id) || !StrategicDate.Valid(item.Date) ||
                     item.AllegianceDate != 0 && !StrategicDate.Valid(item.AllegianceDate) ||
+                    item.FrontierDeploymentDate != 0 && !StrategicDate.Valid(item.FrontierDeploymentDate) ||
                     item.ReserveShare is < 0 or > 100 || !Enum.IsDefined(typeof(StrategicEventKind), item.Kind) ||
                     item.Systems == null || item.AlternateOwners == null || string.IsNullOrWhiteSpace(item.Label))
                     throw new ArgumentException("Invalid or duplicated historical event.");
@@ -70,8 +71,8 @@ namespace AlphaStrike.Battlefield
                 if (item.Date / 100 <= State.Month && !State.AppliedHistory.Contains(item.Id)) ResolveEvent(item);
         }
 
-        private bool ActiveFaction(string id) => id != null && factions.ContainsKey(id) &&
-            State.Worlds.Any(world => world.Owner == id);
+        private bool ActiveFaction(string id) => id != null && factions.TryGetValue(id, out var faction) &&
+            State.Worlds.Any(world => world.Owner == id || faction.Reference > 0 && world.Claimants.Contains(id));
 
         private void ResolveEvent(StrategicHistoricalEvent item)
         {
@@ -99,7 +100,7 @@ namespace AlphaStrike.Battlefield
             string attacker = ActiveFaction(item.A) ? item.A : item.AlternateA;
             string defender = ActiveFaction(item.B) ? item.B : item.AlternateB;
             return ActiveFaction(attacker) && ActiveFaction(defender) &&
-                DeclareWar(item.War, attacker, defender, WarFronts(item, attacker, defender));
+                DeclareWar(item.War, attacker, defender, WarFronts(item, attacker, defender), item.FrontierDeploymentDate / 100);
         }
 
         private string[] WarFronts(StrategicHistoricalEvent item, string attacker, string defender)
@@ -110,6 +111,14 @@ namespace AlphaStrike.Battlefield
                     fact.Key == "faction" && fact.Date >= start && fact.Date <= item.AllegianceDate &&
                     (fact.Values.Contains(item.A) || fact.Values.Contains(attacker))) &&
                 worlds[system.Id].Owner == defender).Select(system => system.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray();
+        }
+
+        private bool EarlyFrontierObjective(string faction, string id, int deployment)
+        {
+            if (historicalWorlds == null || !historicalWorlds.TryGetValue(id, out var source)) return false;
+            int latest = CampaignCalendar.Add(deployment, 3);
+            return source.Facts.Any(fact => fact.Key == "faction" && fact.Date / 100 >= deployment &&
+                fact.Date / 100 <= latest && fact.Values.Contains(faction));
         }
 
         private bool Conference(StrategicHistoricalEvent item)
@@ -163,6 +172,7 @@ namespace AlphaStrike.Battlefield
                     world.Hub = StrategicHub.Regional;
             }
             State.TerritorialRevision++;
+            State.PoliticalRevision++;
             foreach (var transfer in State.Transit)
             {
                 bool transfersWithForce = transfer.Operation != null && State.Invasions.Any(operation =>

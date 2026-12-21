@@ -17,6 +17,7 @@ namespace AlphaStrike.Battlefield
         public string Id, A, B;
         public long PoolA, PoolB;
         public string[] FrontSystems = Array.Empty<string>();
+        public int FrontierDeploymentMonth;
 
         public bool Includes(string faction) => faction == A || faction == B;
         public long Balance(string faction) => faction == A ? PoolA : faction == B ? PoolB : 0;
@@ -30,7 +31,7 @@ namespace AlphaStrike.Battlefield
 
     public sealed class StrategicInvasion
     {
-        public string Id, Attacker, Defender, Origin, Target, War;
+        public string Id, Attacker, Defender, Origin, Target, War, Staging;
         public long Militia, Regular, Ceiling;
         public int Started, Months, ZeroMonths, Progress, AttackerDice, DefenderDice, AttackerModifier, DefenderModifier;
         public long AttackerLoss, DefenderLoss;
@@ -93,12 +94,12 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
-        public bool DeclareWar(string id, string a, string b, string[] fronts = null)
+        public bool DeclareWar(string id, string a, string b, string[] fronts = null, int frontierDeploymentMonth = 0)
         {
             if (string.IsNullOrWhiteSpace(id) || !ValidPair(a, b) || State.Wars.Any(war => war.Id == id)) return false;
             var war = new StrategicWar
             {
-                Id = id, A = a, B = b, FrontSystems = fronts ?? Array.Empty<string>(),
+                Id = id, A = a, B = b, FrontSystems = fronts ?? Array.Empty<string>(), FrontierDeploymentMonth = frontierDeploymentMonth,
                 PoolA = Percent(factions[a].Reserve, State.Parameters.WarOpeningPercent),
                 PoolB = Percent(factions[b].Reserve, State.Parameters.WarOpeningPercent)
             };
@@ -148,12 +149,14 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
-        private void OpenInvasion(StrategicWorldState from, StrategicWorldState target, string war, long militia, long regular, long ceiling)
+        private void OpenInvasion(StrategicWorldState from, StrategicWorldState target, string war, long militia, long regular, long ceiling,
+            string attacker = null, string staging = null)
         {
             var operation = new StrategicInvasion
             {
-                Id = FormattableString.Invariant($"invasion/{++State.NextOperation}"), Attacker = from.Owner, Defender = target.Owner,
-                Origin = from.Id, Target = target.Id, War = war, Militia = militia, Regular = regular, Ceiling = ceiling, Started = State.Month
+                Id = FormattableString.Invariant($"invasion/{++State.NextOperation}"), Attacker = attacker ?? from.Owner, Defender = target.Owner,
+                Origin = from.Id, Target = target.Id, War = war, Militia = militia, Regular = regular, Ceiling = ceiling, Started = State.Month,
+                Staging = staging, SupplyCut = staging != null
             };
             State.Invasions.Add(operation);
             Publish("invasion", target.Id, $"{operation.Attacker} invades {target.Id} from {from.Id}", operation.Id);
@@ -170,16 +173,18 @@ namespace AlphaStrike.Battlefield
             var hostile = State.Diplomacy.Where(row => row.Status == StrategicRelations.BorderDispute)
                 .SelectMany(row => new[] { row.A, row.B }).ToHashSet(StringComparer.Ordinal);
             if (hostile.Count == 0) return;
+            var committedOrigins = State.Invasions.Where(row => row.War == null).Select(row => row.Origin).ToHashSet(StringComparer.Ordinal);
+            var commitments = hostile.ToDictionary(owner => owner, owner => factions[owner].OtherCommitments +
+                State.Wars.Sum(war => war.Balance(owner)) + State.Invasions.Where(operation => operation.Attacker == owner)
+                    .Sum(operation => operation.Regular) + State.Transit.Where(transfer => transfer.Owner == owner).Sum(transfer => transfer.Pv),
+                StringComparer.Ordinal);
             foreach (var source in State.Worlds)
             {
                 if (source.Owner == null || !hostile.Contains(source.Owner) || source.Capacity == 0 ||
-                    source.Garrison < source.Capacity || occupiedTargets.Contains(source.Id) ||
-                    State.Invasions.Any(row => row.War == null && row.Origin == source.Id)) continue;
+                    source.Garrison < source.Capacity || occupiedTargets.Contains(source.Id) || committedOrigins.Contains(source.Id)) continue;
                 long available = Available(source.Owner);
                 var faction = factions[source.Owner];
-                long committed = faction.OtherCommitments + State.Wars.Sum(war => war.Balance(source.Owner)) +
-                    State.Invasions.Where(operation => operation.Attacker == source.Owner).Sum(operation => operation.Regular) +
-                    State.Transit.Where(transfer => transfer.Owner == source.Owner).Sum(transfer => transfer.Pv);
+                long committed = commitments[source.Owner];
                 long reference = Math.Max(1, Math.Max(faction.Reference, faction.Net * 12) + committed / 2);
                 int band = available < reference / 10 ? 0 : available < reference / 2 ? 1 :
                     available <= reference ? 2 : available <= reference * 2 ? 3 : 4;
@@ -191,7 +196,12 @@ namespace AlphaStrike.Battlefield
                 if (targets.Length > 0 && band > 0 && Roll(1000) <= State.Parameters.DisputeThresholds[band])
                 {
                     var target = targets[Roll(targets.Length) - 1];
-                    if (StartDispute(source.Id, target.Id)) occupiedTargets.Add(target.Id);
+                    if (StartDispute(source.Id, target.Id))
+                    {
+                        occupiedTargets.Add(target.Id);
+                        committedOrigins.Add(source.Id);
+                        commitments[source.Owner] += State.Invasions[^1].Regular;
+                    }
                 }
             }
 
@@ -219,11 +229,30 @@ namespace AlphaStrike.Battlefield
                 foreach (var front in fronts.OrderByDescending(pair => TargetScore(pair.Value, pair.Key)).ThenBy(pair => pair.Key.Id, StringComparer.Ordinal))
                 {
                     var target = front.Key;
-                    long size = Math.Max(100, Percent(target.Garrison, 125));
+                    long size = Math.Max(100, Percent(target.Garrison, State.Parameters.WarForcePercent));
                     if (war.Balance(side) < size || SupplyRoute(side, target.Id) == null) continue;
                     war.Transfer(side, -size);
                     OpenInvasion(front.Value, target, war.Id, 0, size, size);
                     occupiedTargets.Add(target.Id);
+                }
+                if (side != war.A || State.Month != war.FrontierDeploymentMonth) return;
+                // A scripted expedition starts with regular PV already committed near its recorded frontier.
+                // Sustaining it still requires the ordinary controlled-hub route.
+                var homeland = State.Worlds.FirstOrDefault(world => world.Owner == side) ??
+                    State.Worlds.FirstOrDefault(world => world.Claimants.Contains(side));
+                if (homeland == null) return;
+                foreach (var id in war.FrontSystems)
+                {
+                    if (occupiedTargets.Contains(id) || !worlds.TryGetValue(id, out var target) || target.Owner != enemy ||
+                        !EarlyFrontierObjective(side, id, war.FrontierDeploymentMonth)) continue;
+                    var entry = graph.Connections(id).Where(edge => edge.System.Connector ||
+                            worlds.TryGetValue(edge.System.Id, out var world) && !world.Inhabited && world.Claimants.Length == 0)
+                        .OrderBy(edge => edge.Distance).ThenBy(edge => edge.System.Id, StringComparer.Ordinal).FirstOrDefault().System;
+                    long size = Math.Max(100, Percent(target.Garrison, State.Parameters.WarForcePercent));
+                    if (entry == null || war.Balance(side) < size) continue;
+                    war.Transfer(side, -size);
+                    OpenInvasion(homeland, target, war.Id, 0, size, size, side, entry.Id);
+                    occupiedTargets.Add(id);
                 }
             }
         }
@@ -239,8 +268,10 @@ namespace AlphaStrike.Battlefield
         {
             double distance = graph.Connections(origin.Id).FirstOrDefault(edge => edge.System.Id == target.Id).Distance;
             if (distance == 0) distance = SupplyRoute(origin.Owner, target.Id)?.Distance ?? StrategicJumpGraph.StandardRange;
+            bool historicalClaim = historicalWorlds != null && historicalWorlds.TryGetValue(target.Id, out var history) &&
+                history.Facts.Any(fact => fact.Key == "faction" && fact.Date / 100 <= State.Month && fact.Values.Contains(origin.Owner));
             return target.Economy * 100L + target.GarrisonTier * 80L +
-                (target.Claimants.Contains(origin.Owner) ? 150 : 0) - target.Garrison / 10 - (int)(distance * 3);
+                (historicalClaim ? 150 : 0) - target.Garrison / 10 - (int)(distance * 3);
         }
 
         partial void ResolveInvasions()
@@ -310,6 +341,7 @@ namespace AlphaStrike.Battlefield
                 target.SupplyCut = false;
                 if (target.Hub == StrategicHub.Primary) target.Hub = StrategicHub.Regional;
                 State.TerritorialRevision++;
+                State.PoliticalRevision++;
                 Publish("capture", target.Id, $"{operation.Attacker} captures {target.Id}", operation.Id);
             }
             var origin = worlds[operation.Origin];
@@ -324,7 +356,6 @@ namespace AlphaStrike.Battlefield
                 origin.Regular += restored;
                 factions[operation.Attacker].Reserve += operation.Regular - restored;
             }
-            RevalidateTransit();
             Publish("settlement", operation.Target, reason, operation.Id);
         }
 

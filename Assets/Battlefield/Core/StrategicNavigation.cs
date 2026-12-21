@@ -80,32 +80,61 @@ namespace AlphaStrike.Battlefield
             return new StrategicRoute(route, segments);
         }
 
-        internal StrategicRoute FindNearestOrigin(string destination, Func<StrategicSystem, bool> origin,
-            Func<StrategicSystem, bool> available)
+        internal sealed class SupplyNetwork
         {
-            if (!ids.TryGetValue(destination, out int target)) return null;
-            if (origin(systems[target])) return new StrategicRoute(new[] { systems[target] }, Array.Empty<double>());
-            var search = Traverse(target, -1, available);
-            int nearest = -1;
-            for (int i = 0; i < systems.Length; i++)
-                if (search.Hops[i] >= 0 && origin(systems[i]) &&
-                    (nearest < 0 || search.Hops[i] < search.Hops[nearest] ||
-                     search.Hops[i] == search.Hops[nearest] && search.Total[i] < search.Total[nearest]))
-                    nearest = i;
-            if (nearest < 0) return null;
-            var path = new StrategicSystem[search.Hops[nearest] + 1];
-            var legs = new double[path.Length - 1];
-            for (int i = 0; i < path.Length; i++)
+            private readonly StrategicJumpGraph graph;
+            private readonly int[] hops, previous;
+            private readonly double[] lengths, total;
+
+            internal SupplyNetwork(StrategicJumpGraph graph, IEnumerable<string> origins, Func<StrategicSystem, bool> available)
             {
-                path[i] = systems[nearest];
-                if (i == legs.Length) break;
-                legs[i] = search.EdgeDistance[nearest];
-                nearest = search.Previous[nearest];
+                this.graph = graph;
+                var passable = graph.systems.Select(available).ToArray();
+                (hops, previous, lengths, total) = graph.Traverse(origins.Select(id => graph.ids[id]).OrderBy(index => index),
+                    -1, system => passable[graph.ids[system.Id]]);
             }
-            return new StrategicRoute(path, legs);
+
+            internal StrategicRoute Route(string destination)
+            {
+                if (!graph.ids.TryGetValue(destination, out int target)) return null;
+                int end = target, count = hops[target];
+                double last = 0;
+                if (count < 0)
+                {
+                    end = -1;
+                    double best = double.PositiveInfinity;
+                    foreach (var candidate in graph.adjacency[target])
+                    {
+                        int next = candidate.Index;
+                        if (hops[next] < 0) continue;
+                        int jumps = hops[next] + 1;
+                        double distance = total[next] + candidate.Distance;
+                        if (end >= 0 && (jumps > count || jumps == count &&
+                            (distance > best || distance == best && next >= end))) continue;
+                        (end, count, best, last) = (next, jumps, distance, candidate.Distance);
+                    }
+                    if (end < 0) return null;
+                }
+                var path = new StrategicSystem[count + 1];
+                var legs = new double[count];
+                path[count] = graph.systems[target];
+                int slot = count;
+                if (end != target) legs[--slot] = last;
+                for (int here = end; ; here = previous[here])
+                {
+                    path[slot] = graph.systems[here];
+                    if (slot == 0) break;
+                    legs[--slot] = lengths[here];
+                }
+                return new StrategicRoute(path, legs);
+            }
         }
 
         private (int[] Hops, int[] Previous, double[] EdgeDistance, double[] Total) Traverse(int start, int goal, Func<StrategicSystem, bool> available)
+            => Traverse(new[] { start }, goal, available);
+
+        private (int[] Hops, int[] Previous, double[] EdgeDistance, double[] Total) Traverse(
+            IEnumerable<int> starts, int goal, Func<StrategicSystem, bool> available)
         {
             int count = systems.Length;
             var hops = new int[count];
@@ -115,8 +144,11 @@ namespace AlphaStrike.Battlefield
             Array.Fill(hops, -1);
             Array.Fill(previous, -1);
             var queue = new Queue<int>();
-            queue.Enqueue(start);
-            hops[start] = 0;
+            foreach (int start in starts)
+            {
+                queue.Enqueue(start);
+                hops[start] = 0;
+            }
             while (queue.Count != 0)
             {
                 var node = queue.Dequeue();

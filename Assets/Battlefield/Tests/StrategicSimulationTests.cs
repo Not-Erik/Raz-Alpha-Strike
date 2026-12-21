@@ -68,7 +68,9 @@ namespace AlphaStrike.Battlefield.Tests
                 World("passage", "A", 25), World("next", "A", 50), World("last", "A", 75),
                 World("destination", "A", 100, Fact("garrisonPv", "0")));
             var graph = new StrategicJumpGraph(catalog.Systems);
-            var state = StrategicSimulation.Open(catalog, graph, Opening, 17);
+            // A 100-PV dispatch is intentional in this delayed-arrival fixture.
+            var state = StrategicSimulation.Open(catalog, graph, Opening, 17,
+                new StrategicParameters { OrdinaryReinforcementPercent = 25 });
             var sim = new StrategicSimulation(state, graph);
             var destination = state.Worlds.Single(world => world.Id == "destination");
             var route = sim.SupplyRoute("A", destination.Id);
@@ -86,6 +88,16 @@ namespace AlphaStrike.Battlefield.Tests
             Assert.That(destination.Regular, Is.EqualTo(interrupt ? 0 : 100));
             Assert.That(destination.SupplyCut, Is.EqualTo(interrupt));
             Assert.That(sim.Advance(306102), Is.False);
+            if (interrupt)
+            {
+                state.Worlds.Single(world => world.Id == "passage").Owner = "A";
+                state.TerritorialRevision++;
+                sim.Advance(306103);
+                sim.Advance(306104);
+                Assert.That(destination.SupplyCut, Is.False);
+                Assert.That(destination.Regular, Is.GreaterThan(0));
+                Assert.That(state.News.Count(row => row.Kind == "cancel"), Is.EqualTo(1));
+            }
             sim.CheckConservation();
         }
 

@@ -94,6 +94,8 @@ namespace AlphaStrike.Battlefield
             if (monthChanged) ApplyDate(CampaignCalendar.FirstDay(updated.Month));
             else if (hasMilitary)
             {
+                filterRevision++;
+                RefreshTerritory();
                 RefreshWarOverlay();
                 ShowSystem();
             }

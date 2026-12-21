@@ -279,7 +279,7 @@ namespace AlphaStrike.Battlefield
             if (atlas == null) return;
             requestedDate = value;
             date.SetTextWithoutNotify(StrategicDate.Label(value));
-            if (snapshotLoading == null && (snapshot?.Date != value || snapshotMilitaryRevision != (military?.TerritorialRevision ?? -1)))
+            if (snapshotLoading == null && (snapshot?.Date != value || snapshotMilitaryRevision != (military?.PoliticalRevision ?? -1)))
                 ResolveSnapshot(value);
         }
 
@@ -288,8 +288,8 @@ namespace AlphaStrike.Battlefield
             if (campaign == null && snapshots.TryGetValue(value, out var known)) { CommitDate(known); return; }
             status.text = "Loading ownership · " + StrategicDate.Label(value);
             var worlds = militaryWorlds;
-            var prior = worlds != null && snapshotMilitaryRevision == military.TerritorialRevision ? snapshot : null;
-            pendingMilitaryRevision = military?.TerritorialRevision ?? -1;
+            var prior = worlds != null && snapshotMilitaryRevision == military.PoliticalRevision ? snapshot : null;
+            pendingMilitaryRevision = military?.PoliticalRevision ?? -1;
             snapshotLoading = Task.Run(() => worlds == null ? atlas.Snapshot(value) : atlas.Snapshot(value, worlds, prior));
         }
 
@@ -309,7 +309,7 @@ namespace AlphaStrike.Battlefield
                 snapshots.Add(result.Result.Date, result.Result);
                 snapshotOrder.Enqueue(result.Result.Date);
             }
-            if (result.Result.Date != requestedDate || pendingMilitaryRevision != (military?.TerritorialRevision ?? -1))
+            if (result.Result.Date != requestedDate || pendingMilitaryRevision != (military?.PoliticalRevision ?? -1))
             { ResolveSnapshot(requestedDate); return; }
             snapshotMilitaryRevision = pendingMilitaryRevision;
             CommitDate(result.Result);
@@ -480,8 +480,11 @@ namespace AlphaStrike.Battlefield
             var placement = geometry.Positions[selected.Id];
             lines.Add($"Hex  {placement.Assigned.Q}, {placement.Assigned.R} · 10 LY");
             if (placement.Steps != 0) lines.Add($"Display relocation  {placement.Steps} hex(es)");
+            bool front = activeFronts?.ContainsKey(selected.Id) == true ||
+                mode is StrategicMapMode.Military or StrategicMapMode.Logistics;
+            if (front) AppendMilitaryDetails(lines);
             AddDetails(lines);
-            AppendMilitaryDetails(lines);
+            if (!front) AppendMilitaryDetails(lines);
             readout.text = string.Join("\n", lines);
         }
 

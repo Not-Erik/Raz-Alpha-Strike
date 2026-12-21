@@ -1,250 +1,360 @@
-﻿{
-    "value":  [
-                  {
-                      "Id":  "fourth-capellan-begin",
-                      "Date":  30280820,
-                      "Kind":  3,
-                      "A":  "FS",
-                      "B":  "CC",
-                      "Label":  "Fourth Succession War (Capellan front)",
-                      "Source":  "https://www.sarna.net/wiki/4th_Succession_War",
-                      "War":  "fourth-capellan",
-                      "AllegianceDate":  30300101
-                  },
-                  {
-                      "Id":  "fourth-capellan-end",
-                      "Date":  30300101,
-                      "Kind":  4,
-                      "A":  "FS",
-                      "B":  "CC",
-                      "Label":  "Fourth Succession War (Capellan front) ends",
-                      "Source":  "https://www.sarna.net/wiki/4th_Succession_War",
-                      "War":  "fourth-capellan"
-                  },
-                  {
-                      "Id":  "fourth-combine-begin",
-                      "Date":  30280820,
-                      "Kind":  3,
-                      "A":  "LA",
-                      "B":  "DC",
-                      "Label":  "Fourth Succession War (Combine front)",
-                      "Source":  "https://www.sarna.net/wiki/4th_Succession_War",
-                      "War":  "fourth-combine",
-                      "AllegianceDate":  30300101
-                  },
-                  {
-                      "Id":  "fourth-combine-end",
-                      "Date":  30300101,
-                      "Kind":  4,
-                      "A":  "LA",
-                      "B":  "DC",
-                      "Label":  "Fourth Succession War (Combine front) ends",
-                      "Source":  "https://www.sarna.net/wiki/4th_Succession_War",
-                      "War":  "fourth-combine"
-                  },
-                  {
-                      "Id":  "fedcom-alliance",
-                      "Date":  30280820,
-                      "Kind":  0,
-                      "A":  "FS",
-                      "B":  "LA",
-                      "Label":  "FedCom military alliance",
-                      "Source":  "https://www.sarna.net/wiki/Federated_Commonwealth_Accords"
-                  },
-                  {
-                      "Id":  "rasalhague-combine",
-                      "Date":  30340313,
-                      "Kind":  5,
-                      "A":  "DC",
-                      "B":  "FRR",
-                      "Label":  "Free Rasalhague Republic independence",
-                      "Source":  "https://www.sarna.net/wiki/Free_Rasalhague_Republic",
-                      "AllegianceDate":  30350101,
-                      "ReserveShare":  0
-                  },
-                  {
-                      "Id":  "rasalhague-lyran",
-                      "Date":  30340314,
-                      "Kind":  5,
-                      "A":  "LA",
-                      "B":  "FRR",
-                      "Label":  "Rasalhague territorial settlement",
-                      "Source":  "https://www.sarna.net/wiki/Free_Rasalhague_Republic",
-                      "AllegianceDate":  30350101,
-                      "ReserveShare":  0
-                  },
-                  {
-                      "Id":  "war3039-begin",
-                      "Date":  30390416,
-                      "Kind":  3,
-                      "A":  "FC",
-                      "B":  "DC",
-                      "Label":  "War of 3039",
-                      "Source":  "https://www.sarna.net/wiki/War_of_3039",
-                      "War":  "war3039",
-                      "AllegianceDate":  30400101
-                  },
-                  {
-                      "Id":  "war3039-end",
-                      "Date":  30400101,
-                      "Kind":  4,
-                      "A":  "FC",
-                      "B":  "DC",
-                      "Label":  "War of 3039 ends",
-                      "Source":  "https://www.sarna.net/wiki/War_of_3039",
-                      "War":  "war3039"
-                  },
-                  {
-                      "Id":  "revival-cw-begin",
-                      "Date":  30490801,
-                      "Kind":  3,
-                      "A":  "CW",
-                      "B":  "FRR",
-                      "Label":  "Operation REVIVAL (CW)",
-                      "Source":  "https://www.sarna.net/wiki/Operation_REVIVAL",
-                      "War":  "revival-cw",
-                      "AllegianceDate":  30520520
-                  },
-                  {
-                      "Id":  "revival-cw-end",
-                      "Date":  30520520,
-                      "Kind":  4,
-                      "A":  "CW",
-                      "B":  "FRR",
-                      "Label":  "Operation REVIVAL (CW) ends",
-                      "Source":  "https://www.sarna.net/wiki/Operation_REVIVAL",
-                      "War":  "revival-cw"
-                  },
-                  {
-                      "Id":  "revival-cjf-begin",
-                      "Date":  30490801,
-                      "Kind":  3,
-                      "A":  "CJF",
-                      "B":  "FC",
-                      "Label":  "Operation REVIVAL (CJF)",
-                      "Source":  "https://www.sarna.net/wiki/Operation_REVIVAL",
-                      "War":  "revival-cjf",
-                      "AllegianceDate":  30520520
-                  },
-                  {
-                      "Id":  "revival-cjf-end",
-                      "Date":  30520520,
-                      "Kind":  4,
-                      "A":  "CJF",
-                      "B":  "FC",
-                      "Label":  "Operation REVIVAL (CJF) ends",
-                      "Source":  "https://www.sarna.net/wiki/Operation_REVIVAL",
-                      "War":  "revival-cjf"
-                  },
-                  {
-                      "Id":  "revival-cgb-begin",
-                      "Date":  30490801,
-                      "Kind":  3,
-                      "A":  "CGB",
-                      "B":  "FRR",
-                      "Label":  "Operation REVIVAL (CGB)",
-                      "Source":  "https://www.sarna.net/wiki/Operation_REVIVAL",
-                      "War":  "revival-cgb",
-                      "AllegianceDate":  30520520
-                  },
-                  {
-                      "Id":  "revival-cgb-end",
-                      "Date":  30520520,
-                      "Kind":  4,
-                      "A":  "CGB",
-                      "B":  "FRR",
-                      "Label":  "Operation REVIVAL (CGB) ends",
-                      "Source":  "https://www.sarna.net/wiki/Operation_REVIVAL",
-                      "War":  "revival-cgb"
-                  },
-                  {
-                      "Id":  "revival-csj-begin",
-                      "Date":  30490801,
-                      "Kind":  3,
-                      "A":  "CSJ",
-                      "B":  "DC",
-                      "Label":  "Operation REVIVAL (CSJ)",
-                      "Source":  "https://www.sarna.net/wiki/Operation_REVIVAL",
-                      "War":  "revival-csj",
-                      "AllegianceDate":  30520520
-                  },
-                  {
-                      "Id":  "revival-csj-end",
-                      "Date":  30520520,
-                      "Kind":  4,
-                      "A":  "CSJ",
-                      "B":  "DC",
-                      "Label":  "Operation REVIVAL (CSJ) ends",
-                      "Source":  "https://www.sarna.net/wiki/Operation_REVIVAL",
-                      "War":  "revival-csj"
-                  },
-                  {
-                      "Id":  "tukayyid",
-                      "Date":  30520501,
-                      "Kind":  7,
-                      "A":  null,
-                      "B":  "FRR",
-                      "Label":  "Battle of Tukayyid",
-                      "Source":  "https://www.sarna.net/wiki/Battle_of_Tukayyid",
-                      "Site":  "mekhq:system:Tukayyid",
-                      "AlternateOwners":  [
-                                              "FRR",
-                                              "CS",
-                                              "CW",
-                                              "CGB",
-                                              "CJF",
-                                              "CSJ"
-                                          ]
-                  },
-                  {
-                      "Id":  "fedcom-union-fs",
-                      "Date":  30550619,
-                      "Kind":  6,
-                      "A":  "FS",
-                      "B":  "FC",
-                      "Label":  "Federated Commonwealth union",
-                      "Source":  "https://www.sarna.net/wiki/Federated_Commonwealth_Accords"
-                  },
-                  {
-                      "Id":  "fedcom-union-la",
-                      "Date":  30550619,
-                      "Kind":  6,
-                      "A":  "LA",
-                      "B":  "FC",
-                      "Label":  "Federated Commonwealth union",
-                      "Source":  "https://www.sarna.net/wiki/Federated_Commonwealth_Accords"
-                  },
-                  {
-                      "Id":  "lyran-secession",
-                      "Date":  30570918,
-                      "Kind":  5,
-                      "A":  "FC",
-                      "B":  "LA",
-                      "Label":  "Lyran secession",
-                      "Source":  "https://www.sarna.net/wiki/FedCom_Civil_War",
-                      "AllegianceDate":  30580101
-                  },
-                  {
-                      "Id":  "fedcom-civil-begin",
-                      "Date":  30621116,
-                      "Kind":  3,
-                      "A":  "FC",
-                      "B":  "LA",
-                      "Label":  "FedCom Civil War",
-                      "Source":  "https://www.sarna.net/wiki/FedCom_Civil_War",
-                      "War":  "fedcom-civil",
-                      "AllegianceDate":  30670420
-                  },
-                  {
-                      "Id":  "fedcom-civil-end",
-                      "Date":  30670420,
-                      "Kind":  4,
-                      "A":  "FC",
-                      "B":  "LA",
-                      "Label":  "FedCom Civil War ends",
-                      "Source":  "https://www.sarna.net/wiki/FedCom_Civil_War",
-                      "War":  "fedcom-civil"
-                  }
-              ],
-    "Count":  23
-}
+﻿[
+  {
+    "Id": "capellan-border",
+    "Date": 30250101,
+    "Kind": 1,
+    "A": "FS",
+    "B": "CC",
+    "Label": "Historical frontier rivalry",
+    "Source": "https://www.sarna.net/wiki/4th_Succession_War"
+  },
+  {
+    "Id": "combine-border",
+    "Date": 30250101,
+    "Kind": 1,
+    "A": "LA",
+    "B": "DC",
+    "Label": "Historical frontier rivalry",
+    "Source": "https://www.sarna.net/wiki/4th_Succession_War"
+  },
+  {
+    "Id": "fedcom-alliance",
+    "Date": 30280820,
+    "Kind": 0,
+    "A": "FS",
+    "B": "LA",
+    "Label": "FedCom military alliance",
+    "Source": "https://www.sarna.net/wiki/Federated_Commonwealth_Accords"
+  },
+  {
+    "Id": "fourth-capellan-begin",
+    "Date": 30280820,
+    "Kind": 3,
+    "A": "FS",
+    "B": "CC",
+    "Label": "Fourth Succession War (Capellan front)",
+    "Source": "https://www.sarna.net/wiki/4th_Succession_War",
+    "War": "fourth-capellan",
+    "AllegianceDate": 30300101
+  },
+  {
+    "Id": "fourth-combine-begin",
+    "Date": 30280820,
+    "Kind": 3,
+    "A": "LA",
+    "B": "DC",
+    "Label": "Fourth Succession War (Combine front)",
+    "Source": "https://www.sarna.net/wiki/4th_Succession_War",
+    "War": "fourth-combine",
+    "AllegianceDate": 30300101
+  },
+  {
+    "Id": "fourth-capellan-end",
+    "Date": 30300101,
+    "Kind": 4,
+    "A": "FS",
+    "B": "CC",
+    "Label": "Fourth Succession War (Capellan front) ends",
+    "Source": "https://www.sarna.net/wiki/4th_Succession_War",
+    "War": "fourth-capellan"
+  },
+  {
+    "Id": "fourth-combine-end",
+    "Date": 30300101,
+    "Kind": 4,
+    "A": "LA",
+    "B": "DC",
+    "Label": "Fourth Succession War (Combine front) ends",
+    "Source": "https://www.sarna.net/wiki/4th_Succession_War",
+    "War": "fourth-combine"
+  },
+  {
+    "Id": "capellan-border-3031",
+    "Date": 30310101,
+    "Kind": 1,
+    "A": "FS",
+    "B": "CC",
+    "Label": "Historical frontier rivalry",
+    "Source": "https://www.sarna.net/wiki/4th_Succession_War"
+  },
+  {
+    "Id": "combine-border-3031",
+    "Date": 30310101,
+    "Kind": 1,
+    "A": "LA",
+    "B": "DC",
+    "Label": "Historical frontier rivalry",
+    "Source": "https://www.sarna.net/wiki/4th_Succession_War"
+  },
+  {
+    "Id": "rasalhague-combine",
+    "Date": 30340313,
+    "Kind": 5,
+    "A": "DC",
+    "B": "FRR",
+    "Label": "Free Rasalhague Republic independence",
+    "Source": "https://www.sarna.net/wiki/Free_Rasalhague_Republic",
+    "AllegianceDate": 30350101,
+    "ReserveShare": 0
+  },
+  {
+    "Id": "rasalhague-lyran",
+    "Date": 30340314,
+    "Kind": 5,
+    "A": "LA",
+    "B": "FRR",
+    "Label": "Rasalhague territorial settlement",
+    "Source": "https://www.sarna.net/wiki/Free_Rasalhague_Republic",
+    "AllegianceDate": 30350101,
+    "ReserveShare": 0
+  },
+  {
+    "Id": "war3039-begin",
+    "Date": 30390416,
+    "Kind": 3,
+    "A": "FS",
+    "B": "DC",
+    "Label": "War of 3039",
+    "Source": "https://www.sarna.net/wiki/War_of_3039",
+    "War": "war3039",
+    "AllegianceDate": 0,
+    "AlternateA": "FC"
+  },
+  {
+    "Id": "war3039-lyran-begin",
+    "Date": 30390416,
+    "A": "LA",
+    "B": "DC",
+    "Kind": 3,
+    "Label": "War of 3039 (Lyran front)",
+    "War": "war3039-lyran",
+    "Source": "https://www.sarna.net/wiki/War_of_3039"
+  },
+  {
+    "Id": "war3039-end",
+    "Date": 30400101,
+    "Kind": 4,
+    "A": "FC",
+    "B": "DC",
+    "Label": "War of 3039 ends",
+    "Source": "https://www.sarna.net/wiki/War_of_3039",
+    "War": "war3039"
+  },
+  {
+    "Id": "war3039-lyran-end",
+    "Date": 30400101,
+    "Kind": 4,
+    "Label": "War of 3039 (Lyran front) ends",
+    "War": "war3039-lyran",
+    "Source": "https://www.sarna.net/wiki/War_of_3039"
+  },
+  {
+    "Id": "revival-cgb-begin",
+    "Date": 30490801,
+    "Kind": 3,
+    "A": "CGB",
+    "B": "FRR",
+    "Label": "Operation REVIVAL (CGB)",
+    "Source": "https://www.sarna.net/wiki/Operation_REVIVAL",
+    "War": "revival-cgb",
+    "AllegianceDate": 30520520,
+    "FrontierDeploymentDate": 30500307
+  },
+  {
+    "Id": "revival-cjf-begin",
+    "Date": 30490801,
+    "Kind": 3,
+    "A": "CJF",
+    "B": "FC",
+    "Label": "Operation REVIVAL (CJF)",
+    "Source": "https://www.sarna.net/wiki/Operation_REVIVAL",
+    "War": "revival-cjf",
+    "AllegianceDate": 30520520,
+    "FrontierDeploymentDate": 30500307,
+    "AlternateB": "LA"
+  },
+  {
+    "Id": "revival-csj-begin",
+    "Date": 30490801,
+    "Kind": 3,
+    "A": "CSJ",
+    "B": "DC",
+    "Label": "Operation REVIVAL (CSJ)",
+    "Source": "https://www.sarna.net/wiki/Operation_REVIVAL",
+    "War": "revival-csj",
+    "AllegianceDate": 30520520,
+    "FrontierDeploymentDate": 30500307
+  },
+  {
+    "Id": "revival-cw-begin",
+    "Date": 30490801,
+    "Kind": 3,
+    "A": "CW",
+    "B": "FRR",
+    "Label": "Operation REVIVAL (CW)",
+    "Source": "https://www.sarna.net/wiki/Operation_REVIVAL",
+    "War": "revival-cw",
+    "AllegianceDate": 30520520,
+    "FrontierDeploymentDate": 30500307
+  },
+  {
+    "Id": "revival-periphery-jaguar-begin",
+    "Date": 30490801,
+    "FrontierDeploymentDate": 30490801,
+    "Kind": 3,
+    "A": "CSJ",
+    "B": "SW",
+    "Label": "Operation REVIVAL Periphery offensive",
+    "War": "revival-periphery-jaguar",
+    "Systems": [
+      "mekhq:system:Santander's World"
+    ],
+    "Source": "https://www.sarna.net/wiki/Operation_REVIVAL"
+  },
+  {
+    "Id": "revival-periphery-wolf-begin",
+    "Date": 30490801,
+    "FrontierDeploymentDate": 30490801,
+    "Kind": 3,
+    "A": "CW",
+    "B": "OC",
+    "Label": "Operation REVIVAL Periphery offensive",
+    "War": "revival-periphery-wolf",
+    "Systems": [
+      "mekhq:system:The Rock"
+    ],
+    "Source": "https://www.sarna.net/wiki/Operation_REVIVAL"
+  },
+  {
+    "Id": "revival-periphery-jaguar-end",
+    "Date": 30500307,
+    "Kind": 4,
+    "Label": "Periphery expedition concludes",
+    "War": "revival-periphery-jaguar",
+    "Source": "https://www.sarna.net/wiki/Operation_REVIVAL"
+  },
+  {
+    "Id": "revival-periphery-wolf-end",
+    "Date": 30500307,
+    "Kind": 4,
+    "Label": "Periphery expedition concludes",
+    "War": "revival-periphery-wolf",
+    "Source": "https://www.sarna.net/wiki/Operation_REVIVAL"
+  },
+  {
+    "Id": "tukayyid",
+    "Date": 30520501,
+    "Kind": 7,
+    "A": null,
+    "B": "FRR",
+    "Label": "Battle of Tukayyid",
+    "Source": "https://www.sarna.net/wiki/Battle_of_Tukayyid",
+    "Site": "mekhq:system:Tukayyid",
+    "AlternateOwners": [
+      "FRR",
+      "CS",
+      "CW",
+      "CGB",
+      "CJF",
+      "CSJ"
+    ]
+  },
+  {
+    "Id": "revival-cgb-end",
+    "Date": 30520520,
+    "Kind": 4,
+    "A": "CGB",
+    "B": "FRR",
+    "Label": "Operation REVIVAL (CGB) ends",
+    "Source": "https://www.sarna.net/wiki/Operation_REVIVAL",
+    "War": "revival-cgb"
+  },
+  {
+    "Id": "revival-cjf-end",
+    "Date": 30520520,
+    "Kind": 4,
+    "A": "CJF",
+    "B": "FC",
+    "Label": "Operation REVIVAL (CJF) ends",
+    "Source": "https://www.sarna.net/wiki/Operation_REVIVAL",
+    "War": "revival-cjf"
+  },
+  {
+    "Id": "revival-csj-end",
+    "Date": 30520520,
+    "Kind": 4,
+    "A": "CSJ",
+    "B": "DC",
+    "Label": "Operation REVIVAL (CSJ) ends",
+    "Source": "https://www.sarna.net/wiki/Operation_REVIVAL",
+    "War": "revival-csj"
+  },
+  {
+    "Id": "revival-cw-end",
+    "Date": 30520520,
+    "Kind": 4,
+    "A": "CW",
+    "B": "FRR",
+    "Label": "Operation REVIVAL (CW) ends",
+    "Source": "https://www.sarna.net/wiki/Operation_REVIVAL",
+    "War": "revival-cw"
+  },
+  {
+    "Id": "fedcom-union-fs",
+    "Date": 30550619,
+    "Kind": 6,
+    "A": "FS",
+    "B": "FC",
+    "Label": "Federated Commonwealth union",
+    "Source": "https://www.sarna.net/wiki/Federated_Commonwealth_Accords"
+  },
+  {
+    "Id": "fedcom-union-la",
+    "Date": 30550619,
+    "Kind": 6,
+    "A": "LA",
+    "B": "FC",
+    "Label": "Federated Commonwealth union",
+    "Source": "https://www.sarna.net/wiki/Federated_Commonwealth_Accords"
+  },
+  {
+    "Id": "fedcom-capellan-3055",
+    "Date": 30550620,
+    "Kind": 1,
+    "A": "FC",
+    "B": "CC",
+    "Label": "Historical frontier rivalry",
+    "Source": "https://www.sarna.net/wiki/Operation_GUERRERO"
+  },
+  {
+    "Id": "lyran-secession",
+    "Date": 30570918,
+    "Kind": 5,
+    "A": "FC",
+    "B": "LA",
+    "Label": "Lyran secession",
+    "Source": "https://www.sarna.net/wiki/FedCom_Civil_War",
+    "AllegianceDate": 30580101
+  },
+  {
+    "Id": "fedcom-civil-begin",
+    "Date": 30621116,
+    "Kind": 3,
+    "A": "FC",
+    "B": "LA",
+    "Label": "FedCom Civil War",
+    "Source": "https://www.sarna.net/wiki/FedCom_Civil_War",
+    "War": "fedcom-civil",
+    "AllegianceDate": 0
+  },
+  {
+    "Id": "fedcom-civil-end",
+    "Date": 30670420,
+    "Kind": 4,
+    "A": "FC",
+    "B": "LA",
+    "Label": "FedCom Civil War ends",
+    "Source": "https://www.sarna.net/wiki/FedCom_Civil_War",
+    "War": "fedcom-civil"
+  }
+]

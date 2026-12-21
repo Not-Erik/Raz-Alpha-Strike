@@ -5,6 +5,7 @@ Shader "AlphaStrike/Strategic Atlas"
         _WorldPerUi ("World units per UI unit", Float) = 1
         _Grid ("Grid material", Float) = 0
         _Pulse ("Invasion marker pulse", Float) = 0
+        _Opacity ("Marker opacity", Float) = 1
     }
     SubShader
     {
@@ -24,6 +25,7 @@ Shader "AlphaStrike/Strategic Atlas"
                 float _WorldPerUi;
                 float _Grid;
                 float _Pulse;
+                float _Opacity;
             CBUFFER_END
             struct Attributes
             {
@@ -66,7 +68,7 @@ Shader "AlphaStrike/Strategic Atlas"
                     float edge = abs(5 - max(delta.y, dot(delta, float2(.8660254038, .5))));
                     input.color.a *= 1 - smoothstep(_WorldPerUi * .22, _WorldPerUi * .70, edge);
                 }
-                input.color.a *= lerp(1, .76 + .24 * sin(_Time.y * 4), _Pulse);
+                input.color.a *= _Opacity * lerp(1, .76 + .24 * sin(_Time.y * 4), _Pulse);
                 return input.color;
             }
             ENDHLSL

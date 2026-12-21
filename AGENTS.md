@@ -18,3 +18,8 @@ The approved political atlas uses Terra-centered flat-top 10 LY display cells. P
 Campaign work follows [Campaign Rules](Documentation/Campaign_Rules.md) and the [monthly transaction boundary](Documentation/Campaign_Calendar.md). Preserve external campaign saves, integer C-Bill amounts and deterministic previews. Require confirmation and a persisted revision check for campaign transactions. Keep campaign snapshots and trade, travel or contract exports out of Git.
 
 Phase 7 validation uses the campaign Edit/Play Mode suites and the standalone atlas benchmark. Keep military service, salvage, battleground settlement and pending battle saves independently idempotent. A milestone report lists which manual flows and long-running fixtures were exercised and which campaign systems remain partial.
+
+Phase 8 follows [Strategic Simulation](Documentation/Strategic_Simulation.md). Keep military PV separate from
+company cash and equipment, use the monthly transaction boundary, and preserve astronomical routing and
+restricted external data. Keep the checklist and separate validated local commits current through compaction.
+Compare seeded baselines before tuning strategic defaults. Keep Phase 8 local.

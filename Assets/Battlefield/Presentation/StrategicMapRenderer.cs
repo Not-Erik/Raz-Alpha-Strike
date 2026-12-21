@@ -13,11 +13,12 @@ namespace AlphaStrike.Battlefield
         internal static readonly Vector2[] Corners = MakeCorners();
         private static readonly int WorldPerUi = Shader.PropertyToID("_WorldPerUi");
         private static readonly int Grid = Shader.PropertyToID("_Grid");
+        private static readonly int Opacity = Shader.PropertyToID("_Opacity");
         private readonly GameObject root;
         private readonly Camera camera, tacticalCamera;
         private readonly int tacticalMask, layer;
         private readonly RawImage surface;
-        private readonly Material fill, edge, detail, routes, lattice, invasionMaterial;
+        private readonly Material fill, edge, detail, routes, lattice, invasionMaterial, ordinaryMarkers;
         private readonly GameObject grid;
         private readonly List<TextMeshPro> labels = new();
         private readonly Batch connections, route, selection, invasions;
@@ -65,6 +66,7 @@ namespace AlphaStrike.Battlefield
             lattice.SetFloat(Grid, 1);
             routes = Material(shader, 3003);
             detail = Material(shader, 3004);
+            ordinaryMarkers = Material(shader, 3004);
             invasionMaterial = Material(shader, 3005);
             invasionMaterial.SetFloat("_Pulse", 1);
 
@@ -135,6 +137,8 @@ namespace AlphaStrike.Battlefield
                 var inverse = 1f / zoom;
                 edge.SetFloat(WorldPerUi, inverse);
                 detail.SetFloat(WorldPerUi, inverse);
+                ordinaryMarkers.SetFloat(WorldPerUi, inverse * Mathf.Clamp(zoom * 1.2f, .2f, 1));
+                ordinaryMarkers.SetFloat(Opacity, Mathf.Lerp(.38f, 1, Mathf.InverseLerp(.25f, 1.3f, zoom)));
                 routes.SetFloat(WorldPerUi, inverse);
                 invasionMaterial.SetFloat(WorldPerUi, inverse);
                 lattice.SetFloat(WorldPerUi, inverse);
@@ -223,16 +227,18 @@ namespace AlphaStrike.Battlefield
             markers?.Dispose();
             markers = new Layer(root.transform, "System marker chunks");
             var chunks = new Dictionary<(int, int), Geometry>();
+            var priority = new Dictionary<(int, int), Geometry>();
             foreach (var item in systems)
             {
                 var cell = StrategicHex.Cell(item.Point.x, item.Point.y);
-                var bucket = Get(chunks, StrategicAtlas.Chunk(cell.Q, cell.R));
+                var bucket = Get(item.Type is 1 or 6 ? priority : chunks, StrategicAtlas.Chunk(cell.Q, cell.R));
                 if (item.Type == 1) bucket.Star(item.Point, item.Tint, 4.3f);
                 else if (item.Type >= 3) bucket.Circle(item.Point, item.Tint, item.Type == 6 ? 6 : 3,
                     item.Type is 4 or 6);
                 else bucket.Diamond(item.Point, item.Tint, item.Type == 0 ? 1.6f : 1.12f);
             }
-            foreach (var item in chunks.Values) new Batch(this, markers.Root.transform, detail).Set(item);
+            foreach (var item in chunks.Values) new Batch(this, markers.Root.transform, ordinaryMarkers).Set(item);
+            foreach (var item in priority.Values) new Batch(this, markers.Root.transform, detail).Set(item);
             repaint = true;
         }
 
@@ -325,7 +331,8 @@ namespace AlphaStrike.Battlefield
             foreach (var frame in cached) frame.Dispose();
             markers?.Dispose();
             UnityEngine.Object.Destroy(root);
-            foreach (var item in new[] { fill, edge, detail, lattice, routes, invasionMaterial }) UnityEngine.Object.Destroy(item);
+            foreach (var item in new[] { fill, edge, detail, lattice, routes, invasionMaterial, ordinaryMarkers })
+                UnityEngine.Object.Destroy(item);
         }
 
         private sealed class Layer : IDisposable

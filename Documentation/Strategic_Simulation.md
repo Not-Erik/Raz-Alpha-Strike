@@ -85,4 +85,26 @@ Cover RNG/save replay, older save migration, exactly-once monthly and tactical s
 - [x] 8E · Historical scripts, mid-era initialization and civil partition. Coverage and source limits are in the stage report.
 - [x] 8F · Existing contracts and exactly-once campaign battle contributions.
 - [x] 8G · HQ, map overlays, news, faction overview and editor. Windows visual inspection is part of 8H.
-- [ ] 8H · Long runs, evidence-based tuning, regressions, Windows build and reports.
+- [x] 8H · Long runs, evidence-based tuning, regressions, Windows build and reports. The 3061 FedCom frontier,
+  older event coverage and incomplete deployment records remain documented limitations.
+
+## Recorded implementation decisions
+
+- The historical catalog stays unchanged. The model reads USILR in technology, industry, raw materials, output
+  and agriculture order. Dated local overrides have precedence. LCAF and DCMS BattleMech formations provide
+  partial checks; most dates lack complete conventional regular formations and commitment counts. Model estimates
+  are labeled procedural.
+- The opening fallback uses three companies per controlled world. For factions with at least 100 worlds it uses
+  seven years of baseline production if that yields a larger reference. Shared historical Clan claims contribute
+  proportionally and a one-brigade off-map floor is an explicitly configurable estimate.
+- Tested defaults are 0/1/1/2/3 qualifying rolls per d1000 by reserve band, a 12% ordinary garrison replenishment
+  cap and war opening allocations of 150% of target garrison PV subject to pool availability. The original
+  0/5/10/20/30 and 25% figures above remain the baseline for comparison.
+- Scripted Clan expeditions draw from existing War Pools. A connector or unclaimed uninhabited node within 30 LY
+  represents a historically staged expedition. It provides no territory or services. Reinforcements still require
+  a valid controlled hub route. Scripts skip ineligible targets.
+- Tactical tracks affect the next invasion roll. Destroyed infantry and catastrophic opponent losses debit it once.
+  Recoverable enemy units and player equipment stay outside that debit.
+- Each company save stores a versioned strategic extension. Before the first strategic transaction, a Phase 7 save
+  derives its opening snapshot from the campaign ID and month. Political meshes reuse their geometry when
+  campaign ownership stays the same.

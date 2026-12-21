@@ -20,6 +20,7 @@ namespace AlphaStrike.Battlefield
     public sealed partial class StrategicSimulation
     {
         private readonly Dictionary<(string Owner, string Destination), StrategicRoute> supply = new();
+        private readonly Dictionary<string, StrategicJumpGraph.SupplyNetwork> supplyNetworks = new(StringComparer.Ordinal);
         private int supplyRevision = -1;
         private ILookup<string, string> hubs;
 
@@ -29,14 +30,19 @@ namespace AlphaStrike.Battlefield
             if (supplyRevision != State.TerritorialRevision)
             {
                 supply.Clear();
+                supplyNetworks.Clear();
                 hubs = State.Worlds.Where(world => world.Hub != StrategicHub.None && world.Owner != null)
                     .ToLookup(world => world.Owner, world => world.Id, StringComparer.Ordinal);
                 supplyRevision = State.TerritorialRevision;
             }
             if (supply.TryGetValue((owner, destination), out var cached)) return cached;
-            var best = hubs.Contains(owner) ? graph.FindNearestOrigin(destination, node =>
-                worlds.TryGetValue(node.Id, out var world) && world.Owner == owner && world.Hub != StrategicHub.None,
-                node => SupplyNode(owner, destination, node)) : null;
+            if (!supplyNetworks.TryGetValue(owner, out var network))
+            {
+                network = hubs.Contains(owner) ? new StrategicJumpGraph.SupplyNetwork(graph, hubs[owner],
+                    node => SupplyNode(owner, null, node)) : null;
+                supplyNetworks.Add(owner, network);
+            }
+            var best = network?.Route(destination);
             supply.Add((owner, destination), best);
             return best;
         }

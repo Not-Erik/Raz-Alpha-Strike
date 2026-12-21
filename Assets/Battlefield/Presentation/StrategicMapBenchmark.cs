@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using Newtonsoft.Json;
 using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.UI;
@@ -26,10 +27,10 @@ namespace AlphaStrike.Battlefield
             int index = Array.IndexOf(args, Flag);
             if (index < 0 || index + 1 >= args.Length || Application.isEditor) return;
             var runner = new GameObject("Strategic map benchmark").AddComponent<StrategicMapBenchmark>();
-            runner.StartCoroutine(runner.Run(args[index + 1]));
+            runner.StartCoroutine(runner.Run(args[index + 1], args.Contains("--benchmark-strategic-campaign")));
         }
 
-        private IEnumerator Run(string prefix)
+        private IEnumerator Run(string prefix, bool campaignMode)
         {
             yield return null;
             var view = FindAnyObjectByType<BattlefieldView>();
@@ -40,7 +41,30 @@ namespace AlphaStrike.Battlefield
             Application.targetFrameRate = -1;
             var output = new List<string>();
             var timer = Stopwatch.StartNew();
-            var map = view.OpenBenchmarkAtlas();
+            CampaignState campaign = null;
+            System.Threading.Tasks.Task<StrategicAtlas> atlas = null;
+            if (campaignMode)
+            {
+                atlas = StrategicMapView.StartAtlasLoad();
+                while (!atlas.IsCompleted && timer.Elapsed.TotalSeconds < 45) yield return null;
+                if (!atlas.IsCompletedSuccessfully)
+                {
+                    Debug.LogError("Strategic campaign benchmark requires the local atlas.");
+                    Application.Quit(3);
+                    yield break;
+                }
+                var events = CampaignStrategic.LoadTimeline();
+                var setup = System.Threading.Tasks.Task.Run(() => BenchmarkCampaign(atlas.Result.Catalog, events));
+                while (!setup.IsCompleted && timer.Elapsed.TotalSeconds < 45) yield return null;
+                if (!setup.IsCompletedSuccessfully)
+                {
+                    Debug.LogError("Strategic campaign benchmark fixture failed: " + setup.Exception?.GetBaseException().Message);
+                    Application.Quit(4);
+                    yield break;
+                }
+                campaign = setup.Result;
+            }
+            var map = view.OpenBenchmarkAtlas(campaign, atlas);
             while (!map.BenchmarkReady && timer.Elapsed.TotalSeconds < 45) yield return null;
             if (!map.BenchmarkReady) { Debug.LogError("Strategic atlas did not load."); Application.Quit(3); yield break; }
             var retained = GC.GetTotalMemory(false);
@@ -100,7 +124,14 @@ namespace AlphaStrike.Battlefield
                 output.Add(name + " " + map.BenchmarkObjects() + " | " + Summarize(samples));
                 output.Add(FormattableString.Invariant($"{name} idle: {frames} frames, {idleMeshes} map mesh rebuilds, {idleAllocation}, main-thread runtime counter delta {GC.GetAllocatedBytesForCurrentThread() - idleBytes} bytes."));
             }
-            foreach (int date in new[] { 30251231, 30520501, 31521231, 30611231, 30251231, 30611231 })
+            if (campaignMode)
+            {
+                map.BenchmarkShowInvasion();
+                yield return new WaitForSecondsRealtime(.8f);
+                ScreenCapture.CaptureScreenshot(prefix + "_Invasion.png");
+                yield return end;
+            }
+            foreach (int date in campaignMode ? Array.Empty<int>() : new[] { 30251231, 30520501, 31521231, 30611231, 30251231, 30611231 })
             {
                 timer.Restart();
                 map.BenchmarkDate(date);
@@ -115,6 +146,23 @@ namespace AlphaStrike.Battlefield
             output.Add(map.BenchmarkQuery());
             File.WriteAllLines(prefix + ".txt", output);
             Application.Quit();
+        }
+
+        private static CampaignState BenchmarkCampaign(StrategicCatalog catalog, StrategicHistoricalEvent[] events)
+        {
+            var graph = new StrategicJumpGraph(catalog.Systems);
+            var opening = StrategicSimulation.Open(catalog, graph, 302501, 13);
+            var sim = new StrategicSimulation(opening, graph);
+            sim.InitializeHistory(catalog, events);
+            while (opening.Month < 302901) sim.Advance(CampaignCalendar.Add(opening.Month, 1));
+            return new CampaignState
+            {
+                Id = new Guid("06681915-04dd-4ae3-bdc4-bc2a7d94a791"), Month = opening.Month, RandomState = 13,
+                LocationSystemId = "mekhq:system:Terra", Treasury = 30_000_000, CompanyName = "Strategic campaign benchmark",
+                AllegianceFactionId = LocalUnitDatabase.MercenaryFactionKey,
+                Extensions = new[] { new CampaignExtension { Id = CampaignStrategic.Extension, Version = opening.Version,
+                    Payload = JsonConvert.SerializeObject(opening) } }
+            };
         }
 
         private static string Summarize(List<Sample> values)
@@ -144,21 +192,38 @@ namespace AlphaStrike.Battlefield
 
     public sealed partial class BattlefieldView
     {
-        internal StrategicMapView OpenBenchmarkAtlas() => hud.OpenBenchmarkAtlas();
+        internal StrategicMapView OpenBenchmarkAtlas(CampaignState campaign = null, System.Threading.Tasks.Task<StrategicAtlas> atlas = null)
+            => hud.OpenBenchmarkAtlas(campaign, atlas);
     }
 
     internal sealed partial class PrototypeHud
     {
-        internal StrategicMapView OpenBenchmarkAtlas()
+        internal StrategicMapView OpenBenchmarkAtlas(CampaignState campaign, System.Threading.Tasks.Task<StrategicAtlas> atlas)
         {
-            OpenStrategicMap();
+            OpenStrategicMap(campaign, atlas);
             return strategicMap;
         }
     }
 
     internal sealed partial class StrategicMapView
     {
-        internal bool BenchmarkReady => snapshot != null && graph != null;
+        internal bool BenchmarkReady => snapshot != null && graph != null && (campaign == null || military != null && snapshotMilitaryRevision >= 0);
+        internal void BenchmarkShowInvasion()
+        {
+            var invasion = military?.Invasions.OrderByDescending(row => row.Force).FirstOrDefault();
+            if (invasion == null) return;
+            mode = StrategicMapMode.Military;
+            modeCaption.text = "Military";
+            ShowCompany(CompanyPage.News);
+            detailedNews = true;
+            RefreshHeadquarters();
+            RefreshTerritory();
+            RefreshWarOverlay();
+            var target = atlas.Systems[invasion.Target];
+            Select(target);
+            focus = goal = WorldPoint(target);
+            zoom = desiredZoom = 9;
+        }
         internal int BenchmarkSelectedDate => snapshot?.Date ?? 0;
         internal void BenchmarkDate(int value) => ApplyDate(value);
         internal void BenchmarkFrame(Vector2 center, Vector2 extent, float time)

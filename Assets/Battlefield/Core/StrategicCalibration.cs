@@ -14,19 +14,23 @@ namespace AlphaStrike.Battlefield
         public int[] EconomyWeights = { 35, 30, 20, 10, 5 };
         public int ReferenceCompaniesPerSystem = 3;
         public int MinimumRegularReference = 300;
-        public int ClanOffMapReference = 0;
-        public int OrdinaryReinforcementPercent = 25;
+        public int ClanOffMapReference = 8100;
+        public int MajorFactionWorldThreshold = 100;
+        public int HistoricalProductionReserveYears = 7;
+        public int WarForcePercent = 150;
+        public int OrdinaryReinforcementPercent = 12;
         public int DisputeMobilizationPercent = 85;
         public int DisputeSupplementPercent = 75;
         public int WarOpeningPercent = 50;
         public int AbandonAfterMonths = 3;
-        public int[] DisputeThresholds = { 0, 5, 10, 20, 30 };
+        public int[] DisputeThresholds = { 0, 1, 1, 2, 3 };
 
         public void Validate()
         {
             if (!Table(GarrisonCapacity) || !Table(GrossProduction) || EconomyWeights?.Length != 5 ||
                 EconomyWeights.Any(weight => weight < 0) || EconomyWeights.Sum() != 100 ||
                 ReferenceCompaniesPerSystem < 0 || MinimumRegularReference < 0 || ClanOffMapReference < 0 ||
+                MajorFactionWorldThreshold < 1 || HistoricalProductionReserveYears < 0 || WarForcePercent < 100 ||
                 !Percent(OrdinaryReinforcementPercent) || !Percent(DisputeMobilizationPercent) ||
                 !Percent(DisputeSupplementPercent) || !Percent(WarOpeningPercent) || AbandonAfterMonths < 1 ||
                 DisputeThresholds?.Length != 5 || DisputeThresholds[0] != 0 ||
@@ -81,6 +85,9 @@ namespace AlphaStrike.Battlefield
                 .Where(pair => !string.IsNullOrWhiteSpace(pair.Capital)).ToLookup(pair => pair.Capital, pair => pair.Id, StringComparer.OrdinalIgnoreCase);
             Systems = worlds.Select(BuildSystem).ToArray();
             var held = Systems.Where(system => system.Owner != null).ToLookup(system => system.Owner, StringComparer.Ordinal);
+            var sharedClaims = Systems.Where(system => system.Inhabited && system.Claimants.Length > 1)
+                .SelectMany(system => system.Claimants.Select(id => (id, Share: 1m / system.Claimants.Length)))
+                .ToLookup(row => row.id, StringComparer.Ordinal);
             Factions = catalog.Factions.Concat(held.Select(group => group.Key).Where(id => !catalog.Factions.Any(faction => faction.Id == id))
                     .Select(id => new StrategicFaction { Id = id })).OrderBy(faction => faction.Id, StringComparer.Ordinal)
                 .Select(faction =>
@@ -91,8 +98,15 @@ namespace AlphaStrike.Battlefield
                     int? documented = Number(faction.ValueAt("regularReferencePv", date, null));
                     int fallback = controlled.Any() ? Math.Max(settings.MinimumRegularReference,
                         FormationPv(0, checked(controlled.Count() * settings.ReferenceCompaniesPerSystem), 0, 0, 0)) : 0;
-                    if (faction.Name?.StartsWith("Clan ", StringComparison.OrdinalIgnoreCase) == true && controlled.Any())
-                        fallback = checked(fallback + settings.ClanOffMapReference);
+                    if (controlled.Count() >= settings.MajorFactionWorldThreshold)
+                    {
+                        int annual = checked(12 * controlled.Sum(world => (world.GrossOverride ?? settings.GrossProduction[world.Economy]) / 2));
+                        fallback = Math.Max(fallback, checked(annual * settings.HistoricalProductionReserveYears));
+                    }
+                    if (faction.Name?.StartsWith("Clan ", StringComparison.OrdinalIgnoreCase) == true &&
+                        (controlled.Any() || sharedClaims.Contains(faction.Id)))
+                        fallback = Math.Max(fallback, checked(settings.ClanOffMapReference +
+                            (int)(sharedClaims[faction.Id].Sum(row => row.Share) * 300 * settings.ReferenceCompaniesPerSystem)));
                     int strength = documented ?? Math.Max(fallback, checked(regular + operations));
                     if ((long)regular + operations > strength)
                         throw new ArgumentException($"Opening commitments exceed reference military PV for {faction.Id}.");

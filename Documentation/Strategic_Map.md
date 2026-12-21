@@ -55,3 +55,8 @@ The external strategic-overrides-v1.json stores only versioned edits and custom 
 The strategic view uses a viewport-resolution render target and a dedicated orthographic URP camera. Tactical world rendering and covered tactical panels are suspended while the atlas is open. Chunked meshes retain terrain, shared borders and markers. Camera motion does not regenerate those meshes. The optional hex grid is procedural. World TMP labels are pooled, culled and refreshed on a movement threshold. Graph, ownership snapshots and a bounded set of displayed terrain meshes are retained during browsing. Native atlas rendering stops between camera or layer changes.
 
 For the comparable development-player benchmark, enable Frame Timing Stats before a Pipeline development build. Run the player with --benchmark-strategic-map followed by an absolute report filename prefix. The harness uses 1920×1080, VSync off, an uncapped frame rate and reproducible galaxy, regional and local camera paths. It writes per-view screenshots and CPU, GPU, draw, mesh, allocation, date and query measurements. Restore Frame Timing Stats before the normal release build if it was previously disabled. See the Phase 7A.5 report for methodology and baseline.
+
+Add `--benchmark-strategic-campaign` to inspect the Phase 8 layers. The player opens an unsaved seeded Fourth
+Succession War fixture with the external atlas. It captures an active invasion and detailed news in addition
+to the galaxy, regional and local views. Check the reported resolution and inspect the captures before drawing
+visual conclusions.

@@ -86,6 +86,22 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
+        public void BuiltInStrategicTimelineIsLoadableAndPreservesOverrideIds()
+        {
+            var baseline = CampaignStrategic.BaselineTimeline();
+            StrategicSimulation.ValidateHistory(baseline);
+            Assert.That(baseline.Count(item => item.Kind == StrategicEventKind.War), Is.GreaterThanOrEqualTo(8));
+            var first = baseline[0];
+            var replacement = new StrategicHistoricalEvent
+            {
+                Id = first.Id, Date = first.Date, A = first.A, B = first.B, Kind = first.Kind, Label = "Edited event"
+            };
+            var merged = CampaignStrategic.MergeTimeline(baseline, new[] { replacement });
+            Assert.That(merged.Length, Is.EqualTo(baseline.Length));
+            Assert.That(merged.Single(item => item.Id == first.Id).Label, Is.EqualTo("Edited event"));
+        }
+
+        [Test]
         public void StrategicMigrationAndMonthlyProjectionResumeExactlyOnce()
         {
             var catalog = new StrategicCatalog
