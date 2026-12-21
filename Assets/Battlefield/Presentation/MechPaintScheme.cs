@@ -213,6 +213,7 @@ namespace AlphaStrike.Battlefield
             public int height;
             public string colorSpace;
             public string[] regionColors;
+            public MechPattern[] patterns;
         }
 
         private static readonly Regex NameRule = new(@"\A[A-Za-z0-9][A-Za-z0-9 _-]{0,39}\z", RegexOptions.CultureInvariant);
@@ -234,16 +235,23 @@ namespace AlphaStrike.Battlefield
                 .Select(name => name.Substring("scheme-".Length)).OrderBy(name => name, StringComparer.Ordinal).ToArray()
             : Array.Empty<string>();
 
-        internal void Save(string input, MechPaintDocument document, Color32[] regionColors = null)
+        internal void Save(string input, MechPaintDocument document, Color32[] regionColors = null, MechPattern[] patterns = null)
         {
+            if (patterns != null && !Array.Exists(patterns, pattern => !pattern.Equals(default(MechPattern)))) patterns = null;
+            if (patterns != null)
+            {
+                patterns = MechPattern.Read(patterns);
+                regionColors ??= new Color32[MechRegionDocument.Definitions.Length];
+            }
             string name = input.Trim();
             string destination = SchemeFolder(name);
             byte[] png = ImageConversion.EncodeToPNG(document.Texture);
             var meta = new Metadata
             {
-                version = regionColors == null ? 1 : 2, name = name, chassisId = chassisId, assetId = assetId,
+                version = patterns != null ? 3 : regionColors == null ? 1 : 2, name = name, chassisId = chassisId, assetId = assetId,
                 pngSha256 = Hash(png), width = resolution, height = resolution, colorSpace = "sRGB",
-                regionColors = regionColors == null ? null : Array.ConvertAll(regionColors, value => ColorUtility.ToHtmlStringRGBA(value))
+                regionColors = regionColors == null ? null : Array.ConvertAll(regionColors, value => ColorUtility.ToHtmlStringRGBA(value)),
+                patterns = patterns
             };
             WritePair(destination, "paint.png", png, "scheme.json", JsonUtility.ToJson(meta, true));
         }
@@ -277,20 +285,23 @@ namespace AlphaStrike.Battlefield
 
         internal Color32[] Load(string input) => Load(input, out _);
 
-        internal Color32[] Load(string input, out Color32[] regionColors)
+        internal Color32[] Load(string input, out Color32[] regionColors) => Load(input, out regionColors, out _);
+
+        internal Color32[] Load(string input, out Color32[] regionColors, out MechPattern[] patterns)
         {
             regionColors = null;
+            patterns = null;
             string directory = SchemeFolder(input.Trim());
             string json = Path.Combine(directory, "scheme.json");
             string file = Path.Combine(directory, "paint.png");
             if (new FileInfo(json).Length > 4096 || new FileInfo(file).Length > 4L * resolution * resolution + 2 * 1024 * 1024)
                 throw new InvalidDataException("Scheme files exceed the supported size.");
             var meta = JsonUtility.FromJson<Metadata>(File.ReadAllText(json));
-            if (meta == null || (meta.version != 1 && meta.version != 2) || meta.chassisId != chassisId || meta.assetId != assetId ||
+            if (meta == null || (meta.version < 1 || meta.version > 3) || meta.chassisId != chassisId || meta.assetId != assetId ||
                 meta.width != resolution || meta.height != resolution || meta.colorSpace != "sRGB")
                 throw new InvalidDataException("This scheme does not match this chassis and paint asset.");
 
-            if (meta.version == 2)
+            if (meta.version >= 2)
             {
                 if (meta.regionColors == null || !MechRegionDocument.IsSupportedPaletteSize(meta.regionColors.Length))
                     throw new InvalidDataException("Invalid scheme region palette.");
@@ -302,6 +313,12 @@ namespace AlphaStrike.Battlefield
                         (color.a != 0 && color.a != 1)) throw new InvalidDataException("Invalid scheme region color.");
                     regionColors[i] = color;
                 }
+            }
+            if (meta.version == 3)
+            {
+                if (meta.patterns == null || meta.patterns.Length != MechPattern.Count)
+                    throw new InvalidDataException("Missing armor pattern settings.");
+                patterns = MechPattern.Read(meta.patterns);
             }
             byte[] png = File.ReadAllBytes(file);
             if (png.Length < 33 || png[0] != 137 || png[1] != 80 || png[2] != 78 || png[3] != 71 ||

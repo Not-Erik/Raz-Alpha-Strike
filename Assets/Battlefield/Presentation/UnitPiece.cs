@@ -274,8 +274,12 @@ namespace AlphaStrike.Battlefield
             if (glowInitialized && next == glow) return;
             glowInitialized = true;
             glow = next;
-            heatProperties.SetColor(EmissionColor, glow);
-            foreach (var renderer in heatRenderers) renderer.SetPropertyBlock(heatProperties);
+            foreach (var renderer in heatRenderers)
+            {
+                renderer.GetPropertyBlock(heatProperties);
+                heatProperties.SetColor(EmissionColor, glow);
+                renderer.SetPropertyBlock(heatProperties);
+            }
         }
 
         internal void Face(HexDirection direction) => transform.localRotation = Quaternion.Euler(0, (int)direction * 60, 0);

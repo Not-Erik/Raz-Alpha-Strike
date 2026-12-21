@@ -24,6 +24,139 @@ namespace AlphaStrike.Battlefield
         private const int Tertiary = MechRegionDocument.TertiaryId;
 
         [UnityTest]
+        public IEnumerator PatternsLinkAnyArmorPairAndRoundTripWithIndependentColors()
+        {
+            RequirePilot();
+            yield return Open();
+            yield return null;
+            var preview = Object.FindAnyObjectByType<MechCelPreview>();
+            preview.SetPainting(true);
+            var panel = preview.Painting;
+            panel.SetMode(MechPaintingPanel.Mode.Recolor);
+            var regions = panel.Regions;
+            var primary = new Color32(211, 70, 62, 255);
+            var tertiary = new Color32(43, 150, 189, 255);
+            regions.SetColor(1, primary);
+            regions.SetColor(Tertiary, tertiary);
+            var first = new MechPattern { id = MechPatternLibrary.Collection + "/Test.png", scale = .8f, rotation = 20, x = .2f, y = -.1f };
+            Assert.That(regions.SetPattern(0, first), Is.True);
+            Assert.That(regions.TogglePatternLink(0, 2), Is.True);
+            Assert.That(regions.Patterns[2], Is.EqualTo(regions.Patterns[0]));
+            Assert.That(regions.Patterns[1].linked, Is.False);
+            Assert.That(regions.TogglePatternLink(2, 1), Is.True);
+            Assert.That(regions.Patterns.All(setting => setting.Equals(regions.Patterns[0])), Is.True);
+            first.rotation = -35;
+            Assert.That(regions.SetPattern(1, first), Is.True);
+            Assert.That(regions.Patterns.All(setting => setting.rotation == -35), Is.True);
+            Assert.That(regions.TogglePatternLink(0, 2), Is.True);
+            first.y = .4f;
+            regions.SetPattern(2, first);
+            Assert.That(regions.Patterns[0].y, Is.EqualTo(-.1f));
+            Assert.That(regions.UndoColor(), Is.True);
+            Assert.That(regions.Patterns[2].y, Is.EqualTo(-.1f));
+            Assert.That(regions.RedoColor(), Is.True);
+            Assert.That(regions.Patterns[2].y, Is.EqualTo(.4f));
+            Assert.That(regions.Colors[1], Is.EqualTo(primary));
+            Assert.That(regions.Colors[Tertiary], Is.EqualTo(tertiary));
+
+            string root = Path.Combine(Path.GetTempPath(), "AlphaStrikePatternScheme-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var schemes = new MechPaintSchemes(root, "pilot", "painting-fixture", panel.Document.Texture.width);
+                schemes.Save("Linked Camo", panel.Document, regions.Colors, regions.Patterns);
+                var paint = schemes.Load("Linked Camo", out var colors, out var patterns);
+                Assert.That(paint, Is.EqualTo(panel.Document.Texture.GetPixels32()));
+                Assert.That(colors, Is.EqualTo(regions.Colors));
+                Assert.That(patterns, Is.EqualTo(regions.Patterns));
+                Assert.That(regions.HasUnsavedColors, Is.True);
+                regions.MarkColorsSaved();
+                Assert.That(regions.HasUnsavedColors, Is.False);
+                schemes.Save("Legacy", panel.Document, colors);
+                schemes.Load("Legacy", out _, out var legacy);
+                Assert.That(legacy, Is.Null);
+                var invalid = (MechPattern[])patterns.Clone();
+                invalid[2].id = MechPatternLibrary.Collection + "/../Outside.png";
+                Assert.Throws<InvalidDataException>(() => schemes.Save("Invalid", panel.Document, colors, invalid));
+            }
+            finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+
+            var button = preview.GetComponentsInChildren<Button>(true).Single(item => item.name == "Patterns");
+            panel.ChooseRegion(3);
+            Assert.That(button.gameObject.activeInHierarchy, Is.False);
+            panel.ChooseRegion(2);
+            Assert.That(button.gameObject.activeInHierarchy, Is.True);
+            button.onClick.Invoke();
+            Assert.That(panel.PaletteOpen, Is.True);
+            Assert.That(preview.GetComponentsInChildren<TMP_InputField>(true)
+                .Single(field => field.name == "Pattern Scale").text, Is.EqualTo("0.8"));
+            panel.ClosePalette();
+            Assert.That(panel.PaletteOpen, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator LinkedPatternsHaveOneRenderedPhaseAtEveryLod()
+        {
+            RequirePilot();
+            yield return Open();
+            yield return null;
+            var preview = Object.FindAnyObjectByType<MechCelPreview>();
+            preview.SetPainting(true);
+            var regions = preview.Painting.Regions;
+            var material = preview.SelectedModel.GetLODs()[0].renderers[0].sharedMaterial;
+            var mask = regions.Mask.Texture;
+            var tint = new Color32(199, 181, 153, 255);
+            regions.SetColor(1, tint);
+            regions.SetColor(2, tint);
+            regions.SetColor(Tertiary, tint);
+            var allPrimary = Enumerable.Repeat(MechRegionDocument.Encode(1), mask.width * mask.height).ToArray();
+            var mixed = allPrimary.Select((_, index) => MechRegionDocument.Encode(
+                ((index % mask.width) * 3 / mask.width) switch { 0 => 1, 1 => 2, _ => Tertiary })).ToArray();
+            using var render = new Capture(preview.PreviewCamera);
+            if (!render.Available) Assert.Ignore("Render comparison requires a graphics device.");
+            string root = Path.Combine(Path.GetTempPath(), "AlphaStrikePatternRender-" + Guid.NewGuid().ToString("N"));
+            string id = MechPatternLibrary.Collection + "/Stripes.png";
+            var texture = new Texture2D(32, 32, TextureFormat.RGB24, false);
+            using var binding = new MechPatternBinding(new MechPatternLibrary(root));
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(root, MechPatternLibrary.Collection));
+                texture.SetPixels32(Enumerable.Range(0, 1024)
+                    .Select(pixel => pixel % 32 < 16 ? (Color32)Color.white : (Color32)Color.black).ToArray());
+                texture.Apply(false);
+                File.WriteAllBytes(Path.Combine(root, id), texture.EncodeToPNG());
+                var linked = new MechPattern { id = id, rotation = 24, scale = .37f, linked = true, x = .11f, y = -.07f };
+                binding.Apply(material, new[] { linked, linked, linked });
+                Assert.That(binding.Active, Is.True);
+                preview.SetPainting(false);
+                for (int i = 0; i < 3; i++)
+                {
+                    preview.SelectLod(i);
+                    yield return null;
+                    Put(allPrimary);
+                    var continuous = render.Pixels();
+                    Put(mixed);
+                    Assert.That(Difference(continuous, render.Pixels()), Is.LessThan(12), $"LOD {i} linked phase");
+                    var shifted = linked;
+                    shifted.x += .5f;
+                    binding.Apply(material, new[] { linked, shifted, shifted });
+                    Assert.That(Difference(continuous, render.Pixels()), Is.GreaterThan(70), $"LOD {i} independent phase");
+                    binding.Apply(material, new[] { linked, linked, linked });
+                }
+            }
+            finally
+            {
+                Object.Destroy(texture);
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+            }
+
+            void Put(Color32[] pixels)
+            {
+                mask.SetPixels32(pixels);
+                mask.Apply(false);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator RegionMasksAndPaintSchemesRoundTripOnEveryPilot()
         {
             RequirePilot();

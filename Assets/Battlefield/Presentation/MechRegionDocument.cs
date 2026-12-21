@@ -34,13 +34,16 @@ namespace AlphaStrike.Battlefield
         internal static bool IsSupportedPaletteSize(int length) =>
             length == LegacyRegionCount || length == Definitions.Length;
 
-        private readonly List<Color32[]> undo = new();
-        private readonly Stack<Color32[]> redo = new();
+        private readonly List<(Color32[] Colors, MechPattern[] Patterns)> undo = new();
+        private readonly Stack<(Color32[] Colors, MechPattern[] Patterns)> redo = new();
+        private readonly MechPatternBinding patterns = new();
         private Material material;
         private Color32[] savedColors;
+        private MechPattern[] savedPatterns;
         internal readonly MechPaintDocument Mask;
         internal Texture2D Palette { get; private set; }
         internal Color32[] Colors { get; private set; } = new Color32[Definitions.Length];
+        internal MechPattern[] Patterns { get; private set; } = new MechPattern[MechPattern.Count];
         internal bool CanUndoColor => undo.Count > 0;
         internal bool CanRedoColor => redo.Count > 0;
 
@@ -75,11 +78,11 @@ namespace AlphaStrike.Battlefield
 
         internal static Color32 Encode(int id) => id == 0 ? default : new Color32((byte)id, 0, 0, 255);
 
-        internal void MarkColorsSaved() => savedColors = (Color32[])Colors.Clone();
+        internal void MarkColorsSaved() => (savedColors, savedPatterns) = (Colors, Patterns);
 
         internal bool HasUnsavedColors => savedColors == null
-            ? Array.Exists(Colors, color => color.a != 0)
-            : !Colors.AsSpan().SequenceEqual(savedColors);
+            ? Array.Exists(Colors, color => color.a != 0) || Array.Exists(Patterns, value => !value.Equals(default(MechPattern)))
+            : !Colors.AsSpan().SequenceEqual(savedColors) || !Patterns.SequenceEqual(savedPatterns);
 
         internal void SetView(bool regions, bool unassigned) =>
             material.SetFloat("_RegionView", (regions ? 1 : 0) + (unassigned ? 2 : 0));
@@ -91,15 +94,47 @@ namespace AlphaStrike.Battlefield
             return SetColors(colors);
         }
 
-        internal bool SetColors(Color32[] colors)
+        internal bool SetColors(Color32[] colors) => SetAppearance(colors, Patterns);
+
+        internal bool SetPattern(int slot, MechPattern value)
+        {
+            var next = (MechPattern[])Patterns.Clone();
+            value.linked = next[slot].linked;
+            for (int i = 0; i < next.Length; i++)
+                if (i == slot || value.linked && next[i].linked) next[i] = value;
+            return SetAppearance(Colors, next);
+        }
+
+        internal bool TogglePatternLink(int source, int target)
+        {
+            if (source == target) return false;
+            var next = (MechPattern[])Patterns.Clone();
+            if (next[source].linked && next[target].linked)
+            {
+                next[target].linked = false;
+                if (next.Count(pattern => pattern.linked) == 1) next[source].linked = false;
+            }
+            else
+            {
+                var selected = next[source];
+                selected.linked = true;
+                for (int i = 0; i < next.Length; i++)
+                    if (i == source || i == target || next[i].linked) next[i] = selected;
+            }
+            return SetAppearance(Colors, next);
+        }
+
+        internal bool SetAppearance(Color32[] colors, MechPattern[] next)
         {
             colors ??= new Color32[Definitions.Length];
             if (colors.Length != Definitions.Length) throw new ArgumentException("Invalid region color count.");
-            if (Colors.SequenceEqual(colors)) return false;
+            next = MechPattern.Read(next);
+            if (Colors.SequenceEqual(colors) && Patterns.SequenceEqual(next)) return false;
             if (undo.Count == 24) undo.RemoveAt(0);
-            undo.Add(Colors);
+            undo.Add((Colors, Patterns));
             redo.Clear();
             Colors = (Color32[])colors.Clone();
+            Patterns = next;
             UploadColors();
             return true;
         }
@@ -107,8 +142,8 @@ namespace AlphaStrike.Battlefield
         internal bool UndoColor()
         {
             if (!CanUndoColor) return false;
-            redo.Push(Colors);
-            Colors = undo[^1];
+            redo.Push((Colors, Patterns));
+            (Colors, Patterns) = undo[^1];
             undo.RemoveAt(undo.Count - 1);
             UploadColors();
             return true;
@@ -117,21 +152,24 @@ namespace AlphaStrike.Battlefield
         internal bool RedoColor()
         {
             if (!CanRedoColor) return false;
-            undo.Add(Colors);
-            Colors = redo.Pop();
+            undo.Add((Colors, Patterns));
+            (Colors, Patterns) = redo.Pop();
             UploadColors();
             return true;
         }
 
         private void UploadColors()
         {
+            if (material == null) return;
             for (int i = 0; i < Definitions.Length; i++) Palette.SetPixel(i, 0, Colors[i]);
             Palette.Apply(false);
+            patterns.Apply(material, Patterns);
         }
 
         internal void Detach()
         {
             Mask.Detach();
+            patterns.Dispose();
             UnityEngine.Object.Destroy(Palette);
             Palette = null;
             material = null;

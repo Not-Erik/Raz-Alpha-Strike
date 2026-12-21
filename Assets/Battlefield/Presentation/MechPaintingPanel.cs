@@ -47,6 +47,8 @@ namespace AlphaStrike.Battlefield
         private readonly List<Color32> recent = new();
         private readonly Image[] chips = new Image[6];
         private readonly MechPaintPalette palette;
+        private readonly MechPatternPicker patternPicker;
+        private readonly Button patternButton;
         private readonly HudText status;
         private readonly HudText toleranceLabel;
         private readonly HudText brushLabel;
@@ -102,8 +104,12 @@ namespace AlphaStrike.Battlefield
         }
 
         internal bool Active => panel.gameObject.activeSelf;
-        internal bool PaletteOpen => palette.IsOpen;
-        internal void ClosePalette() => palette.Close();
+        internal bool PaletteOpen => palette.IsOpen || patternPicker.IsOpen;
+        internal void ClosePalette()
+        {
+            patternPicker.Close();
+            palette.Close();
+        }
         internal bool CanPick => mode != Mode.Recolor;
         internal bool SurfaceMode => CanPick && tool == Tool.Connected;
         internal MechRegionDocument Regions => regions;
@@ -245,16 +251,16 @@ namespace AlphaStrike.Battlefield
             schemeControls.Add(Button("Save / export", 14, 535, 99, () => FileAction(() =>
             {
                 EndBrushStroke();
-                schemes.Save(scheme.text, document, regions.Colors);
+                schemes.Save(scheme.text, document, regions.Colors, regions.Patterns);
                 MarkSchemeSaved();
                 MechGameplayVisuals.InvalidateSavedVisuals();
                 status.text = "Saved PNG + JSON.";
             }), root: manualControls).gameObject);
             schemeControls.Add(Button("Load", 117, 535, 58, () => FileAction(() => Edit(() =>
             {
-                var pixels = schemes.Load(scheme.text, out var colors);
+                var pixels = schemes.Load(scheme.text, out var colors, out var patterns);
                 bool paintChanged = document.Replace(pixels);
-                bool colorChanged = regions.SetColors(colors);
+                bool colorChanged = regions.SetAppearance(colors, patterns);
                 TrackCompound(paintChanged, colorChanged);
                 bool changed = colorChanged || paintChanged;
                 MarkSchemeSaved();
@@ -266,6 +272,10 @@ namespace AlphaStrike.Battlefield
             status.textWrappingMode = TextWrappingModes.Normal;
             ToolTitle = Heading(toolControls, "Selection tools");
             ColorTitle = Heading(panel, "Color palette");
+            patternPicker = new MechPatternPicker(canvas.transform, () => regions, (change, message) => Edit(change, message));
+            patternButton = Button("Patterns", 201, 1, 99,
+                () => patternPicker.Open(MechPattern.Slot(regionId)), root: ColorTitle);
+            HudWidgets.Place((RectTransform)patternButton.transform, 201, 1, 99, 18);
             RegionTitle = Heading(panel, "Region groups");
             useBase = Button("Use base", 228, 0, 73,
                 () => Edit(() => regions.SetColor(regionId, default), "Base color restored."), root: RegionTitle);
@@ -285,8 +295,8 @@ namespace AlphaStrike.Battlefield
             if (PersonalPaint && !string.IsNullOrEmpty(savedUnitScheme))
                 FileAction(() =>
                 {
-                    document.Replace(schemes.Load(savedUnitScheme, out var colors));
-                    regions.SetColors(colors);
+                    document.Replace(schemes.Load(savedUnitScheme, out var colors, out var patterns));
+                    regions.SetAppearance(colors, patterns);
                     MarkSchemeSaved();
                 });
             RefreshMode();
@@ -295,7 +305,7 @@ namespace AlphaStrike.Battlefield
         private void ApplyUnitPaint() => FileAction(() =>
         {
             EndBrushStroke();
-            schemes.Save(unitScheme, document, regions.Colors);
+            schemes.Save(unitScheme, document, regions.Colors, regions.Patterns);
             MarkSchemeSaved();
             applyToUnit?.Invoke(unitScheme);
             unitScheme = "Unit-" + Guid.NewGuid().ToString("N");
@@ -352,7 +362,7 @@ namespace AlphaStrike.Battlefield
 
         internal void Hide()
         {
-            palette.Close();
+            ClosePalette();
             EndBrushStroke();
             ClearSelection();
             regions?.SetView(false, false);
@@ -531,6 +541,7 @@ namespace AlphaStrike.Battlefield
         {
             if (PersonalPaint && value == Mode.Regions || access == Access.Model && value == Mode.Paint) return;
             EndBrushStroke();
+            patternPicker.Close();
             if (mode != Mode.Recolor && value == Mode.Recolor) manualColor = color;
             if (mode == Mode.Recolor && value != Mode.Recolor) SetColor(manualColor);
             mode = value;
@@ -565,6 +576,7 @@ namespace AlphaStrike.Battlefield
         {
             EndBrushStroke();
             regionId = id;
+            patternButton.gameObject.SetActive(mode == Mode.Recolor && MechPattern.Slot(id) >= 0);
             for (int i = 0; i < categoryButtons.Length; i++)
                 categoryButtons[i].GetComponentInChildren<HudText>().color = i == id ? HudWidgets.Amber : HudWidgets.Ink;
             if (mode == Mode.Recolor)
@@ -597,6 +609,7 @@ namespace AlphaStrike.Battlefield
                 catch (Exception error) when (ArmyLibrary.FileError(error)) { status.text = error.Message; }
             }
             if (mode == Mode.Recolor) ChooseRegion(regionId);
+            patternPicker.Refresh();
         }
 
         private void SaveTemplate(string name) => FileAction(() =>
@@ -765,6 +778,7 @@ namespace AlphaStrike.Battlefield
 
         public void Dispose()
         {
+            patternPicker.Close();
             foreach (var session in sessions.Values)
             {
                 session.Paint.Dispose();

@@ -10,6 +10,10 @@ Shader "AlphaStrike/BattleMech Cel"
         _AOStrength ("AO strength", Range(0, 1)) = 0.30
         [NoScaleOffset] _RegionIdMap ("Region IDs (linear point)", 2D) = "black" {}
         [HideInInspector] _RegionPalette ("Region colors (sRGB)", 2D) = "black" {}
+        [HideInInspector] _RegionPattern0 ("Primary pattern", 2D) = "white" {}
+        [HideInInspector] _RegionPattern1 ("Secondary pattern", 2D) = "white" {}
+        [HideInInspector] _RegionPattern2 ("Tertiary pattern", 2D) = "white" {}
+        [HideInInspector] _PatternEnabled ("Armor pattern slots", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RegionsEnabled ("Region layers enabled", Float) = 0
         [HideInInspector] _RegionView ("Region visualization", Float) = 0
         _ShadowThreshold ("Shadow threshold", Range(0, 1)) = 0.26
@@ -30,6 +34,11 @@ Shader "AlphaStrike/BattleMech Cel"
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
             float4 _RegionPalette_TexelSize;
+            float4x4 _PatternSpace;
+            float4 _PatternEnabled;
+            float4 _PatternTransform0;
+            float4 _PatternTransform1;
+            float4 _PatternTransform2;
             half4 _BaseColor;
             half4 _EmissionColor;
             half4 _OutlineColor;
@@ -74,6 +83,9 @@ Shader "AlphaStrike/BattleMech Cel"
             TEXTURE2D(_AOMap); SAMPLER(sampler_AOMap);
             TEXTURE2D(_RegionIdMap); SAMPLER(sampler_RegionIdMap);
             TEXTURE2D(_RegionPalette); SAMPLER(sampler_RegionPalette);
+            TEXTURE2D(_RegionPattern0);
+            TEXTURE2D(_RegionPattern1);
+            TEXTURE2D(_RegionPattern2);
 
             struct Varyings
             {
@@ -81,6 +93,8 @@ Shader "AlphaStrike/BattleMech Cel"
                 float3 positionWS : TEXCOORD0;
                 half3 normalWS : TEXCOORD1;
                 float2 uv : TEXCOORD2;
+                float3 patternPosition : TEXCOORD5;
+                float3 patternNormal : TEXCOORD6;
                 #if defined(_ADDITIONAL_LIGHTS_VERTEX)
                     half3 vertexLight : TEXCOORD3;
                 #endif
@@ -97,6 +111,8 @@ Shader "AlphaStrike/BattleMech Cel"
                 output.positionWS = position.positionWS;
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.uv = input.uv;
+                output.patternPosition = mul(_PatternSpace, float4(input.positionOS, 1)).xyz;
+                output.patternNormal = mul((float3x3)_PatternSpace, input.normalOS);
                 #if defined(_ADDITIONAL_LIGHTS_VERTEX)
                     output.vertexLight = VertexLighting(output.positionWS, output.normalWS);
                 #endif
@@ -104,6 +120,49 @@ Shader "AlphaStrike/BattleMech Cel"
                     output.shadowCoord = GetShadowCoord(position);
                 #endif
                 return output;
+            }
+
+            float2 PatternVector(float2 position, float4 mapping)
+            {
+                return float2(mapping.x * position.x - mapping.y * position.y,
+                              mapping.y * position.x + mapping.x * position.y);
+            }
+
+            half4 PatternSample(TEXTURE2D_PARAM(map, samplerMap), float2 position, float2 dx, float2 dy, float4 mapping)
+            {
+                return SAMPLE_TEXTURE2D_GRAD(map, samplerMap, PatternVector(position, mapping) + mapping.zw + 0.5,
+                    PatternVector(dx, mapping), PatternVector(dy, mapping));
+            }
+
+            half4 Triplanar(TEXTURE2D_PARAM(map, samplerMap), float3 position, float3 dx, float3 dy, float3 weights, float4 mapping)
+            {
+                return PatternSample(TEXTURE2D_ARGS(map, samplerMap), position.zy, dx.zy, dy.zy, mapping) * weights.x
+                    + PatternSample(TEXTURE2D_ARGS(map, samplerMap), position.xz, dx.xz, dy.xz, mapping) * weights.y
+                    + PatternSample(TEXTURE2D_ARGS(map, samplerMap), position.xy, dx.xy, dy.xy, mapping) * weights.z;
+            }
+
+            half3 PatternColor(Varyings input, float id, half4 region, half3 solid)
+            {
+                // Select the mip from model-space gradients before branching on the region ID.
+                float3 position = input.patternPosition;
+                float3 dx = ddx(position);
+                float3 dy = ddy(position);
+                float3 weight = abs(normalize(input.patternNormal));
+                weight *= weight;
+                weight *= weight;
+                weight /= max(dot(weight, float3(1, 1, 1)), 1e-6);
+                half4 sampled;
+                if (id == 1 && _PatternEnabled.x > 0.5)
+                    sampled = Triplanar(TEXTURE2D_ARGS(_RegionPattern0, sampler_LinearRepeat), position, dx, dy, weight, _PatternTransform0);
+                else if (id == 2 && _PatternEnabled.y > 0.5)
+                    sampled = Triplanar(TEXTURE2D_ARGS(_RegionPattern1, sampler_LinearRepeat), position, dx, dy, weight, _PatternTransform1);
+                else if (id == 7 && _PatternEnabled.z > 0.5)
+                    sampled = Triplanar(TEXTURE2D_ARGS(_RegionPattern2, sampler_LinearRepeat), position, dx, dy, weight, _PatternTransform2);
+                else
+                    return solid;
+                half luminance = dot(sampled.rgb, half3(0.2126, 0.7152, 0.0722));
+                half3 tinted = saturate(region.rgb * lerp(0.32h, 1.22h, luminance));
+                return lerp(solid, lerp(sampled.rgb, tinted, region.a), sampled.a);
             }
 
             half3 DiffuseLight(half3 normalWS, Light light)
@@ -168,6 +227,8 @@ Shader "AlphaStrike/BattleMech Cel"
                     {
                         half4 region = SAMPLE_TEXTURE2D_LOD(_RegionPalette, sampler_RegionPalette, float2(column, 0.25), 0);
                         baseColor = lerp(baseColor, region.rgb, region.a);
+                        if (any(_PatternEnabled.xyz > 0.5))
+                            baseColor = PatternColor(input, id, region, baseColor);
                         albedo = lerp(baseColor, paint.rgb, saturate(paint.a * _PaintStrength));
                     }
                 }

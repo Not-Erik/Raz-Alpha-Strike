@@ -4,6 +4,14 @@ Assign **Tertiary** in Dev Regions with the same selection and brush tools as Pr
 
 Tertiary appends region ID 7. Existing IDs 0–6 and mask pixels stay intact. Seven-color schemes load with Tertiary set to the base color, and paint-only schemes still load.
 
+## Camouflage patterns
+
+In Recolor, select Primary, Secondary or Tertiary and open **Patterns**. Search by name or faction, preview a tile, and set its scale, rotation and offsets. **Solid / None** removes the texture. A scale of 1 repeats the tile once per model span. **Link** copies the current region's pattern and placement into the group. Later changes apply to the group, and **Unlink** keeps the current placement as that region's starting point. Set each region's tint with the existing color palette. **Use base** clears that tint and shows the camouflage's original colors.
+
+The pattern projects in normalized miniature space across UV islands and all LODs. Cockpit, Weapons, Mechanical components and Exhausts remain solid. Army Builder and campaign customization use the same scheme format. Version 3 saves pattern IDs, transforms and links. Older paint and recolor schemes load as before. **Save / export** and **Load** preserve settings through the existing PNG/JSON workflow. A missing local pattern falls back to the region tint or base color while retaining its saved ID.
+
+Run `Tools/Import-MegaMek-Camo.ps1 -MekHQ <suite folder>` to populate the local pattern library. The importer preserves source filenames and copies the bundled asset license under `Application.persistentDataPath/MiniaturePaint/Patterns`. GIFs use their first frame in-game. Pattern **Credits** opens local attribution. The game and scheme exports reference the external originals by ID.
+
 ## Batch region assignment
 
 In an idle Editor with graphics enabled, run `MiniatureRegionBatch.Start(reportRoot, referenceFile)` through Pipeline `script eval` using a C# file. Keep the reference JSON local. Each model entry records its catalog ID, chassis, variant or sculpt designation, reference URLs, review notes and optional component selections. A selection records the component name, source URL, view (front 0, rear 1, right 2, left 3), existing region ID and a normalized top-left rectangle. A model with no confirmed selections receives Primary throughout.

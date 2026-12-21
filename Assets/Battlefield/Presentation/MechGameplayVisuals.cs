@@ -57,6 +57,7 @@ namespace AlphaStrike.Battlefield
             internal Bounds Bounds;
             internal Material Material;
             internal Texture2D Paint, Regions, Palette;
+            internal MechPatternBinding Patterns;
             internal int References;
             internal (string Asset, string Scheme) Key;
         }
@@ -159,6 +160,7 @@ namespace AlphaStrike.Battlefield
                 foreach (var renderer in levels[i].renderers) renderer.sharedMaterial = ghost ?? set.Material;
             }
             group.SetLODs(levels);
+            if (ghost == null && set.Patterns?.Active == true) MechPatternBinding.SetSpace(group);
             group.RecalculateBounds();
             set.References++;
             var bounds = TransformBounds(assembly.transform, set.Bounds, parent);
@@ -191,6 +193,7 @@ namespace AlphaStrike.Battlefield
             Object.Destroy(set.Paint);
             Object.Destroy(set.Regions);
             Object.Destroy(set.Palette);
+            set.Patterns?.Dispose();
             set.Prefab = null;
             if (unloadedOnFrame == Time.frameCount) return;
             unloadedOnFrame = Time.frameCount;
@@ -321,20 +324,25 @@ namespace AlphaStrike.Battlefield
             var schemes = new MechPaintSchemes(paintRoot, asset.chassisId, asset.assetId, asset.Resolution);
             var templates = new MechRegionTemplates(schemes.Folder, asset.chassisId, asset.assetId, asset.Resolution);
             Color32[] colors = null;
+            MechPattern[] patterns = null;
             if (!string.IsNullOrWhiteSpace(key.Item2))
             {
                 try
                 {
-                    var paint = schemes.Load(key.Item2, out colors);
+                    var paint = schemes.Load(key.Item2, out colors, out patterns);
                     set.Paint = Upload(asset.Resolution, paint, false);
                     material.SetTexture("_PaintMap", set.Paint);
                     material.SetFloat("_PaintStrength", 1);
                 }
                 catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
-                { Debug.LogWarning($"BattleMech paint unavailable for {asset.chassis}: {ex.Message}"); }
+                {
+                    colors = null;
+                    patterns = null;
+                    Debug.LogWarning($"BattleMech paint unavailable for {asset.chassis}: {ex.Message}");
+                }
             }
-            // A default template only affects appearances with an active region color.
-            if (colors == null || !Array.Exists(colors, color => color.a != 0)) return set;
+            bool hasPattern = patterns != null && Array.Exists(patterns, value => !string.IsNullOrEmpty(value.id));
+            if (!hasPattern && (colors == null || !Array.Exists(colors, color => color.a != 0))) return set;
             try
             {
                 if (!templates.HasDefault) return set;
@@ -351,6 +359,12 @@ namespace AlphaStrike.Battlefield
                 material.SetTexture("_RegionIdMap", set.Regions);
                 material.SetTexture("_RegionPalette", set.Palette);
                 material.SetFloat("_RegionsEnabled", 1);
+                if (hasPattern)
+                {
+                    set.Patterns = new MechPatternBinding(paintRoot == PaintRoot ? MechPatternLibrary.Local :
+                        new MechPatternLibrary(Path.Combine(paintRoot, "Patterns")));
+                    set.Patterns.Apply(material, patterns);
+                }
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
             { Debug.LogWarning($"BattleMech template unavailable for {asset.chassis}: {ex.Message}"); }
@@ -365,7 +379,7 @@ namespace AlphaStrike.Battlefield
             return texture;
         }
 
-        private static Bounds TransformBounds(Transform source, Bounds local, Transform target)
+        internal static Bounds TransformBounds(Transform source, Bounds local, Transform target)
         {
             var transform = target.worldToLocalMatrix * source.localToWorldMatrix;
             var result = new Bounds(transform.MultiplyPoint3x4(local.min), Vector3.zero);

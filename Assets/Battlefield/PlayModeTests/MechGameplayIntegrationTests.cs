@@ -160,7 +160,13 @@ namespace AlphaStrike.Battlefield
                 paint.Apply(new[] { 0 }, false, rgb);
                 region.Apply(new[] { 0 }, false, MechRegionDocument.Encode(tertiary));
                 var schemes = new MechPaintSchemes(root, asset.chassisId, asset.assetId, asset.Resolution);
-                schemes.Save("Combined", paint, colors);
+                string patternId = MechPatternLibrary.Collection + "/Sample.png";
+                string patternFile = Path.Combine(root, "Patterns", patternId);
+                Directory.CreateDirectory(Path.GetDirectoryName(patternFile));
+                File.WriteAllBytes(patternFile, Texture2D.whiteTexture.EncodeToPNG());
+                var patterns = new MechPattern[MechPattern.Count];
+                patterns[2] = new MechPattern { id = patternId, scale = .75f, rotation = 20 };
+                schemes.Save("Combined", paint, colors, patterns);
                 var templates = new MechRegionTemplates(schemes.Folder, asset.chassisId, asset.assetId, asset.Resolution);
                 templates.Save(MechRegionTemplates.DefaultName, region);
                 unpainted = MechGameplayVisuals.LoadSet(asset, (asset.assetId, null), root);
@@ -175,6 +181,8 @@ namespace AlphaStrike.Battlefield
                 Assert.That(visual.Regions.filterMode, Is.EqualTo(FilterMode.Point));
                 Assert.That(visual.Regions.isDataSRGB, Is.False);
                 Assert.That(visual.Palette.width, Is.GreaterThan(tertiary));
+                Assert.That(visual.Patterns.Active, Is.True);
+                Assert.That(visual.Material.GetVector("_PatternEnabled"), Is.EqualTo(new Vector4(0, 0, 1, 0)));
                 Assert.That(visual.Paint.isDataSRGB, Is.True);
                 Assert.That(visual.Material.GetFloat("_RegionView"), Is.Zero);
                 Assert.That(lineup[1].Id, Is.Not.EqualTo(mapping.chassisId));

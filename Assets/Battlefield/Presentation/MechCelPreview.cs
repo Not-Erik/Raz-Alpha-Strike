@@ -210,6 +210,7 @@ namespace AlphaStrike.Battlefield
                 levels[i].renderers = new[] { source, silhouette };
             }
             model.Group.SetLODs(levels);
+            MechPatternBinding.SetSpace(model.Group);
             return true;
         }
 
