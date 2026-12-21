@@ -22,6 +22,9 @@ namespace AlphaStrike.Battlefield
 
         private void ShowMainMenu()
         {
+            if (Application.isPlaying && !Application.isEditor &&
+                !Environment.GetCommandLineArgs().Contains("--benchmark-strategic-map"))
+                StrategicAtlasCache.Preload();
             if (mainMenu == null) CreateMainMenu();
             mainMenu.gameObject.SetActive(true);
             mainCommands.interactable = mainCommands.blocksRaycasts = true;

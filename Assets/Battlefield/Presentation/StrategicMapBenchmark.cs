@@ -65,11 +65,17 @@ namespace AlphaStrike.Battlefield
                 campaign = setup.Result;
             }
             var map = view.OpenBenchmarkAtlas(campaign, atlas);
-            while (!map.BenchmarkReady && timer.Elapsed.TotalSeconds < 45) yield return null;
+            float coldWorstFrame = 0;
+            while (!map.BenchmarkReady && timer.Elapsed.TotalSeconds < 45)
+            {
+                yield return null;
+                coldWorstFrame = Mathf.Max(coldWorstFrame, Time.unscaledDeltaTime * 1000);
+            }
             if (!map.BenchmarkReady) { Debug.LogError("Strategic atlas did not load."); Application.Quit(3); yield break; }
             var retained = GC.GetTotalMemory(false);
             output.Add(FormattableString.Invariant($"Resolution {Screen.width}x{Screen.height}, VSync={QualitySettings.vSyncCount}, cap={Application.targetFrameRate}, {SystemInfo.processorType}, {SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsDeviceType}."));
             output.Add(FormattableString.Invariant($"Menu to atlas + graph {timer.Elapsed.TotalMilliseconds:F1} ms; process managed heap sample {retained / 1048576d:F1} MiB."));
+            output.Add(FormattableString.Invariant($"Window focused: {Application.isFocused}; atlas parse, validation and indexing {map.BenchmarkCatalogMilliseconds:F1} ms; slowest opening frame {coldWorstFrame:F1} ms."));
             var timing = new FrameTiming[1];
             var end = new WaitForEndOfFrame();
             using var draws = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count", 1);
@@ -144,6 +150,20 @@ namespace AlphaStrike.Battlefield
             yield return end;
             output.Add(FormattableString.Invariant($"Filter and present {timer.Elapsed.TotalMilliseconds:F2} ms."));
             output.Add(map.BenchmarkQuery());
+            if (!campaignMode)
+            {
+                map.Close();
+                yield return end;
+                timer.Restart();
+                map = view.OpenBenchmarkAtlas();
+                float warmWorstFrame = 0;
+                while (!map.BenchmarkReady && timer.Elapsed.TotalSeconds < 20)
+                {
+                    yield return null;
+                    warmWorstFrame = Mathf.Max(warmWorstFrame, Time.unscaledDeltaTime * 1000);
+                }
+                output.Add(FormattableString.Invariant($"Reopened atlas ready={map.BenchmarkReady} in {timer.Elapsed.TotalMilliseconds:F1} ms; slowest opening frame {warmWorstFrame:F1} ms; managed heap sample {GC.GetTotalMemory(false) / 1048576d:F1} MiB."));
+            }
             File.WriteAllLines(prefix + ".txt", output);
             Application.Quit();
         }
@@ -225,6 +245,7 @@ namespace AlphaStrike.Battlefield
             zoom = desiredZoom = 9;
         }
         internal int BenchmarkSelectedDate => snapshot?.Date ?? 0;
+        internal double BenchmarkCatalogMilliseconds => atlas == null ? 0 : StrategicAtlasCache.For(atlas).CatalogLoadMilliseconds;
         internal void BenchmarkDate(int value) => ApplyDate(value);
         internal void BenchmarkFrame(Vector2 center, Vector2 extent, float time)
         {

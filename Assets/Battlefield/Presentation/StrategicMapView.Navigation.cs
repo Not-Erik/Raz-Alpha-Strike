@@ -33,23 +33,23 @@ namespace AlphaStrike.Battlefield
 
         private void CreateNavigationControls()
         {
-            routeFrom = Button(sidebar, "Set route origin", "Route from selected", () =>
+            routeFrom = Button(sidebar, "Set route origin", "Set origin", () =>
             {
                 routeOrigin = selected;
                 RefreshRoute();
                 ShowSystem();
-            }, 174, 0, .47f);
+            }, 155, 0, .38f);
             routeFrom.interactable = false;
-            frameRoute = Button(sidebar, "Frame route", "Frame route", FrameRoute, 174, .47f, .75f);
+            frameRoute = Button(sidebar, "Frame route", "Frame route", FrameRoute, 155, .38f, .75f);
             frameRoute.interactable = false;
-            clearRoute = Button(sidebar, "Clear route", "Clear route", () =>
+            clearRoute = Button(sidebar, "Clear route", "Clear", () =>
             {
                 routeOrigin = null;
                 RefreshRoute();
                 ShowSystem();
-            }, 174, .75f, 1);
+            }, 155, .75f, 1);
             clearRoute.interactable = false;
-            var scale = Button(sidebar, "Contract scale", "Scale 1", () => { }, 205, 0, .35f);
+            var scale = Button(sidebar, "Contract scale", "Scale 1", () => { }, 191, 0, .35f);
             scale.onClick.AddListener(() =>
             {
                 contractScale = contractScale % 3 + 1;
@@ -65,13 +65,12 @@ namespace AlphaStrike.Battlefield
                 field.SetTextWithoutNotify(coverage == 0 ? "" : coverage.ToString(CultureInfo.InvariantCulture));
                 ShowSystem();
             });
-            InRow((RectTransform)field.transform, 205, 26, .35f, 1);
+            InRow((RectTransform)field.transform, 191, 32, .35f, 1);
         }
 
         private void BeginNavigation()
         {
-            var nodes = atlas.Catalog.Systems;
-            graphLoading = Task.Run(() => new StrategicJumpGraph(nodes));
+            graphLoading = StrategicAtlasCache.For(atlas).Graph;
         }
 
         private void TickNavigation()
@@ -182,7 +181,7 @@ namespace AlphaStrike.Battlefield
             presetPanel = HudWidgets.Rect(root, "Historical preset dialog");
             HudWidgets.Fill(presetPanel);
             HudWidgets.Surface(presetPanel, new Color(0, 0, 0, .74f));
-            var panel = Area(presetPanel, "Historical presets", .26f, .74f, 90, 90, 0);
+            var panel = DialogPanel(presetPanel, "Historical presets", 650);
             HudWidgets.Surface(panel, HudWidgets.Graphite);
             RowLabel(panel, "Historical presets", 22, 2, 42);
             Button(panel, "Close historical presets", "Close", ClosePresets, 10, .8f, 1);
@@ -191,21 +190,21 @@ namespace AlphaStrike.Battlefield
             list.anchorMax = Vector2.one;
             list.offsetMin = new Vector2(4, 6);
             list.offsetMax = new Vector2(-4, -48);
-            content.sizeDelta = new Vector2(0, choices.Length * 45f + 4);
+            content.sizeDelta = new Vector2(0, choices.Length * 68f + 4);
             for (var i = 0; i < choices.Length; i++)
             {
                 var choice = choices[i];
                 var locked = historyPolicy.CanStart(choice.Date) ? "" : " · Start locked";
-                var top = i * 45f;
+                var top = i * 68f;
                 Button(content, choice.Label, $"{choice.Date / 10000} · {choice.Label}{locked}", () =>
                 {
                     ClosePresets();
                     presetNote = choice.Corrected ? choice.Note : null;
                     ApplyDate(choice.Date);
                 }, top, 0, 1);
-                var note = RowLabel(content, choice.Note, 13, top + 25, 19);
+                var note = RowLabel(content, choice.Note, 13, top + 33, 33);
                 note.color = HudWidgets.Secondary;
-                note.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+                note.textWrappingMode = TMPro.TextWrappingModes.Normal;
                 note.overflowMode = TMPro.TextOverflowModes.Ellipsis;
             }
         }

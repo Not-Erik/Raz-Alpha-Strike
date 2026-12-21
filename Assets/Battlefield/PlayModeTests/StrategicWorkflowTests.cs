@@ -103,6 +103,28 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        [Test]
+        public async System.Threading.Tasks.Task AtlasReusesItsGraphAndPoliticalGeometryUntilDataChanges()
+        {
+            StrategicCatalogFile.Write(Path.Combine(folder, StrategicCatalog.FileName), Fixture());
+            var load = StrategicAtlasCache.Load();
+            Assert.That(StrategicAtlasCache.Load(), Is.SameAs(load));
+            var atlas = await load;
+            var cache = StrategicAtlasCache.For(atlas);
+            var snapshot = await cache.Snapshot(30611231);
+            Assert.That(await cache.Snapshot(30611231), Is.SameAs(snapshot));
+            Assert.That(StrategicAtlasCache.For(await StrategicAtlasCache.Load()).Graph, Is.SameAs(cache.Graph));
+            Assert.That(StrategicMapView.PoliticalGeometry(atlas, snapshot, 3),
+                Is.SameAs(StrategicMapView.PoliticalGeometry(atlas, snapshot, 3)));
+            await cache.Graph;
+            Write(PathName, new Document { Systems = new[] { new SystemEdit { Id = "terra-test", Name = "Updated" } } }, false);
+            var changed = await StrategicAtlasCache.Load();
+            Assert.That(changed, Is.Not.SameAs(atlas));
+            Assert.That(changed.Systems["terra-test"].Name, Is.EqualTo("Updated"));
+            Assert.That(StrategicMapRenderer.MarkerRadius(.02f), Is.EqualTo(2.6f));
+            Assert.That(StrategicMapRenderer.MarkerRadius(64), Is.EqualTo(7.2f));
+        }
+
         [UnityTest]
         public IEnumerator MainMenuAtlasSearchRouteModesAndDatabaseOverridesUseTheSameLocalFiles()
         {
@@ -122,6 +144,7 @@ namespace AlphaStrike.Battlefield
             StringAssert.Contains("1 jumps", GameObject.Find("System information").GetComponent<HudText>().text);
             StringAssert.Contains("10 LY", GameObject.Find("System information").GetComponent<HudText>().text);
             Assert.That(GameObject.Find("Hex pitch 5 LY"), Is.Null);
+            Assert.That(GameObject.Find("Strategic panel title").transform.parent.name, Is.EqualTo("Strategic information"));
             Click("Strategic map mode");
             yield return null;
             ClickCaption("Environment");
@@ -129,6 +152,7 @@ namespace AlphaStrike.Battlefield
             yield return null;
             Click("Battle for Terra");
             yield return WaitUntil(() => GameObject.Find("Strategic date").GetComponent<TMP_InputField>().text == "3151-01-01");
+            Click("Strategic menu");
             Click("Return from Strategic Map");
             Click("Editors");
             Click("Database Editor");
@@ -146,6 +170,78 @@ namespace AlphaStrike.Battlefield
             Click("Factions");
             Click("Return from Database Editor");
         }
+
+#if UNITY_EDITOR
+        [UnityTest, Explicit("Captures the local atlas at 1920×1080 without requiring desktop focus.")]
+        public IEnumerator CaptureStrategicAtlasAt1080p()
+        {
+            Environment.SetEnvironmentVariable("ALPHASTRIKE_STRATEGIC_DATA", oldPath);
+            if (!File.Exists(Path.Combine(StrategicCatalogFile.Folder, StrategicCatalog.FileName)))
+                Assert.Ignore("The graphics capture uses the local atlas.");
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var camera = Camera.main;
+            using var capture = new MechRegionTests.Capture(camera, 1920, 1080);
+            if (!capture.Available) Assert.Ignore("The atlas capture requires a graphics device.");
+            var view = UnityEngine.Object.FindAnyObjectByType<BattlefieldView>();
+            var canvas = GameObject.Find("Battlefield HUD").GetComponent<Canvas>();
+            var scaler = canvas.GetComponent<CanvasScaler>();
+            var originalMode = canvas.renderMode;
+            float originalScale = scaler.scaleFactor;
+            int originalMask = camera.cullingMask;
+            var layout = new RenderTexture(1920, 1080, 24);
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = camera;
+            canvas.planeDistance = camera.nearClipPlane + .2f;
+            var source = new System.Threading.Tasks.TaskCompletionSource<StrategicAtlas>();
+            string reports = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "Reports"));
+            try
+            {
+                var map = view.OpenBenchmarkAtlas(atlas: source.Task);
+                Save("Loading");
+                var task = StrategicAtlasCache.Load();
+                yield return WaitUntil(() => task.IsCompleted);
+                Assert.That(task.IsCompletedSuccessfully, Is.True);
+                source.SetResult(task.Result);
+                yield return WaitUntil(() => map.BenchmarkReady);
+                yield return new WaitForSecondsRealtime(.18f);
+                Save("Overview");
+                map.BenchmarkFrame(Vector2.zero, new Vector2(1000, 820), 0);
+                yield return new WaitForSecondsRealtime(.18f);
+                Save("Regional");
+                map.BenchmarkFrame(Vector2.zero, new Vector2(140, 100), 0);
+                yield return new WaitForSecondsRealtime(.18f);
+                Save("Local");
+                Click("Strategic filters");
+                Save("Filters");
+                Click("Close filters");
+                Click("Strategic menu");
+                Save("Context");
+                Click("Return from Strategic Map");
+                Assert.That(GameObject.Find("Main Menu"), Is.Not.Null);
+            }
+            finally
+            {
+                camera.targetTexture = null;
+                camera.cullingMask = originalMask;
+                canvas.renderMode = originalMode;
+                canvas.scaleFactor = scaler.scaleFactor = originalScale;
+                UnityEngine.Object.Destroy(layout);
+            }
+
+            void Save(string name)
+            {
+                camera.targetTexture = layout;
+                canvas.scaleFactor = scaler.scaleFactor = 1.2f;
+                Canvas.ForceUpdateCanvases();
+                view.Hud.TickStrategicMap(false);
+                var atlasCamera = GameObject.Find("Strategic atlas camera").GetComponent<Camera>();
+                if (atlasCamera.targetTexture != null) atlasCamera.Render();
+                camera.cullingMask = 1 << canvas.gameObject.layer;
+                capture.Save(Path.Combine(reports, "AlphaStrike_Atlas_UI_" + name + ".png"));
+                camera.targetTexture = layout;
+            }
+        }
+#endif
 
         private static IEnumerator WaitUntil(Func<bool> success)
         {

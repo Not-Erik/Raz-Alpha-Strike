@@ -17,7 +17,8 @@ namespace AlphaStrike.Battlefield
 
         private Button CreateHeadquartersMenu()
         {
-            var menu = HudWidgets.Button(header, "Campaign menu", "", ToggleHeadquartersMenu, label: false);
+            var menu = HudWidgets.Button(header, campaign == null ? "Strategic menu" : "Campaign menu", "",
+                ToggleHeadquartersMenu, label: false);
             BattleActionBar.CreateIcon(menu.transform, BattleAction.Menu).color = Color.white;
             return menu;
         }
@@ -25,10 +26,15 @@ namespace AlphaStrike.Battlefield
         private void ToggleHeadquartersMenu()
         {
             if (headquartersMenu != null) { CloseHeadquartersMenu(); return; }
-            headquartersMenu = HudWidgets.Rect(root, "Campaign menu");
+            headquartersMenu = HudWidgets.Rect(root, "Strategic context commands");
             HudWidgets.Anchor(headquartersMenu, 1, 1);
-            HudWidgets.Place(headquartersMenu, -7, 44, 210, 149);
+            HudWidgets.Place(headquartersMenu, -8, 46, Mathf.Min(232, sidebar.rect.width - 12), campaign == null ? 44 : 151);
             HudWidgets.Surface(headquartersMenu, HudWidgets.Graphite);
+            if (campaign == null)
+            {
+                Button(headquartersMenu, "Return from Strategic Map", "Return to Main Menu", Close, 6, 0, 1);
+                return;
+            }
             Button(headquartersMenu, "Company overview", "Company overview", () =>
             {
                 ShowCompany(CompanyPage.Readiness);
@@ -55,7 +61,7 @@ namespace AlphaStrike.Battlefield
 
         private void AddHeadquarters()
         {
-            var company = Area(root, "Campaign company", 0, .21f, 43, 49, 5);
+            var company = Area(root, "Campaign company", 0, .21f, 4, 49, 5);
             HudWidgets.Surface(company, HudWidgets.Graphite);
             var title = Area(company, "Company title", 0, 1, 0, 34, 0, true);
             HudWidgets.Surface(title, HudWidgets.Title);
@@ -136,7 +142,8 @@ namespace AlphaStrike.Battlefield
         private void RefreshHeadquarters()
         {
             if (campaign == null || companyDetails == null) return;
-            heading.text = $"{campaign.CompanyName} · {campaign.Treasury:N0} C-Bills · {CampaignWorkshop.MonthText(campaign.Month)}";
+            heading.text = campaign.CompanyName;
+            headquartersBalance.text = $"{campaign.Treasury:N0} C-Bills · {CampaignWorkshop.MonthText(campaign.Month)}";
             var history = CampaignPersonnel.Read(campaign);
             var commander = campaign.Pilots.FirstOrDefault(pilot => pilot.Id == campaign.CommanderId);
             commanderName.text = commander.Id == Guid.Empty ? "Commander unavailable" :

@@ -19,8 +19,8 @@ namespace AlphaStrike.Battlefield
 
         private void CreateMapControls()
         {
-            modeCaption = Button(header, "Strategic map mode", "Political", ChooseMode, 7, .47f, .62f).GetComponentInChildren<HudText>();
-            filterCaption = Button(header, "Strategic filters", "Filters", ShowFilters, 7, .63f, .76f).GetComponentInChildren<HudText>();
+            modeCaption = Button(sidebar, "Strategic map mode", "Political", ChooseMode, 46, 0, .57f).GetComponentInChildren<HudText>();
+            filterCaption = Button(sidebar, "Strategic filters", "Filters", ShowFilters, 46, .57f, 1).GetComponentInChildren<HudText>();
         }
 
         private void ChooseMode()
@@ -45,7 +45,7 @@ namespace AlphaStrike.Battlefield
             filterPanel = HudWidgets.Rect(root, "Strategic filter dialog");
             HudWidgets.Fill(filterPanel);
             HudWidgets.Surface(filterPanel, new Color(0, 0, 0, .73f));
-            var panel = Area(filterPanel, "Filters", .28f, .72f, 72, 72, 0);
+            var panel = DialogPanel(filterPanel, "Filters", 596);
             HudWidgets.Surface(panel, HudWidgets.Graphite);
             RowLabel(panel, "Map filters", 22, 1, 38);
             Button(panel, "Close filters", "Close", CloseFilter, 6, .75f, 1);
@@ -54,28 +54,34 @@ namespace AlphaStrike.Battlefield
             scroll.anchorMax = Vector2.one;
             scroll.offsetMin = new Vector2(5, 6);
             scroll.offsetMax = new Vector2(-5, -43);
-            content.sizeDelta = new Vector2(0, 442);
-            FilterSwitch(content, "Contested systems", () => showContested, () => showContested = !showContested, 5, 0, .5f);
-            FilterSwitch(content, "Abandoned systems", () => showAbandoned, () => showAbandoned = !showAbandoned, 5, .5f, 1);
-            FilterSwitch(content, "Production markers", () => showProduction, () => showProduction = !showProduction, 36, 0, .5f);
-            FilterSwitch(content, "Player location", () => showPlayer, () => showPlayer = !showPlayer, 36, .5f, 1);
-            FilterSwitch(content, "Jump connections", () => connections, () => connections = !connections, 67, 0, .5f);
-            FilterSwitch(content, "Procedural rating hints", () => procedural, () => procedural = !procedural, 67, .5f, 1);
+            content.sizeDelta = new Vector2(0, 548);
+            Toggle(content, "Borders", () => borders, () => { borders = !borders; renderer.Borders(borders); }, 5, 0, .5f);
+            Toggle(content, "Faction names", () => factionNames, () => factionNames = !factionNames, 5, .5f, 1);
+            Toggle(content, "Systems", () => systemNames, () => systemNames = !systemNames, 41, 0, .5f);
+            Toggle(content, "Capitals", () => capitals, () => { capitals = !capitals; RefreshMarkers(); }, 41, .5f, 1);
+            Toggle(content, "Hex grid", () => grid, () => grid = !grid, 77, 0, .5f);
+            Toggle(content, "Connectors", () => connectors, () => { connectors = !connectors; RefreshMarkers(); RefreshConnections(); }, 77, .5f, 1);
+            FilterSwitch(content, "Contested systems", () => showContested, () => showContested = !showContested, 113, 0, .5f);
+            FilterSwitch(content, "Abandoned systems", () => showAbandoned, () => showAbandoned = !showAbandoned, 113, .5f, 1);
+            FilterSwitch(content, "Production markers", () => showProduction, () => showProduction = !showProduction, 149, 0, .5f);
+            FilterSwitch(content, "Player location", () => showPlayer, () => showPlayer = !showPlayer, 149, .5f, 1);
+            FilterSwitch(content, "Jump connections", () => connections, () => connections = !connections, 185, 0, .5f);
+            FilterSwitch(content, "Rating hints", () => procedural, () => procedural = !procedural, 185, .5f, 1);
             FilterPick(content, "Faction", "faction",
-                atlas.Factions.Values.OrderBy(f => OwnerName(f.Id), StringComparer.OrdinalIgnoreCase).Select(f => (f.Id, OwnerName(f.Id))), 112);
-            FilterPick(content, "Biome", "biome", ValuesFor("biomes").Concat(ValuesFor("biome")).Distinct().Select(s => (s, s)), 153);
-            FilterPick(content, "Atmosphere", "atmosphere", ValuesFor("atmosphere").Select(s => (s, Readable(s))), 194);
+                atlas.Factions.Values.OrderBy(f => OwnerName(f.Id), StringComparer.OrdinalIgnoreCase).Select(f => (f.Id, OwnerName(f.Id))), 225);
+            FilterPick(content, "Biome", "biome", ValuesFor("biomes").Concat(ValuesFor("biome")).Distinct().Select(s => (s, s)), 265);
+            FilterPick(content, "Atmosphere", "atmosphere", ValuesFor("atmosphere").Select(s => (s, Readable(s))), 305);
             FilterPick(content, "Condition", "condition", new[] { ("cold", "Cold · below −15 °C"), ("hot", "Hot · above 35 °C"),
                 ("lowg", "Low gravity · below 0.8 g"), ("highg", "High gravity · above 1.2 g"),
-                ("wet", "Water · at least 50%"), ("dry", "Dry · below 12% water") }, 235);
-            foreach (var (key, y) in new[] { ("wealth", 276), ("technology", 317), ("industry", 358) })
+                ("wet", "Water · at least 50%"), ("dry", "Dry · below 12% water") }, 345);
+            foreach (var (key, y) in new[] { ("wealth", 385), ("technology", 425), ("industry", 465) })
                 FilterPick(content, char.ToUpperInvariant(key[0]) + key[1..], key, Enumerable.Range(1, 5).Select(n => (n.ToString(), n.ToString())), y);
             var goods = HudWidgets.Input(content, "Manufactured product", "Search product or unit designation", value =>
             {
                 Constraint("production", value.Trim());
             });
             goods.SetTextWithoutNotify(constraints.GetValueOrDefault("production", ""));
-            InRow((RectTransform)goods.transform, 399, 32);
+            InRow((RectTransform)goods.transform, 505, 32);
         }
 
         private IEnumerable<string> ValuesFor(string field) => atlas.Named.Values
@@ -99,14 +105,18 @@ namespace AlphaStrike.Battlefield
 
         private void FilterPick(RectTransform parent, string title, string key, IEnumerable<(string Key, string Label)> options, int y)
         {
-            var values = options.Prepend((Key: "", Label: "Any")).ToArray();
+            string current = constraints.GetValueOrDefault(key, "");
+            string Caption(string value) => title + " · " + (value.Length == 0 ? "Any" : key == "faction" ? OwnerName(value) : Readable(value));
             HudText caption = null;
-            string Caption() => title + " · " + (values.FirstOrDefault(pair => pair.Key == constraints.GetValueOrDefault(key, "")).Label ?? "Any");
-            var button = Button(parent, title + " filter", Caption(), () => Pick(title, values, value =>
+            var button = Button(parent, title + " filter", Caption(current), () =>
             {
-                Constraint(key, value);
-                caption.text = Caption();
-            }), y, 0, 1);
+                var values = options.Prepend((Key: "", Label: "Any")).ToArray();
+                Pick(title, values, value =>
+                {
+                    Constraint(key, value);
+                    caption.text = title + " · " + values.First(pair => pair.Key == value).Label;
+                });
+            }, y, 0, 1);
             caption = button.GetComponentInChildren<HudText>();
         }
 
@@ -254,22 +264,31 @@ namespace AlphaStrike.Battlefield
                 }
                 if (!Displayed(world)) continue;
                 var point = WorldPoint(world);
-                if (showPlayer && world.Id == PlayerSystemId) yield return (point, new Color32(100, 220, 244, 255), 1);
-                else if (capitals && snapshot.Capitals.ContainsKey(world.Id)) yield return (point, HudWidgets.Amber, 1);
-                else if (showProduction && productionSites.Contains(world.Id)) yield return (point, new Color32(239, 168, 103, 255), 1);
-                else if (militaryWorlds != null && militaryWorlds.TryGetValue(world.Id, out var militaryWorld))
+                var claim = snapshot.Ownership[world.Id];
+                bool capital = snapshot.Capitals.ContainsKey(world.Id);
+                Color32 tint = HudWidgets.Ink;
+                int marker;
+                if (militaryWorlds != null && militaryWorlds.TryGetValue(world.Id, out var militaryWorld))
                 {
-                    if (showContested && snapshot.Ownership[world.Id].State == StrategicOwnership.Contested)
-                        yield return (point, new Color32(243, 185, 233, 255), 6);
-                    int marker = !militaryWorld.Inhabited ? 5 : militaryWorld.Hub == StrategicHub.None ? 4 : 3;
-                    yield return (point, marker == 5 ? new Color32(8, 9, 12, 245) : (Color32)HudWidgets.Ink, marker);
+                    marker = !militaryWorld.Inhabited ? 5 : militaryWorld.Hub == StrategicHub.None ? 4 : 3;
                 }
                 else
                 {
-                    var tint = snapshot.Ownership[world.Id].State is StrategicOwnership.Unknown or StrategicOwnership.Abandoned or
-                        StrategicOwnership.Undiscovered or StrategicOwnership.Unclaimed ? new Color32(141, 148, 158, 195) : (Color32)HudWidgets.Ink;
-                    yield return (point, tint, 0);
+                    var profile = new StrategicPlanetaryProfile(world, currentDate);
+                    var population = profile.Population;
+                    bool empty = population == 0 || claim.State is StrategicOwnership.Abandoned or StrategicOwnership.Undiscovered;
+                    bool hasHubOverride = Enum.TryParse(profile.Primary("logisticsHub")?.Value, true, out StrategicHub hub);
+                    marker = empty ? 5 : (hasHubOverride ? hub != StrategicHub.None : capital) ? 3 : 4;
+                    if (population == null && claim.Owners.Length == 0 && claim.State != StrategicOwnership.Independent)
+                        tint = new Color32(141, 148, 158, 215);
                 }
+                if (showContested && claim.State == StrategicOwnership.Contested)
+                    yield return (point, new Color32(243, 185, 233, 255), 6);
+                if (showPlayer && world.Id == PlayerSystemId)
+                    yield return (point, new Color32(100, 220, 244, 255), 1);
+                else if (capitals && capital) tint = HudWidgets.Amber;
+                else if (showProduction && productionSites.Contains(world.Id)) tint = new Color32(239, 168, 103, 255);
+                yield return (point, marker == 5 ? new Color32(8, 9, 12, 255) : tint, marker);
             }
         }
 

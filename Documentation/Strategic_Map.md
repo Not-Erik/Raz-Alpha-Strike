@@ -26,7 +26,9 @@ MegaMek Data © 2025 The MegaMek Team, CC BY-NC-SA 4.0 according to the local le
 
 ## Historical atlas
 
-Open **Strategic Map** from the main menu. Drag the map to pan and scroll to zoom. Search current or historical names, or select a visible system. Ambiguous names stay separate. Enter a date in YYYY-MM-DD format. The atlas opens centered on Terra. Frame fits the full named atlas.
+Open **Strategic Map** from the main menu. The atlas opens on an overview of the Inner Sphere and nearby Periphery. Drag to pan, scroll to zoom, or use Frame to include distant systems. The right panel holds map mode, filters, search, date, routing and system details. Its menu contains Return. Campaign headquarters keeps its company actions and shows company name and accounts on separate lines.
+
+Search current or historical names, or select the nearest visible system marker. Ambiguous names stay separate. Enter a date in YYYY-MM-DD format. Marker radius is bounded at each zoom. Filled circles denote hubs, hollow circles distinguish inhabited and unverified systems by tint, and black circles mark known empty systems. Historical browsing shows explicitly defined hubs and the dated capitals. The campaign map uses its simulation’s hub classification. Labels use measured TMP text bounds.
 
 Named systems occupy Terra-centered, flat-top hexes at 10 LY between adjacent centers. The validated atlas retains all 3,186 named systems in distinct cells. At this pitch 100 use deterministic relocation, with a maximum of two hexes. Natural cells are reserved first and excess worlds take the nearest free center, in stable ID order. Connector markers remain optional at their exact astronomical coordinates. Neither cell assignment nor political influence changes routing coordinates.
 
@@ -48,7 +50,7 @@ Political, Wealth, Technology, Industry, Population and Environment modes share 
 
 Open **Editors → Database Editor → Systems or Factions**. General edits names, coordinates, color and capital. Abilities edits default planetary properties. Availability edits dated properties and multi-faction ownership. Read recent source entries above the dated form. Save persists only overrides; Validate reports proposed placement without saving. Restore removes the local override, including removable custom systems. Ctrl+Z/Ctrl+Y use the database editor history. Import merges override records by stable ID and validates the entire atlas. Export to a new external JSON path. New coordinate edits into an occupied natural hex require explicit nearest-free placement. Previously saved v1 overrides automatically project onto the 10 LY layout without rewriting the override file. Exact duplicate named coordinates and edits to Terra’s origin are rejected.
 
-The external strategic-overrides-v1.json stores only versioned edits and custom stable system IDs. Existing archive IDs, factual provenance and original coordinates remain intact in the baseline. The Windows player opens the effective snapshot when entering the atlas. Import and export are local workflows. Presets contain dates and labels, with no MekHQ records embedded in the player.
+The external strategic-overrides-v1.json stores only versioned edits and custom stable system IDs. Existing archive IDs, factual provenance and original coordinates remain intact in the baseline. The Windows player preloads the atlas from the Main Menu. Reopening shares parsed data, jump routes, up to four historical dates and prepared default political geometry. Changing the external catalog or overrides invalidates the source cache on the next open. Campaign ownership still resolves independently. Import and export are local workflows. Presets contain dates and labels, with no MekHQ records embedded in the player.
 
 ## Phase 7A.5 rendering and profiling
 

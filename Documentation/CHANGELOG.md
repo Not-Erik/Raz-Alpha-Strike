@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21 - Strategic Map readability and loading
+
+Moved map options into the sidebar and added a galactic overview, larger system markers, measured label spacing and a dark loading state. Reopen the atlas with cached data, routing and dated political geometry.
+
 ## 2026-12-21 - Startup menu and Recolor navigation
 
 Added the fullscreen startup menu, newest-valid-save continuation, focused battle and editor commands, and a five-column pattern picker with full-name tooltips.

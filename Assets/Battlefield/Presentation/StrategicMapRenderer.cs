@@ -18,9 +18,12 @@ namespace AlphaStrike.Battlefield
         private readonly Camera camera, tacticalCamera;
         private readonly int tacticalMask, layer;
         private readonly RawImage surface;
-        private readonly Material fill, edge, detail, routes, lattice, invasionMaterial, ordinaryMarkers;
+        private readonly Material fill, edge, detail, routes, lattice, invasionMaterial, ordinaryMarkers, markerAccent;
         private readonly GameObject grid;
         private readonly List<TextMeshPro> labels = new();
+        private readonly Dictionary<(string Name, int Font), float> labelWidths = new();
+        private TextMeshPro labelMeasure;
+        private Material labelMaterial;
         private readonly Batch connections, route, selection, invasions;
         private Layer territory, markers;
         private readonly List<Layer> cached = new();
@@ -59,15 +62,17 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Fill(display);
             surface = display.gameObject.AddComponent<RawImage>();
             surface.raycastTarget = false;
+            surface.enabled = false;
             var shader = Resources.Load<Shader>("StrategicAtlas");
             fill = Material(shader, 3000);
             edge = Material(shader, 3001);
             lattice = Material(shader, 3002);
             lattice.SetFloat(Grid, 1);
             routes = Material(shader, 3003);
-            detail = Material(shader, 3004);
             ordinaryMarkers = Material(shader, 3004);
-            invasionMaterial = Material(shader, 3005);
+            markerAccent = Material(shader, 3005);
+            detail = Material(shader, 3006);
+            invasionMaterial = Material(shader, 3007);
             invasionMaterial.SetFloat("_Pulse", 1);
 
             var gridMesh = new Geometry();
@@ -89,7 +94,9 @@ namespace AlphaStrike.Battlefield
 
         private void AfterRender(ScriptableRenderContext context, Camera current)
         {
-            if (current == camera) camera.enabled = false;
+            if (current != camera) return;
+            camera.enabled = false;
+            surface.enabled = true;
         }
 
         internal string Counts => $"native batches={root.GetComponentsInChildren<MeshRenderer>().Length}, native labels={LabelCount}";
@@ -137,8 +144,11 @@ namespace AlphaStrike.Battlefield
                 var inverse = 1f / zoom;
                 edge.SetFloat(WorldPerUi, inverse);
                 detail.SetFloat(WorldPerUi, inverse);
-                ordinaryMarkers.SetFloat(WorldPerUi, inverse * Mathf.Clamp(zoom * 1.2f, .2f, 1));
-                ordinaryMarkers.SetFloat(Opacity, Mathf.Lerp(.38f, 1, Mathf.InverseLerp(.25f, 1.3f, zoom)));
+                ordinaryMarkers.SetFloat(WorldPerUi, inverse * MarkerRadius(zoom));
+                markerAccent.SetFloat(WorldPerUi, inverse * MarkerRadius(zoom));
+                float contrast = Mathf.Lerp(.2f, 1f, Mathf.InverseLerp(.35f, 1.35f, zoom));
+                ordinaryMarkers.SetFloat(Opacity, contrast);
+                markerAccent.SetFloat(Opacity, Mathf.Lerp(.55f, 1f, contrast));
                 routes.SetFloat(WorldPerUi, inverse);
                 invasionMaterial.SetFloat(WorldPerUi, inverse);
                 lattice.SetFloat(WorldPerUi, inverse);
@@ -154,34 +164,46 @@ namespace AlphaStrike.Battlefield
             repaint = false;
         }
 
+        internal static float MarkerRadius(float zoom) => Mathf.Clamp(2.2f + zoom * 1.4f, 2.6f, 7.2f);
+
+        internal sealed class TerrainGeometry
+        {
+            internal readonly Dictionary<(int, int), Geometry> Faces = new();
+            internal readonly Dictionary<(int, int), Geometry> Borders = new();
+        }
+
+        internal static TerrainGeometry PrepareTerrain(IReadOnlyDictionary<(int Q, int R), (Color32 Color, string Group)> colors)
+        {
+            var result = new TerrainGeometry();
+            foreach (var (cell, style) in colors)
+            {
+                var key = StrategicAtlas.Chunk(cell.Q, cell.R);
+                var center = Center(cell.Q, cell.R);
+                Get(result.Faces, key).Hex(center, style.Color);
+                if (string.IsNullOrEmpty(style.Group)) continue;
+                for (int direction = 0; direction < 6; direction++)
+                {
+                    var delta = StrategicHex.Directions[direction];
+                    var neighbour = (cell.Q + delta.Q, cell.R + delta.R);
+                    if (colors.TryGetValue(neighbour, out var adjacent) && (adjacent.Group == style.Group ||
+                        !string.IsNullOrEmpty(adjacent.Group) && cell.CompareTo(neighbour) > 0)) continue;
+                    var color = Color.Lerp(style.Color, HudWidgets.Ink, .39f);
+                    Get(result.Borders, key).Line(center + Corners[direction], center + Corners[(direction + 1) % 6], color, .95f);
+                }
+            }
+            return result;
+        }
+
         internal void Terrain(StrategicSnapshot snapshot, StrategicMapMode mode, int appearance, bool showBorders,
-            IReadOnlyDictionary<(int Q, int R), (Color32 Color, string Group)> colors)
+            TerrainGeometry geometry)
         {
             territory?.Root.SetActive(false);
             var existing = cached.Find(item => SameTerrain(item, snapshot, mode, appearance));
             if (existing == null)
             {
                 existing = new Layer(root.transform, "Dated terrain", snapshot, mode, appearance);
-                var faces = new Dictionary<(int, int), Geometry>();
-                var borders = new Dictionary<(int, int), Geometry>();
-                foreach (var (cell, style) in colors)
-                {
-                    var key = StrategicAtlas.Chunk(cell.Q, cell.R);
-                    var center = Center(cell.Q, cell.R);
-                    Get(faces, key).Hex(center, style.Color);
-                    if (string.IsNullOrEmpty(style.Group)) continue;
-                    for (int direction = 0; direction < 6; direction++)
-                    {
-                        var delta = StrategicHex.Directions[direction];
-                        var neighbour = (cell.Q + delta.Q, cell.R + delta.R);
-                        if (colors.TryGetValue(neighbour, out var adjacent) && (adjacent.Group == style.Group ||
-                            !string.IsNullOrEmpty(adjacent.Group) && cell.CompareTo(neighbour) > 0)) continue;
-                        var color = Color.Lerp(style.Color, HudWidgets.Ink, .39f);
-                        Get(borders, key).Line(center + Corners[direction], center + Corners[(direction + 1) % 6], color, .95f);
-                    }
-                }
-                foreach (var item in faces.Values) new Batch(this, existing.Root.transform, fill).Set(item);
-                foreach (var item in borders.Values) new Batch(this, existing.Borders.transform, edge).Set(item);
+                foreach (var item in geometry.Faces.Values) new Batch(this, existing.Root.transform, fill).Set(item);
+                foreach (var item in geometry.Borders.Values) new Batch(this, existing.Borders.transform, edge).Set(item);
             }
             else cached.Remove(existing);
             cached.Add(existing);
@@ -232,13 +254,13 @@ namespace AlphaStrike.Battlefield
             {
                 var cell = StrategicHex.Cell(item.Point.x, item.Point.y);
                 var bucket = Get(item.Type is 1 or 6 ? priority : chunks, StrategicAtlas.Chunk(cell.Q, cell.R));
-                if (item.Type == 1) bucket.Star(item.Point, item.Tint, 4.3f);
-                else if (item.Type >= 3) bucket.Circle(item.Point, item.Tint, item.Type == 6 ? 6 : 3,
-                    item.Type is 4 or 6);
-                else bucket.Diamond(item.Point, item.Tint, item.Type == 0 ? 1.6f : 1.12f);
+                if (item.Type == 1) bucket.Star(item.Point, item.Tint, 1.5f);
+                else if (item.Type == 6) bucket.Marker(item.Point, item.Tint, true, 1.65f);
+                else if (item.Type == 2) bucket.Diamond(item.Point, item.Tint, .52f);
+                else bucket.Marker(item.Point, item.Tint, item.Type == 4);
             }
             foreach (var item in chunks.Values) new Batch(this, markers.Root.transform, ordinaryMarkers).Set(item);
-            foreach (var item in priority.Values) new Batch(this, markers.Root.transform, detail).Set(item);
+            foreach (var item in priority.Values) new Batch(this, markers.Root.transform, markerAccent).Set(item);
             repaint = true;
         }
 
@@ -260,6 +282,25 @@ namespace AlphaStrike.Battlefield
 
         internal void BeginLabels() => LabelCount = 0;
 
+        internal float MeasureLabel(string value, int font)
+        {
+            if (labelWidths.TryGetValue((value, font), out var width)) return width;
+            if (labelMeasure == null)
+            {
+                var scratch = new GameObject("Atlas label measurement") { layer = layer };
+                scratch.transform.SetParent(root.transform, false);
+                labelMeasure = scratch.AddComponent<TextMeshPro>();
+                labelMeasure.font = TMP_Settings.defaultFontAsset;
+                labelMeasure.richText = false;
+                labelMeasure.textWrappingMode = TextWrappingModes.NoWrap;
+                labelMeasure.enabled = false;
+            }
+            labelMeasure.fontSize = font;
+            width = labelMeasure.GetPreferredValues(value).x * 10;
+            if (labelWidths.Count >= 4096) labelWidths.Clear();
+            return labelWidths[(value, font)] = width;
+        }
+
         internal void Label(Vector2 point, string value, Color tint, int font, float zoom)
         {
             if (LabelCount == labels.Count)
@@ -268,6 +309,8 @@ namespace AlphaStrike.Battlefield
                 item.transform.SetParent(root.transform, false);
                 var text = item.AddComponent<TextMeshPro>();
                 text.font = TMP_Settings.defaultFontAsset;
+                labelMaterial ??= new Material(text.font.material) { renderQueue = 3100 };
+                text.fontSharedMaterial = labelMaterial;
                 text.richText = false;
                 text.textWrappingMode = TextWrappingModes.NoWrap;
                 text.alignment = TextAlignmentOptions.MidlineLeft;
@@ -331,7 +374,8 @@ namespace AlphaStrike.Battlefield
             foreach (var frame in cached) frame.Dispose();
             markers?.Dispose();
             UnityEngine.Object.Destroy(root);
-            foreach (var item in new[] { fill, edge, detail, lattice, routes, invasionMaterial, ordinaryMarkers })
+            if (labelMaterial != null) UnityEngine.Object.Destroy(labelMaterial);
+            foreach (var item in new[] { fill, edge, detail, lattice, routes, invasionMaterial, ordinaryMarkers, markerAccent })
                 UnityEngine.Object.Destroy(item);
         }
 
@@ -398,6 +442,7 @@ namespace AlphaStrike.Battlefield
 
         internal sealed class Geometry
         {
+            private static readonly Vector2[] MarkerOutline = MakeMarkerOutline();
             internal readonly List<Vector3> Vertices = new();
             internal readonly List<Color32> Colors = new();
             internal readonly List<Vector2> Offsets = new();
@@ -465,6 +510,42 @@ namespace AlphaStrike.Battlefield
                     var b = new Vector2(Mathf.Cos(next), Mathf.Sin(next));
                     Quad(point, point, point, point, color, a * radius, b * radius, b * inner, a * inner);
                 }
+            }
+
+            internal void Marker(Vector2 point, Color32 color, bool hollow, float radius = 1)
+            {
+                int first = Vertices.Count;
+                int count = MarkerOutline.Length;
+                foreach (var direction in MarkerOutline) Vertex(point, color, direction * radius);
+                if (!hollow)
+                {
+                    for (int i = 1; i < count - 1; i++)
+                    {
+                        Indices.Add(first);
+                        Indices.Add(first + i);
+                        Indices.Add(first + i + 1);
+                    }
+                    return;
+                }
+                foreach (var direction in MarkerOutline) Vertex(point, color, direction * (radius - .34f));
+                for (int i = 0; i < count; i++)
+                {
+                    int a = first + i, b = first + (i + 1) % count;
+                    Indices.Add(a); Indices.Add(b); Indices.Add(b + count);
+                    Indices.Add(a); Indices.Add(b + count); Indices.Add(a + count);
+                }
+            }
+
+            private static Vector2[] MakeMarkerOutline()
+            {
+                const int sides = 12;
+                var vertices = new Vector2[sides];
+                for (int i = 0; i < sides; i++)
+                {
+                    float angle = i * 2 * Mathf.PI / sides;
+                    vertices[i] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                }
+                return vertices;
             }
         }
     }
