@@ -11,14 +11,33 @@ namespace AlphaStrike.Battlefield
 {
     public static class MiniatureRegionBatch
     {
+        [Serializable]
+        private sealed class ReferenceCatalog
+        {
+            public Reference[] models;
+        }
+
+        [Serializable]
+        private sealed class Reference
+        {
+            public string id, chassis, variant, resolvedPage, provider, searchUrl, review;
+            public ReferenceImage[] images;
+            public MiniatureRegionGeometry.Selection[] selections;
+        }
+
+        [Serializable]
+        private sealed class ReferenceImage
+        {
+            public string url;
+        }
+
         private static Queue<MechPaintCatalog.Entry> pending;
         private static string output;
         private static bool installDefaults, refreshGenerated;
-        private static int count, created, preserved, drafts, failed, review, reused;
-        private static readonly Dictionary<string, (byte[], float, float[])> Geometry = new();
-        private static readonly Dictionary<string, float[]> AuthoredCoverage = new();
+        private static int count, created, preserved, drafts, failed, review, annotated;
+        private static Dictionary<string, Reference> references;
 
-        public static string Start(string reportRoot, bool install = true, int limit = 0, bool refresh = false,
+        public static string Start(string reportRoot, string referenceFile, bool install = true, int limit = 0, bool refresh = false,
             string[] models = null)
         {
             if (pending != null || EditorApplication.isPlayingOrWillChangePlaymode)
@@ -42,15 +61,24 @@ namespace AlphaStrike.Battlefield
             if (entries.Length == 0) throw new InvalidOperationException("No prepared miniature assets are installed.");
             if (limit > 0) entries = entries.Take(limit).ToArray();
             installDefaults = install;
-            refreshGenerated = refresh && install;
-            Geometry.Clear();
-            AuthoredCoverage.Clear();
-            foreach (var entry in entries) ReadAuthoredCoverage(entry);
+            refreshGenerated = refresh;
+            references = JsonUtility.FromJson<ReferenceCatalog>(File.ReadAllText(referenceFile)).models
+                .ToDictionary(reference => reference.id, StringComparer.Ordinal);
+            foreach (var entry in entries)
+            {
+                if (!references.TryGetValue(entry.chassisId, out var reference) ||
+                    string.IsNullOrWhiteSpace(reference.chassis) || string.IsNullOrWhiteSpace(reference.variant))
+                    throw new InvalidDataException($"Missing chassis or variant research for {entry.DisplayName}.");
+                foreach (var selection in reference.selections ?? Array.Empty<MiniatureRegionGeometry.Selection>())
+                    if (string.IsNullOrWhiteSpace(reference.review) ||
+                        !ReferenceUrls(reference).Contains(selection.source, StringComparer.Ordinal))
+                        throw new InvalidDataException($"Unrecorded component reference for {entry.DisplayName}.");
+            }
             count = entries.Length;
-            created = preserved = drafts = failed = review = reused = 0;
+            created = preserved = drafts = failed = review = annotated = 0;
             pending = new Queue<MechPaintCatalog.Entry>(entries);
             File.WriteAllText(Path.Combine(output, "Models.tsv"),
-                "Number\tModel\tMotive\tStatus\tConfidence\tPrimary\tSecondary\tTertiary\tCockpit\tWeapons\tMechanical\tExhausts\tLOD0–2 palette verification\tNotes\n");
+                "Number\tModel\tMotive\tStatus\tChassis\tVariant or sculpt designation\tPrimary\tMachinery\tCockpit\tWeapons\tLOD0–2 palette verification\tReview\tReference URLs\tSearch URL\n");
             EditorApplication.update += ProcessNext;
             return output;
         }
@@ -75,20 +103,10 @@ namespace AlphaStrike.Battlefield
         private static string Family(MechPaintCatalog.Entry entry) =>
             string.IsNullOrEmpty(entry.motive) ? "mech" : entry.motive;
 
-        private static void ReadAuthoredCoverage(MechPaintCatalog.Entry entry)
-        {
-            try
-            {
-                var templates = Templates(entry, out _);
-                if (!templates.HasDefault || Generated(templates)) return;
-                var areas = Measure(templates.Load(MechRegionTemplates.DefaultName));
-                if (areas.Sum() == 0) return;
-                if (!AuthoredCoverage.TryGetValue(Family(entry), out var grouped))
-                    AuthoredCoverage.Add(Family(entry), grouped = new float[areas.Length]);
-                for (int i = 1; i < areas.Length; i++) grouped[i] += areas[i];
-            }
-            catch (Exception error) { Debug.LogWarning($"Region reference {entry.DisplayName}: {error.Message}"); }
-        }
+        private static IEnumerable<string> ReferenceUrls(Reference source) =>
+            new[] { source.resolvedPage, source.provider }.Concat(
+                (source.images ?? Array.Empty<ReferenceImage>()).Select(image => image.url))
+                .Where(url => !string.IsNullOrWhiteSpace(url)).Distinct(StringComparer.Ordinal);
 
         private static void ProcessNext()
         {
@@ -97,12 +115,11 @@ namespace AlphaStrike.Battlefield
             {
                 EditorApplication.update -= ProcessNext;
                 pending = null;
-                Geometry.Clear();
                 MechGameplayVisuals.InvalidateSavedVisuals();
                 File.WriteAllText(Path.Combine(output, "Summary.txt"),
                     $"Models: {count}\nNew default templates: {created}\nExisting assignments preserved: {preserved}\n" +
                     $"Protected or unverified models with draft masks: {drafts}\nFailed: {failed}\nManual review: {review}\n" +
-                    $"Shared geometry results reused: {reused}\nAuthored reference families: {AuthoredCoverage.Count}\n");
+                    $"Models with applied component evidence: {annotated}\n");
                 WriteGallery();
                 Debug.Log($"Miniature region batch finished. {output}");
                 return;
@@ -115,7 +132,8 @@ namespace AlphaStrike.Battlefield
             catch (Exception error)
             {
                 failed++;
-                line = $"Failed\t\t\t\t\t\t\t\t\t\t{Cell(error.Message)}";
+                var reference = references[entry.chassisId];
+                line = Row("Failed", reference, new float[8], "", new[] { Cell(error.Message) });
                 Debug.LogError($"Miniature regions {entry.DisplayName}: {error}");
             }
             File.AppendAllText(Path.Combine(output, "Models.tsv"),
@@ -134,7 +152,7 @@ namespace AlphaStrike.Battlefield
             try
             {
                 string status;
-                float confidence;
+                var reference = references[entry.chassisId];
                 float[] coverage;
                 var notes = new List<string>();
                 bool newDefault = false, draftOnly = false;
@@ -145,7 +163,6 @@ namespace AlphaStrike.Battlefield
                     SetMask(mask, templates.Load(MechRegionTemplates.DefaultName));
                     coverage = Measure(mask.GetPixels32());
                     status = Generated(templates) ? "Preserved generated default" : "Preserved default";
-                    confidence = 1;
                 }
                 else if (TryReadImported(entry, out var imported, notes))
                 {
@@ -153,34 +170,31 @@ namespace AlphaStrike.Battlefield
                     SetMask(mask, imported);
                     coverage = Measure(imported);
                     status = "Preserved imported mask";
-                    confidence = 1;
                 }
                 else
                 {
+                    bool protectImportedMask = notes.Count > 0;
                     var surface = new MechPaintSurface(mesh, entry.Resolution);
-                    var orientation = Matrix4x4.Rotate(Quaternion.Euler(0, entry.VisualYaw, 0)) *
-                        source.transform.localToWorldMatrix;
-                    bool missileCarrier = entry.chassis is "LRM Carrier" or "SRM Carrier";
-                    var result = MiniatureRegionGeometry.Classify(mesh, surface, orientation, entry.motive,
-                        missileCarrier, Geometry, out bool shared);
-                    if (shared) reused++;
-                    confidence = result.Confidence;
-                    var pixels = Bake(surface, result.Labels);
+                    var rotation = Matrix4x4.Rotate(Quaternion.Euler(0, entry.VisualYaw, 0));
+                    var orientation = rotation * source.transform.localToWorldMatrix;
+                    var bounds = MiniatureRegionGeometry.ModelBounds(group.GetLODs(), rotation);
+                    var labels = MiniatureRegionGeometry.Classify(mesh, surface, orientation, bounds, reference.selections, notes);
+                    var pixels = Bake(surface, labels);
                     coverage = Measure(pixels);
                     SetMask(mask, pixels);
                     draftOnly = !installDefaults || schemes.Names().Length > 0 ||
-                        (Directory.Exists(templates.Folder) && !canRefresh) || notes.Count > 0;
+                        (Directory.Exists(templates.Folder) && !canRefresh) || protectImportedMask;
                     newDefault = !draftOnly;
                     status = draftOnly ? "Draft only" : canRefresh ? "Refreshed generated default" : "New default";
                     if (draftOnly) notes.Add(installDefaults ? "Existing region or paint data kept" : "Preview run");
-                    if (!AuthoredCoverage.TryGetValue(Family(entry), out var reference))
-                        notes.Add("No authored reference for this family");
-                    else if (Mathf.Abs(reference[1] / reference.Sum() - coverage[1]) > .2f)
-                        notes.Add("Primary coverage differs from authored references");
-                    if (result.Coverage[1] < .48f) notes.Add("Primary armor below 48% of surface");
-                    if (coverage[2] < .008f || coverage[MechRegionDocument.TertiaryId] < .004f)
-                        notes.Add("Sparse secondary or tertiary accents");
-                    if (confidence < .70f) notes.Add("Low geometry confidence");
+                    if (reference.selections == null || reference.selections.Length == 0)
+                        notes.Add("Primary only. Component boundaries require manual confirmation");
+                    else if (coverage[1] < 1) annotated++;
+                    foreach (int region in (reference.selections ?? Array.Empty<MiniatureRegionGeometry.Selection>())
+                        .Select(selection => selection.region).Distinct())
+                        if (coverage[region] == 0) notes.Add($"No paintable coverage for region {region}");
+                    if (coverage[2] != 0 || coverage[6] != 0 || coverage[MechRegionDocument.TertiaryId] != 0)
+                        throw new InvalidDataException("Batch used a region outside the four-region policy.");
                 }
 
                 bool[] levels = MiniatureRegionSheets.Render(prefab, entry, mask, output, index);
@@ -202,13 +216,18 @@ namespace AlphaStrike.Battlefield
                     status = "Draft only";
                     drafts++;
                 }
-                if (notes.Count > 0) review++;
-                string values = string.Join("\t", new[] { 1, 2, MechRegionDocument.TertiaryId, 3, 4, 5, 6 }
-                    .Select(id => coverage[id].ToString("P1", CultureInfo.InvariantCulture)));
-                return $"{status}\t{confidence.ToString("F2", CultureInfo.InvariantCulture)}\t{values}\t" +
-                    $"{string.Join("/", levels.Select(level => level ? "pass" : "review"))}\t{Cell(string.Join("; ", notes))}";
+                if (notes.Count > 0 || !string.IsNullOrWhiteSpace(reference.review)) review++;
+                return Row(status, reference, coverage, string.Join("/", levels.Select(level => level ? "pass" : "review")), notes);
             }
             finally { Object.DestroyImmediate(mask); }
+        }
+
+        private static string Row(string status, Reference reference, float[] coverage, string lods, IEnumerable<string> notes)
+        {
+            string values = string.Join("\t", new[] { 1, 5, 3, 4 }.Select(id => coverage[id].ToString("P2", CultureInfo.InvariantCulture)));
+            return $"{status}\t{Cell(reference.chassis)}\t{Cell(reference.variant)}\t{values}\t{lods}\t" +
+                $"{Cell(string.Join(". ", new[] { reference.review }.Concat(notes).Where(note => !string.IsNullOrWhiteSpace(note))))}\t" +
+                $"{Cell(string.Join(" ", ReferenceUrls(reference)))}\t{Cell(reference.searchUrl ?? "")}";
         }
 
         private static string DefaultTemplate(MechRegionTemplates templates) =>
@@ -293,7 +312,8 @@ namespace AlphaStrike.Battlefield
                 "grid-template-columns:repeat(auto-fit,minmax(500px,1fr));gap:12px}article{background:#303036;padding:10px}" +
                 "img{max-width:100%;height:auto}p{margin:4px 0}</style>" +
                 "<h1>Miniature region contact sheets</h1><p>Columns: front / rear / side. " +
-                "Rows: warm / cool / field palettes (LOD0).</p><section>");
+                "Rows: three diagnostic palettes (LOD0). Top row: Primary slate, Machinery magenta, " +
+                "Cockpit cyan, Weapons amber.</p><section>");
             foreach (var row in File.ReadLines(Path.Combine(output, "Models.tsv")).Skip(1))
             {
                 string[] fields = row.Split('\t');

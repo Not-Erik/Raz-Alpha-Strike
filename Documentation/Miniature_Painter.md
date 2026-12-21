@@ -6,11 +6,13 @@ Tertiary appends region ID 7. Existing IDs 0–6 and mask pixels stay intact. Se
 
 ## Batch region assignment
 
-In an idle Editor with graphics enabled, run `MiniatureRegionBatch.Start("D:/UnityDev/Reports")` through Pipeline `script eval` using a C# file. Pass `false, 3` after the report path to review a three-model sample without installing defaults. The Editor processes one registered model per update. Check the timestamped report folder for completion, the backup, the per-model TSV and the front/rear/side contact sheets.
+In an idle Editor with graphics enabled, run `MiniatureRegionBatch.Start(reportRoot, referenceFile)` through Pipeline `script eval` using a C# file. Keep the reference JSON local. Each model entry records its catalog ID, chassis, variant or sculpt designation, reference URLs, review notes and optional component selections. A selection records the component name, source URL, view (front 0, rear 1, right 2, left 3), existing region ID and a normalized top-left rectangle. A model with no confirmed selections receives Primary throughout.
 
-The batch welds UV seams through the painter's existing topology, keeps connected shells and surface panels together, and uses position, symmetry and normals to propose geometric region labels. The resulting mask uses the existing LOD0 UV rasterizer and is checked with contrasting palettes on LOD0–2. The report records confidence, coverage, missing authored references and models needing review. Existing default and imported masks are preserved. Models with other templates or paint schemes receive review candidates in the report folder. The batch never writes meshes, UVs, materials or gameplay mappings.
+The batch uses only Primary (1), Cockpit (3), Weapons (4) and the existing Mechanical components region (5, Machinery). Assign Cockpit to confirmed glazing, Weapons to confirmed weapon parts and Machinery to confirmed exposed mechanisms, vents, exhausts and jump jets. Secondary and Tertiary remain available for manual customization. The batch projects reviewed selections onto visible faces, rejects faces that extend beyond the selection, and leaves conflicting faces Primary. The existing LOD0 UV rasterizer supplies the mask for all three LODs.
 
-To refresh a prior batch deliberately, pass `true, 0, true` after the report path. Refresh requires matching fingerprints for the generated PNG and metadata, and no saved scheme for that model. Any edit or replacement invalidates the fingerprints. The automatically generated masks, backups and contact sheets stay local.
+Use the optional `allDepths` selection flag only for a confirmed Machinery component that occupies the selected silhouette through its depth, such as an isolated rotor blade.
+
+Pass `false, 3, true` after the reference file to preview three models, or `true, 0, true` to refresh generated defaults. Refresh verifies the PNG and metadata fingerprints and requires that the model has no saved schemes. The batch backs up the paint store and preserves authored masks. Review uncertain models in the per-model TSV and front/rear/side diagnostic sheets. Reference images stay separate from the reports and build.
 
 Battlefield visuals and shared miniature previews load the mask only when the applied scheme recolors a region. The painter still loads the full template for editing.
 

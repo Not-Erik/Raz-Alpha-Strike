@@ -12,12 +12,12 @@ namespace AlphaStrike.Battlefield
     {
         private const int Size = 160;
         private const int Layer = 31;
-        private static readonly Vector3[] Views = { Vector3.forward, Vector3.back, Vector3.right };
+        private const int Angles = 3;
         private static readonly string[][] Palettes =
         {
-            new[] { "#AF4632", "#FFAD51", "#F2DB98", "#72D9FB", "#4E5363", "#262733", "#DBC1A0" },
-            new[] { "#326FA7", "#3FCFB3", "#D3F3FF", "#FA9C56", "#7B598C", "#333542", "#E2A9D8" },
-            new[] { "#657C46", "#C4BF78", "#F5EFE0", "#70CDED", "#583A2E", "#242B28", "#C46843" }
+            new[] { "#A2ABC0", "#777777", "#31E5FF", "#FFB53E", "#F660B5", "#777777", "#777777" },
+            new[] { "#43769E", "#777777", "#FFD637", "#EF70E4", "#51EDAA", "#777777", "#777777" },
+            new[] { "#AA6040", "#777777", "#88FA59", "#81C9FF", "#FCF1CD", "#777777", "#777777" }
         };
 
         internal static bool[] Render(GameObject prefab, MechPaintCatalog.Entry entry, Texture2D mask, string output, int index)
@@ -45,8 +45,7 @@ namespace AlphaStrike.Battlefield
                     renderer.gameObject.layer = Layer;
                     renderer.sharedMaterials = Enumerable.Repeat(material, renderer.sharedMaterials.Length).ToArray();
                 }
-                var bounds = levels[0].renderers[0].bounds;
-                foreach (var renderer in levels.SelectMany(level => level.renderers)) bounds.Encapsulate(renderer.bounds);
+                var bounds = MiniatureRegionGeometry.ModelBounds(levels, Matrix4x4.identity);
                 var cameraObject = NewObject("Region contact sheet camera");
                 var camera = cameraObject.AddComponent<Camera>();
                 camera.scene = scene;
@@ -57,7 +56,7 @@ namespace AlphaStrike.Battlefield
                 camera.backgroundColor = new Color(.08f, .08f, .09f);
                 camera.orthographic = true;
                 float radius = bounds.extents.magnitude;
-                camera.orthographicSize = Mathf.Max(bounds.extents.y, bounds.extents.x, bounds.extents.z) * 1.24f;
+                camera.orthographicSize = MiniatureRegionGeometry.FrameSize(bounds);
                 camera.nearClipPlane = radius * .1f;
                 camera.farClipPlane = radius * 10;
                 camera.allowHDR = false;
@@ -87,12 +86,12 @@ namespace AlphaStrike.Battlefield
                             palette.SetPixel(id, 0, color);
                         }
                         palette.Apply(false);
-                        int angles = lod == 0 ? Views.Length : 1;
+                        int angles = lod == 0 ? Angles : 1;
                         for (int view = 0; view < angles; view++)
                         {
-                            var direction = Views[view] + Vector3.up * .18f;
+                            var direction = MiniatureRegionGeometry.Views[view] + Vector3.up * .18f;
                             camera.transform.position = bounds.center + direction * (radius * 3);
-                            camera.transform.LookAt(bounds.center);
+                            camera.transform.rotation = MiniatureRegionGeometry.ViewRotation(view);
                             light.transform.rotation = camera.transform.rotation * Quaternion.Euler(23, -32, 0);
                             var pixels = Capture(camera);
                             if (lod == 0) sheet.SetPixels32(view * Size, (palettes - row - 1) * Size, Size, Size, pixels);

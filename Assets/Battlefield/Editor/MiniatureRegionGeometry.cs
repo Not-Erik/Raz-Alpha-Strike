@@ -1,329 +1,186 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
     internal static class MiniatureRegionGeometry
     {
-        private const float MinPanel = .00035f;
+        internal const int Primary = 1, Cockpit = 3, Weapons = 4, Machinery = 5;
+        internal static readonly Vector3[] Views = { Vector3.forward, Vector3.back, Vector3.right, Vector3.left };
+        private const int RasterSize = 320;
 
-        private sealed class Patch
+        [Serializable]
+        internal sealed class Selection
         {
-            internal readonly List<int> Faces = new();
-            internal Bounds Box;
-            internal Vector3 Center;
-            internal Vector3 Normal;
-            internal float Area;
-            internal int Pixels;
-            internal byte Region = 1;
-            internal float Confidence = .5f;
+            public int view, region;
+            public float x, y, width, height;
+            public string source, component;
+            public bool allDepths;
         }
 
-        internal static (byte[] Labels, float Confidence, float[] Coverage) Classify(
-            Mesh mesh, MechPaintSurface surface, Matrix4x4 transform, string motive, bool missileCarrier,
-            Dictionary<string, (byte[], float, float[])> cache, out bool reused)
+        internal static Quaternion ViewRotation(int view) =>
+            Quaternion.LookRotation(-(Views[view] + Vector3.up * .18f));
+
+        internal static float FrameSize(Bounds bounds) =>
+            Mathf.Max(bounds.extents.x, bounds.extents.y, bounds.extents.z) * 1.24f;
+
+        internal static Bounds ModelBounds(LOD[] lods, Matrix4x4 orientation)
         {
-            var vertices = mesh.vertices;
+            var bounds = new Bounds();
+            bool first = true;
+            foreach (var lod in lods)
+                foreach (var renderer in lod.renderers)
+                {
+                    Bounds local = renderer.localBounds;
+                    Matrix4x4 matrix = orientation * renderer.localToWorldMatrix;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        Vector3 point = matrix.MultiplyPoint3x4(new Vector3(
+                            (i & 1) == 0 ? local.min.x : local.max.x,
+                            (i & 2) == 0 ? local.min.y : local.max.y,
+                            (i & 4) == 0 ? local.min.z : local.max.z));
+                        if (first) bounds = new Bounds(point, Vector3.zero);
+                        else bounds.Encapsulate(point);
+                        first = false;
+                    }
+                }
+            return bounds;
+        }
+
+        internal static byte[] Classify(Mesh mesh, MechPaintSurface surface, Matrix4x4 transform, Bounds bounds,
+            Selection[] selections, List<string> notes)
+        {
             var triangles = mesh.triangles;
-            for (int i = 0; i < vertices.Length; i++) vertices[i] = transform.MultiplyPoint3x4(vertices[i]);
-            string identity = Identity(motive, missileCarrier, vertices, triangles);
-            reused = cache.TryGetValue(identity, out var existing);
-            if (reused) return existing;
+            var labels = new byte[triangles.Length / 3];
+            Array.Fill(labels, (byte)Primary);
+            if (selections == null || selections.Length == 0) return labels;
 
-            var bounds = new Bounds(vertices[0], Vector3.zero);
-            foreach (var vertex in vertices) bounds.Encapsulate(vertex);
-            var sceneScale = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
-            var center = bounds.center;
-            for (int i = 0; i < vertices.Length; i++) vertices[i] = (vertices[i] - center) / sceneScale;
-            Vector3 dimensions = bounds.size / sceneScale;
-            int count = surface.TriangleCount;
-            var normals = new Vector3[count];
-            var areas = new float[count];
-            float totalArea = 0;
-            for (int f = 0; f < count; f++)
+            var vertices = mesh.vertices;
+            for (int i = 0; i < vertices.Length; i++)
+                vertices[i] = transform.MultiplyPoint3x4(vertices[i]) - bounds.center;
+            var conflicted = new bool[labels.Length];
+            var selectedPixels = new int[labels.Length];
+            var frames = new Dictionary<int, (int[] Owners, int[] Visibility, Vector3[] Vertices)>();
+            foreach (var selection in selections)
             {
-                int i = 3 * f;
-                var cross = Vector3.Cross(vertices[triangles[i + 1]] - vertices[triangles[i]],
-                    vertices[triangles[i + 2]] - vertices[triangles[i]]);
-                float length = cross.magnitude;
-                areas[f] = length * .5f;
-                normals[f] = length > 1e-12f ? cross / length : Vector3.zero;
-                totalArea += areas[f];
-            }
-            if (totalArea <= 0) throw new InvalidDataException("LOD0 geometry has zero surface area.");
-
-            var labels = new byte[count];
-            var texels = new int[count];
-            int ownedPixels = 0;
-            foreach (int owner in surface.Owners)
-            {
-                if (owner < 0) continue;
-                texels[owner]++;
-                ownedPixels++;
-            }
-            var visited = new bool[count];
-            var assigned = new bool[count];
-            var details = new List<Patch>();
-            var coverage = new float[MechRegionDocument.Definitions.Length];
-            float certainty = 0;
-            bool mech = string.IsNullOrEmpty(motive);
-            bool infantry = motive is "f" or "j" or "m";
-            for (int f = 0; f < count; f++)
-            {
-                if (visited[f]) continue;
-                var shell = Flood(f, visited, false);
-                ClassifyShell(shell, dimensions, mech, infantry, totalArea);
-                if (shell.Region != 1)
+                if (!Valid(selection))
+                    throw new ArgumentException($"Invalid reference selection for {selection?.component ?? "unnamed component"}.");
+                if (!frames.TryGetValue(selection.view, out var frame))
                 {
-                    Record(shell);
-                    continue;
+                    frame = Rasterize(vertices, triangles, selection.view, FrameSize(bounds));
+                    frames.Add(selection.view, frame);
                 }
 
-                foreach (int seed in shell.Faces)
-                {
-                    if (assigned[seed]) continue;
-                    var patch = Flood(seed, assigned, true);
-                    ClassifyPanel(patch, dimensions, mech, infantry, missileCarrier, totalArea);
-                    details.Add(patch);
-                }
-            }
-
-            FillAccent(2, .09f);
-            FillAccent(MechRegionDocument.TertiaryId, .035f);
-            // Large parts of some sculpts are fused. Match visible panels across the
-            // sagittal plane only when position, orientation and area all agree.
-            foreach (var patch in details)
-            {
-                if (patch.Area < totalArea * MinPanel)
-                {
-                    Record(patch);
-                    continue;
-                }
-                if (patch.Region is 2 or 7 && Mathf.Abs(patch.Center.x) > dimensions.x * .12f)
-                {
-                    var target = Vector3.Reflect(patch.Center, Vector3.right);
-                    var normal = Vector3.Reflect(patch.Normal, Vector3.right);
-                    Patch opposite = null;
-                    float nearest = .045f * .045f;
-                    foreach (var other in details)
+                var inside = new int[labels.Length];
+                int minX = Mathf.CeilToInt(selection.x * RasterSize - .5f);
+                int maxX = Mathf.FloorToInt((selection.x + selection.width) * RasterSize - .5f);
+                int minY = Mathf.CeilToInt(selection.y * RasterSize - .5f);
+                int maxY = Mathf.FloorToInt((selection.y + selection.height) * RasterSize - .5f);
+                for (int y = minY; y <= maxY; y++)
+                    for (int x = minX; x <= maxX; x++)
                     {
-                        if (other.Area < patch.Area * .6f || other.Area > patch.Area * 1.65f ||
-                            Vector3.Dot(other.Normal, normal) < .9f) continue;
-                        float distance = (other.Center - target).sqrMagnitude;
-                        if (distance >= nearest) continue;
-                        nearest = distance;
-                        opposite = other;
+                        int face = frame.Owners[y * RasterSize + x];
+                        if (face >= 0) inside[face]++;
                     }
-                    if (opposite != null && opposite.Region == 1 && opposite.Confidence < patch.Confidence)
+                int assigned = 0;
+                for (int face = 0; face < labels.Length; face++)
+                {
+                    if (conflicted[face] || (!selection.allDepths &&
+                        (inside[face] < 2 || inside[face] * 5 < frame.Visibility[face] * 4))) continue;
+                    int offset = face * 3;
+                    if (!InSelection(frame.Vertices[triangles[offset]]) ||
+                        !InSelection(frame.Vertices[triangles[offset + 1]]) ||
+                        !InSelection(frame.Vertices[triangles[offset + 2]])) continue;
+                    if (labels[face] != Primary && labels[face] != selection.region)
                     {
-                        opposite.Region = patch.Region;
-                        opposite.Confidence = patch.Confidence;
+                        labels[face] = Primary;
+                        conflicted[face] = true;
+                        continue;
                     }
+                    labels[face] = (byte)selection.region;
+                    selectedPixels[face] = Math.Max(selectedPixels[face], selection.allDepths ? 12 : inside[face]);
+                    assigned++;
                 }
-            }
-            float primary = 0;
-            foreach (var patch in details)
-                if (patch.Region == 1) primary += patch.Area;
-            if (primary < totalArea * .55f)
-            {
-                var accents = details.FindAll(patch => patch.Region is 2 or MechRegionDocument.TertiaryId);
-                accents.Sort((left, right) => left.Confidence.CompareTo(right.Confidence));
-                foreach (var patch in accents)
-                {
-                    if (primary >= totalArea * .55f) break;
-                    patch.Region = 1;
-                    primary += patch.Area;
-                }
-            }
-            EnsureAccent(2);
-            EnsureAccent(MechRegionDocument.TertiaryId);
-            foreach (var patch in details)
-                if (patch.Area >= totalArea * MinPanel) Record(patch);
-            for (int i = 0; i < coverage.Length; i++) coverage[i] /= totalArea;
-            var result = (labels, certainty / totalArea, coverage);
-            cache.Add(identity, result);
-            return result;
+                if (assigned == 0) notes.Add($"No visible surface resolved for {selection.component}");
 
-            void EnsureAccent(byte region)
-            {
-                int minimum = Math.Max(8, ownedPixels / 400);
-                int visible = 0, secondary = 0;
-                foreach (var patch in details)
-                {
-                    if (patch.Region == region) visible += patch.Pixels;
-                    if (patch.Region == 2) secondary += patch.Pixels;
-                }
-                if (visible >= minimum) return;
-                Patch best = null;
-                float highest = 0;
-                foreach (var patch in details)
-                {
-                    float fraction = patch.Area / totalArea;
-                    if (patch.Pixels < minimum || fraction is < MinPanel or > .16f) continue;
-                    bool canUsePrimary = patch.Region == 1 && primary - patch.Area >= totalArea * .51f;
-                    bool canUseSecondary = region == MechRegionDocument.TertiaryId && patch.Region == 2 &&
-                        secondary - patch.Pixels >= 3 * minimum;
-                    if (!canUsePrimary && !canUseSecondary) continue;
-                    var location = Location(patch, dimensions);
-                    float alignment = region == 2 ? Mathf.Max(patch.Normal.y, Mathf.Abs(patch.Normal.x)) :
-                        Mathf.Max(patch.Normal.z, Mathf.Abs(patch.Normal.x) * .85f);
-                    float score = .40f * alignment + .28f * location.y + .18f * location.z +
-                        .14f * Mathf.Min(1, fraction * 35) + (canUsePrimary ? .15f : 0);
-                    if (score <= highest) continue;
-                    best = patch;
-                    highest = score;
-                }
-                if (best == null) return;
-                if (best.Region == 1) primary -= best.Area;
-                best.Region = region;
-                best.Confidence = .48f;
+                bool InSelection(Vector3 point) =>
+                    point.x >= minX - 2 && point.x <= maxX + 2 &&
+                    point.y >= minY - 2 && point.y <= maxY + 2;
             }
-
-            void FillAccent(byte region, float targetFraction)
+            var isolated = new List<int>();
+            for (int face = 0; face < labels.Length; face++)
             {
-                var candidates = new List<(Patch Patch, float Score)>();
-                float covered = 0;
-                foreach (var patch in details)
+                if (labels[face] == Primary || selectedPixels[face] >= 12) continue;
+                bool adjacent = false;
+                for (int edge = 0; edge < 3; edge++)
                 {
-                    if (patch.Region == region) covered += patch.Area;
-                    float fraction = patch.Area / totalArea;
-                    if (patch.Region != 1 || fraction is < MinPanel or > .042f) continue;
-                    Vector3 location = Location(patch, dimensions);
-                    bool secondary = region == 2;
-                    if (location.y < .48f || (!secondary && location.z < .58f)) continue;
-                    float alignment = secondary ? Mathf.Max(patch.Normal.y, Mathf.Abs(patch.Normal.x)) : patch.Normal.z;
-                    if (alignment < .35f) continue;
-                    float lateral = Mathf.Abs(location.x - .5f);
-                    float placement = secondary ? (mech ? lateral * 2 : location.y) : 1 - lateral * 2;
-                    candidates.Add((patch, alignment * .4f + location.y * .25f + placement * .35f));
+                    int neighbor = surface.AdjacentFace(face, edge);
+                    adjacent |= neighbor >= 0 && labels[neighbor] == labels[face];
                 }
-                foreach (var (patch, _) in System.Linq.Enumerable.OrderByDescending(candidates, item => item.Score))
-                {
-                    if (covered >= totalArea * targetFraction) break;
-                    patch.Region = region;
-                    patch.Confidence = .60f;
-                    covered += patch.Area;
-                }
+                if (!adjacent) isolated.Add(face);
             }
+            foreach (int face in isolated) labels[face] = Primary;
+            if (Array.Exists(conflicted, value => value)) notes.Add("Conflicting views left Primary");
+            return labels;
+        }
 
-            Patch Flood(int first, bool[] included, bool panel)
+        private static bool Valid(Selection selection) =>
+            selection != null && selection.view >= 0 && selection.view < Views.Length &&
+            (selection.region is Cockpit or Weapons or Machinery) &&
+            (!selection.allDepths || selection.region == Machinery) &&
+            Uri.TryCreate(selection.source, UriKind.Absolute, out var url) &&
+            (url.Scheme == "https" || url.Scheme == "file") &&
+            !string.IsNullOrWhiteSpace(selection.component) && selection.x >= 0 && selection.y >= 0 &&
+            selection.width > 0 && selection.height > 0 &&
+            selection.x + selection.width <= 1 && selection.y + selection.height <= 1;
+
+        private static (int[], int[], Vector3[]) Rasterize(Vector3[] vertices, int[] triangles, int view, float size)
+        {
+            var projected = new Vector3[vertices.Length];
+            var rotation = Quaternion.Inverse(ViewRotation(view));
+            float pixelsPerUnit = RasterSize / (size * 2);
+            for (int i = 0; i < vertices.Length; i++)
             {
-                var patch = new Patch { Box = new Bounds(vertices[triangles[first * 3]], Vector3.zero) };
-                patch.Faces.Add(first);
-                included[first] = true;
-                for (int i = 0; i < patch.Faces.Count; i++)
-                {
-                    int face = patch.Faces[i];
-                    int t = face * 3;
-                    var a = vertices[triangles[t]];
-                    var b = vertices[triangles[t + 1]];
-                    var c = vertices[triangles[t + 2]];
-                    patch.Box.Encapsulate(a);
-                    patch.Box.Encapsulate(b);
-                    patch.Box.Encapsulate(c);
-                    patch.Area += areas[face];
-                    patch.Pixels += texels[face];
-                    patch.Center += (a + b + c) * (areas[face] / 3);
-                    patch.Normal += normals[face] * areas[face];
-                    for (int edge = 0; edge < 3; edge++)
+                var v = rotation * vertices[i];
+                projected[i] = new Vector3(RasterSize * .5f + v.x * pixelsPerUnit,
+                    RasterSize * .5f - v.y * pixelsPerUnit, v.z);
+            }
+            var owners = new int[RasterSize * RasterSize];
+            Array.Fill(owners, -1);
+            var depth = new float[owners.Length];
+            Array.Fill(depth, float.PositiveInfinity);
+            for (int i = 0; i < triangles.Length; i += 3)
+            {
+                var a = projected[triangles[i]];
+                var b = projected[triangles[i + 1]];
+                var c = projected[triangles[i + 2]];
+                float area = Edge(a, b, c.x, c.y);
+                if (area <= .00001f) continue;
+                int left = Mathf.Clamp(Mathf.FloorToInt(Mathf.Min(a.x, b.x, c.x)), 0, RasterSize - 1);
+                int right = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max(a.x, b.x, c.x)), 0, RasterSize - 1);
+                int top = Mathf.Clamp(Mathf.FloorToInt(Mathf.Min(a.y, b.y, c.y)), 0, RasterSize - 1);
+                int bottom = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max(a.y, b.y, c.y)), 0, RasterSize - 1);
+                for (int y = top; y <= bottom; y++)
+                    for (int x = left; x <= right; x++)
                     {
-                        int next = surface.AdjacentFace(face, edge);
-                        if (next < 0 || included[next] || (panel &&
-                            (Vector3.Dot(normals[face], normals[next]) < .84f ||
-                             Vector3.Dot(normals[first], normals[next]) < .57f))) continue;
-                        included[next] = true;
-                        patch.Faces.Add(next);
+                        float wa = Edge(b, c, x + .5f, y + .5f) / area;
+                        float wb = Edge(c, a, x + .5f, y + .5f) / area;
+                        float wc = 1 - wa - wb;
+                        if (wa < 0 || wb < 0 || wc < 0) continue;
+                        float z = a.z * wa + b.z * wb + c.z * wc;
+                        int index = y * RasterSize + x;
+                        if (z >= depth[index]) continue;
+                        depth[index] = z;
+                        owners[index] = i / 3;
                     }
-                }
-                patch.Center /= Mathf.Max(patch.Area, .00000001f);
-                float normalLength = patch.Normal.magnitude;
-                if (normalLength > 1e-12f) patch.Normal /= normalLength;
-                return patch;
             }
-
-            void Record(Patch patch)
-            {
-                foreach (int face in patch.Faces) labels[face] = patch.Region;
-                coverage[patch.Region] += patch.Area;
-                certainty += patch.Area * patch.Confidence;
-            }
+            var visibility = new int[triangles.Length / 3];
+            foreach (int face in owners) if (face >= 0) visibility[face]++;
+            return (owners, visibility, projected);
         }
 
-        private static void ClassifyShell(Patch patch, Vector3 dimensions, bool mech, bool infantry, float total)
-        {
-            var s = patch.Box.size;
-            Vector3 c = Location(patch, dimensions);
-            float fraction = patch.Area / total;
-            if (fraction is < .0015f or > .14f) return;
-            if (!infantry && s.z > Mathf.Max(s.x, s.y) * 1.8f &&
-                patch.Box.max.z > dimensions.z * .37f && c.z > .57f && c.y > .37f)
-                Set(4, .76f); // Detached, forward-projecting barrel.
-            else if (!mech && !infantry && (c.x is < .19f or > .81f) && c.y < .32f &&
-                (s.z > s.x * 1.5f || s.x < s.y * .85f))
-                Set(5, .75f); // Running gear below hull armor.
-            else if (!infantry && c.z < .18f && c.y is > .36f and < .83f && fraction < .021f &&
-                Mathf.Max(s.x, s.y) < .19f)
-                Set(6, .62f); // Small recessed rear component.
-            else if (mech && c.y > .85f && Mathf.Abs(c.x - .5f) < .13f && c.z > .56f && fraction < .028f)
-                Set(3, .65f); // Detached, central forward head detail.
-
-            void Set(byte id, float confidence) { patch.Region = id; patch.Confidence = confidence; }
-        }
-
-        private static void ClassifyPanel(Patch patch, Vector3 dimensions, bool mech, bool infantry,
-            bool missileCarrier, float total)
-        {
-            Vector3 c = Location(patch, dimensions);
-            Vector3 n = patch.Normal;
-            float fraction = patch.Area / total;
-            if (fraction < MinPanel) return;
-            var size = patch.Box.size;
-            if (missileCarrier && c.y > .66f && c.z > .56f && n.z > .45f && Mathf.Abs(n.y) < .72f)
-                Set(4, .84f);
-            else if (!infantry && fraction < .016f && c.z > .81f && c.y > .42f &&
-                (!mech || Mathf.Abs(c.x - .5f) > .14f) && Mathf.Abs(n.z) < .42f &&
-                size.z > Mathf.Max(size.x, size.y) * 1.5f)
-                Set(4, .65f); // Side faces of long, narrow fused projections.
-            else if (!infantry && !missileCarrier && fraction < .025f && n.z > .54f && Mathf.Abs(c.x - .5f) < .16f &&
-                c.z > .59f && c.y > (mech ? .77f : .53f) && Mathf.Abs(n.y) < .85f)
-                Set(3, .61f);
-            else if (!infantry && fraction < .014f && n.z < -.76f && c.z < .24f && c.y is > .36f and < .83f &&
-                patch.Box.size.x < .16f && patch.Box.size.y < .13f)
-                Set(6, .58f);
-            else if (mech && fraction < .022f && Mathf.Abs(n.y) < .4f && c.y is > .31f and < .48f &&
-                Mathf.Abs(c.x - .5f) is > .12f and < .36f && c.z is > .30f and < .69f)
-                Set(5, .57f);
-            else if (!mech && !infantry && c.y < .30f && Mathf.Abs(c.x - .5f) > .28f &&
-                Mathf.Abs(n.x) > .56f && fraction < .075f)
-                Set(5, .70f);
-            else if (fraction < .026f && Mathf.Abs(n.y) < .55f && n.z > .55f &&
-                c.y is > .42f and < .91f && c.z > .64f)
-                Set(MechRegionDocument.TertiaryId, .67f);
-            else if (fraction < .07f && (n.y > .58f && c.y > .60f ||
-                Mathf.Abs(n.x) > .78f && c.y > .53f && c.z is > .25f and < .77f))
-                Set(2, .69f);
-            else if (fraction > .018f) patch.Confidence = .84f;
-
-            void Set(byte id, float confidence) { patch.Region = id; patch.Confidence = confidence; }
-        }
-
-        private static Vector3 Location(Patch patch, Vector3 size) => new(
-            .5f + patch.Center.x / Mathf.Max(.00001f, size.x),
-            .5f + patch.Center.y / Mathf.Max(.00001f, size.y),
-            .5f + patch.Center.z / Mathf.Max(.00001f, size.z));
-
-        private static string Identity(string motive, bool missileCarrier, Vector3[] vertices, int[] triangles)
-        {
-            using var stream = new MemoryStream(16 + vertices.Length * 12 + triangles.Length * 4);
-            using var writer = new BinaryWriter(stream);
-            writer.Write(motive ?? "");
-            writer.Write(missileCarrier);
-            writer.Write(vertices.Length);
-            foreach (var p in vertices) { writer.Write(p.x); writer.Write(p.y); writer.Write(p.z); }
-            foreach (int index in triangles) writer.Write(index);
-            return MechPaintSchemes.Hash(stream.ToArray());
-        }
+        private static float Edge(Vector3 a, Vector3 b, float x, float y) =>
+            (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
     }
 }
