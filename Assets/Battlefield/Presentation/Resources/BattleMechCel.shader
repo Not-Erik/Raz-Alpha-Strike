@@ -29,6 +29,7 @@ Shader "AlphaStrike/BattleMech Cel"
 
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
+            float4 _RegionPalette_TexelSize;
             half4 _BaseColor;
             half4 _EmissionColor;
             half4 _OutlineColor;
@@ -152,8 +153,9 @@ Shader "AlphaStrike/BattleMech Cel"
                 half3 albedo = lerp(baseColor, paint.rgb, saturate(paint.a * _PaintStrength));
                 if (_RegionsEnabled > 0.5h)
                 {
-                    float id = min(6.0, round(SAMPLE_TEXTURE2D_LOD(_RegionIdMap, sampler_RegionIdMap, input.uv, 0).r * 255.0));
-                    float column = (id + 0.5) / 7.0;
+                    float id = min(_RegionPalette_TexelSize.z - 1.0,
+                        round(SAMPLE_TEXTURE2D_LOD(_RegionIdMap, sampler_RegionIdMap, input.uv, 0).r * 255.0));
+                    float column = (id + 0.5) * _RegionPalette_TexelSize.x;
                     bool highlightUnassigned = _RegionView >= 2.0h;
                     bool showLegend = _RegionView == 1.0h || _RegionView == 3.0h;
                     if (showLegend || (highlightUnassigned && id == 0))

@@ -154,9 +154,10 @@ namespace AlphaStrike.Battlefield
                 using var region = new MechPaintDocument(surface, categorical: true);
                 var rgb = new Color32(9, 81, 141, 255);
                 var colors = new Color32[MechRegionDocument.Definitions.Length];
-                colors[1] = rgb;
+                int tertiary = MechRegionDocument.TertiaryId;
+                colors[tertiary] = rgb;
                 paint.Apply(new[] { 0 }, false, rgb);
-                region.Apply(new[] { 0 }, false, MechRegionDocument.Encode(1));
+                region.Apply(new[] { 0 }, false, MechRegionDocument.Encode(tertiary));
                 var schemes = new MechPaintSchemes(root, asset.chassisId, asset.assetId, asset.Resolution);
                 schemes.Save("Combined", paint, colors);
                 var templates = new MechRegionTemplates(schemes.Folder, asset.chassisId, asset.assetId, asset.Resolution);
@@ -168,6 +169,7 @@ namespace AlphaStrike.Battlefield
                 Assert.That(visual.Material.GetTexture("_RegionPalette"), Is.SameAs(visual.Palette));
                 Assert.That(visual.Regions.filterMode, Is.EqualTo(FilterMode.Point));
                 Assert.That(visual.Regions.isDataSRGB, Is.False);
+                Assert.That(visual.Palette.width, Is.GreaterThan(tertiary));
                 Assert.That(visual.Paint.isDataSRGB, Is.True);
                 Assert.That(visual.Material.GetFloat("_RegionView"), Is.Zero);
                 Assert.That(lineup[1].Id, Is.Not.EqualTo(mapping.chassisId));

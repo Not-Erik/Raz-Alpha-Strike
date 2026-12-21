@@ -292,14 +292,16 @@ namespace AlphaStrike.Battlefield
 
             if (meta.version == 2)
             {
-                if (meta.regionColors == null || meta.regionColors.Length != MechRegionDocument.Definitions.Length)
+                if (meta.regionColors == null || !MechRegionDocument.IsSupportedPaletteSize(meta.regionColors.Length))
                     throw new InvalidDataException("Invalid scheme region palette.");
-                regionColors = Array.ConvertAll(meta.regionColors, value =>
+                regionColors = new Color32[MechRegionDocument.Definitions.Length];
+                for (int i = 0; i < meta.regionColors.Length; i++)
                 {
+                    string value = meta.regionColors[i];
                     if (value == null || value.Length != 8 || !ColorUtility.TryParseHtmlString("#" + value, out var color) ||
                         (color.a != 0 && color.a != 1)) throw new InvalidDataException("Invalid scheme region color.");
-                    return (Color32)color;
-                });
+                    regionColors[i] = color;
+                }
             }
             byte[] png = File.ReadAllBytes(file);
             if (png.Length < 33 || png[0] != 137 || png[1] != 80 || png[2] != 78 || png[3] != 71 ||

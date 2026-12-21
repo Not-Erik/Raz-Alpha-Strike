@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using TMPro;
 using UnityEditor.SceneManagement;
@@ -20,6 +21,8 @@ namespace AlphaStrike.Battlefield
 {
     public sealed class MechRegionTests
     {
+        private const int Tertiary = MechRegionDocument.TertiaryId;
+
         [UnityTest]
         public IEnumerator RegionMasksAndPaintSchemesRoundTripOnEveryPilot()
         {
@@ -48,10 +51,10 @@ namespace AlphaStrike.Battlefield
                     Color32[] initialMask = mask.Texture.GetPixels32();
 
                     panel.SetMode(MechPaintingPanel.Mode.Regions);
-                    panel.ChooseRegion(1);
+                    panel.ChooseRegion(Tertiary);
                     panel.SelectEntire();
                     panel.Apply();
-                    Assert.That(mask.Texture.GetPixels32().Any(pixel => pixel.r == 1), Is.True, chassis);
+                    Assert.That(mask.Texture.GetPixels32().Any(pixel => pixel.r == Tertiary), Is.True, chassis);
                     Assert.That(paint.Texture.GetPixels32(), Is.EqualTo(blankPaint), chassis);
                     int face = Enumerable.Range(0, surface.TriangleCount).First(i => surface.Texels(i).Any());
                     int point = surface.Texels(face).First();
@@ -60,9 +63,9 @@ namespace AlphaStrike.Battlefield
                     panel.Apply();
                     var assigned = mask.Texture.GetPixels32();
                     Assert.That(assigned[point].r, Is.EqualTo(2), chassis);
-                    Assert.That(assigned.Any(pixel => pixel.r == 1), Is.True, chassis);
+                    Assert.That(assigned.Any(pixel => pixel.r == Tertiary), Is.True, chassis);
                     panel.History(false);
-                    Assert.That(mask.Texture.GetPixels32()[point].r, Is.EqualTo(1), chassis);
+                    Assert.That(mask.Texture.GetPixels32()[point].r, Is.EqualTo(Tertiary), chassis);
                     panel.History(true);
                     Assert.That(mask.Texture.GetPixels32(), Is.EqualTo(assigned), chassis);
 
@@ -91,19 +94,24 @@ namespace AlphaStrike.Battlefield
                     Assert.That(mask.Texture.mipmapCount, Is.EqualTo(1));
 
                     panel.SetMode(MechPaintingPanel.Mode.Recolor);
-                    panel.ChooseRegion(1);
+                    regions.SetColor(1, new Color32(179, 85, 41, 255));
+                    regions.SetColor(2, new Color32(135, 48, 102, 255));
+                    var primary = regions.Colors[1];
+                    var secondary = regions.Colors[2];
+                    panel.ChooseRegion(Tertiary);
                     var before = renderer.Pixels();
                     panel.SetColor(custom);
                     panel.Apply();
-                    Assert.That(regions.Colors[1], Is.EqualTo(custom));
-                    Assert.That(regions.Colors[2].a, Is.Zero);
+                    Assert.That(regions.Colors[Tertiary], Is.EqualTo(custom));
+                    Assert.That(regions.Colors[1], Is.EqualTo(primary));
+                    Assert.That(regions.Colors[2], Is.EqualTo(secondary));
                     Assert.That(mask.Texture.GetPixels32(), Is.EqualTo(assigned), chassis);
                     Assert.That(paint.Texture.GetPixels32(), Is.EqualTo(blankPaint), chassis);
                     if (renderer.Available) Assert.That(Difference(before, renderer.Pixels()), Is.GreaterThan(100), chassis);
                     panel.History(false);
-                    Assert.That(regions.Colors[1].a, Is.Zero);
+                    Assert.That(regions.Colors[Tertiary].a, Is.Zero);
                     panel.History(true);
-                    Assert.That(regions.Colors[1], Is.EqualTo(custom));
+                    Assert.That(regions.Colors[Tertiary], Is.EqualTo(custom));
 
                     panel.SetMode(MechPaintingPanel.Mode.Paint);
                     panel.SetColor(manual);
@@ -120,7 +128,7 @@ namespace AlphaStrike.Battlefield
                     if (renderer.Available)
                     {
                         var withManualPaint = renderer.Pixels();
-                        regions.SetColor(1, new Color32(68, 221, 42, 255));
+                        regions.SetColor(Tertiary, new Color32(68, 221, 42, 255));
                         Assert.That(Difference(withManualPaint, renderer.Pixels()), Is.LessThan(50), chassis);
                     }
 
@@ -138,7 +146,7 @@ namespace AlphaStrike.Battlefield
                         {
                             yield return null;
                             var diagnostic = renderer.Pixels();
-                            Assert.That(diagnostic.Count(pixel => pixel.r > 65 && pixel.r > pixel.g + 25 && pixel.r > pixel.b + 25),
+                            Assert.That(diagnostic.Count(pixel => pixel.g > 65 && pixel.g > pixel.r + 25 && pixel.b > pixel.r + 25),
                                 Is.GreaterThan(50), $"{chassis} LOD{level} region render");
                         }
                     }
@@ -149,12 +157,71 @@ namespace AlphaStrike.Battlefield
                         material.SetFloat("_AOStrength", 0);
                         var flatAo = renderer.Pixels();
                         material.SetFloat("_AOStrength", ao);
-                        Assert.That(shaded.Where((pixel, i) => Math.Abs(pixel.r - flatAo[i].r) > 2).Count(),
+                        Assert.That(shaded.Where((pixel, i) => Math.Abs(pixel.g - flatAo[i].g) > 2).Count(),
                             Is.GreaterThan(25), $"{chassis} region AO");
                     }
                     regions.SetView(false, false);
                     mask.Replace(initialMask);
                     yield return null;
+                }
+            }
+            finally
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator LegacyTemplatesAndSchemesPreserveExistingRegions()
+        {
+            RequirePilot();
+            yield return Open();
+            yield return null;
+            var preview = Object.FindAnyObjectByType<MechCelPreview>();
+            preview.SetPainting(true);
+            using var mask = new MechPaintDocument(preview.Painting.Regions.Mask.Surface, categorical: true);
+            int count = MechRegionDocument.LegacyRegionCount;
+            var palette = new Color32[count];
+            var legacyMask = mask.Texture.GetPixels32();
+            int[] owned = Enumerable.Range(0, legacyMask.Length).Where(pixel => mask.Surface.Owners[pixel] >= 0)
+                .Take(count).ToArray();
+            for (int id = 0; id < count; id++)
+            {
+                legacyMask[owned[id]] = MechRegionDocument.Encode(id);
+                palette[id] = new Color32((byte)(31 * id), 100, 220, 255);
+            }
+            mask.Replace(legacyMask);
+
+            string root = Path.Combine(Path.GetTempPath(), "AlphaStrikeLegacyRegions-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var schemes = new MechPaintSchemes(root, "legacy", "test", mask.Texture.width);
+                var templates = new MechRegionTemplates(schemes.Folder, "legacy", "test", mask.Texture.width);
+                templates.Save("Legacy", mask);
+                RemoveTertiaryDefinition();
+                Assert.That(templates.Load("Legacy"), Is.EqualTo(mask.Texture.GetPixels32()));
+                legacyMask[owned[0]] = MechRegionDocument.Encode(Tertiary);
+                mask.Replace(legacyMask);
+                templates.Save("Legacy", mask);
+                RemoveTertiaryDefinition();
+                Assert.Throws<InvalidDataException>(() => templates.Load("Legacy"));
+
+                var paint = preview.Painting.Document;
+                schemes.Save("Legacy palette", paint, palette);
+                Assert.That(schemes.Load("Legacy palette", out var colors), Is.EqualTo(paint.Texture.GetPixels32()));
+                Assert.That(colors.Take(count), Is.EqualTo(palette));
+                Assert.That(colors[Tertiary].a, Is.Zero);
+                schemes.Save("Paint only", paint);
+                Assert.That(schemes.Load("Paint only", out var paintOnly), Is.EqualTo(paint.Texture.GetPixels32()));
+                Assert.That(paintOnly, Is.Null);
+
+                void RemoveTertiaryDefinition()
+                {
+                    string path = Path.Combine(templates.Folder, "template-legacy", "regions.json");
+                    string metadata = File.ReadAllText(path);
+                    string legacy = Regex.Replace(metadata, ",\\s*\\{\\s*\"id\"\\s*:\\s*7\\s*,[^}]+\\}", "");
+                    Assert.That(legacy, Is.Not.EqualTo(metadata));
+                    File.WriteAllText(path, legacy);
                 }
             }
             finally
@@ -188,7 +255,7 @@ namespace AlphaStrike.Battlefield
                 preview.GetComponentsInChildren<Button>().Single(button => button.name == "Regions on").onClick.Invoke();
                 Assert.That(material.GetFloat("_RegionView"), Is.EqualTo(2));
 
-                panel.ChooseRegion(6);
+                preview.GetComponentsInChildren<Button>().Single(button => button.name == "Tertiary Color").onClick.Invoke();
                 Vector2 point = default;
                 for (int y = 1; y <= 4 && panel.SelectionCount == 0; y++)
                     for (int x = 1; x <= 4 && panel.SelectionCount == 0; x++)
@@ -203,7 +270,7 @@ namespace AlphaStrike.Battlefield
                 panel.UpdateBrush(camera, point + Vector2.right * 12, true, false, true);
                 panel.UpdateBrush(camera, point + Vector2.right * 24, true, false, false);
                 var after = mask.Texture.GetPixels32();
-                Assert.That(after.Any(pixel => pixel.r == 6), Is.True);
+                Assert.That(after.Any(pixel => pixel.r == Tertiary), Is.True);
 
                 var input = preview.GetComponentsInChildren<TMP_InputField>().Single(field => field.name == "Template name");
                 input.ActivateInputField();

@@ -50,16 +50,17 @@ namespace AlphaStrike.Battlefield
             RegionTitle.gameObject.SetActive(mode != Mode.Paint);
             Put(RegionTitle, inset, categoryY, wide, 21);
             Put(categories, inset, categoryY + 24, wide, 64);
-            for (int i = 0; i < categoryButtons.Length; i++)
+            for (int i = 0; i < RegionButtons.Length; i++)
             {
                 int column = i % 4, row = i / 4;
-                Put(categoryButtons[i], column * 76, row * 26, 73);
+                var button = categoryButtons[RegionButtons[i].id];
+                Put(button, column * 76, row * 26, 73);
                 // Leave the first pixels for the region-color chip.
-                var caption = categoryButtons[i].GetComponentInChildren<HudText>();
+                var caption = button.GetComponentInChildren<HudText>();
                 caption.fontSize = 11;
                 caption.rectTransform.offsetMin = new Vector2(11, 1);
             }
-            Put(useBase, 228, 26, 73);
+            Put(useBase, 228, 1, 73, 19);
             Find(regionControls, "Regions on", inset, 183, 149);
             Find(regionControls, "Unassigned off", 163, 183, 149);
             Put(TemplateTitle, inset, 216, wide, 22);

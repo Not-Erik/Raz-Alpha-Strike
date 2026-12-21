@@ -1,5 +1,9 @@
 # Model Editor and Miniature Painter
 
+Assign **Tertiary** in Dev Regions with the same selection and brush tools as Primary and Secondary. Save the default template to use the region on that model in Army Builder and campaign Recolor. Tertiary has its own color and **Use base** option, shared by all LODs and miniature previews.
+
+Tertiary appends region ID 7. Existing IDs 0–6 and mask pixels stay intact. Seven-color schemes load with Tertiary set to the base color, and paint-only schemes still load.
+
 Open **Menu → Database Editor → Unit Models**. Select a model, inspect the live preview, and open **Model Editor**. The left sidebar contains Dev Regions and temporary Recolor. Pick Triangle, Surface or Whole, assign or remove regions, and manage template files. Saving a replacement default prompts for confirmation when a template or paint schemes already exist. Stable region IDs keep existing paint compatible.
 
 Model yaw is at the bottom of the sidebar. The hex and amber marker show visual forward (+Z). Right-drag orbits the camera and the wheel zooms. Set yaw in 1° increments, use ±5°, or restore automatic alignment. **Save alignment** records a per-model angle across every LOD.

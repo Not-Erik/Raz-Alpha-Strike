@@ -32,6 +32,11 @@ namespace AlphaStrike.Battlefield
         private readonly RectTransform manualControls;
         private RectTransform ToolTitle, ColorTitle, RegionTitle, TemplateTitle, SchemeTitle;
         private readonly Button[] modeButtons = new Button[3];
+        private static readonly (int id, string label)[] RegionButtons =
+        {
+            (0, "Unassigned"), (1, "Primary"), (2, "Secondary"), (MechRegionDocument.TertiaryId, "Tertiary"),
+            (3, "Cockpit"), (4, "Weapons"), (5, "Mechanical"), (6, "Exhausts")
+        };
         private readonly Button[] categoryButtons = new Button[MechRegionDocument.Definitions.Length];
         private readonly HudText viewLabel;
         private readonly HudText unassignedLabel;
@@ -176,20 +181,15 @@ namespace AlphaStrike.Battlefield
                 RefreshHistoryButtons();
             });
 
-            string[] shortNames = { "Unassigned", "Primary", "Secondary", "Cockpit", "Weapons", "Mechanical", "Exhausts" };
-            for (int i = 0; i < categoryButtons.Length; i++)
+            foreach (var (id, label) in RegionButtons)
             {
-                int id = i;
-                var category = Button(shortNames[i], (i % 3) * 84, (i / 3) * 23, 80,
-                    () => ChooseRegion(id), root: categories);
-                category.gameObject.name = MechRegionDocument.Definitions[i].name;
+                var category = Button(label, 0, 0, 73, () => ChooseRegion(id), root: categories);
+                category.gameObject.name = MechRegionDocument.Definitions[id].name;
                 var chip = HudWidgets.Rect(category.transform, "Region color");
                 HudWidgets.Place(chip, 3, 8, 7, 7);
                 HudWidgets.Surface(chip, MechRegionDocument.LegendColor(id)).raycastTarget = false;
-                categoryButtons[i] = category;
+                categoryButtons[id] = category;
             }
-            useBase = Button("Use base", 84, 46, 80,
-                () => Edit(() => regions.SetColor(regionId, default), "Base color restored."), root: categories);
             viewLabel = Button("Regions on", 14, 169, 122, () =>
             {
                 visualizeRegions = !visualizeRegions;
@@ -267,6 +267,8 @@ namespace AlphaStrike.Battlefield
             ToolTitle = Heading(toolControls, "Selection tools");
             ColorTitle = Heading(panel, "Color palette");
             RegionTitle = Heading(panel, "Region groups");
+            useBase = Button("Use base", 228, 0, 73,
+                () => Edit(() => regions.SetColor(regionId, default), "Base color restored."), root: RegionTitle);
             TemplateTitle = Heading(regionControls, "Region templates");
             SchemeTitle = Heading(manualControls, "Paint schemes");
             RefreshRecent();

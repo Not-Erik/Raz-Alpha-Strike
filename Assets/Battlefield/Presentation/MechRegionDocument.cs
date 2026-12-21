@@ -16,6 +16,9 @@ namespace AlphaStrike.Battlefield
             public string color;
         }
 
+        internal const int LegacyRegionCount = 7;
+        internal const int TertiaryId = 7;
+
         internal static readonly Definition[] Definitions =
         {
             new() { id = 0, name = "Unassigned", color = "#808080" },
@@ -24,8 +27,12 @@ namespace AlphaStrike.Battlefield
             new() { id = 3, name = "Cockpit", color = "#0000FF" },
             new() { id = 4, name = "Weapons", color = "#FFFF00" },
             new() { id = 5, name = "Mechanical components", color = "#8000FF" },
-            new() { id = 6, name = "Exhausts/vents", color = "#FF8000" }
+            new() { id = 6, name = "Exhausts/vents", color = "#FF8000" },
+            new() { id = TertiaryId, name = "Tertiary Color", color = "#00FFFF" }
         };
+
+        internal static bool IsSupportedPaletteSize(int length) =>
+            length == LegacyRegionCount || length == Definitions.Length;
 
         private readonly List<Color32[]> undo = new();
         private readonly Stack<Color32[]> redo = new();
@@ -201,7 +208,7 @@ namespace AlphaStrike.Battlefield
             {
                 if (!ImageConversion.LoadImage(decoded, png)) throw new InvalidDataException("Could not decode region PNG.");
                 var pixels = decoded.GetPixels32();
-                if (pixels.Any(pixel => pixel.r >= MechRegionDocument.Definitions.Length ||
+                if (pixels.Any(pixel => pixel.r >= meta.regions.Length ||
                     !pixel.Equals(MechRegionDocument.Encode(pixel.r))))
                     throw new InvalidDataException("Region PNG contains invalid categorical IDs.");
                 return pixels;
@@ -215,7 +222,7 @@ namespace AlphaStrike.Battlefield
         private static bool MatchDefinitions(MechRegionDocument.Definition[] regions)
         {
             var expected = MechRegionDocument.Definitions;
-            return regions != null && regions.Length == expected.Length &&
+            return regions != null && MechRegionDocument.IsSupportedPaletteSize(regions.Length) &&
                 regions.Zip(expected, (a, b) => a != null && a.id == b.id && a.name == b.name).All(match => match);
         }
 
