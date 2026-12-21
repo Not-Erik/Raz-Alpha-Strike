@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21 - Phase 7G campaign contracts
+
+Added regional contract boards, negotiation, committed rosters, monthly pay and tracks, temporary-hire quotes, support claims and employer standing. Prepared deployments and deterministic tactical result settlement are exposed to Phase 7H.
+
 ## 2026-12-20 - Phase 7F campaign Workshop
 
 Added campaign repair and recovery orders, ammunition status and reloads, Omni reconfiguration and conventional refits. Workshop costs and availability use the same atomic monthly ledger as personnel recovery and upkeep. The painter alignment regression verifies factory yaw and the saved per-model override.

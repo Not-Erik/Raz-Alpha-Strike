@@ -133,7 +133,7 @@ namespace AlphaStrike.Battlefield
             else if (state.Travel.HasValue) Info("Workshop services are unavailable in transit.");
             else
             {
-                if (workshop.RepairQuote(equipment, condition.Damage) is long repair)
+                if (workshop.RepairQuote(equipment, condition.Damage, state) is long repair)
                     Button(detail, $"Repair · {repair:N0} C-Bills · " +
                         (CampaignMaintenanceRules.ImmediateRepair(condition.Damage, equipment.Omni) ? "Immediate" : "1 month"),
                         () => Review("Repair", workshop.Repair(unit.Id)), ref y);
@@ -158,14 +158,14 @@ namespace AlphaStrike.Battlefield
                     if (!condition.StandardLoaded || !condition.WeaponLoaded || !condition.ArtilleryLoaded ||
                         weapon != condition.WeaponAmmo || artillery != condition.ArtilleryAmmo)
                     {
-                        long price = workshop.RearmQuote(condition, equipment, weapon, artillery);
+                        long price = workshop.RearmQuote(condition, equipment, weapon, artillery, state);
                         Button(detail, $"Load ammunition · {price:N0} C-Bills", () => Review("Load ammunition",
                             workshop.Rearm(unit.Id, weapon, artillery)), ref y);
                     }
                     if (condition.Damage == CampaignRepairLevel.Fit)
                     {
                         var refits = workshop.Variants(equipment.Chassis)
-                            .Select(id => workshop.Equipment(id, out var target) && workshop.RefitQuote(equipment, target) is { } quote
+                            .Select(id => workshop.Equipment(id, out var target) && workshop.RefitQuote(equipment, target, state) is { } quote
                                 ? (id, target.Name + $" · {quote.Price:N0} C-Bills · " + (quote.Omni ? "Immediate" : "1 month"))
                                 : default)
                             .Where(item => item.id != null).OrderBy(item => item.Item2, StringComparer.OrdinalIgnoreCase).ToArray();

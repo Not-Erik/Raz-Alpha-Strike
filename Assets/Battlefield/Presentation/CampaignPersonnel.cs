@@ -23,7 +23,7 @@ namespace AlphaStrike.Battlefield
         [JsonIgnore] internal bool IsBattleArmor => Specialty == CampaignCrewSpecialty.BattleArmor;
         public bool Dead, MonthlyRecovery, AutoEdge;
         public bool Temporary, Departed, SuccessfulHireTrack;
-        public string CultureId, HireContract;
+        public string CultureId, HireContract, WoundContract, WoundTrack;
         public Guid? HireUnit;
         public string[] Spa = Array.Empty<string>();
         public CampaignEdgeUse[] EdgeAbilities = Array.Empty<CampaignEdgeUse>();
@@ -215,6 +215,7 @@ namespace AlphaStrike.Battlefield
             if (pilot.Id == Guid.Empty) return "This pilot is unavailable.";
             var record = Record(state, ledger, pilot);
             if (record.Dead || record.Departed || !allowTemporary && record.Temporary) return "This pilot is unavailable for this action.";
+            if (CampaignContracts.DebtRepairOnly(state)) return "Only equipment repairs are permitted in this debt interval.";
             if (!allowPending && state.PendingActions.Length != 0) return "Resolve the pending campaign action first.";
             var issue = apply(transaction, state, ledger, pilot, record);
             if (issue == null) Store(ledger, record);

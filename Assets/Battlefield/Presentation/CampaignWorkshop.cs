@@ -31,7 +31,7 @@ namespace AlphaStrike.Battlefield
         public int DueMonth;
     }
 
-    internal enum WorkshopExpenseKind { Repair, Rearm, Loss }
+    internal enum WorkshopExpenseKind { Repair, Rearm, Loss, Treatment }
     internal enum WorkshopSupport { Straight, Battle }
 
     internal sealed class WorkshopExpense
@@ -39,6 +39,7 @@ namespace AlphaStrike.Battlefield
         public string Id, Contract, Track;
         public WorkshopExpenseKind Kind;
         public long BaseAmount, Reimbursed;
+        public int SupportPenalty;
         public bool Settled;
     }
 
@@ -101,7 +102,7 @@ namespace AlphaStrike.Battlefield
                 data.SettledTracks.Distinct(StringComparer.Ordinal).Count() != data.SettledTracks.Length ||
                 data.Expenses.Any(row => row == null || string.IsNullOrWhiteSpace(row.Id) || row.BaseAmount < 0 ||
                     string.IsNullOrWhiteSpace(row.Contract) || string.IsNullOrWhiteSpace(row.Track) ||
-                    row.Reimbursed < 0 || row.Reimbursed > row.BaseAmount || !Enum.IsDefined(typeof(WorkshopExpenseKind), row.Kind)) ||
+                    row.SupportPenalty is < 0 or > 4 || row.Reimbursed < 0 || row.Reimbursed > row.BaseAmount || !Enum.IsDefined(typeof(WorkshopExpenseKind), row.Kind)) ||
                 data.Expenses.Select(row => row.Id).Distinct(StringComparer.Ordinal).Count() != data.Expenses.Length)
                 throw new InvalidDataException("Invalid Workshop orders, expenses or condition data.");
             return data;
@@ -176,6 +177,7 @@ namespace AlphaStrike.Battlefield
                 if (unit.Id == Guid.Empty || !catalog.TryEquipment(unit.VariantId, out var equipment))
                     return "The equipment profile is unavailable.";
                 if (state.Travel.HasValue) return "Workshop services require a settled system.";
+                if (CampaignContracts.DeploymentLocked(state, id)) return "This unit is already committed to the prepared deployment.";
                 var condition = Unit(state, data, unit);
                 if (condition.Job != null || condition.Lost) return "This unit is unavailable for the requested work.";
                 var issue = apply(project, state, data, unit, condition, equipment);

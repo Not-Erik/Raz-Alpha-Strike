@@ -1,0 +1,298 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Newtonsoft.Json;
+
+namespace AlphaStrike.Battlefield
+{
+    internal sealed class ContractOffer
+    {
+        public string Id, System, Employer, Enemy, Origin;
+        public ContractKind Kind;
+        public ContractEmployer EmployerType;
+        public string Focus;
+        public int[] Terms;
+    }
+
+    internal sealed class CampaignContract
+    {
+        public ContractOffer Offer;
+        public int Scale, StartMonth, PaidMonths, TravelPayMonths;
+        public bool ReturnUsed, CommandDowngrade;
+        public int[] Terms, Schedule;
+        public Guid[] Roster;
+        public ContractTrack[] Tracks = Array.Empty<ContractTrack>();
+        public ContractOutcome Outcome;
+    }
+
+    internal sealed class ContractTrack
+    {
+        public string Id;
+        public int Month, Scale, Seed, CommandRoll, NextInitiativeReroll, TerrainPieces, TerrainShift;
+        public MissionKind Mission;
+        public bool Attacker;
+        public ContractCommand Command;
+        public TrackOutcome Outcome;
+        public int Objectives, EnemyObjectives, Vp, EnemyVp;
+        public long Pay, CargoBonus;
+        public Guid[] Deployment;
+        public int Bsp;
+        public CampaignHireOffer Quote;
+        public string QuoteTrack;
+
+        internal int OpposingInfantry => CommandRoll == 9 ? 2 * Scale : 0;
+        internal int OpposingGroundSupportPv => CommandRoll == 10 ? 20 * Scale : 0;
+        internal int BonusStrikeSelections => CommandRoll == 13 ? Scale : 0;
+        internal int OpposingInitiativeBonus => CommandRoll == 14 ? 2 : 0;
+        internal int ProcurementRolls => CommandRoll == 15 ? 3 : 1;
+    }
+
+    internal sealed class ContractBoard
+    {
+        public string System;
+        public int Month;
+        public ContractOffer[] Offers;
+    }
+
+    internal sealed class ContractLedger
+    {
+        public ContractOffer[] Offers = Array.Empty<ContractOffer>();
+        public ContractBoard[] Boards = Array.Empty<ContractBoard>();
+        public CampaignContract[] Archive = Array.Empty<CampaignContract>();
+        public CampaignContract Active;
+        public int OfferMonth, DiscountMonth, DiscountMonths, NormalMonths, SkippedDebtEpisode = -1;
+        public string OfferSystem;
+    }
+
+    internal sealed class CampaignTrackResult
+    {
+        internal string Track;
+        internal int Objectives, TotalObjectives, EnemyObjectives, Vp, EnemyVp;
+        internal bool UnauthorizedDestruction, Breached;
+        internal CampaignPersonnelResult Personnel;
+        internal WorkshopBattleDamage[] Equipment;
+    }
+
+    internal readonly struct ContractSite
+    {
+        internal readonly string Id, Faction;
+        internal readonly int Jumps;
+        internal ContractSite(string id, string faction, int jumps) => (Id, Faction, Jumps) = (id, faction, jumps);
+    }
+
+    internal interface ICampaignContractCatalog
+    {
+        IEnumerable<ContractSite> Sites(CampaignState state);
+        bool TryUnit(CampaignState state, CampaignUnit unit, bool track, out UnitDefinition definition);
+        CampaignHireOffer Quote(CampaignState state, CampaignContract contract, ContractTrack track, int size, int skill, long fee, int pick);
+        bool CanTravel(CampaignState state, string system);
+        int HiringHall(CampaignState state);
+        int HallTypeShift(CampaignState state);
+    }
+
+    internal sealed partial class CampaignContracts : ICampaignMonthlyRule
+    {
+        private const string ExtensionId = "contracts/registry";
+        private readonly ICampaignContractCatalog catalog;
+        private readonly CampaignEconomy economy;
+        private readonly CampaignPersonnel personnel;
+        private readonly CampaignWorkshop workshop;
+        public string Id => "contracts";
+
+        internal CampaignContracts(ICampaignContractCatalog catalog, CampaignEconomy economy, CampaignPersonnel personnel,
+            CampaignWorkshop workshop) => (this.catalog, this.economy, this.personnel, this.workshop) = (catalog, economy, personnel, workshop);
+
+        internal static ContractLedger Read(CampaignState state)
+        {
+            var extension = state.Extensions.FirstOrDefault(x => x.Id == ExtensionId);
+            if (extension.Id == null) return new ContractLedger();
+            if (extension.Version != 1) throw new InvalidDataException("Unsupported campaign contract version.");
+            var ledger = JsonConvert.DeserializeObject<ContractLedger>(extension.Payload);
+            if (ledger?.Offers == null || ledger.Boards == null || ledger.Archive == null || ledger.Offers.Any(offer => !Valid(offer)) ||
+                ledger.Archive.Any(contract => !Valid(contract) || contract.Outcome == ContractOutcome.Open) ||
+                ledger.Active != null && (!Valid(ledger.Active) || ledger.Active.Outcome != ContractOutcome.Open))
+                throw new InvalidDataException("Invalid campaign contract records.");
+            return ledger;
+        }
+
+        private static bool Valid(ContractOffer offer) => offer != null && !string.IsNullOrWhiteSpace(offer.Id) &&
+            !string.IsNullOrWhiteSpace(offer.Employer) && !string.IsNullOrWhiteSpace(offer.System) &&
+            !string.IsNullOrWhiteSpace(offer.Enemy) && offer.Employer != offer.Enemy &&
+            Enum.IsDefined(typeof(ContractKind), offer.Kind) && Valid(offer.Terms);
+
+        private static bool Valid(int[] terms) => terms?.Length == 5 &&
+            terms.Select((step, i) => ContractRules.Available((ContractTerm)i, step)).All(x => x);
+
+        private static bool Valid(CampaignContract contract) => contract != null && Valid(contract.Offer) && Valid(contract.Terms) &&
+            contract.Scale is >= 1 and <= 3 && contract.Roster != null && contract.Roster.All(id => id != Guid.Empty) &&
+            contract.Roster.Distinct().Count() == contract.Roster.Length &&
+            contract.Schedule?.Length == ContractRules.Duration(contract.Offer.Kind) && contract.Schedule.All(count => count is >= 0 and <= 2) &&
+            contract.PaidMonths >= 0 && contract.PaidMonths <= contract.Schedule.Length &&
+            contract.Tracks != null && contract.Tracks.All(track => track != null && !string.IsNullOrWhiteSpace(track.Id) &&
+                CampaignCalendar.Valid(track.Month) && track.Seed > 0 && track.Scale >= 1 && track.Scale <= contract.Scale &&
+                Enum.IsDefined(typeof(TrackOutcome), track.Outcome)) &&
+            contract.Tracks.Select(track => track.Id).Distinct().Count() == contract.Tracks.Length &&
+            Enum.IsDefined(typeof(ContractOutcome), contract.Outcome);
+
+        private static void Save(CampaignMonthContext month, ContractLedger ledger) =>
+            month.SetExtension("registry", 1, JsonConvert.SerializeObject(ledger));
+
+        internal static CampaignContract Current(CampaignState state) => Read(state).Active;
+        internal static ContractTrack Next(CampaignContract contract) =>
+            contract?.Tracks.FirstOrDefault(track => track.Outcome == TrackOutcome.Pending);
+
+        internal static bool Reserved(CampaignState state, Guid id) => Current(state)?.Roster.Contains(id) == true;
+        internal static bool DeploymentLocked(CampaignState state, Guid id) => Next(Current(state))?.Deployment?.Contains(id) == true;
+        internal static bool CanAssignForPendingTrack(CampaignState state)
+        {
+            var contract = Current(state);
+            return Next(contract) is { Deployment: null } && state.PendingActions.All(action => action.RelatedId == contract.Offer.Id);
+        }
+        internal static bool DebtRepairOnly(CampaignState state) => Current(state) is { CommandDowngrade: true } contract &&
+            contract.Tracks.Any(track => track.Month == state.Month && track.Outcome == TrackOutcome.DebtSkip);
+        internal static int MaintenancePercent(CampaignState state) => Read(state).DiscountMonth == state.Month ? 20 : 100;
+        private static ContractTrack RepairInterval(CampaignContract contract) => contract == null ||
+            contract.Schedule.Sum() == contract.Tracks.Count(track => track.Outcome != TrackOutcome.Pending) ? null :
+            contract.Tracks.LastOrDefault(track => track.Outcome != TrackOutcome.Pending);
+
+        internal static bool RearmBlocked(CampaignState state) => RepairInterval(Current(state))?.CommandRoll == 2;
+        internal static int SupportPenalty(CampaignState state, string owner)
+        {
+            var contract = Current(state);
+            return contract?.Offer.Id == owner && RepairInterval(contract)?.CommandRoll == 11 ? 4 : 0;
+        }
+
+        internal int WorkshopPercent(CampaignState state) => state.Travel.HasValue ? 100 : catalog.HiringHall(state) switch
+        {
+            1 or 2 => 50, 3 => 75, _ => 100
+        };
+
+        public void Project(CampaignMonthContext month)
+        {
+            var state = month.Snapshot();
+            if (state.Career != CampaignCareer.Mercenary || CampaignPersonnel.Read(state).Ended) return;
+            var ledger = Read(state);
+            if (ledger.Active is { } contract)
+            {
+                if (state.Travel.HasValue)
+                {
+                    if (contract.TravelPayMonths < contract.Schedule.Length / 3)
+                    {
+                        PayTravelMonth(month, contract, receipt: false);
+                        Save(month, ledger);
+                    }
+                    return;
+                }
+                if (state.LocationSystemId == contract.Offer.System)
+                {
+                    if (contract.PaidMonths == contract.Schedule.Length) Complete(month, ledger);
+                    else OpenMonth(month, ledger, receipt: false);
+                }
+            }
+            if (ledger.Active == null) Refresh(month, ledger);
+            if (ledger.Active == null && ledger.DiscountMonths < 6 && !state.Travel.HasValue && catalog.HiringHall(state) > 0)
+            {
+                ledger.DiscountMonths++;
+                ledger.DiscountMonth = state.Month;
+                ledger.NormalMonths = 0;
+                month.Record("hall-discount", "Hiring hall maintenance discount", ExtensionId);
+            }
+            else if (++ledger.NormalMonths >= 3)
+            {
+                ledger.DiscountMonths = 0;
+                ledger.NormalMonths = 3;
+            }
+            Save(month, ledger);
+        }
+
+        internal ICampaignMonthlyRule RefreshOffers() => Action((project, state, ledger) =>
+        {
+            if (ledger.Active != null || state.Travel.HasValue || state.Career != CampaignCareer.Mercenary)
+                return "Contract offers require a mercenary company at a settled system without an active contract.";
+            if (ledger.OfferMonth == state.Month && ledger.OfferSystem == state.LocationSystemId)
+                return "The current offer board has already been generated.";
+            Refresh(project, ledger);
+            return null;
+        });
+
+        private void Refresh(CampaignMonthContext project, ContractLedger ledger)
+        {
+            var state = project.Snapshot();
+            if (state.Travel.HasValue || ledger.OfferMonth == state.Month && ledger.OfferSystem == state.LocationSystemId) return;
+            ledger.OfferMonth = state.Month;
+            ledger.OfferSystem = state.LocationSystemId;
+            ledger.Boards = ledger.Boards.Where(board => board.Month == state.Month).ToArray();
+            var cached = ledger.Boards.FirstOrDefault(board => board.System == state.LocationSystemId);
+            if (cached != null)
+            {
+                ledger.Offers = cached.Offers.Where(offer => ledger.Archive.All(contract => contract.Offer.Id != offer.Id)).ToArray();
+                return;
+            }
+            var sites = catalog.Sites(state).Where(site => CampaignPricing.Standing(state, site.Faction) > -10)
+                .OrderBy(site => site.Jumps).ThenBy(site => site.Id, StringComparer.Ordinal).ToArray();
+            var offers = new List<ContractOffer>();
+            int grade = catalog.HiringHall(state);
+            int count = grade is 1 or 2 ? 3 : grade is 3 or 4 ? 2 : 1;
+            for (int i = 0; i < count && sites.Length > 0; i++)
+            {
+                string key = "offer/" + i;
+                var kind = ContractRules.Kind(Two(project, key + "/type") + catalog.HallTypeShift(state));
+                var employer = ContractRules.Employer(Two(project, key + "/employer"));
+                var site = sites[Pick(project, key + "/site", sites.Length)];
+                var opposition = sites.Select(row => row.Faction).Where(faction => faction != site.Faction).Distinct(StringComparer.Ordinal)
+                    .OrderBy(faction => faction, StringComparer.Ordinal).ToArray();
+                string enemy = opposition.Length == 0 ? null : opposition[Pick(project, key + "/enemy", opposition.Length)];
+                if (enemy == null && site.Faction != LocalUnitDatabase.MercenaryFactionKey) enemy = LocalUnitDatabase.MercenaryFactionKey;
+                if (enemy == null) continue;
+                var terms = new int[5];
+                for (int term = 0; term < terms.Length; term++)
+                {
+                    int roll = Two(project, key + "/term/" + term);
+                    if (term == (int)ContractTerm.Command && roll == 12)
+                    {
+                        project.Record(key + "/unlisted", "Offer withheld: the published Command Rights table omits 12", site.Id);
+                        break;
+                    }
+                    terms[term] = ContractRules.Initial((ContractTerm)term, roll, kind, employer);
+                }
+                if (!Valid(terms)) continue;
+                string focus = kind == ContractKind.Expedition ? (Two(project, key + "/focus") switch
+                {
+                    <= 8 => "Expedition", <= 11 => "Pirate hunt", _ => "Guerrilla operation"
+                }) : kind == ContractKind.Garrison && Two(project, key + "/focus") <= 5 ? "Cadre duty" : kind.ToString();
+                offers.Add(new ContractOffer
+                {
+                    Id = CampaignEconomy.LotId(state.Id, state.Month, state.LocationSystemId + "/contract/" + i).ToString("N"),
+                    System = site.Id, Origin = grade > 0 ? state.LocationSystemId : null, Enemy = enemy,
+                    Employer = site.Faction, EmployerType = employer, Kind = kind, Focus = focus, Terms = terms
+                });
+            }
+            ledger.Offers = offers.ToArray();
+            ledger.Boards = ledger.Boards.Append(new ContractBoard { System = state.LocationSystemId, Month = state.Month,
+                Offers = ledger.Offers }).ToArray();
+            project.Record("board", $"Contract board refreshed · {offers.Count} offer(s)", state.LocationSystemId);
+        }
+
+        private static int Pick(CampaignMonthContext project, string key, int count) =>
+            count == 1 ? 0 : project.Roll(key, "Contract selection", count) - 1;
+
+        private static int Two(CampaignMonthContext project, string key) =>
+            project.Roll(key + "/a", "Contract die 1", 6) + project.Roll(key + "/b", "Contract die 2", 6);
+
+        private sealed class Order : ICampaignMonthlyRule
+        {
+            private readonly Func<CampaignMonthContext, CampaignState, ContractLedger, string> apply;
+            public string Id => "contracts";
+            internal Order(Func<CampaignMonthContext, CampaignState, ContractLedger, string> apply) => this.apply = apply;
+            public void Project(CampaignMonthContext month)
+            {
+                var state = month.Snapshot();
+                var ledger = Read(state);
+                if (apply(month, state, ledger) is string message) month.RequireResolution(message);
+                else Save(month, ledger);
+            }
+        }
+        private static ICampaignMonthlyRule Action(Func<CampaignMonthContext, CampaignState, ContractLedger, string> apply) => new Order(apply);
+    }
+}

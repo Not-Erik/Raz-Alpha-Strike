@@ -42,7 +42,7 @@ namespace AlphaStrike.Battlefield
         public CampaignMarket[] Markets = Array.Empty<CampaignMarket>();
         public CampaignLoan Loan;
         public long Debt;
-        public int DebtSince, PenalizedMonths;
+        public int DebtSince, PenalizedMonths, DebtEpisode;
         public int RequisitionMonth, TableDie, RowDie;
         public bool RequisitionUsed;
         public Guid[] DamagedEquipment = Array.Empty<Guid>();
@@ -98,6 +98,7 @@ namespace AlphaStrike.Battlefield
     {
         private const string Schema = "accounts";
         private readonly ICampaignEconomyData data;
+        internal CampaignContracts Contracts { get; set; }
         public string Id => "economy";
 
         internal CampaignEconomy(ICampaignEconomyData data) => this.data = data;
@@ -178,7 +179,7 @@ namespace AlphaStrike.Battlefield
                 if (EquipmentEpv(unit.VariantId) is not long epv) return null;
                 total = checked(total + epv);
             }
-            return CampaignPricing.Upkeep(total);
+            return CampaignPricing.Upkeep(total) * CampaignContracts.MaintenancePercent(state) / 100;
         }
 
         public void Project(CampaignMonthContext month)
@@ -208,8 +209,23 @@ namespace AlphaStrike.Battlefield
                 return;
             }
             var ledger = Read(state);
-            PayOperatingCost(project, ledger, amount, "Transportation", destinationId);
-            Save(project, ledger);
+            var agreement = CampaignContracts.FareAgreement(state, destinationId);
+            var active = CampaignContracts.Current(state);
+            if (active != null && (agreement == null || active.StartMonth != 0))
+            { project.RequireResolution("Travel is restricted to the active contract destination."); return; }
+            if (agreement != null && amount > 0)
+            {
+                long reimbursement = amount * ContractRules.Value(ContractTerm.Transport, agreement.Terms[1]) / 100;
+                if (reimbursement > 0) project.Record("covered-fare", $"Employer covers {reimbursement:N0} C-Bills of transportation", destinationId);
+                PayOperatingCost(project, ledger, amount - reimbursement, "Transportation", destinationId);
+                Save(project, ledger);
+                if (Contracts != null) project.ApplyModule(Contracts.NoteFare(agreement.Offer.Id, amount));
+            }
+            else
+            {
+                PayOperatingCost(project, ledger, amount, "Transportation", destinationId);
+                Save(project, ledger);
+            }
         }
 
         private static int Age(int from, int now) => (now / 100 - from / 100) * 12 + now % 100 - from % 100;
@@ -225,16 +241,16 @@ namespace AlphaStrike.Battlefield
             }
             if (cash > 0) project.Post("operating-cost", label, -cash, related);
             if (shortfall == 0) return;
-            if (ledger.Debt == 0) ledger.DebtSince = project.Month;
+            if (ledger.Debt == 0) { ledger.DebtSince = project.Month; ledger.DebtEpisode++; }
             ledger.Debt = checked(ledger.Debt + shortfall);
             project.Record("debt-draw", $"Warchest Debt covered {shortfall:N0} C-Bills of {label.ToLowerInvariant()}", related);
         }
 
-        private static void RepayDebtFromIncome(CampaignMonthContext project, CampaignAccounts ledger, long income)
+        private static void RepayDebtFromIncome(CampaignMonthContext project, CampaignAccounts ledger, long income, string key = "warchest-repayment")
         {
             long payment = Math.Min(ledger.Debt, income / 2 + income % 2);
             if (payment <= 0) return;
-            project.Post("warchest-repayment", "Mandatory Warchest Debt repayment", -payment);
+            project.Post(key, "Mandatory Warchest Debt repayment", -payment);
             ReduceDebt(ledger, payment);
         }
 
@@ -255,6 +271,22 @@ namespace AlphaStrike.Battlefield
             ledger.PenalizedMonths = periods;
             project.Record("debt-reputation", "Prolonged Warchest Debt lowered General Reputation");
         }
+
+        private sealed class Repayment : ICampaignMonthlyRule
+        {
+            private readonly long amount;
+            private readonly string key;
+            public string Id => "economy";
+            internal Repayment(long amount, string key) => (this.amount, this.key) = (amount, key);
+            public void Project(CampaignMonthContext project)
+            {
+                var ledger = Read(project.Snapshot());
+                RepayDebtFromIncome(project, ledger, amount, key);
+                Save(project, ledger);
+            }
+        }
+
+        internal ICampaignMonthlyRule RepayReceiptDebt(long amount, string key = "contract-debt") => new Repayment(amount, key);
 
         internal ICampaignMonthlyRule CombatIncome(long amount, string trackId) => new IncomeReceipt(this, amount, trackId, "Track combat pay");
         internal ICampaignMonthlyRule Receipt(long amount, string label, string reference) => new IncomeReceipt(this, amount, reference, label);
@@ -314,6 +346,7 @@ namespace AlphaStrike.Battlefield
         private string TradeBlock(CampaignState state, CampaignAccounts ledger)
         {
             if (state.Travel.HasValue || data.MarketFaction(state) is not string host) return "There is no verified local market here.";
+            if (CampaignContracts.DebtRepairOnly(state)) return "Only equipment repairs are permitted in this debt interval.";
             if (state.PendingActions.Length != 0) return "Finish pending campaign actions before buying or recruiting.";
             if (ledger.Debt > 0) return "Clear Warchest Debt before buying or recruiting.";
             return CampaignPricing.Standing(state, host) <= -10 ? "Local faction standing closes purchases." : null;
@@ -354,6 +387,7 @@ namespace AlphaStrike.Battlefield
             if (state.Travel.HasValue || data.MarketFaction(state) == null) return "There is no verified local market here.";
             var unit = state.Units.FirstOrDefault(row => row.Id == id);
             if (unit.Id == Guid.Empty) return "This equipment is no longer owned.";
+            if (CampaignContracts.Reserved(state, id)) return "The equipment is reserved on the signed contract roster.";
             if (CampaignPersonnel.Read(state).Records.Any(record => record.Temporary && record.HireUnit == id))
                 return "Contract-hire equipment cannot be sold.";
             if (ledger.DamagedEquipment.Contains(id) || CampaignWorkshop.BlocksSale(state, id)) return "Repair this equipment before selling it.";

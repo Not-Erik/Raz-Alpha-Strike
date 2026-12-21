@@ -133,6 +133,9 @@ namespace AlphaStrike.Battlefield
             if (!Blockers.Contains(reason)) Blockers.Add(reason);
         }
 
+        public void SetScale(int scale) => projected.Scale = scale is >= 1 and <= 3 ? scale :
+            throw new ArgumentOutOfRangeException(nameof(scale));
+
         public void SetRoster(CampaignUnit[] units, CampaignPilot[] pilots)
         {
             projected.Units = (CampaignUnit[])units.Clone();

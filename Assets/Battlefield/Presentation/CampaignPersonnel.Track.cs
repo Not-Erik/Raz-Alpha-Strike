@@ -6,10 +6,10 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed class CampaignHireOffer
     {
-        internal string ContractId;
-        internal CampaignUnit Unit;
-        internal CampaignPilot Pilot;
-        internal long? TrackHirePrice;
+        public string ContractId;
+        public CampaignUnit Unit;
+        public CampaignPilot Pilot;
+        public long? TrackHirePrice;
     }
 
     internal sealed partial class CampaignPersonnel
@@ -70,7 +70,13 @@ namespace AlphaStrike.Battlefield
                 payroll = checked(payroll + share);
                 record.CombatEarnings = checked(record.CombatEarnings + share + bonus);
                 ApplyInvestment(ref pilot, record, row.Input.Allocate);
-                if (row.Fate == CampaignPilotFate.Wounded) record.Wounds = checked(record.Wounds + CampaignPersonnelRules.WoundsPerInjury);
+                if (row.Fate == CampaignPilotFate.Wounded)
+                {
+                    string employer = CampaignContracts.AgreementForTrack(state, result.TrackId)?.Offer.Id;
+                    record.WoundContract = record.Wounds == 0 || record.WoundContract == employer ? employer : null;
+                    record.WoundTrack = record.WoundContract == null ? null : result.TrackId;
+                    record.Wounds = checked(record.Wounds + CampaignPersonnelRules.WoundsPerInjury);
+                }
                 if (row.Fate == CampaignPilotFate.Killed)
                 {
                     record.Dead = true;

@@ -27,6 +27,8 @@ namespace AlphaStrike.Battlefield
 
         internal ICampaignMonthlyRule Assign(Guid id, Guid? destination) => PilotAction(id, (transaction, state, ledger, pilot, record) =>
         {
+            if (state.PendingActions.Length != 0 && !CampaignContracts.CanAssignForPendingTrack(state) || CampaignContracts.DebtRepairOnly(state))
+                return "Crew assignments are locked during this campaign action.";
             var previous = state.Units.FirstOrDefault(unit => unit.PilotId == id);
             if (previous.PilotId == id && previous.Id == destination || previous.Id == Guid.Empty && !destination.HasValue)
                 return "The pilot is already in that assignment.";
@@ -52,7 +54,7 @@ namespace AlphaStrike.Battlefield
             Service(record, state.Month, label, reference);
             transaction.Record("assignment", label + " · " + pilot.Name, id.ToString("N"));
             return null;
-        });
+        }, allowPending: true);
 
         private static string SetSpecialty(CampaignCareerRecord record, CampaignPilot pilot, CampaignCrewSpecialty specialty)
         {
@@ -163,6 +165,9 @@ namespace AlphaStrike.Battlefield
             record.RecoveryMonth = transaction.Month;
             record.HealedThisMonth = healed + count;
             record.Wounds -= count;
+            if (record.WoundContract != null && record.WoundTrack != null)
+                transaction.ApplyModule(CampaignWorkshop.Treatment(record.PilotId, record.WoundContract, record.WoundTrack, count * cost));
+            if (record.Wounds == 0) record.WoundContract = record.WoundTrack = null;
             Service(record, transaction.Month, label, reference);
             return count;
         }

@@ -173,7 +173,7 @@ The [tactical alpha validation gate](Tactical_Alpha.md) covers the Windows playe
 | 7D | [Campaign economy](Campaign_Economy.md), including monthly markets, military requisitions and financing |
 | 7E | [Campaign personnel](Campaign_Personnel.md), including progression, Edge, injuries and quoted hires |
 | 7F | [Campaign Workshop](Campaign_Workshop.md), including monthly repair availability, recovery, ammunition, refits and settlement APIs |
-| 7G | Contracts, tracks, terms and reputation |
+| 7G | [Campaign Contracts](Campaign_Contracts.md), including regional offers, negotiations, monthly tracks, support and reputation |
 | 7H | Manual battle and auto-resolve integration |
 | 7I | Salvage, reclamation and barracks |
 | 7J | Military commands, rank and career transitions |

@@ -32,6 +32,8 @@ namespace AlphaStrike.Battlefield
         private CampaignPersonnelView personnelView;
         private CampaignWorkshop workshop;
         private CampaignWorkshopView workshopView;
+        private CampaignContracts contracts;
+        private CampaignContractsView contractsView;
         private CampaignSession campaignSession;
         private bool initialCampaignFocus;
         private readonly List<Rect> usedLabelBounds = new(110);
@@ -120,7 +122,7 @@ namespace AlphaStrike.Battlefield
             var scrollTop = DetailsTop();
             scroll.anchorMin = new Vector2(0, 0);
             scroll.anchorMax = Vector2.one;
-            scroll.offsetMin = new Vector2(8, campaign == null ? 9 : 83);
+            scroll.offsetMin = new Vector2(8, campaign == null ? 9 : 115);
             if (campaign != null) AddEconomyNavigation();
             scroll.offsetMax = new Vector2(-8, -scrollTop);
             readout = HudWidgets.Label(content, "System information", "", 16);
@@ -164,7 +166,8 @@ namespace AlphaStrike.Battlefield
             if (!IsOpen) return;
             if (input && !EditorHistoryInput.Typing && UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             {
-                if (workshopView?.IsOpen == true) workshopView.Back();
+                if (contractsView?.IsOpen == true) contractsView.Back();
+                else if (workshopView?.IsOpen == true) workshopView.Back();
                 else if (personnelView?.IsOpen == true) personnelView.Back();
                 else if (economyView?.IsOpen == true) economyView.Close();
                 else if (picker != null) CloseMapPicker();

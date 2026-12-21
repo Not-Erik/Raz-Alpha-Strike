@@ -1,6 +1,6 @@
 # Campaign rules
 
-This is the authoritative campaign specification. Explicit project adaptations take precedence, then *Hot Spots: Draconis Reach* with applicable errata, then *Hot Spots: Hinterlands* and its Supplemental for gaps. AS:CE and its errata govern tactical rules. Later milestones verify their detailed rules before implementation. The implementation boundary is Phase 7E.
+This is the authoritative campaign specification. Explicit project adaptations take precedence, then *Hot Spots: Draconis Reach* with applicable errata, then *Hot Spots: Hinterlands* and its Supplemental for gaps. AS:CE and its errata govern tactical rules. Later milestones verify their detailed rules before implementation. The implementation boundary is Phase 7G.
 
 ## 7A · Strategic map
 
@@ -48,7 +48,7 @@ Omni reconfiguration costs tonnage × 5,000 C-Bills. A conventional same-chassis
 
 ## 7G · Contracts and reputation
 
-Use *Draconis Reach* generation, duration, track intensity, negotiation, payments, complications, command rights, support and reputation. Generate era-appropriate employers and opportunities primarily within four jumps. Hiring halls increase opportunities and provide official service benefits. Preserve the approved 80% maintenance discount outside contracts for up to six months, reset after three consecutive months at normal maintenance.
+Use *Draconis Reach* generation, duration, track intensity, negotiation, payments, complications, command rights, support and reputation. Generate era-appropriate employers and opportunities primarily within four jumps. Ordinary systems and E–F hiring halls offer one contract per month, C–D halls offer two, and A–B halls offer three. Hiring halls also provide official service discounts. Preserve the approved 80% maintenance discount outside contracts for up to six months, reset after three consecutive months at normal maintenance.
 
 Track general professional reputation and per-faction political reputation independently. Both are persistent and uncapped, with no passive decay or allied propagation. Negotiation uses General Reputation steps up to twice contract scale, with at most scale steps per term and at most two exchanges of two steps for one. Reputation is not consumed or pooled.
 
@@ -61,6 +61,8 @@ Track general professional reputation and per-faction political reputation indep
 ### Scale and deployment
 
 Use skill-adjusted Combat PV. Scale 1/2/3 Track limits are 100/200/300 PV, Contract limits 150/300/450 PV, and weighted capacities 4/8/12. Infantry and battle armor cost half a slot. Choose the contract roster at acceptance. Units outside it remain company property and are unavailable for its tracks. Track scale cannot exceed Contract Scale. Ownership is unlimited, scale progression is voluntary, and map presets remain overridable.
+
+For the garrison intensity roll, 10 schedules four tracks and 11–12 schedule five. See [Campaign Contracts](Campaign_Contracts.md) for the implemented contract lifecycle and the 7H integration boundary.
 
 Use [shared scale and Track BSP rules](Force_Organization.md#shared-scales). Mission support may add scenario-specific allowances. Purchased support remains provisional at 250,000 C-Bills per BSP, capped at ten purchased BSP per scale per battle, with unused purchased BSP expiring after battle. Resolve its interaction with the Track allowance before enabling purchases. Emergency termination below two-thirds of Contract Scale Combat PV counts surviving eligible company units, including reserves. Verify contract roster amendment timing against applicable errata before adding that operation.
 

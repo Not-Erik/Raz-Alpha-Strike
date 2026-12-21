@@ -1,0 +1,273 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+
+namespace AlphaStrike.Battlefield
+{
+    public sealed class CampaignContractTests
+    {
+        private string directory;
+        private CampaignFileStore store;
+        private CampaignSession session;
+        private CampaignContracts rules;
+        private CampaignEconomy economy;
+        private Catalog catalog;
+        private CampaignState state;
+
+        [SetUp]
+        public void Setup()
+        {
+            directory = Path.Combine(Path.GetTempPath(), "AlphaStrike-contract-" + Guid.NewGuid().ToString("N"));
+            store = new CampaignFileStore(directory);
+            catalog = new Catalog();
+            economy = new CampaignEconomy(catalog);
+            var personnel = new CampaignPersonnel(null, economy);
+            var workshop = new CampaignWorkshop(catalog, economy);
+            rules = new CampaignContracts(catalog, economy, personnel, workshop);
+            economy.Contracts = rules;
+            var pilots = Enumerable.Range(0, 2).Select(i => new CampaignPilot { Id = Guid.NewGuid(), Name = "Pilot " + i, Skill = 4 }).ToArray();
+            state = new CampaignState
+            {
+                Id = Guid.NewGuid(), RandomState = 30, CompanyName = "Contracts fixture", Month = 306101,
+                LocationSystemId = "home", Treasury = 30_000_000, GeneralReputation = 1, Pilots = pilots,
+                Units = pilots.Select(pilot => new CampaignUnit { Id = Guid.NewGuid(), PilotId = pilot.Id, VariantId = "variant" }).ToArray()
+            };
+            store.Create(state);
+            session = new CampaignSession(store, state.Id,
+                new CampaignCalendarEngine(new ICampaignMonthlyRule[] { workshop, rules, economy, personnel }, economy));
+        }
+
+        [TearDown]
+        public void Cleanup() { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+
+        [Test]
+        public void NegotiationEnforcesNumericStepsAndReputationCannotBePooled()
+        {
+            int[] opening = { 7, 7, 8, 8, 8 };
+            Assert.That(ContractRules.NegotiationBlock(opening, new[] { 8, 7, 8, 8, 8 }, 1, 1), Is.Null);
+            Assert.That(ContractRules.NegotiationBlock(opening, new[] { 9, 7, 8, 8, 8 }, 1, 9), Is.Not.Null);
+            Assert.That(ContractRules.NegotiationBlock(opening, new[] { 8, 5, 9, 8, 8 }, 1, 1), Is.Null);
+            Assert.That(ContractRules.NegotiationBlock(opening, new[] { 7, 7, 8, 8, 9 }, 3, 9), Is.Not.Null);
+            Assert.That(ContractRules.NegotiationBlock(opening, new[] { 7, 7, 8, 8, 11 }, 3, 3), Is.Null);
+        }
+
+        [Test]
+        public void IntensityAndCombatPayApplyExactBoundaries()
+        {
+            Assert.That(ContractRules.TrackCount(ContractKind.Garrison, 10), Is.EqualTo(4));
+            Assert.That(ContractRules.TrackCount(ContractKind.Garrison, 11), Is.EqualTo(5));
+            for (int roll = 1; roll <= 6; roll++)
+            {
+                for (int total = 1; total <= 6; total++)
+                    Assert.That(ContractRules.Schedule(6, total, roll).Sum(), Is.EqualTo(total));
+                for (int total = 1; total <= 3; total++)
+                    Assert.That(ContractRules.Schedule(3, total, roll).Sum(), Is.EqualTo(total));
+            }
+            Assert.That(ContractRules.CombatPay(1, 0, 1, 0, 1, 0, false), Is.Zero);
+            Assert.That(ContractRules.CombatPay(1, 0, 1, 1, 0, 1, true), Is.EqualTo(2_500_000));
+            Assert.That(ContractRules.CombatPay(2, 1, 1, 1, 5, 4, false), Is.EqualTo(10_000_000));
+            Assert.That(ContractRules.CombatPay(2, 1, 1, 0, 5, 0, false), Is.EqualTo(15_000_000));
+            Assert.That(ContractRules.HireQuote(4, 9), Is.EqualTo(4_000_000));
+        }
+
+        [TestCase(0, 1)]
+        [TestCase(2, 3)]
+        [TestCase(4, 2)]
+        [TestCase(6, 1)]
+        public void OffersAreMonthlyAndDeterministicWithVerifiedHallCapacity(int hall, int expected)
+        {
+            catalog.Grade = hall;
+            var action = rules.RefreshOffers();
+            var first = session.PreviewAction(action);
+            var second = session.PreviewAction(action);
+            Assert.That(first.Events, Is.EqualTo(second.Events));
+            Assert.That(store.Load(state.Id).RandomState, Is.EqualTo(state.RandomState));
+            Assert.That(session.Confirm(first), Is.True);
+            Assert.That(session.Confirm(second), Is.False);
+            Assert.That(CampaignContracts.Read(store.Load(state.Id)).Offers, Has.Length.EqualTo(expected));
+            Assert.That(session.PreviewAction(action).CanConfirm, Is.False);
+        }
+
+        [Test]
+        public void ContractRunsThroughTracksAndArchivesReputationExactlyOnce()
+        {
+            var offer = Sign();
+            int fought = 0;
+            for (int month = 0; month < 8; month++)
+            {
+                var current = CampaignContracts.Current(session.Snapshot());
+                if (current == null) break;
+                while (CampaignContracts.Next(current) is { } track)
+                {
+                    Assert.That(session.PreviewAdvance().CanConfirm, Is.False);
+                    if (fought == 0)
+                    {
+                        Apply(rules.QuoteHire(track.Id));
+                        var quote = CampaignContracts.Next(CampaignContracts.Current(store.Load(state.Id))).Quote;
+                        Assert.That(quote.TrackHirePrice, Is.Positive);
+                        Assert.That(quote.Unit.Id, Is.Not.EqualTo(Guid.Empty));
+                        Assert.That(session.PreviewAction(rules.QuoteHire(track.Id)).CanConfirm, Is.False);
+                    }
+                    var selection = state.Units.Select(unit => unit.Id).ToArray();
+                    var deployment = rules.Prepare(track.Id, 1, selection);
+                    var preview = session.PreviewAction(deployment);
+                    Assert.That(preview.Events, Is.EqualTo(session.PreviewAction(deployment).Events));
+                    Apply(deployment);
+                    Assert.That(session.PreviewAction(deployment).CanConfirm, Is.False);
+                    var outcome = new CampaignTrackResult
+                    {
+                        Track = track.Id, TotalObjectives = 2, Objectives = 2, Vp = 3,
+                        Personnel = new CampaignPersonnelResult
+                        {
+                            Pilots = state.Units.Select(unit => new CampaignTrackPilot { UnitId = unit.Id, PilotId = unit.PilotId.Value }).ToArray()
+                        },
+                        Equipment = state.Units.Select(unit => new WorkshopBattleDamage { UnitId = unit.Id, Participated = true,
+                            Armor = fought == 0 && unit.Id == state.Units[0].Id ? 1 : 0 }).ToArray()
+                    };
+                    Assert.That(Apply(rules.Settle(outcome)).Income, Is.GreaterThanOrEqualTo(7_500_000));
+                    Assert.That(session.PreviewAction(rules.Settle(outcome)).CanConfirm, Is.False);
+                    if (fought == 0)
+                    {
+                        var workshop = new CampaignWorkshop(catalog, economy);
+                        Apply(workshop.Repair(state.Units[0].Id));
+                        var expense = CampaignWorkshop.Read(session.Snapshot()).Expenses.Single();
+                        long support = ContractRules.Value(ContractTerm.Support, current.Terms[2]);
+                        Assert.That(Apply(rules.Claim(offer.Id, expense.Id)).Income,
+                            Is.EqualTo(expense.BaseAmount * support / 100));
+                        Assert.That(session.PreviewAction(rules.Claim(offer.Id, expense.Id)).CanConfirm, Is.False);
+                    }
+                    fought++;
+                    current = CampaignContracts.Current(store.Load(state.Id));
+                }
+                var advance = session.PreviewAdvance();
+                Assert.That(advance.CanConfirm, Is.True, string.Join("; ", advance.Blockers));
+                Assert.That(session.Confirm(advance), Is.True);
+                Assert.That(session.Confirm(advance), Is.False);
+            }
+            Assert.That(fought, Is.Positive);
+            var saved = store.Load(state.Id);
+            var done = CampaignContracts.Read(saved).Archive.Single();
+            Assert.That(done.Offer.Id, Is.EqualTo(offer.Id));
+            Assert.That(done.Outcome, Is.EqualTo(ContractOutcome.Success));
+            Assert.That(saved.GeneralReputation, Is.EqualTo(2));
+            Assert.That(CampaignPricing.Standing(saved, offer.Employer), Is.EqualTo(1));
+            Assert.That(CampaignPricing.Standing(saved, offer.Enemy), Is.EqualTo(-1));
+            Assert.That(saved.History.Count(entry => entry.Label == "Contract monthly base pay"), Is.EqualTo(done.Schedule.Length));
+            Assert.That(saved.History.Count(entry => entry.Label == "Track combat pay"), Is.EqualTo(fought));
+        }
+
+        [Test]
+        public void HiringHallUpkeepRunsForSixMonthsAndResetsAfterThreeNormalMonths()
+        {
+            long normal = economy.Maintenance(state).Value;
+            catalog.Grade = 3;
+            for (int month = 0; month < 7; month++)
+            {
+                var proposal = session.PreviewAdvance();
+                Assert.That(proposal.Expenses, Is.EqualTo(month < 6 ? normal / 5 : normal));
+                Assert.That(session.Confirm(proposal), Is.True);
+            }
+            catalog.Grade = 0;
+            for (int month = 0; month < 2; month++)
+            {
+                var proposal = session.PreviewAdvance();
+                Assert.That(proposal.Expenses, Is.EqualTo(normal));
+                Assert.That(session.Confirm(proposal), Is.True);
+            }
+            catalog.Grade = 3;
+            Assert.That(session.PreviewAdvance().Expenses, Is.EqualTo(normal / 5));
+        }
+
+        [Test]
+        public void BreachAppliesOnlyEmployerAndGeneralStandingAndDoesNotRestockTheSameBoard()
+        {
+            var offer = Sign();
+            Apply(rules.End(false));
+            var saved = store.Load(state.Id);
+            Assert.That(saved.PendingActions, Is.Empty);
+            Assert.That(saved.GeneralReputation, Is.EqualTo(-2));
+            Assert.That(CampaignPricing.Standing(saved, offer.Employer), Is.EqualTo(-3));
+            Assert.That(CampaignPricing.Standing(saved, offer.Enemy), Is.Zero);
+            Assert.That(session.PreviewAction(rules.End(false)).CanConfirm, Is.False);
+            Assert.That(session.PreviewAction(rules.RefreshOffers()).CanConfirm, Is.False);
+        }
+
+        [Test]
+        public void ContractFareIsCoveredAndArrivesBeforeTheFirstDutyMonth()
+        {
+            catalog.Destination = "s4";
+            var offer = Sign();
+            var graph = new StrategicJumpGraph(Enumerable.Range(0, 5).Select(i => new StrategicSystem
+            { Id = i == 0 ? "home" : "s" + i, Name = "Site " + i, X = i * 25 }).ToArray());
+            var funded = session.PreviewTravel(graph, offer.System, 1);
+            Assert.That(funded.CanConfirm, Is.True, string.Join("; ", funded.Blockers));
+            int coverage = ContractRules.Value(ContractTerm.Transport, offer.Terms[1]);
+            Assert.That(funded.Expenses, Is.EqualTo(2_500_000L * (100 - coverage) / 100));
+            Assert.That(session.Confirm(funded), Is.True);
+            Assert.That(CampaignContracts.Current(store.Load(state.Id)).PaidMonths, Is.Zero);
+            var arrival = session.PreviewAdvance();
+            Assert.That(session.Confirm(arrival), Is.True, string.Join("; ", arrival.Blockers));
+            var saved = store.Load(state.Id);
+            Assert.That(saved.LocationSystemId, Is.EqualTo("s4"));
+            Assert.That(CampaignContracts.Current(saved).PaidMonths, Is.EqualTo(1));
+        }
+
+        private ContractOffer Sign()
+        {
+            Apply(rules.RefreshOffers());
+            var offer = CampaignContracts.Read(session.Snapshot()).Offers.Single();
+            Assert.That(session.PreviewAction(rules.Accept(offer.Id, 2, offer.Terms, state.Units.Select(unit => unit.Id).ToArray())).CanConfirm, Is.False);
+            Apply(rules.Accept(offer.Id, 1, offer.Terms, state.Units.Select(unit => unit.Id).ToArray()));
+            return offer;
+        }
+
+        private CampaignTransition Apply(ICampaignMonthlyRule action)
+        {
+            var result = session.PreviewAction(action);
+            Assert.That(result.CanConfirm, Is.True, string.Join("; ", result.Blockers));
+            Assert.That(session.Confirm(result), Is.True);
+            return result;
+        }
+
+        private sealed class Catalog : ICampaignContractCatalog, ICampaignEconomyData, IWorkshopCatalog
+        {
+            public int Grade;
+            public string Destination = "home";
+            public int HiringHall(CampaignState state) => Grade;
+            public int HallTypeShift(CampaignState state) => 0;
+            public IEnumerable<ContractSite> Sites(CampaignState state) => new[] { new ContractSite(Destination, "employer", 0) };
+            public bool TryUnit(CampaignState state, CampaignUnit unit, bool track, out UnitDefinition definition)
+            {
+                TryEquipment(unit.VariantId, out var equipment);
+                definition = equipment.Definition;
+                return true;
+            }
+            public CampaignHireOffer Quote(CampaignState state, CampaignContract contract, ContractTrack track, int size, int skill, long fee, int pick) =>
+                new() { ContractId = contract.Offer.Id, TrackHirePrice = fee,
+                    Unit = new CampaignUnit { Id = CampaignEconomy.LotId(state.Id, state.Month, track.Id + "/unit"), VariantId = "variant" },
+                    Pilot = new CampaignPilot { Id = CampaignEconomy.LotId(state.Id, state.Month, track.Id + "/pilot"), Name = "Quoted pilot", Skill = skill } };
+            public bool CanTravel(CampaignState state, string system) => true;
+            public int? PrintedPv(string variant) => 36;
+            public string UnitName(string variant) => variant;
+            public string MarketFaction(CampaignState state) => null;
+            public bool IsOfferLegal(CampaignState state, string faction, CampaignStock offer) => false;
+            public CampaignMarket GenerateMarket(CampaignState state, string faction) => throw new NotSupportedException();
+            public CampaignPilot Recruit(CampaignState state, CampaignStock stock, string faction) => throw new NotSupportedException();
+            public string Requisition(CampaignState state, int tableDie, int rowDie, out string variant, out bool adapted)
+            { variant = null; adapted = false; return "Unavailable"; }
+            public bool TryEquipment(string variant, out WorkshopEquipment equipment)
+            {
+                equipment = new WorkshopEquipment("test", variant, 50, false, false,
+                    new UnitDefinition(variant, variant, 8, new UnitProfile(variant, UnitKind.BattleMech, false, 36, 4,
+                    2, 1, "3", "2", "1", 0, 4, 3, Array.Empty<AbilityTag>(), motive: GroundMotive.Mech)));
+                return true;
+            }
+            public bool RefitEligible(CampaignState state, string variant, string contractFaction) => false;
+            public bool Facility(CampaignState state, WorkshopEquipment equipment) => false;
+            public bool PilotCompatible(CampaignState state, CampaignUnit unit, string variant) => true;
+            public IEnumerable<string> Variants(string chassis) => Array.Empty<string>();
+        }
+    }
+}

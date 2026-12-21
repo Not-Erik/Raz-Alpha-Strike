@@ -6,14 +6,16 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed partial class CampaignWorkshop
     {
-        internal long? RepairQuote(WorkshopEquipment equipment, CampaignRepairLevel damage) =>
+        internal long? RepairQuote(WorkshopEquipment equipment, CampaignRepairLevel damage, CampaignState state = null) =>
             equipment.Tons is decimal tons && damage is > CampaignRepairLevel.Fit and < CampaignRepairLevel.Lost ?
                 CampaignMaintenanceRules.RepairCost(tons, damage, equipment.ClanOrMixed,
-                    equipment.Definition.Profile.IsVehicle || equipment.Definition.Profile.Kind == UnitKind.BattleArmor) : null;
+                    equipment.Definition.Profile.IsVehicle || equipment.Definition.Profile.Kind == UnitKind.BattleArmor) * ServicePercent(state) / 100 : null;
 
-        internal ICampaignMonthlyRule Repair(Guid id) => UnitAction(id, (project, _, data, unit, condition, equipment) =>
+        private int ServicePercent(CampaignState state) => state == null ? 100 : economy?.Contracts?.WorkshopPercent(state) ?? 100;
+
+        internal ICampaignMonthlyRule Repair(Guid id) => UnitAction(id, (project, state, data, unit, condition, equipment) =>
         {
-            if (RepairQuote(equipment, condition.Damage) is not long price)
+            if (RepairQuote(equipment, condition.Damage, state) is not long price)
                 return condition.Damage == CampaignRepairLevel.Fit ? "There is no verified reparable damage." : "Verified tonnage is required.";
             if (price > project.ProjectedBalance) return "The treasury cannot cover that repair.";
             bool immediate = CampaignMaintenanceRules.ImmediateRepair(condition.Damage, equipment.Omni);
@@ -27,19 +29,22 @@ namespace AlphaStrike.Battlefield
 
         private const long AlternateReloadCost = 100 * CampaignCalendarEngine.CbillsPerSupportPoint;
 
-        internal long RearmQuote(WorkshopUnit condition, WorkshopEquipment equipment, SpecialMunitions weapon, ArtilleryAmmo artillery) =>
-            (!condition.StandardLoaded && !equipment.Definition.Profile.HasAbility("ENE") ? CampaignMaintenanceRules.StandardReloadCost : 0) +
+        internal long RearmQuote(WorkshopUnit condition, WorkshopEquipment equipment, SpecialMunitions weapon, ArtilleryAmmo artillery,
+            CampaignState state = null) =>
+            ((!condition.StandardLoaded && !equipment.Definition.Profile.HasAbility("ENE") ? CampaignMaintenanceRules.StandardReloadCost : 0) +
             (weapon != SpecialMunitions.None && (weapon != condition.WeaponAmmo || !condition.WeaponLoaded) ? AlternateReloadCost : 0) +
-            (artillery != ArtilleryAmmo.Standard && (artillery != condition.ArtilleryAmmo || !condition.ArtilleryLoaded) ? AlternateReloadCost : 0);
+            (artillery != ArtilleryAmmo.Standard && (artillery != condition.ArtilleryAmmo || !condition.ArtilleryLoaded) ? AlternateReloadCost : 0)) * ServicePercent(state) / 100;
 
         internal ICampaignMonthlyRule Rearm(Guid id, SpecialMunitions weapon, ArtilleryAmmo artillery) =>
-            UnitAction(id, (project, _, data, unit, condition, equipment) =>
+            UnitAction(id, (project, state, data, unit, condition, equipment) =>
             {
+                if (CampaignContracts.DebtRepairOnly(state) || CampaignContracts.RearmBlocked(state))
+                    return "Contract restrictions prevent rearming during this repair interval.";
                 if (condition.Destroyed) return "Recover the unit before loading ammunition.";
                 if (!Enum.IsDefined(typeof(SpecialMunitions), weapon) || !Enum.IsDefined(typeof(ArtilleryAmmo), artillery))
                     return "Choose valid ammunition types.";
                 if (ArmyDraft.LoadoutBlock(equipment.Definition, weapon, artillery) is string invalid) return invalid;
-                long price = RearmQuote(condition, equipment, weapon, artillery);
+                long price = RearmQuote(condition, equipment, weapon, artillery, state);
                 if (price > project.ProjectedBalance) return "The treasury cannot cover that ammunition load.";
                 if (price == 0 && weapon == condition.WeaponAmmo && artillery == condition.ArtilleryAmmo && condition.StandardLoaded)
                     return "This ammunition load is already ready.";
@@ -47,7 +52,7 @@ namespace AlphaStrike.Battlefield
                 {
                     project.Post("rearm", "Rearm · " + equipment.Name, -price, id.ToString("N"));
                     long eligible = RearmQuote(condition, equipment, weapon == condition.WeaponAmmo ? weapon : SpecialMunitions.None,
-                        artillery == condition.ArtilleryAmmo ? artillery : ArtilleryAmmo.Standard);
+                        artillery == condition.ArtilleryAmmo ? artillery : ArtilleryAmmo.Standard, state);
                     Expense(data, project, condition.UnitId, WorkshopExpenseKind.Rearm, eligible, condition.AmmoContract, condition.AmmoTrack);
                 }
                 else project.Record("load", "Ammunition selection changed · " + equipment.Name, id.ToString("N"));
@@ -58,11 +63,11 @@ namespace AlphaStrike.Battlefield
                 return null;
             });
 
-        internal (long Price, bool Omni)? RefitQuote(WorkshopEquipment source, WorkshopEquipment target)
+        internal (long Price, bool Omni)? RefitQuote(WorkshopEquipment source, WorkshopEquipment target, CampaignState state = null)
         {
             if (source.Chassis == null || source.Chassis != target.Chassis || source.Definition.Id == target.Definition.Id) return null;
             bool omni = source.Omni && target.Omni;
-            if (omni) return source.Tons is decimal tons ? (CampaignMaintenanceRules.OmniCost(tons), true) : null;
+            if (omni) return source.Tons is decimal tons ? (CampaignMaintenanceRules.OmniCost(tons) * ServicePercent(state) / 100, true) : null;
             if (source.Definition.Profile.Pv <= 0 || target.Definition.Profile.Pv <= 0) return null;
             long current = CampaignPricing.Purchase(CampaignPricing.EquipmentEpv(source.Definition.Profile.Pv));
             long next = CampaignPricing.Purchase(CampaignPricing.EquipmentEpv(target.Definition.Profile.Pv));
@@ -74,7 +79,8 @@ namespace AlphaStrike.Battlefield
             {
                 if (condition.Damage != CampaignRepairLevel.Fit || CampaignEconomy.Read(state).DamagedEquipment.Contains(id))
                     return "Fully repair the unit before reconfiguration or refit.";
-                if (!catalog.TryEquipment(targetId, out var target) || RefitQuote(equipment, target) is not { } quote)
+                if (CampaignContracts.DebtRepairOnly(state)) return "Only repairs are available during this Warchest Debt interval.";
+                if (!catalog.TryEquipment(targetId, out var target) || RefitQuote(equipment, target, state) is not { } quote)
                     return "A different, verified variant of the same chassis is required.";
                 if (!catalog.RefitEligible(state, targetId, contractFaction))
                     return "The target variant is outside verified historical availability.";
@@ -100,11 +106,32 @@ namespace AlphaStrike.Battlefield
             WorkshopExpenseKind kind, long amount, string contract, string track)
         {
             if (amount == 0 || string.IsNullOrWhiteSpace(contract) || string.IsNullOrWhiteSpace(track)) return;
-            string id = $"{project.Snapshot().Revision}/{unit:N}/{kind}";
+            var snapshot = project.Snapshot();
+            string id = $"{snapshot.Revision}/{unit:N}/{kind}";
             data.Expenses = data.Expenses.Append(new WorkshopExpense
             {
-                Id = id, Contract = contract, Track = track, Kind = kind, BaseAmount = amount
+                Id = id, Contract = contract, Track = track, Kind = kind, BaseAmount = amount,
+                SupportPenalty = kind == WorkshopExpenseKind.Loss ? 0 : CampaignContracts.SupportPenalty(snapshot, contract)
             }).ToArray();
+        }
+
+        internal static ICampaignMonthlyRule Treatment(Guid pilot, string contract, string track, long amount) =>
+            new TreatmentExpense(pilot, contract, track, amount);
+
+        private sealed class TreatmentExpense : ICampaignMonthlyRule
+        {
+            private readonly Guid pilot;
+            private readonly string contract, track;
+            private readonly long amount;
+            public string Id => "assets";
+            internal TreatmentExpense(Guid pilot, string contract, string track, long amount) =>
+                (this.pilot, this.contract, this.track, this.amount) = (pilot, contract, track, amount);
+            public void Project(CampaignMonthContext project)
+            {
+                var ledger = Read(project.Snapshot());
+                Expense(ledger, project, pilot, WorkshopExpenseKind.Treatment, amount, contract, track);
+                Save(project, ledger);
+            }
         }
 
         // An authoritative contract adapter passes approved coverage and the expense's owning contract.
