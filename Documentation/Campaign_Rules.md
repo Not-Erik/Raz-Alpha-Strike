@@ -1,6 +1,6 @@
 # Campaign rules
 
-This is the authoritative campaign specification. Explicit project adaptations take precedence, then *Hot Spots: Draconis Reach* with applicable errata, then *Hot Spots: Hinterlands* and its Supplemental for gaps. AS:CE and its errata govern tactical rules. Later milestones verify their detailed rules before implementation. The implementation boundary is Phase 7H.
+This is the authoritative campaign specification. Explicit project adaptations take precedence, then *Hot Spots: Draconis Reach* with applicable errata, then *Hot Spots: Hinterlands* and its Supplemental for gaps. AS:CE and its errata govern tactical rules. See the linked milestone notes for implemented coverage and open items.
 
 ## 7A · Strategic map
 
@@ -81,6 +81,8 @@ The Alpha Strike sale basis on p. 154 is 20 SP per standard Skill 4 PV. Apply th
 Use official rank progression and demotion, parent commands, procurement modifiers, training discounts, assigned missions and fixed military support and command terms. Extend to historically eligible factions. Military funds use C-Bills. Preserve the approved standing thresholds: 0–2 Sergeant/Point Commander, 3–4 Lieutenant/Star Commander, and 5+ Captain/Star Captain, subject to verification against applicable tables before implementation.
 
 Enlistment clears debt through state ownership transfer. New enlistments have a 12-month commitment. Lawful discharge after 12 months grants two unit equivalents. Apply official former-unit repurchase and rogue departure rules.
+
+See [Military Career](Campaign_Military.md) for fixed terms, rank persistence, service eligibility and release to mercenary service.
 
 ## 7K · Interface
 

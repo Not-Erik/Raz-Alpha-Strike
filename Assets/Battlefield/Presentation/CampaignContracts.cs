@@ -204,7 +204,7 @@ namespace AlphaStrike.Battlefield
         public void Project(CampaignMonthContext month)
         {
             var state = month.Snapshot();
-            if (state.Career != CampaignCareer.Mercenary || CampaignPersonnel.Read(state).Ended) return;
+            if (CampaignPersonnel.Read(state).Ended) return;
             var ledger = Read(state);
             if (ledger.Active is { } contract)
             {
@@ -223,8 +223,9 @@ namespace AlphaStrike.Battlefield
                     else OpenMonth(month, ledger, receipt: false);
                 }
             }
-            if (ledger.Active == null) Refresh(month, ledger);
-            if (ledger.Active == null && ledger.DiscountMonths < 6 && !state.Travel.HasValue && catalog.HiringHall(state) > 0)
+            if (ledger.Active == null && state.Career == CampaignCareer.Mercenary) Refresh(month, ledger);
+            if (state.Career == CampaignCareer.Mercenary && ledger.Active == null && ledger.DiscountMonths < 6 &&
+                !state.Travel.HasValue && catalog.HiringHall(state) > 0)
             {
                 ledger.DiscountMonths++;
                 ledger.DiscountMonth = state.Month;
@@ -262,7 +263,8 @@ namespace AlphaStrike.Battlefield
                 ledger.Offers = cached.Offers.Where(offer => ledger.Archive.All(contract => contract.Offer.Id != offer.Id)).ToArray();
                 return;
             }
-            var sites = catalog.Sites(state).Where(site => CampaignPricing.Standing(state, site.Faction) > -10)
+            var sites = catalog.Sites(state).Where(site => CampaignPricing.Standing(state, site.Faction) > -10 &&
+                !CampaignMilitary.Banned(state, site.Faction))
                 .OrderBy(site => site.Jumps).ThenBy(site => site.Id, StringComparer.Ordinal).ToArray();
             var offers = new List<ContractOffer>();
             int grade = catalog.HiringHall(state);

@@ -12,7 +12,7 @@ namespace AlphaStrike.Battlefield
                 var offer = ledger.Offers.FirstOrDefault(row => row.Id == id);
                 if (offer == null || ledger.Active != null || state.Travel.HasValue || state.Career != CampaignCareer.Mercenary ||
                     CampaignPersonnel.Read(state).Ended || ledger.OfferMonth != state.Month || ledger.OfferSystem != state.LocationSystemId ||
-                    CampaignPricing.Standing(state, offer.Employer) <= -10)
+                    CampaignPricing.Standing(state, offer.Employer) <= -10 || CampaignMilitary.Banned(state, offer.Employer))
                     return "This contract offer is unavailable.";
                 if (ContractRules.NegotiationBlock(offer.Terms, proposed, scale, state.GeneralReputation) is string issue) return issue;
                 if (!catalog.CanTravel(state, offer.System)) return "There is no current route to the contract system.";

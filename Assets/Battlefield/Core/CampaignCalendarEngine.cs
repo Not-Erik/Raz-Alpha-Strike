@@ -137,6 +137,14 @@ namespace AlphaStrike.Battlefield
         public void SetScale(int scale) => projected.Scale = scale is >= 1 and <= 3 ? scale :
             throw new ArgumentOutOfRangeException(nameof(scale));
 
+        public void SetCareer(CampaignCareer career, string faction)
+        {
+            if (!Enum.IsDefined(typeof(CampaignCareer), career) || string.IsNullOrWhiteSpace(faction))
+                throw new ArgumentException("A career requires an eligible affiliation.");
+            projected.Career = career;
+            projected.AllegianceFactionId = faction;
+        }
+
         public void SetRoster(CampaignUnit[] units, CampaignPilot[] pilots)
         {
             projected.Units = (CampaignUnit[])units.Clone();

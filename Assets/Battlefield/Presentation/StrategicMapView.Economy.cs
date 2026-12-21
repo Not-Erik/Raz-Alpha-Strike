@@ -49,7 +49,7 @@ namespace AlphaStrike.Battlefield
             contracts ??= new CampaignContracts(new CampaignContractCatalog(campaignCatalog, atlas, graph, personnel), economy, personnel, workshop);
             economy.Contracts = contracts;
             campaignSession ??= new CampaignSession(campaignStore, campaign.Id,
-                new CampaignCalendarEngine(new ICampaignMonthlyRule[] { workshop, contracts, economy, personnel }, economy));
+                new CampaignCalendarEngine(new ICampaignMonthlyRule[] { workshop, contracts, economy, personnel, new CampaignMilitary() }, economy));
         }
 
         private void OpenPersonnel()

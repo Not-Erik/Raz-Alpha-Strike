@@ -262,6 +262,7 @@ namespace AlphaStrike.Battlefield
                     command == CommandAbility.RegionalSpecialization || record.Commands.Contains(command))
                     return "This command ability is unavailable for training.";
                 long cost = CampaignCalendarEngine.CbillsPerSupportPoint * (record.Commands.Length == 0 ? 250L : record.Commands.Length == 1 ? 500L : 750L);
+                if (CampaignMilitary.DiscountsCommand(state, command)) cost /= 2;
                 if (cost > state.Treasury || CampaignEconomy.Read(state).Debt != 0) return "Command training requires available cash and cleared Warchest Debt.";
                 record.Commands = record.Commands.Append(command).ToArray();
                 Service(record, state.Month, "Learned command · " + command);

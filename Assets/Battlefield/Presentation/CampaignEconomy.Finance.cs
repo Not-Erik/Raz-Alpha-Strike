@@ -105,7 +105,7 @@ namespace AlphaStrike.Battlefield
         {
             var ledger = Read(state);
             if (RequisitionBlock(state, ledger) != null || ledger.RequisitionMonth != state.Month || ledger.RequisitionUsed) yield break;
-            int shift = state.GeneralReputation >= 3 ? 1 : 0;
+            int shift = CampaignMilitary.Rank(state) >= 2 ? 1 : 0;
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (int table in Rolls(ledger.TableDie, shift))
             foreach (int row in Rolls(ledger.RowDie, shift))
@@ -147,10 +147,30 @@ namespace AlphaStrike.Battlefield
         internal string BuyContractEquipment(CampaignMonthContext project, CampaignState state, string key, string variant)
         {
             if (ContractPrice(variant) is not long price) return "Verified equipment PV is required.";
+            if (state.Career == CampaignCareer.Military) price = checked(price + price / 2);
             if (price > project.ProjectedBalance) return "The treasury cannot cover that purchase.";
             project.Post("contract-purchase", "Contract purchase · " + data.UnitName(variant), -price, key);
             AddEquipment(project, state, LotId(state.Id, state.Month, key), variant);
             return null;
+        }
+
+        internal ICampaignMonthlyRule ClearServiceDebt() => new ServiceDebt();
+
+        private sealed class ServiceDebt : ICampaignMonthlyRule
+        {
+            public string Id => "economy";
+            public void Project(CampaignMonthContext project)
+            {
+                var ledger = Read(project.Snapshot());
+                ledger.Debt = 0;
+                ledger.DebtSince = ledger.PenalizedMonths = 0;
+                ledger.Loan = null;
+                ledger.Markets = Array.Empty<CampaignMarket>();
+                ledger.RequisitionMonth = ledger.TableDie = ledger.RowDie = 0;
+                ledger.RequisitionUsed = false;
+                Save(project, ledger);
+                project.Record("service-debt", "State paid outstanding debt on enlistment");
+            }
         }
 
         private string Requisition(CampaignMonthContext project, CampaignState state, CampaignAccounts ledger, CampaignEconomyOrder order)
@@ -158,7 +178,7 @@ namespace AlphaStrike.Battlefield
             if (RequisitionBlock(state, ledger) is string issue) return issue;
             if (ledger.RequisitionMonth != state.Month || ledger.RequisitionUsed)
                 return "A current, unused requisition roll is required.";
-            int shift = state.GeneralReputation >= 3 ? 1 : 0;
+            int shift = CampaignMilitary.Rank(state) >= 2 ? 1 : 0;
             int table = ledger.TableDie + order.TableShift, row = ledger.RowDie + order.RowShift;
             if (order.TableShift < -shift || order.TableShift > shift || order.RowShift < -shift || order.RowShift > shift ||
                 table is < 1 or > 6 || row is < 1 or > 6) return "This dice adjustment is unavailable at the current rank.";

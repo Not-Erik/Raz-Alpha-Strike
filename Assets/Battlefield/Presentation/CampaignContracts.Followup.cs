@@ -43,7 +43,7 @@ namespace AlphaStrike.Battlefield
             });
 
         internal static bool ProcurementOpen(CampaignState state, CampaignContract contract, ContractTrack track) =>
-            state.Career == CampaignCareer.Mercenary && !state.Travel.HasValue && contract.Offer.System == state.LocationSystemId &&
+            !state.Travel.HasValue && contract.Offer.System == state.LocationSystemId &&
             CampaignEconomy.Read(state).Debt == 0 && !DebtRepairOnly(state) && CampaignPricing.Standing(state, contract.Offer.Employer) > -10 &&
             state.PendingActions.All(action => action.RelatedId == contract.Offer.Id) &&
             contract.Outcome != ContractOutcome.Breach && (track.Outcome is TrackOutcome.Success or TrackOutcome.Failure) &&
@@ -96,7 +96,8 @@ namespace AlphaStrike.Battlefield
                 return null;
             });
 
-        internal long? ProcurementPrice(string variant) => economy.ContractPrice(variant);
+        internal long? ProcurementPrice(CampaignState state, string variant) => economy.ContractPrice(variant) is long price
+            ? state.Career == CampaignCareer.Military ? checked(price + price / 2) : price : null;
 
         internal ICampaignMonthlyRule RepairHire(Guid id) => workshop.Repair(id);
         internal ICampaignMonthlyRule TreatHire(Guid pilot, string track) => personnel.HealBetweenTracks(pilot, track);

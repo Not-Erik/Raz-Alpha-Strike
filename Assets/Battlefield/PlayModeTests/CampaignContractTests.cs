@@ -36,7 +36,7 @@ namespace AlphaStrike.Battlefield
             };
             store.Create(state);
             session = new CampaignSession(store, state.Id,
-                new CampaignCalendarEngine(new ICampaignMonthlyRule[] { workshop, rules, economy, personnel }, economy));
+                new CampaignCalendarEngine(new ICampaignMonthlyRule[] { workshop, rules, economy, personnel, new CampaignMilitary() }, economy));
         }
 
         [TearDown]
@@ -205,6 +205,38 @@ namespace AlphaStrike.Battlefield
             Assert.That(CampaignWorkshop.TrackCondition(saved, barracks.Id).BarracksSkillPenalty, Is.EqualTo(destroyed == 2 ? 1 : 0));
             Assert.That(CampaignContracts.Current(saved).Offer.Id, Is.EqualTo(offer.Id));
             Assert.That(session.PreviewAction(rules.Settle(result)).CanConfirm, Is.False);
+        }
+
+        [Test]
+        public void MilitaryCareerTransitionsKeepPilotsAndEnforceCommitment()
+        {
+            catalog.Grade = 1;
+            catalog.AddMilitaryEnemy = true;
+            var opening = store.Load(state.Id);
+            opening.Treasury = 180_000_000;
+            opening.CommanderId = opening.Pilots[0].Id;
+            opening.Pilots[0].FactionBornId = "birth";
+            long revision = opening.Revision++;
+            Assert.That(store.TryCommit(revision, opening), Is.True);
+            session.Reload();
+            Apply(rules.Enlist());
+            Apply(rules.SetParentCommand("native"));
+            Assert.That(session.PreviewAction(rules.LeaveService(new[] { opening.Units[0].Id }, rogue: false)).CanConfirm, Is.False);
+            var enlisted = session.Snapshot();
+            Assert.That(enlisted.Pilots[0].FactionBornId, Is.EqualTo("birth"));
+            Assert.That(enlisted.Pilots[0].AllegianceFactionId, Is.EqualTo("employer"));
+            for (int month = 0; month < 12; month++) Assert.That(session.Confirm(session.PreviewAdvance()), Is.True);
+            var departing = session.Snapshot();
+            Assert.That(CampaignMilitary.Read(departing).Since, Is.EqualTo(opening.Month));
+            Apply(rules.LeaveService(new[] { opening.Units[0].Id }, rogue: false));
+            var former = CampaignMilitary.Read(session.Snapshot());
+            Assert.That(former.FormerUnits.Single().Id, Is.EqualTo(opening.Units[1].Id));
+            Assert.That(former.FormerPilots.Single().Id, Is.EqualTo(opening.Pilots[1].Id));
+            Assert.That(session.PreviewAction(rules.RepurchaseFormer(former.FormerPilots[0].Id, true)).CanConfirm, Is.False);
+            for (int month = 0; month < 3; month++) Assert.That(session.Confirm(session.PreviewAdvance()), Is.True);
+            Apply(rules.RepurchaseFormer(former.FormerPilots[0].Id, true));
+            Assert.That(session.Snapshot().Pilots.Select(pilot => pilot.Id), Does.Contain(opening.Pilots[1].Id));
+            Assert.That(session.PreviewAction(rules.RepurchaseFormer(former.FormerPilots[0].Id, true)).CanConfirm, Is.False);
         }
 
         [Test]
@@ -397,11 +429,13 @@ namespace AlphaStrike.Battlefield
             public int Grade;
             public string ProcurementVariant;
             public string Destination = "home";
+            public bool AddMilitaryEnemy;
             public int HiringHall(CampaignState state) => Grade;
             public int HallTypeShift(CampaignState state) => 0;
             public IEnumerable<ContractSite> Sites(CampaignState state)
             {
                 yield return new ContractSite(Destination, "employer", 0);
+                if (AddMilitaryEnemy) yield return new ContractSite("frontier", "opposition", 1);
             }
             public bool TryUnit(CampaignState state, CampaignUnit unit, bool track, out UnitDefinition definition)
             {

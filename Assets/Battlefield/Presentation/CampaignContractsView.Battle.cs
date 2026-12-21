@@ -39,7 +39,7 @@ namespace AlphaStrike.Battlefield
                         {
                             string label = $"{dice} · {economy.UnitName(item.Variant)} · {(item.Adapted ? "Era catalog" : "Purchase table")}";
                             if (item.Purchased) Line(content, label + " · Purchased");
-                            else Button(content, $"{label} · {rules.ProcurementPrice(item.Variant):N0} C-Bills", () =>
+                            else Button(content, $"{label} · {rules.ProcurementPrice(state, item.Variant):N0} C-Bills", () =>
                                 Review(rules.BuyProcurement(contract.Offer.Id, track.Id, slot)));
                         }
                     }

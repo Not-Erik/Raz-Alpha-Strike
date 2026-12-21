@@ -82,9 +82,10 @@ namespace AlphaStrike.Battlefield
                 if (message != null) Line(content, message);
                 if (archive) History(content, state, ledger);
                 else if (ledger.Active != null) Manage(content, state, ledger.Active);
-                else if (state.Career == CampaignCareer.Military) Line(content, "Military assignments are handled by the military career milestone.");
+                else if (state.Career == CampaignCareer.Military) Military(content, state);
                 else if (state.Travel.HasValue) Line(content, "The company is in transit.");
                 else Board(content, state, ledger);
+                if (!archive && ledger.Active == null && !state.Travel.HasValue) CareerActions(content, state);
                 content.sizeDelta = new Vector2(0, row + 4);
             }
             catch (Exception error) when (ArmyLibrary.FileError(error) || error is OverflowException)
