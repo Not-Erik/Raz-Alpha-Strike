@@ -36,7 +36,7 @@ All permanent pilots can progress. Adopt *Draconis Reach* combat-pay allocation,
 
 Allow paid training outside combat, trainable SPAs and escalating SCA training. Use one active SCA per battle and the official initiative compensation. Formation training and bonuses remain excluded. Skill 7→6, 6→5 and 5→4 cost 50, 100 and 200 SP respectively. At Skill 4 and better, use the Draconis Reach cumulative table. Keep separate crew specialties for Mechs, ground vehicles, VTOLs, infantry and Battle Armor. Battle Armor retains the published half-rate progression and combat-pay shares.
 
-Preserve one wound healed between tracks and two per month. Temporary hires require explicit contract-authored quotes, cover supported profiles and obey normal deployment limits. Procedural offers and pricing belong to 7G. See [Campaign Personnel](Campaign_Personnel.md) for the settlement and tactical integration contract.
+Preserve one wound healed between tracks and two per month. Temporary hires require explicit contract-authored quotes, cover supported profiles and obey normal deployment limits. Settle hire damage, wounds and equipment loss under Draconis Reach p. 29 using the standard Workshop and treatment rates and a same-type transfer. See [Campaign Personnel](Campaign_Personnel.md) and the [battle follow-up](Campaign_Battles.md#command-complications-and-limits).
 
 ## 7F · Maintenance
 

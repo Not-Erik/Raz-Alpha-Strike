@@ -42,6 +42,7 @@ namespace AlphaStrike.Battlefield
         public string QuoteTrack;
         public CampaignSalvageCandidate[] Salvage = Array.Empty<CampaignSalvageCandidate>();
         public CampaignHireLiability[] HireLiabilities = Array.Empty<CampaignHireLiability>();
+        public ContractProcurement[] Procurement;
 
         internal int OpposingInfantry => CommandRoll == 9 ? 2 * Scale : 0;
         internal int OpposingGroundSupportPv => CommandRoll == 10 ? 20 * Scale : 0;
@@ -73,6 +74,13 @@ namespace AlphaStrike.Battlefield
         public Guid? Replacement;
         public UnitKind Kind;
         public string Variant;
+    }
+
+    internal sealed class ContractProcurement
+    {
+        public int Table, Row;
+        public string Variant;
+        public bool Adapted, Purchased;
     }
 
     internal sealed class CampaignTrackResult
@@ -142,6 +150,8 @@ namespace AlphaStrike.Battlefield
             contract.PaidMonths >= 0 && contract.PaidMonths <= contract.Schedule.Length &&
             contract.Tracks != null && contract.Tracks.All(track => track != null && !string.IsNullOrWhiteSpace(track.Id) &&
                 CampaignCalendar.Valid(track.Month) && track.Seed > 0 && track.Scale >= 1 && track.Scale <= contract.Scale &&
+                (track.Procurement == null || track.Procurement.Length == track.ProcurementRolls && track.Procurement.All(entry =>
+                    entry != null && entry.Table is >= 1 and <= 6 && entry.Row is >= 1 and <= 6 && (!entry.Purchased || entry.Variant != null))) &&
                 Enum.IsDefined(typeof(TrackOutcome), track.Outcome)) &&
             contract.Tracks.Select(track => track.Id).Distinct().Count() == contract.Tracks.Length &&
             Enum.IsDefined(typeof(ContractOutcome), contract.Outcome);

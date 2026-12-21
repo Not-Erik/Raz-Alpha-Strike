@@ -135,6 +135,24 @@ namespace AlphaStrike.Battlefield
             return null;
         }
 
+        internal string ContractProcurement(CampaignState state, string employer, int table, int row, out string variant, out bool adapted)
+        {
+            var buyer = state.Copy();
+            buyer.AllegianceFactionId = employer;
+            return data.Requisition(buyer, table, row, out variant, out adapted);
+        }
+
+        internal long? ContractPrice(string variant) => EquipmentEpv(variant) is long epv ? CampaignPricing.Purchase(epv) : null;
+
+        internal string BuyContractEquipment(CampaignMonthContext project, CampaignState state, string key, string variant)
+        {
+            if (ContractPrice(variant) is not long price) return "Verified equipment PV is required.";
+            if (price > project.ProjectedBalance) return "The treasury cannot cover that purchase.";
+            project.Post("contract-purchase", "Contract purchase · " + data.UnitName(variant), -price, key);
+            AddEquipment(project, state, LotId(state.Id, state.Month, key), variant);
+            return null;
+        }
+
         private string Requisition(CampaignMonthContext project, CampaignState state, CampaignAccounts ledger, CampaignEconomyOrder order)
         {
             if (RequisitionBlock(state, ledger) is string issue) return issue;

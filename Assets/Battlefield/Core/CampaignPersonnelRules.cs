@@ -94,6 +94,21 @@ namespace AlphaStrike.Battlefield
 
         public int Remaining(Guid pilotId) => tokens.GetValueOrDefault(pilotId);
 
+        internal CampaignEdgeTrack Copy()
+        {
+            var copy = new CampaignEdgeTrack();
+            foreach (var entry in tokens)
+            {
+                copy.tokens.Add(entry.Key, entry.Value);
+                copy.learned.Add(entry.Key, new HashSet<CampaignEdgeUse>(learned[entry.Key]));
+            }
+            copy.automated.UnionWith(automated);
+            return copy;
+        }
+
+        internal bool Available(Guid pilot, CampaignEdgeUse use) => Remaining(pilot) > 0 &&
+            (use <= CampaignEdgeUse.CriticalReroll || learned[pilot].Contains(use));
+
         private bool TrySpend(Guid pilotId, string opportunity, CampaignEdgeUse use, int magnitude)
         {
             if (string.IsNullOrWhiteSpace(opportunity) || !Enum.IsDefined(typeof(CampaignEdgeUse), use) ||

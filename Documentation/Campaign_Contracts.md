@@ -14,8 +14,8 @@ Temporary quotes use the published weight, experience, skill conversion and per-
 
 - `Current`, `Next` and `AgreementForTrack` read the accepted agreement and pending track. A committed `Prepare` sets the deployment IDs, scale, BSP, mission, side and command complication. Use the system ID for the planetary profile and the stable track ID and saved tactical seed for tactical saves. Keep the same deployment and save linkage when resuming.
 - `Settle` takes the stable track ID, objective and VP totals, matched pilot outcomes, cumulative physical equipment results and an optional breach or unauthorized-destruction flag. It commits combat pay, personnel, MVP, Workshop, reputation and contract results as one revision. Replay and stale revisions cannot pay twice.
-- Command complication numbers and specific terrain rolls and next-track initiative reroll are persisted for the tactical adapter. No tactical bonus is applied by the Contracts screen. Independent command has no imposed complication. Resource-side effects such as cargo pay, rearm restriction, support reduction and debt command downgrade are accounted for under 7G.
-- [Phase 7H](Campaign_Battles.md) launches missions, applies battlefield complications, records hire liability and returns outcomes. Phase 7I settles captured salvage and Exchange. The local offers are original procedural content. Published maps, named hires and scenario narrative are not bundled.
+- Command complication numbers, specific terrain rolls and the next-track initiative reroll are persisted for the tactical adapter. Independent rolls 1D6. Resource-side effects include cargo pay, rearm restrictions, reduced support, debt command downgrade and confirmed employer procurement.
+- [Phases 7H and 7H.1](Campaign_Battles.md) launch missions, apply battlefield complications, settle hire liabilities and return outcomes. Phase 7I settles captured salvage and Exchange. Local offers are original procedural content.
 
 ## Rules checked
 

@@ -11,8 +11,29 @@ namespace AlphaStrike.Battlefield
         private CampaignBattleWorkspace campaignBattle;
         private Task<CampaignBattleReport> campaignAutomation;
         private CancellationTokenSource campaignCancel;
+        private CampaignEdgeRequest campaignEdgeRequest;
+        private CampaignEdgeRequest displayedCampaignEdge;
         private string campaignResultError;
         private bool campaignResultWritten;
+
+        private sealed class CampaignEdgeRequest
+        {
+            internal readonly CombatReaction Reaction;
+            internal readonly TaskCompletionSource<(int, int)> Response = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal CampaignEdgeRequest(CombatReaction reaction) => Reaction = reaction;
+        }
+
+        private (int, int) RequestCampaignEdge(CombatReaction reaction, CancellationToken token)
+        {
+            var request = new CampaignEdgeRequest(reaction);
+            Volatile.Write(ref campaignEdgeRequest, request);
+            try
+            {
+                request.Response.Task.Wait(token);
+                return request.Response.Task.Result;
+            }
+            finally { Volatile.Write(ref campaignEdgeRequest, null); }
+        }
 
         private string BeginCampaignBattle(CampaignBattleWorkspace workspace, ArmyBattleSetup setup, bool auto)
         {
@@ -58,6 +79,7 @@ namespace AlphaStrike.Battlefield
                             campaignWeather: setup.CampaignWeather, fireRules: configuration.Fire ?? true)
                         : new AutomatedBattle(resumed.Turn, workspace.Seed, setup.Automation.Allied, setup.Automation.Enemy,
                             movement: weights, combat: combatWeights, heat: heatWeights, special: supportWeights, mission: objectiveWeights);
+                    run.CampaignEdgeDecision = reaction => RequestCampaignEdge(reaction, token);
                     while (run.Status == AutomatedBattleStatus.Running)
                     {
                         token.ThrowIfCancellationRequested();
@@ -68,7 +90,7 @@ namespace AlphaStrike.Battlefield
                         throw new InvalidOperationException($"AI stopped with {run.Status}; the campaign was not settled.");
                     return workspace.Complete(run.Turn, allied);
                 }, token);
-                hud.ShowCampaignAuto(() => campaignCancel?.Cancel());
+                hud.ShowCampaignAuto(() => campaignCancel?.Cancel(), (choice, roll) => displayedCampaignEdge?.Response.TrySetResult((choice, roll)));
                 return null;
             }
             catch (Exception issue) when (CheckpointError(issue))
@@ -100,11 +122,21 @@ namespace AlphaStrike.Battlefield
         private void TickCampaignBattle()
         {
             if (campaignBattle == null) return;
+            if (campaignAutomation != null)
+            {
+                var request = Volatile.Read(ref campaignEdgeRequest);
+                if (request != displayedCampaignEdge)
+                {
+                    displayedCampaignEdge = request;
+                    hud.ShowCampaignEdgeDecision(request?.Reaction);
+                }
+            }
             if (campaignAutomation is { IsCompleted: true } finished)
             {
                 campaignAutomation = null;
                 campaignCancel.Dispose();
                 campaignCancel = null;
+                displayedCampaignEdge = null;
                 hud.CloseCampaignAuto();
                 var issue = finished.Exception?.GetBaseException().Message;
                 ReturnCampaignTrack(issue ?? (finished.IsCanceled ? "Auto-resolve was canceled. The track remains open." : null));
@@ -155,6 +187,8 @@ namespace AlphaStrike.Battlefield
         private Func<CampaignBattleWorkspace, ArmyBattleSetup, bool, string> startCampaignBattle;
         private Func<bool> drawCampaignCheckpoint, reviewCampaignResult, campaignBattleActive;
         private RectTransform campaignAutoOverlay;
+        private RectTransform campaignEdgeDialog;
+        private Action<int, int> respondCampaignEdge;
 
         internal void ConfigureCampaignBattle(Func<CampaignBattleWorkspace, ArmyBattleSetup, bool, string> launch,
             Func<bool> checkpoint, Func<bool> results, Func<bool> active) =>
@@ -190,17 +224,54 @@ namespace AlphaStrike.Battlefield
             drawerCursor += touch + 4;
         }
 
-        internal void ShowCampaignAuto(Action cancel)
+        internal void ShowCampaignAuto(Action cancel, Action<int, int> respond)
         {
+            respondCampaignEdge = respond;
             campaignAutoOverlay = HudWidgets.Rect(canvasRect, "Campaign auto-resolve");
             HudWidgets.Fill(campaignAutoOverlay);
             HudWidgets.Surface(campaignAutoOverlay, new Color(.07f, .08f, .10f, .92f));
             var dialog = HudWidgets.Rect(campaignAutoOverlay, "Auto-resolve status");
             HudWidgets.Anchor(dialog, .5f, .5f);
-            HudWidgets.Place(dialog, 0, 0, 380, 105);
+            HudWidgets.Place(dialog, 0, 0, 440, 205);
             HudWidgets.Surface(dialog, HudWidgets.Graphite);
-            HudWidgets.Place(HudWidgets.Label(dialog, "Resolving campaign battle", "Resolving campaign battle…", 18).rectTransform, 10, 8, 355, 34);
-            HudWidgets.Place((RectTransform)HudWidgets.Button(dialog, "Cancel campaign auto-resolve", "Cancel", cancel).transform, 10, 48, 110, 40);
+            HudWidgets.Place(HudWidgets.Label(dialog, "Resolving campaign battle", "Resolving campaign battle…", 18).rectTransform, 10, 8, 415, 34);
+            HudWidgets.Place((RectTransform)HudWidgets.Button(dialog, "Cancel campaign auto-resolve", "Cancel battle", cancel).transform, 10, 153, 135, 40);
+            campaignEdgeDialog = HudWidgets.Rect(dialog, "Auto-resolve Edge decision");
+            HudWidgets.Place(campaignEdgeDialog, 10, 43, 420, 108);
+        }
+
+        internal void ShowCampaignEdgeDecision(CombatReaction reaction)
+        {
+            if (campaignEdgeDialog == null) return;
+            foreach (Transform child in campaignEdgeDialog)
+            {
+                child.gameObject.SetActive(false);
+                UnityEngine.Object.Destroy(child.gameObject);
+            }
+            if (reaction == null) return;
+            int index = 0;
+            var notice = HudWidgets.Label(campaignEdgeDialog, "Edge opportunity", "", 15);
+            HudWidgets.Place(notice.rectTransform, 0, 0, 420, 58);
+            void Refresh()
+            {
+                string evidence = reaction.CriticalRoll;
+                if (reaction.EligibleRolls != null)
+                {
+                    var dice = reaction.Rolls[reaction.EligibleRolls[index]];
+                    evidence = $"{dice.First}+{dice.Second} vs {dice.TargetNumber}";
+                }
+                notice.text = $"{reaction.Unit.Definition.DisplayName} · {EdgeReactionTitle(reaction.Kind)}\n{evidence} · {reaction.Available} Edge remaining";
+            }
+            Refresh();
+            HudWidgets.Place((RectTransform)HudWidgets.Button(campaignEdgeDialog, "Pass Edge", "Pass", () => respondCampaignEdge(0, 0)).transform, 0, 60, 100, 40);
+            HudWidgets.Place((RectTransform)HudWidgets.Button(campaignEdgeDialog, "Spend Edge", "Spend 1 Edge", () =>
+                respondCampaignEdge(1, reaction.EligibleRolls?[index] ?? 0), HudWidgets.Amber).transform, 107, 60, 140, 40);
+            if (reaction.EligibleRolls?.Length > 1)
+                HudWidgets.Place((RectTransform)HudWidgets.Button(campaignEdgeDialog, "Next Edge roll", "Next roll", () =>
+                { index = (index + 1) % reaction.EligibleRolls.Length; Refresh(); }).transform, 254, 60, 116, 40);
+            else if (reaction.Kind == CombatReactionKind.EdgeCoolant && reaction.Available > 1)
+                HudWidgets.Place((RectTransform)HudWidgets.Button(campaignEdgeDialog, "Spend two Edge", "Spend 2 Edge", () =>
+                    respondCampaignEdge(2, 0)).transform, 254, 60, 140, 40);
         }
 
         internal void CloseCampaignAuto()
@@ -209,6 +280,8 @@ namespace AlphaStrike.Battlefield
             campaignAutoOverlay.gameObject.SetActive(false);
             UnityEngine.Object.Destroy(campaignAutoOverlay.gameObject);
             campaignAutoOverlay = null;
+            campaignEdgeDialog = null;
+            respondCampaignEdge = null;
         }
     }
 }

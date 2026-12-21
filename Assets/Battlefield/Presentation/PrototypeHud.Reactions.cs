@@ -54,7 +54,7 @@ namespace AlphaStrike.Battlefield
                 return;
             }
             if (reaction == null) return;
-            reactionRoll = 0;
+            reactionRoll = reaction.EligibleRolls?[0] ?? 0;
             if (reaction.Kind == CombatReactionKind.WeaponSpecialist)
                 while (reaction.Rolls[reactionRoll].Hit || reaction.Rolls[reactionRoll].FlakNearMiss) reactionRoll++;
             reactionTitle.text = reaction.Kind switch
@@ -63,19 +63,27 @@ namespace AlphaStrike.Battlefield
                 CombatReactionKind.Rams => "RAMS defense",
                 CombatReactionKind.Butterfly or CombatReactionKind.CriticalButterfly => "Float Like a Butterfly",
                 CombatReactionKind.WeaponSpecialist => "Weapon Specialist",
+                _ when reaction.IsCampaignEdge => EdgeReactionTitle(reaction.Kind),
                 _ => "Lucky"
             };
             bool pointDefense = reaction.Kind is CombatReactionKind.PointDefense or CombatReactionKind.ArrowDefense;
-            interceptReaction.gameObject.SetActive(pointDefense && reaction.Available >= 2);
-            cycleReactionRoll.gameObject.SetActive(reaction.Kind == CombatReactionKind.WeaponSpecialist);
-            useReaction.GetComponentInChildren<HudText>().text = pointDefense ? "Defend · 1" : "Use";
+            interceptReaction.gameObject.SetActive((pointDefense || reaction.Kind == CombatReactionKind.EdgeCoolant) && reaction.Available >= 2);
+            interceptReaction.GetComponentInChildren<HudText>().text = pointDefense ? "Intercept · 2" : "Spend 2 Edge";
+            cycleReactionRoll.gameObject.SetActive(reaction.Kind == CombatReactionKind.WeaponSpecialist || reaction.EligibleRolls?.Length > 1);
+            cycleReactionRoll.GetComponentInChildren<HudText>().text = reaction.IsCampaignEdge ? "Next roll" : "Next failed point";
+            useReaction.GetComponentInChildren<HudText>().text = pointDefense ? "Defend · 1" : reaction.IsCampaignEdge ? "Spend 1 Edge" : "Use";
             RefreshReactionReadout();
         }
 
         private void CycleReactionRoll()
         {
-            do reactionRoll = (reactionRoll + 1) % shownReaction.Rolls.Count;
-            while (shownReaction.Rolls[reactionRoll].Hit || shownReaction.Rolls[reactionRoll].FlakNearMiss);
+            if (shownReaction.EligibleRolls is { Length: > 0 } choices)
+                reactionRoll = choices[(Array.IndexOf(choices, reactionRoll) + 1) % choices.Length];
+            else
+            {
+                do reactionRoll = (reactionRoll + 1) % shownReaction.Rolls.Count;
+                while (shownReaction.Rolls[reactionRoll].Hit || shownReaction.Rolls[reactionRoll].FlakNearMiss);
+            }
             RefreshReactionReadout();
         }
 
@@ -86,14 +94,29 @@ namespace AlphaStrike.Battlefield
                 $"{reaction.Attacker.Definition.DisplayName} → {reaction.Target?.Definition.DisplayName ?? "structure"}";
             string dice = reaction.Rolls.Count == 0 ? "" :
                 "\n" + string.Join(" · ", reaction.Rolls.Select((roll, index) =>
-                    $"{(reaction.Kind == CombatReactionKind.WeaponSpecialist && index == reactionRoll ? "[" : "")}{roll.First}+{roll.Second} / {roll.TargetNumber}{(reaction.Kind == CombatReactionKind.WeaponSpecialist && index == reactionRoll ? "]" : "")}"));
+                    $"{(ChooseRoll(reaction) && index == reactionRoll ? "[" : "")}{roll.First}+{roll.Second} / {roll.TargetNumber}{(ChooseRoll(reaction) && index == reactionRoll ? "]" : "")}"));
             var outcome = reaction.Weapon?.Outcome(turn.Method);
             string preview = outcome is { } odds
                 ? $" · {odds.DamageChance:P1} damage · {DamageRange(odds.MinimumDamage, odds.MaximumDamage)}" : "";
             reactionReadout.text = $"{reaction.Unit.Team} · {reaction.Unit.Definition.DisplayName}\n" +
-                $"{roles} · {(reaction.CriticalRoll ?? $"TN {reaction.Number}")}{preview}{dice}";
+                $"{roles} · {(reaction.CriticalRoll ?? $"TN {reaction.Number}")}{preview}{dice}" +
+                (reaction.IsCampaignEdge ? $"\n{reaction.Available} Edge remaining" : "");
             LayoutReaction();
         }
+
+        private static bool ChooseRoll(CombatReaction reaction) => reaction.Kind == CombatReactionKind.WeaponSpecialist || reaction.EligibleRolls != null;
+
+        private static string EdgeReactionTitle(CombatReactionKind kind) => kind switch
+        {
+            CombatReactionKind.EdgeAttack => "Edge · +1 to attack roll",
+            CombatReactionKind.EdgeCritical => "Edge · Reroll critical hit",
+            CombatReactionKind.EdgeMotive => "Edge · Reroll motive damage",
+            CombatReactionKind.EdgeMarksman => "Edge · Marksman",
+            CombatReactionKind.EdgeMelee => "Edge · Melee Specialist",
+            CombatReactionKind.EdgePatient => "Edge · Patient",
+            CombatReactionKind.EdgeCoolant => "Edge · Coolant Flush",
+            _ => "Edge"
+        };
 
         private void LayoutReaction()
         {

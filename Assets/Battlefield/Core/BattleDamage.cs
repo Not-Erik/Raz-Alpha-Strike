@@ -15,7 +15,10 @@ namespace AlphaStrike.Battlefield
         private Action<string, string> writeLog;
 
         private readonly Queue<(int Index, string Trigger, bool Rel, string Summary)> criticalReviews = new();
+        [CheckpointOptional] private Dictionary<int, (bool Motive, int Natural)> reviewDice;
         internal bool ReviewCombatCriticals { get; set; }
+        internal bool ReviewMotive => reviewDice?.GetValueOrDefault(criticalReviews.Peek().Index).Motive == true;
+        internal int ReviewNaturalRoll => reviewDice?.GetValueOrDefault(criticalReviews.Peek().Index).Natural ?? 0;
 
         internal bool TryCriticalReview(out UnitState unit, out string summary)
         {
@@ -31,11 +34,21 @@ namespace AlphaStrike.Battlefield
         {
             var entry = criticalReviews.Peek();
             var unit = pending[entry.Index].Unit;
-            var effect = Roll(unit, entry.Trigger + " reroll", entry.Rel);
+            var effect = ReviewMotive ? RollMotive(unit, reroll: true) : Roll(unit, entry.Trigger + " reroll", entry.Rel);
             pending[entry.Index] = (unit, effect);
         }
 
-        internal void AdvanceCriticalReview() => criticalReviews.Dequeue();
+        internal void AdvanceCriticalReview()
+        {
+            var entry = criticalReviews.Dequeue();
+            reviewDice?.Remove(entry.Index);
+        }
+
+        private void ReviewDice(string trigger, bool reengineered, bool motive, int first, int second, Effect effect)
+        {
+            criticalReviews.Enqueue((pending.Count, trigger, reengineered, $"{first}+{second} → {effect}"));
+            (reviewDice ??= new())[pending.Count] = (motive, first + second);
+        }
 
         internal BattleDamage(Func<int> die, Action<string, string> log) { this.die = die; writeLog = log; }
 
@@ -197,7 +210,9 @@ namespace AlphaStrike.Battlefield
             if (unit.Definition.Profile.Kind == UnitKind.IndustrialMech) pending.Add((unit, Roll(unit, trigger, reengineered)));
         }
 
-        private void QueueMotive(UnitState unit)
+        private void QueueMotive(UnitState unit) => pending.Add((unit, RollMotive(unit)));
+
+        private Effect RollMotive(UnitState unit, bool reroll = false)
         {
             var profile = unit.Definition.Profile;
             int motive = profile.IsVtol ? 2 : profile.Motive is GroundMotive.Wheeled or GroundMotive.Hover ? 1 : 0;
@@ -213,7 +228,10 @@ namespace AlphaStrike.Battlefield
             };
             Log($"{Name(unit)} motive check: {first}+{second} ({modifier:+0;-0;0}) → {effect}.",
                 $"Motive total: {first}+{second}, motive type {motive:+0;-0;0}, ARS {ars:+0;-0;0} = {first + second + modifier}. Effect: {effect}.");
-            pending.Add((unit, effect));
+            if (!reroll && ReviewCombatCriticals && effect != Effect.None &&
+                unit.EnvironmentMap?.CommandBattle?.CanUseCampaignEdge(unit, CampaignEdgeUse.MotiveReroll) == true)
+                ReviewDice("Motive damage", false, true, first, second, effect);
+            return effect;
         }
 
         private Effect Roll(UnitState unit, string trigger, bool reengineered = false)
@@ -236,9 +254,10 @@ namespace AlphaStrike.Battlefield
             if (effect == Effect.None && !trigger.EndsWith(" reroll", StringComparison.Ordinal) &&
                 unit.EnvironmentMap?.CommandBattle?.UseCampaignCriticalReroll(unit) == true)
                 return Roll(unit, trigger + " reroll", reengineered);
-            if (ReviewCombatCriticals && unit.HasSpa(PilotAbility.FloatLikeButterfly) && effect != Effect.None &&
+            if (ReviewCombatCriticals && effect != Effect.None && (unit.HasSpa(PilotAbility.FloatLikeButterfly) ||
+                unit.EnvironmentMap?.CommandBattle?.CanUseCampaignEdge(unit, CampaignEdgeUse.CriticalReroll) == true) &&
                 !trigger.EndsWith(" reroll", StringComparison.Ordinal))
-                criticalReviews.Enqueue((pending.Count, trigger, reengineered, $"{first}+{second} → {effect}"));
+                ReviewDice(trigger, reengineered, false, first, second, effect);
             Log($"{Name(unit)} critical ({trigger}, {modifier:+0;-0;0}): {first}+{second} → {effect}.",
                 $"Critical table: {first}+{second}, IRA {ira:+0;-0;0}, CR{(reengineered ? " vs REL" : "")} {cr:+0;-0;0} = {total}. Effect: {effect}.");
             return effect;

@@ -18,6 +18,7 @@ namespace AlphaStrike.Battlefield
         public Guid Unit, Pilot;
         public string Name;
         public bool Deployed, Crippled, Stunned;
+        public int EdgeSpent;
         public MissionDeparture Departure;
         public TacticalLoss Cause;
         public CampaignUnitCondition Condition;
@@ -51,6 +52,7 @@ namespace AlphaStrike.Battlefield
                 {
                     Unit = deployed[i], Pilot = pilot.Id, Name = definition.DisplayName, Deployed = unit != null,
                     Condition = unit?.TrackCondition() ?? definition.CampaignCondition ?? default,
+                    EdgeSpent = unit == null ? 0 : Math.Max(0, (allied.CampaignEdge?.Remaining(pilot.Id) ?? 0) - turn.CampaignEdgeRemaining(unit)),
                     Crippled = outcome?.Crippled == true, Stunned = unit?.SufferedCrewStun == true,
                     Departure = outcome?.Departure ?? MissionDeparture.None, Cause = unit?.LossCause ?? TacticalLoss.None
                 };

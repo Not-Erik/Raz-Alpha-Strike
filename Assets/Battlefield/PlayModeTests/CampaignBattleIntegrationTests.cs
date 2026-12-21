@@ -56,6 +56,8 @@ namespace AlphaStrike.Battlefield
             session = new CampaignSession(store, original.Id);
             var allied = Force(new BattlePilot(pilot.Id, pilot.Name, "", pilot.Skill, Array.Empty<AbilityTag>()),
                 FixtureCatalog.Profile().WithCampaignCondition(new CampaignUnitCondition { Armor = 1, FireControl = 1 }));
+            allied.CampaignEdge = new CampaignEdgeTrack();
+            allied.CampaignEdge.Register(pilot.Id, 2, Array.Empty<CampaignEdgeUse>(), true);
             var enemy = Force(new BattlePilot(Guid.NewGuid(), "Opponent", "", 4, Array.Empty<AbilityTag>()), FixtureCatalog.Profile());
             setup = new ArmyBattleSetup(allied, enemy, MissionTemplates.Create(track.Mission, Team.Allied, ForceScale.Scale1, track.Seed, 3),
                 MapSize.Small, new ArmyAutomation(ArmyPlayback.Manual, AiDifficulty.Normal, AiDifficulty.Normal, (uint)track.Seed, 1, false, false))
@@ -88,6 +90,9 @@ namespace AlphaStrike.Battlefield
             var restored = (AutomatedBattle)reload[1];
             restored.Turn.ReconnectCheckpoint();
             restored.ReconnectCheckpoint(null, null, null);
+            var resumedUnit = restored.Turn.Mission.Results.Single(row => row.Unit.Team == Team.Allied).Unit;
+            Assert.That(restored.Turn.CampaignEdgeRemaining(resumedUnit), Is.EqualTo(full.Turn.CampaignEdgeRemaining(starting.Unit)));
+            Assert.That(restored.Turn.AutomatesCampaignEdge(resumedUnit), Is.True);
             while (full.Step()) { }
             while (restored.Step()) { }
             Assert.That(restored.Status, Is.EqualTo(AutomatedBattleStatus.Completed), restored.Result().Detail);
@@ -133,6 +138,28 @@ namespace AlphaStrike.Battlefield
             for (int die = 10; die <= 12; die++)
                 Assert.That(ContractRules.Initial(ContractTerm.Command, die, ContractKind.Raid, ContractEmployer.Noble), Is.EqualTo(11));
             Assert.That(ContractRules.Initial(ContractTerm.Command, 12, ContractKind.Invasion, ContractEmployer.House), Is.EqualTo(7));
+        }
+
+        [Test]
+        public void TerrainRelocationPreservesProtectedCellsAndRoundsDistanceDown()
+        {
+            var map = MapDocument.Blank(MapSize.Small);
+            var source = Hex.FromOffset(8, 8);
+            var reserve = source.Neighbor(HexDirection.North);
+            var road = source.Neighbor(HexDirection.South);
+            map.cells[map.Index(source)] = new MapCell(new Tile("woods", 0));
+            map.cells[map.Index(road)].roadPorts = 9;
+            var first = CampaignBattlePlan.Relocate(map, new[] { reserve }, 1, 3, 14, out int count);
+            Assert.That(count, Is.EqualTo(1));
+            var target = first.HexAt(Array.FindIndex(first.cells, cell => cell.terrain == "woods"));
+            Assert.That(target.Distance(source), Is.EqualTo(1));
+            Assert.That(target, Is.Not.EqualTo(reserve));
+            Assert.That(first.cells[first.Index(road)].roadPorts, Is.EqualTo(9));
+            Assert.That(map.cells[map.Index(source)].terrain, Is.EqualTo("woods"));
+            var another = CampaignBattlePlan.Relocate(map, new[] { reserve }, 1, 3, 14, out _);
+            Assert.That(another.cells, Is.EqualTo(first.cells));
+            CampaignBattlePlan.Relocate(map, Array.Empty<Hex>(), 1, 1, 14, out int unchanged);
+            Assert.That(unchanged, Is.Zero);
         }
 
         private static ArmyBattleForce Force(BattlePilot pilot, UnitDefinition unit) => new(new[] { unit }, new[] { pilot }, 0,

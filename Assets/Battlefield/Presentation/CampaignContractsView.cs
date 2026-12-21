@@ -162,6 +162,7 @@ namespace AlphaStrike.Battlefield
             }
             else Line(content, "No unresolved tracks this month. Advance through Finances.");
             Claims(content, state, contract);
+            Followup(content, state, contract);
             if (CampaignContracts.Next(contract)?.Deployment == null)
             {
                 Button(content, "Review emergency termination", () => Review(rules.End(true)));
@@ -178,8 +179,7 @@ namespace AlphaStrike.Battlefield
                 foreach (var track in contract.Tracks.Where(track => track.Outcome != TrackOutcome.Pending))
                     Line(content, $"{track.Mission} · {track.Outcome} · {track.Vp}/{track.EnemyVp} VP · {track.Pay + track.CargoBonus:N0} C-Bills");
                 Claims(content, state, contract);
-                foreach (var liability in contract.Tracks.SelectMany(track => track.HireLiabilities).Where(item => !item.Replacement.HasValue))
-                    Line(content, "Outstanding temporary-hire replacement · " + economy.UnitName(liability.Variant));
+                Followup(content, state, contract);
                 if (ledger.Active == null && CampaignContracts.CanReturn(state, contract))
                     Button(content, "Review employer-covered return", () => Preview(session.PreviewTravel(graph, contract.Offer.Origin, contract.Scale)));
                 foreach (var record in CampaignPersonnel.Read(state).Records.Where(x => x.HireContract == contract.Offer.Id && x.Temporary && !x.Departed))
@@ -239,14 +239,14 @@ namespace AlphaStrike.Battlefield
             };
         }
 
-        private void Review(ICampaignMonthlyRule rule)
+        private void Review(ICampaignMonthlyRule rule, bool conceal = false)
         {
-            try { Preview(session.PreviewAction(rule)); }
+            try { Preview(session.PreviewAction(rule), conceal); }
             catch (Exception error) when (ArmyLibrary.FileError(error) || error is OverflowException)
             { message = error.Message; Draw(); }
         }
 
-        private void Preview(CampaignTransition proposal)
+        private void Preview(CampaignTransition proposal, bool conceal = false)
         {
             Clear(ref modal);
             modal = HudWidgets.Rect(root, "Contract transaction confirmation");
@@ -268,7 +268,8 @@ namespace AlphaStrike.Battlefield
             row = 0;
             if (proposal.CanConfirm)
             {
-                foreach (var entry in proposal.Events.Where(entry => entry.Kind != CampaignEventKind.Roll))
+                if (conceal) Line(content, "Confirm to roll and reveal this track’s employer purchase options.");
+                foreach (var entry in proposal.Events.Where(entry => !conceal && entry.Kind != CampaignEventKind.Roll))
                     Line(content, entry.Label + (entry.Amount == 0 ? "" : $" · {entry.Amount:+#,0;-#,0} C-Bills"));
                 Line(content, $"Projected treasury · {proposal.ProjectedBalance:N0} C-Bills");
             }

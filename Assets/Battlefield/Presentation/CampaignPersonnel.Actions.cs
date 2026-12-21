@@ -109,10 +109,11 @@ namespace AlphaStrike.Battlefield
 
         internal ICampaignMonthlyRule ChangeRecovery(Guid id) => PilotAction(id, (transaction, state, ledger, pilot, record) =>
         {
+            if (!record.Temporary && state.PendingActions.Length != 0) return "Resolve the pending campaign action first.";
             record.MonthlyRecovery = !record.MonthlyRecovery;
             transaction.Record("recovery-policy", record.MonthlyRecovery ? "Scheduled monthly treatment" : "Paused monthly treatment", id.ToString("N"));
             return null;
-        }, allowTemporary: true);
+        }, allowTemporary: true, allowPending: true);
 
         internal ICampaignMonthlyRule ToggleAutoEdge(Guid id) => PilotAction(id, (transaction, state, ledger, pilot, record) =>
         {

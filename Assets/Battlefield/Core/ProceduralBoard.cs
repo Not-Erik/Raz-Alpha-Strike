@@ -71,6 +71,25 @@ namespace AlphaStrike.Battlefield
             Structures = structures.AsReadOnly();
         }
 
+        private ProceduralBoard(ProceduralBoard original, Tile[] tiles)
+        {
+            (Size, Settings, Attempt, RoadPorts, Structures, span, access) =
+                (original.Size, original.Settings, original.Attempt, original.RoadPorts, original.Structures, original.span, original.access);
+            this.tiles = tiles;
+        }
+
+        public ProceduralBoard WithSurfaceChanges(IEnumerable<(Hex Position, Tile Surface)> changes)
+        {
+            var updated = (Tile[])tiles.Clone();
+            foreach (var change in changes)
+            {
+                var (column, row) = change.Position.ToOffset();
+                if ((uint)column >= (uint)Size || (uint)row >= 17) throw new ArgumentOutOfRangeException(nameof(changes));
+                updated[row * (int)Size + column] = change.Surface;
+            }
+            return new ProceduralBoard(this, updated);
+        }
+
         public BattlefieldMap Create(MissionDefinition mission, BattlefieldEnvironment environment, out IReadOnlyList<MissionSite> sites,
             OptionalBattleRules optional = OptionalBattleRules.All)
         {

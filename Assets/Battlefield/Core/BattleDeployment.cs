@@ -17,11 +17,13 @@ namespace AlphaStrike.Battlefield
         public CampaignBattleModifiers CampaignModifiers { get; }
         public BattlefieldSupport? CampaignStrike { get; }
         public int CampaignStrikeCount { get; }
+        public CampaignEdgeTrack CampaignEdge { get; }
 
         public SimulationForce(IReadOnlyList<UnitDefinition> units, IReadOnlyList<BattlePilot> pilots = null,
             int commander = -1, IReadOnlyList<int> deputies = null, IReadOnlyList<CommandAbility> commands = null,
             int supportBudget = 0, IReadOnlyList<int> support = null, IReadOnlyList<MissionGroup?> groups = null,
-            CampaignBattleModifiers campaign = default, BattlefieldSupport? campaignStrike = null, int campaignStrikeCount = 0)
+            CampaignBattleModifiers campaign = default, BattlefieldSupport? campaignStrike = null, int campaignStrikeCount = 0,
+            CampaignEdgeTrack campaignEdge = null)
         {
             Units = units ?? throw new ArgumentNullException(nameof(units));
             Pilots = pilots ?? new BattlePilot[units.Count];
@@ -30,6 +32,7 @@ namespace AlphaStrike.Battlefield
             Commands = commands ?? Array.Empty<CommandAbility>();
             SupportBudget = supportBudget;
             (CampaignModifiers, CampaignStrike, CampaignStrikeCount) = (campaign, campaignStrike, campaignStrikeCount);
+            CampaignEdge = campaignEdge;
             Support = support ?? new int[SupportRules.Count];
             Groups = groups ?? new MissionGroup?[units.Count];
             if (units.Count == 0 || Pilots.Count != units.Count || Groups.Count != units.Count ||
@@ -56,6 +59,7 @@ namespace AlphaStrike.Battlefield
             bool reserveSupport = true)
         {
             turn.InstallCampaignModifiers(allied.CampaignModifiers);
+            turn.InstallCampaignEdge(allied.CampaignEdge);
             var roster = turn.Roster;
             var map = roster.Map;
             turn.SetHomeEdges(HomeEdge.LowRow, HomeEdge.HighRow);

@@ -866,7 +866,7 @@ namespace AlphaStrike.Battlefield
 
         public bool AdvanceEnd()
         {
-            if (Phase != TurnPhase.End || Conclusion != BattleConclusion.Ongoing) return false;
+            if (Phase != TurnPhase.End || Conclusion != BattleConclusion.Ongoing || PendingCombatReaction != null) return false;
             switch (End)
             {
                 case EndStep.CombatEffects:
@@ -891,6 +891,7 @@ namespace AlphaStrike.Battlefield
                     Log("End • heat step complete.");
                     break;
                 default:
+                    if (RequestCoolantFlush()) return true;
                     burningStructures.Clear();
                     Environment?.AdvanceFire(roster.Map, Number, CombatD6, (message, detail) => Log(message, detail: detail), TickTerrainFire);
                     FlushStructuralEffects();
@@ -908,6 +909,7 @@ namespace AlphaStrike.Battlefield
                     }
                     EndTurn?.Invoke();
                     Number++;
+                    campaignEndEdgeSlot = 0;
                     Phase = TurnPhase.Initiative;
                     Winner = null;
                     AlliedRoll = EnemyRoll = 0;
@@ -931,7 +933,7 @@ namespace AlphaStrike.Battlefield
             Conclusion == BattleConclusion.Ongoing && unit != null && roster.Owns(unit) && !unit.IsDestroyed && unit.Carrier == null;
 
         public bool CanDeliberatelyOverheat(UnitState unit) => roster.Map.HasRule(OptionalBattleRules.DeliberateHeat) &&
-            CanChooseEndOption(unit) && unit.TracksHeat && unit.Readout.Heat < HeatStage.Shutdown && !deliberateHeat.Contains(unit);
+            PendingCombatReaction == null && CanChooseEndOption(unit) && unit.TracksHeat && unit.Readout.Heat < HeatStage.Shutdown && !deliberateHeat.Contains(unit);
 
         public bool DeliberatelyOverheat(UnitState unit)
         {

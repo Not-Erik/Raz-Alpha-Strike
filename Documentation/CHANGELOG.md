@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21 - Phase 7H.1 campaign battle follow-up
+
+Added legal predeployment hex relocation, temporary-hire repair, healing and same-type replacement settlement, and confirmed employer procurement with three rolls for complication 15. Manual battles and headless resolution share campaign Edge reactions and persistent sortie budgets.
+
 ## 2026-12-21 - Phase 7H campaign battles
 
 Connected signed contract tracks to generated tactical missions, campaign checkpoints, manual play and headless AI. Stable results settle equipment, personnel, training, pay and salvage evidence once. Natural Command Rights rolls of 10–12 start at Independent before modifiers.

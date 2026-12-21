@@ -214,6 +214,118 @@ namespace AlphaStrike.Battlefield
             Assert.That(CampaignContracts.Current(saved).PaidMonths, Is.EqualTo(1));
         }
 
+        [TestCase(4, 1)]
+        [TestCase(15, 3)]
+        public void EmployerPurchaseUsesTrackRollCountAndCannotBeRerolledOrBoughtTwice(int command, int count)
+        {
+            var (contract, track) = CompletedTrack(command);
+            catalog.ProcurementVariant = "variant";
+            var action = rules.RollProcurement(contract.Offer.Id, track.Id);
+            var preview = session.PreviewAction(action);
+            Assert.That(preview.CanConfirm, Is.True, string.Join("; ", preview.Blockers));
+            Assert.That(preview.Events.Count(row => row.Kind == CampaignEventKind.Roll), Is.EqualTo(2 * count));
+            Assert.That(CampaignContracts.Current(store.Load(state.Id)).Tracks[0].Procurement, Is.Null);
+            Assert.That(session.Confirm(preview), Is.True);
+            Assert.That(session.Confirm(preview), Is.False);
+            session.Reload();
+            var saved = CampaignContracts.Current(session.Snapshot()).Tracks[0].Procurement;
+            Assert.That(saved.Length, Is.EqualTo(count));
+            Assert.That(session.PreviewAction(action).CanConfirm, Is.False);
+            var purchase = rules.BuyProcurement(contract.Offer.Id, track.Id, 0);
+            Assert.That(Apply(purchase).Expenses, Is.EqualTo(economy.ContractPrice("variant")));
+            Assert.That(store.Load(state.Id).Units.Length, Is.EqualTo(state.Units.Length + 1));
+            Assert.That(session.PreviewAction(purchase).CanConfirm, Is.False);
+        }
+
+        [Test]
+        public void SettlementTransfersOnlyOneFitSameTypeReserveAndKeepsCrew()
+        {
+            var reserve = new CampaignUnit { Id = Guid.NewGuid(), VariantId = "variant" };
+            var wrong = new CampaignUnit { Id = Guid.NewGuid(), VariantId = "vehicle" };
+            var (contract, track) = CompletedTrack(4, reserve, wrong);
+            var liability = track.HireLiabilities.Single();
+            Assert.That(rules.HireReplacements(session.Snapshot(), liability).Select(unit => unit.Id), Is.EqualTo(new[] { reserve.Id }));
+            Assert.That(session.PreviewAction(rules.ReplaceHire(contract.Offer.Id, track.Id, liability.LostUnit, wrong.Id)).CanConfirm, Is.False);
+            var transfer = rules.ReplaceHire(contract.Offer.Id, track.Id, liability.LostUnit, reserve.Id);
+            Assert.That(Apply(transfer).Expenses, Is.Zero);
+            var saved = store.Load(state.Id);
+            Assert.That(saved.Units.Select(unit => unit.Id), Has.No.Member(reserve.Id));
+            Assert.That(saved.Pilots, Is.EqualTo(state.Pilots));
+            Assert.That(CampaignContracts.Current(saved).Tracks[0].HireLiabilities[0].Replacement, Is.EqualTo(reserve.Id));
+            Assert.That(session.PreviewAction(transfer).CanConfirm, Is.False);
+        }
+
+        [Test]
+        public void HireReleaseRequiresPaidRepairsAndTreatment()
+        {
+            var (_, fixtureTrack) = CompletedTrack(4);
+            var saved = store.Load(state.Id);
+            var ledger = CampaignContracts.Read(saved);
+            var contract = ledger.Active;
+            var track = contract.Tracks.Single();
+            var pilot = new CampaignPilot { Id = Guid.NewGuid(), Skill = 4, Name = "Temporary pilot" };
+            var unit = new CampaignUnit { Id = Guid.NewGuid(), VariantId = "variant", PilotId = pilot.Id };
+            track.Quote = new CampaignHireOffer { ContractId = contract.Offer.Id, Pilot = pilot, Unit = unit, TrackHirePrice = 1 };
+            contract.Outcome = ContractOutcome.Success;
+            ledger.Active = null;
+            ledger.Archive = new[] { contract };
+            saved.Units = saved.Units.Append(unit).ToArray();
+            saved.Pilots = saved.Pilots.Append(pilot).ToArray();
+            saved.PendingActions = Array.Empty<CampaignPendingAction>();
+            var injury = new CampaignCareerRecord
+            {
+                PilotId = pilot.Id, Temporary = true, HireUnit = unit.Id, HireContract = contract.Offer.Id,
+                Wounds = 1, WoundTrack = track.Id, WoundContract = contract.Offer.Id,
+                Service = new[] { new CampaignServiceEntry { Month = saved.Month, Event = "Track · Wounded", Reference = track.Id } }
+            };
+            saved.Extensions = saved.Extensions.Where(row => row.Id != "contracts/registry").Append(
+                new CampaignExtension { Id = "contracts/registry", Version = 1, Payload = CampaignContracts.Encode(ledger) }).ToArray();
+            long revision = saved.Revision++;
+            Assert.That(store.TryCommit(revision, saved), Is.True);
+            session.Reload();
+            Apply(new CampaignPersonnel(null, economy).Action((_, _, personnel) =>
+            {
+                personnel.SettledTracks = new[] { fixtureTrack.Id };
+                CampaignPersonnel.Store(personnel, injury);
+                return null;
+            }));
+            Apply(new CampaignWorkshop(catalog, economy).RecordTrack(track.Id, contract.Offer.Id,
+                new[] { new WorkshopBattleDamage { UnitId = unit.Id, Armor = 1, Participated = true } }));
+
+            var release = rules.HireDisposition(contract.Offer.Id, pilot.Id, false);
+            Assert.That(session.PreviewAction(release).CanConfirm, Is.False);
+            var heal = rules.TreatHire(pilot.Id, track.Id);
+            Assert.That(Apply(heal).Expenses, Is.EqualTo(CampaignPersonnelRules.HealingPerWound));
+            Assert.That(session.PreviewAction(heal).CanConfirm, Is.False);
+            Assert.That(session.PreviewAction(release).CanConfirm, Is.False);
+            Assert.That(Apply(rules.RepairHire(unit.Id)).Expenses, Is.Positive);
+            Apply(release);
+            saved = store.Load(state.Id);
+            Assert.That(saved.Units.Select(row => row.Id), Has.No.Member(unit.Id));
+            Assert.That(CampaignPersonnel.Read(saved).Find(pilot.Id).Departed, Is.True);
+            Assert.That(session.PreviewAction(release).CanConfirm, Is.False);
+        }
+
+        private (CampaignContract, ContractTrack) CompletedTrack(int command, params CampaignUnit[] reserves)
+        {
+            var offer = Sign();
+            var saved = store.Load(state.Id);
+            var ledger = CampaignContracts.Read(saved);
+            var contract = ledger.Active;
+            var track = new ContractTrack { Id = "settled-fixture", Month = state.Month, Outcome = TrackOutcome.Success, Scale = 1, Seed = 101,
+                CommandRoll = command, HireLiabilities = new[] { new CampaignHireLiability { LostUnit = Guid.NewGuid(), Pilot = Guid.NewGuid(),
+                    Kind = UnitKind.BattleMech, Variant = "variant" } } };
+            contract.Tracks = new[] { track };
+            var revision = saved.Revision++;
+            saved.Units = saved.Units.Concat(reserves).ToArray();
+            saved.Extensions = saved.Extensions.Where(row => row.Id != "contracts/registry").Append(new CampaignExtension
+            { Id = "contracts/registry", Version = 1, Payload = CampaignContracts.Encode(ledger) }).ToArray();
+            Assert.That(store.TryCommit(revision, saved), Is.True);
+            session.Reload();
+            Assert.That(contract.Offer.Id, Is.EqualTo(offer.Id));
+            return (contract, track);
+        }
+
         private ContractOffer Sign()
         {
             Apply(rules.RefreshOffers());
@@ -234,6 +346,7 @@ namespace AlphaStrike.Battlefield
         private sealed class Catalog : ICampaignContractCatalog, ICampaignEconomyData, IWorkshopCatalog
         {
             public int Grade;
+            public string ProcurementVariant;
             public string Destination = "home";
             public int HiringHall(CampaignState state) => Grade;
             public int HallTypeShift(CampaignState state) => 0;
@@ -256,12 +369,12 @@ namespace AlphaStrike.Battlefield
             public CampaignMarket GenerateMarket(CampaignState state, string faction) => throw new NotSupportedException();
             public CampaignPilot Recruit(CampaignState state, CampaignStock stock, string faction) => throw new NotSupportedException();
             public string Requisition(CampaignState state, int tableDie, int rowDie, out string variant, out bool adapted)
-            { variant = null; adapted = false; return "Unavailable"; }
+            { variant = ProcurementVariant; adapted = false; return variant == null ? "Unavailable" : null; }
             public bool TryEquipment(string variant, out WorkshopEquipment equipment)
             {
                 equipment = new WorkshopEquipment("test", variant, 50, false, false,
-                    new UnitDefinition(variant, variant, 8, new UnitProfile(variant, UnitKind.BattleMech, false, 36, 4,
-                    2, 1, "3", "2", "1", 0, 4, 3, Array.Empty<AbilityTag>(), motive: GroundMotive.Mech)));
+                    new UnitDefinition(variant, variant, 8, new UnitProfile(variant, variant == "vehicle" ? UnitKind.CombatVehicle : UnitKind.BattleMech, false, 36, 4,
+                    2, 1, "3", "2", "1", 0, 4, 3, Array.Empty<AbilityTag>(), motive: variant == "vehicle" ? GroundMotive.Tracked : GroundMotive.Mech)));
                 return true;
             }
             public bool RefitEligible(CampaignState state, string variant, string contractFaction) => false;

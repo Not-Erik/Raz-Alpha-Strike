@@ -4,7 +4,8 @@ using System.Linq;
 
 namespace AlphaStrike.Battlefield
 {
-    public enum CombatReactionKind { PointDefense, Rams, Lucky, Butterfly, WeaponSpecialist, CriticalButterfly, ArrowDefense }
+    public enum CombatReactionKind { PointDefense, Rams, Lucky, Butterfly, WeaponSpecialist, CriticalButterfly, ArrowDefense,
+        EdgeAttack, EdgeCritical, EdgeMotive, EdgeMarksman, EdgeMelee, EdgePatient, EdgeCoolant }
 
     public sealed class CombatReaction
     {
@@ -17,9 +18,13 @@ namespace AlphaStrike.Battlefield
         public IReadOnlyList<AttackDice> Rolls { get; }
         public AttackPreview? Weapon { get; }
         public string CriticalRoll { get; }
+        [field: CheckpointOptional] public int[] EligibleRolls { get; }
+
+        public bool IsCampaignEdge => Kind >= CombatReactionKind.EdgeAttack;
+        public int AutomaticEdgeChoice => Kind == CombatReactionKind.EdgeCoolant ? Available : 1;
 
         internal CombatReaction(CombatReactionKind kind, UnitState unit, AttackDeclaration attack,
-            int available = 1, AttackDice[] rolls = null, int? number = null, string criticalRoll = null)
+            int available = 1, AttackDice[] rolls = null, int? number = null, string criticalRoll = null, int[] eligibleRolls = null)
         {
             Kind = kind;
             Unit = unit;
@@ -30,12 +35,13 @@ namespace AlphaStrike.Battlefield
             Rolls = rolls == null ? Array.Empty<AttackDice>() : Array.AsReadOnly(rolls);
             Weapon = attack.Physical.HasValue || rolls == null && number.HasValue ? null : attack.Weapon;
             CriticalRoll = criticalRoll;
+            EligibleRolls = eligibleRolls;
         }
     }
 
     public sealed partial class BattleTurn
     {
-        private enum ReactionStep { Prepare, Roll, Lucky, Butterfly, Specialist, Rams, Apply }
+        private enum ReactionStep { Prepare, Roll, Lucky, Butterfly, Specialist, Rams, Apply, EdgeAttack, EdgeMarksman, EdgeReroll }
 
         private sealed class CombatWork
         {
@@ -43,6 +49,7 @@ namespace AlphaStrike.Battlefield
             internal readonly AttackDeclaration[] Batch;
             internal int Index, RamsIndex, ArtilleryIndex;
             internal bool Rerolled, Intercepted, ArtilleryResolved;
+            [CheckpointOptional] internal bool EdgeUsed;
             internal ReactionStep Step;
             internal AttackDeclaration Attack;
             internal AttackDice[] Dice;
@@ -92,7 +99,7 @@ namespace AlphaStrike.Battlefield
                         attack = work.Attack = RefreshDeclaration(work.Batch[work.Index], work.Batch);
                         work.Batch[work.Index] = attack;
                         work.Dice = null;
-                        work.Rerolled = work.Intercepted = false;
+                        work.Rerolled = work.Intercepted = work.EdgeUsed = false;
                         work.RamsIndex = -1;
                         work.Step = ReactionStep.Roll;
                         if (attack.Target != null && !attack.Physical.HasValue && attack.Attacker.Definition.Profile is { } launcher &&
@@ -116,11 +123,29 @@ namespace AlphaStrike.Battlefield
                             RequestReaction(CombatReactionKind.Butterfly, attack.Target, work, butterfly)) return;
                         break;
                     case ReactionStep.Specialist:
-                        work.Step = ReactionStep.Rams;
+                        work.Step = ReactionStep.EdgeAttack;
                         if (!attack.Physical.HasValue && Method != AttackMethod.Standard &&
                             attack.Attacker.HasSpa(PilotAbility.WeaponSpecialist) && !specialistSpent.Contains(attack.Attacker) &&
                             work.Dice.Any(roll => !Successful(roll)) &&
                             RequestReaction(CombatReactionKind.WeaponSpecialist, attack.Attacker, work)) return;
+                        break;
+                    case ReactionStep.EdgeAttack:
+                        work.Step = ReactionStep.EdgeMarksman;
+                        if (RequestEdgeAttack(work, CombatReactionKind.EdgeAttack, CampaignEdgeUse.AttackBonus, roll =>
+                            !roll.Hit && AttackResolution.WithEdge(attack, attack.Physical.HasValue ? AttackMethod.Standard : Method, roll, 1, false).Hit ||
+                            !roll.FlakNearMiss && AttackResolution.WithEdge(attack, attack.Physical.HasValue ? AttackMethod.Standard : Method, roll, 1, false).FlakNearMiss)) return;
+                        break;
+                    case ReactionStep.EdgeMarksman:
+                        work.Step = ReactionStep.EdgeReroll;
+                        if (!attack.Physical.HasValue && RequestEdgeAttack(work, CombatReactionKind.EdgeMarksman, CampaignEdgeUse.Marksman,
+                            roll => roll.Hit && roll.First + roll.Second == 11)) return;
+                        break;
+                    case ReactionStep.EdgeReroll:
+                        work.Step = ReactionStep.Rams;
+                        if (!work.Rerolled && (attack.Physical.HasValue ? RequestEdgeAttack(work, CombatReactionKind.EdgeMelee, CampaignEdgeUse.MeleeSpecialist,
+                            roll => !Successful(roll)) : attack.Attacker.Movement == MovementMode.Standstill &&
+                            work.Batch.Count(row => row.Attacker == attack.Attacker) == 1 && !work.Dice.Any(Successful) &&
+                            RequestEdgeAttack(work, CombatReactionKind.EdgePatient, CampaignEdgeUse.Patient, roll => !Successful(roll)))) return;
                         break;
                     case ReactionStep.Rams:
                         if (PointDefenseEnabled && attack.Target != null && !attack.Physical.HasValue && work.Dice.Any(Successful) &&
@@ -152,6 +177,16 @@ namespace AlphaStrike.Battlefield
 
         private static bool Successful(AttackDice dice) => dice.Hit || dice.FlakNearMiss;
 
+        private bool RequestEdgeAttack(CombatWork work, CombatReactionKind kind, CampaignEdgeUse use, Func<AttackDice, bool> eligible)
+        {
+            var unit = work.Attack.Attacker;
+            if (work.EdgeUsed || !CanUseCampaignEdge(unit, use)) return false;
+            var indices = Enumerable.Range(0, work.Dice.Length).Where(index => eligible(work.Dice[index])).ToArray();
+            if (indices.Length == 0) return false;
+            PendingCombatReaction = new CombatReaction(kind, unit, work.Attack, CampaignEdgeRemaining(unit), work.Dice, eligibleRolls: indices);
+            return true;
+        }
+
         private bool RequestRams(CombatWork work)
         {
             var target = work.Attack.Target;
@@ -176,9 +211,11 @@ namespace AlphaStrike.Battlefield
         public bool RespondToCombatReaction(int choice, int rollIndex = 0)
         {
             var prompt = PendingCombatReaction;
+            if (prompt?.Kind == CombatReactionKind.EdgeCoolant) return RespondCoolant(prompt, choice);
             var work = combatWork;
             if (prompt == null || work == null || choice < 0 || choice > prompt.Available ||
                 (prompt.Kind != CombatReactionKind.PointDefense && prompt.Kind != CombatReactionKind.ArrowDefense && choice > 1)) return false;
+            if (prompt.IsCampaignEdge && prompt.EligibleRolls != null && choice != 0 && !prompt.EligibleRolls.Contains(rollIndex)) return false;
             if (prompt.Kind == CombatReactionKind.PointDefense && work.Swarm != null)
                 work.Swarm.Defense.Add(prompt.Unit, choice);
             if (choice == 0)
@@ -228,9 +265,54 @@ namespace AlphaStrike.Battlefield
                         butterflySpent[prompt.Unit] = butterflySpent.GetValueOrDefault(prompt.Unit) + 1;
                         damage.RerollCriticalReview();
                         break;
+                    case CombatReactionKind.EdgeAttack:
+                    case CombatReactionKind.EdgeMarksman:
+                    case CombatReactionKind.EdgeMelee:
+                    case CombatReactionKind.EdgePatient:
+                        var selected = work.Dice[rollIndex];
+                        var use = prompt.Kind switch
+                        {
+                            CombatReactionKind.EdgeMarksman => CampaignEdgeUse.Marksman,
+                            CombatReactionKind.EdgeMelee => CampaignEdgeUse.MeleeSpecialist,
+                            CombatReactionKind.EdgePatient => CampaignEdgeUse.Patient,
+                            _ => CampaignEdgeUse.AttackBonus
+                        };
+                        if (!UseCampaignEdge(prompt.Unit, use, new CampaignEdgeFacts
+                        {
+                            Window = attack.Physical.HasValue ? CampaignEdgeWindow.PhysicalAfterDice : CampaignEdgeWindow.AttackAfterDice,
+                            OriginalRoll = selected.First + selected.Second, Hit = selected.Hit, WeaponAttack = !attack.Physical.HasValue,
+                            Standstill = prompt.Unit.Movement == MovementMode.Standstill
+                        }, out var effect)) return false;
+                        work.EdgeUsed = true;
+                        if (effect.Reroll)
+                        {
+                            var previous = work.Dice;
+                            work.Dice = AttackResolution.RollAttack(attack, Method, CombatD6);
+                            work.Rerolled = true;
+                            LogReroll(prompt, previous, work.Dice);
+                        }
+                        else work.Dice[rollIndex] = AttackResolution.WithEdge(attack, attack.Physical.HasValue ? AttackMethod.Standard : Method,
+                            selected, effect.AttackBonus, effect.NewCritical);
+                        break;
+                    case CombatReactionKind.EdgeCritical:
+                    case CombatReactionKind.EdgeMotive:
+                        bool motive = prompt.Kind == CombatReactionKind.EdgeMotive;
+                        if (!UseCampaignEdge(prompt.Unit, motive ? CampaignEdgeUse.MotiveReroll : CampaignEdgeUse.CriticalReroll,
+                            new CampaignEdgeFacts { Window = motive ? CampaignEdgeWindow.MotiveAfterDice : CampaignEdgeWindow.CriticalAfterDice,
+                                OriginalRoll = damage.ReviewNaturalRoll }, out _)) return false;
+                        damage.RerollCriticalReview();
+                        break;
                 }
             }
-            if (prompt.Kind == CombatReactionKind.CriticalButterfly) damage.AdvanceCriticalReview();
+            if (prompt.Kind == CombatReactionKind.EdgeCritical && choice == 0 &&
+                ChargesRemaining(prompt.Unit, PilotAbility.FloatLikeButterfly, butterflySpent) is var butterfly && butterfly > 0)
+            {
+                PendingCombatReaction = new CombatReaction(CombatReactionKind.CriticalButterfly, prompt.Unit,
+                    new AttackDeclaration(null, prompt.Unit), butterfly, criticalRoll: prompt.CriticalRoll);
+                return true;
+            }
+            if (prompt.Kind is CombatReactionKind.CriticalButterfly or CombatReactionKind.EdgeCritical or CombatReactionKind.EdgeMotive)
+                damage.AdvanceCriticalReview();
             PendingCombatReaction = null;
             ContinueCombatReactions();
             return true;
@@ -241,7 +323,15 @@ namespace AlphaStrike.Battlefield
             while (damage.TryCriticalReview(out var unit, out var summary))
             {
                 int charge = ChargesRemaining(unit, PilotAbility.FloatLikeButterfly, butterflySpent);
-                if (charge > 0)
+                bool motive = damage.ReviewMotive;
+                var edge = motive ? CampaignEdgeUse.MotiveReroll : CampaignEdgeUse.CriticalReroll;
+                if (CanUseCampaignEdge(unit, edge))
+                {
+                    PendingCombatReaction = new CombatReaction(motive ? CombatReactionKind.EdgeMotive : CombatReactionKind.EdgeCritical,
+                        unit, new AttackDeclaration(null, unit), CampaignEdgeRemaining(unit), criticalRoll: summary);
+                    return true;
+                }
+                if (!motive && charge > 0)
                 {
                     PendingCombatReaction = new CombatReaction(CombatReactionKind.CriticalButterfly, unit,
                         new AttackDeclaration(null, unit), charge, criticalRoll: summary);

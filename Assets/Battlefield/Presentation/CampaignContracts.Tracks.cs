@@ -72,7 +72,7 @@ namespace AlphaStrike.Battlefield
                 contract.CommandDowngrade = false;
                 track.CommandRoll = track.Command switch
                 {
-                    ContractCommand.Independent => 4,
+                    ContractCommand.Independent => project.Roll("command", "Independent complication die", 6),
                     ContractCommand.Liaison => project.Roll("command", "Liaison complication die", 6) + 2,
                     ContractCommand.House => Two(project, "command") + 1,
                     _ => Two(project, "command") + 3
@@ -146,6 +146,13 @@ namespace AlphaStrike.Battlefield
                 var contract = ledger.Archive.FirstOrDefault(row => row.Offer.Id == contractId);
                 var quote = contract?.Tracks.Select(track => track.Quote).FirstOrDefault(row => row?.Pilot.Id == pilotId);
                 if (quote == null) return "No completed contract authored that hire.";
+                if (contract.Tracks.SelectMany(track => track.HireLiabilities).Any(row => row.Pilot == pilotId && !row.Replacement.HasValue))
+                    return "Settle the temporary-hire replacement first.";
+                var career = CampaignPersonnel.Read(state).Find(pilotId);
+                if (career is { Wounds: > 0, Dead: false }) return "Complete treatment for the temporary hire first.";
+                var condition = CampaignWorkshop.TrackCondition(state, quote.Unit.Id);
+                if (condition is { Lost: false } && (condition.Damage != CampaignRepairLevel.Fit || condition.Job != null))
+                    return "Complete repairs on the hired equipment first.";
                 long? price = null;
                 if (retain)
                 {

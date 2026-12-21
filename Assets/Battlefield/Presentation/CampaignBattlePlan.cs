@@ -11,10 +11,11 @@ namespace AlphaStrike.Battlefield
         internal string Site, Conditions;
         internal MissionPlacement[] Placement;
         internal IReadOnlyList<string> Warnings;
+        internal int Relocated;
 
         internal static CampaignBattlePlan Create(CampaignState state, CampaignContract contract, ContractTrack track,
             LocalUnitDatabase units, StrategicAtlas atlas, CampaignPersonnel personnel,
-            ArmyBuilderView.RuleState rules, int edge = 0, BattlefieldSupport strike = BattlefieldSupport.LightStrike)
+            ArmyBuilderView.RuleState rules, int edge = 0, BattlefieldSupport strike = BattlefieldSupport.LightStrike, int terrainChoice = 0)
         {
             if (track.Deployment == null || state.LocationSystemId != contract.Offer.System ||
                 !atlas.Systems.TryGetValue(contract.Offer.System, out var system))
@@ -53,6 +54,7 @@ namespace AlphaStrike.Battlefield
                 activeCommand.HasValue && rules.Pilots.Value && rules.Options.Value.HasFlag(OptionalBattleRules.SpecialCommand)
                     ? new[] { activeCommand.Value } : Array.Empty<CommandAbility>(),
                 track.Bsp, new int[SupportRules.Count], Array.Empty<ForceGroup>(), new Guid?[profiles.Length]);
+            allied.CampaignEdge = personnel.EdgeForTrack(state, pilots.Select(pilot => pilot.Id));
             allied.CampaignModifiers = new CampaignBattleModifiers
             {
                 ExposedInWoods = track.CommandRoll == 5, OpposingCriticalReroll = track.CommandRoll == 7,
@@ -87,6 +89,7 @@ namespace AlphaStrike.Battlefield
             var size = limits.DefaultMap;
             MissionPlacement[] placements = null;
             IReadOnlyList<string> warnings = null;
+            int relocated = 0;
             for (int attempt = 0; attempt < 4; attempt++)
             {
                 var recipe = new MapGenerationSettings(unchecked(track.Seed + attempt * 127), primary, transition,
@@ -97,6 +100,30 @@ namespace AlphaStrike.Battlefield
                 var plan = new List<MissionPlacement>();
                 problem = MissionPreparation.Plan(board, mission, sites, allied.Units, enemy.Units, allied.Commander, enemy.Commander, plan);
                 if (problem != null) continue;
+                if (track.CommandRoll == 1 && terrainChoice > 0 && track.TerrainShift >= 2)
+                {
+                    var original = MapDocument.Capture(board, generated.RoadPorts);
+                    var reserved = sites.SelectMany(site => Enum.GetValues(typeof(HexDirection)).Cast<HexDirection>()
+                        .Select(direction => site.Hex.Neighbor(direction)).Append(site.Hex)).Concat(plan.Select(entry => entry.Hex));
+                    var changed = Relocate(original, reserved, track.TerrainPieces, track.TerrainShift,
+                        unchecked(track.Seed + terrainChoice * 101), out int count);
+                    if (count > 0)
+                    {
+                        var candidateRecipe = generated.WithSurfaceChanges(Enumerable.Range(0, changed.cells.Length)
+                            .Where(index => !string.Equals(changed.cells[index].terrain, original.cells[index].terrain, StringComparison.Ordinal))
+                            .Select(index => (changed.HexAt(index), changed.cells[index].Tile)));
+                        var candidate = candidateRecipe.Create(mission, weather.Create(rules.Environment.Value, rules.Fire.Value),
+                            out var newSites, rules.Options.Value);
+                        var newPlan = new List<MissionPlacement>();
+                        if (newSites.Select(site => (site.Id, site.Hex)).SequenceEqual(sites.Select(site => (site.Id, site.Hex))) &&
+                            MissionPreparation.Plan(candidate, mission, newSites, allied.Units, enemy.Units, allied.Commander, enemy.Commander, newPlan) == null &&
+                            MissionPreparation.TimingWarnings(candidate, mission, newSites, newPlan).Count <=
+                            MissionPreparation.TimingWarnings(board, mission, sites, plan).Count)
+                        {
+                            (generated, relocated, board, sites, plan) = (candidateRecipe, count, candidate, newSites, newPlan);
+                        }
+                    }
+                }
                 warnings = MissionPreparation.TimingWarnings(board, mission, sites, plan);
                 placements = plan.ToArray();
                 break;
@@ -109,9 +136,38 @@ namespace AlphaStrike.Battlefield
             };
             return new CampaignBattlePlan
             {
-                Setup = setup, Roster = roster, Site = system.NameAt(planet.Date), Placement = placements, Warnings = warnings,
+                Setup = setup, Roster = roster, Site = system.NameAt(planet.Date), Placement = placements, Warnings = warnings, Relocated = relocated,
                 Conditions = $"{primary} · {weather.Gravity:0.##} g · {weather.Atmosphere} atmosphere · {weather.Temperature}"
             };
+        }
+
+        internal static MapDocument Relocate(MapDocument original, IEnumerable<Hex> reserved, int pieces, int inches, int seed, out int moved)
+        {
+            var adjusted = original.Copy();
+            var blocked = new HashSet<int>(reserved.Where(original.Contains).Select(original.Index));
+            foreach (var feature in original.features)
+                blocked.UnionWith(feature.cells.Concat(feature.approaches).Concat(feature.entrances));
+            var random = new Random(seed);
+            var candidates = Enumerable.Range(0, original.cells.Length).Where(index => !blocked.Contains(index))
+                .OrderBy(_ => random.Next()).ToArray();
+            moved = 0;
+            foreach (int source in candidates)
+            {
+                if (moved >= pieces || inches < 2) break;
+                var piece = adjusted.cells[source];
+                if (blocked.Contains(source) || piece.road || piece.roadPorts != 0 || piece.fieldwork ||
+                    !(piece.terrain.Contains("woods", StringComparison.Ordinal) || piece.terrain.Contains("jungle", StringComparison.Ordinal) || piece.terrain == "rough")) continue;
+                var from = adjusted.HexAt(source);
+                int target = candidates.Where(index => !blocked.Contains(index) && adjusted.cells[index] is var cell &&
+                    cell.terrain == "clear" && !cell.road && cell.roadPorts == 0 && !cell.fieldwork && cell.elevation == piece.elevation &&
+                    from.Distance(adjusted.HexAt(index)) <= inches / 2).DefaultIfEmpty(-1).First();
+                if (target < 0) continue;
+                (adjusted.cells[source], adjusted.cells[target]) = (adjusted.cells[target], piece);
+                blocked.Add(source);
+                blocked.Add(target);
+                moved++;
+            }
+            return adjusted;
         }
 
         private static HomeEdge Shift(HomeEdge home, int direction)

@@ -5,12 +5,20 @@ namespace AlphaStrike.Battlefield
 {
     public sealed partial class AutomatedBattle
     {
+        public Func<CombatReaction, (int Choice, int Roll)> CampaignEdgeDecision { get; set; }
+
         private bool Advance()
         {
             if (Turn.SupportSetupTeam is { } setup) return SetupSupport(setup);
             if (Turn.SupportDefender is { } defender) return DefendSupport(defender);
             if (Turn.PendingCommandChoice.HasValue) return Turn.RespondToCommandChoice(false);
-            if (Turn.PendingCombatReaction != null) return Turn.RespondToCombatReaction(0, 0);
+            if (Turn.PendingCombatReaction is { } reaction)
+            {
+                if (!reaction.IsCampaignEdge) return Turn.RespondToCombatReaction(0, 0);
+                var choice = Turn.AutomatesCampaignEdge(reaction.Unit) ? (reaction.AutomaticEdgeChoice, reaction.EligibleRolls?[0] ?? 0) :
+                    CampaignEdgeDecision?.Invoke(reaction) ?? (0, 0);
+                return Turn.RespondToCombatReaction(choice.Item1, choice.Item2);
+            }
             var side = Turn.ActiveTeam ?? Team.Allied;
             var policy = policies[(int)side];
             switch (Turn.Phase)

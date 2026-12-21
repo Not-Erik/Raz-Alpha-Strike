@@ -536,14 +536,15 @@ namespace AlphaStrike.Battlefield
         [field: CheckpointOptional] internal CampaignBattleModifiers CampaignModifiers { get; set; }
         [field: CheckpointOptional] internal BattlefieldSupport? CampaignStrike { get; set; }
         [field: CheckpointOptional] internal int CampaignStrikeCount { get; set; }
+        [field: CheckpointOptional] internal CampaignEdgeTrack CampaignEdge { get; set; }
 
         internal SimulationForce ForSimulation() =>
-            new(Units, Pilots, Commander, Deputies, Commands, SupportBudget, Support,
+            new SimulationForce(Units, Pilots, Commander, Deputies, Commands, SupportBudget, Support,
                 Membership.Select(id =>
                 {
                     var group = id.HasValue ? Groups.FirstOrDefault(item => item.Id == id.Value) : null;
                     return group == null ? (MissionGroup?)null : new MissionGroup(group.Id, group.Role);
-                }).ToArray(), CampaignModifiers, CampaignStrike, CampaignStrikeCount);
+                }).ToArray(), CampaignModifiers, CampaignStrike, CampaignStrikeCount, CampaignEdge);
 
         internal ArmyBattleForce(UnitDefinition[] units, BattlePilot[] pilots, int commander, int[] deputies, CommandAbility[] commands,
             int supportBudget, int[] support, ForceGroup[] groups, Guid?[] membership)

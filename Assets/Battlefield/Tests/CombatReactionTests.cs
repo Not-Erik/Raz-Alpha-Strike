@@ -10,6 +10,84 @@ namespace AlphaStrike.Battlefield.Tests
         private static readonly Hex Origin = new(4, 4);
         private static readonly Hex Contact = new(4, 8);
 
+        [TestCase(AttackMethod.Standard, false)]
+        [TestCase(AttackMethod.Standard, true)]
+        [TestCase(AttackMethod.MultipleAttackRolls, true)]
+        [TestCase(AttackMethod.DualFactor, true)]
+        public void CampaignEdgeSpendsOnceOnTheSelectedRollAndPreservesTheDice(AttackMethod method, bool automated)
+        {
+            var dice = new Queue<int>(method == AttackMethod.Standard ? new[] { 1, 2 } :
+                method == AttackMethod.DualFactor ? new[] { 1, 2, 5 } : new[] { 1, 2, 5, 5 });
+            var (turn, roster) = Setup(method, dice.Dequeue);
+            var pilot = new BattlePilot(Guid.NewGuid(), "Edge pilot", "", 3);
+            var attacker = Place(roster, Team.Allied, Origin, "2", pilot: pilot);
+            var target = Place(roster, Team.Enemy, Contact, "1");
+            InstallEdge(turn, pilot, 1, automated);
+            Start(turn, attacker, target);
+            Assert.That(turn.PreviewAttack(attacker, target).Number, Is.EqualTo(4));
+            Assert.That(turn.DeclareAttack(attacker, target), Is.True);
+            turn.FinishCombatSide(Team.Allied);
+            Assert.That(turn.PendingCombatReaction.Kind, Is.EqualTo(CombatReactionKind.EdgeAttack));
+            Assert.That(turn.PendingCombatReaction.EligibleRolls, Is.EqualTo(new[] { 0 }));
+            Assert.That(turn.RespondToCombatReaction(1, 1), Is.False);
+            Assert.That(turn.CampaignEdgeRemaining(attacker), Is.EqualTo(1));
+            if (automated) Assert.That(new AutomatedBattle(turn, 7).Step(), Is.True);
+            else Assert.That(turn.RespondToCombatReaction(1, 0), Is.True);
+            var result = turn.CombatResults.Single();
+            var first = result.Rolls[0];
+            Assert.That((first.First, first.Second, first.EdgeBonus, first.Hit), Is.EqualTo((1, 2, 1, true)));
+            Assert.That(result.Checks.HasFlag(CriticalTrigger.NaturalTwelve), Is.False);
+            Assert.That(result.TargetDamage, Is.EqualTo(2));
+            Assert.That(turn.CampaignEdgeRemaining(attacker), Is.Zero);
+            Assert.That(turn.RespondToCombatReaction(1), Is.False);
+            Assert.That(dice, Is.Empty);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void CampaignEdgeRerollsActualMotiveAndCriticalResultsBeforeApplyingEither(bool useButterfly)
+        {
+            var critical = new Queue<int>(new[] { 5, 6, 5, 5, 3, 3, 1, 1 });
+            var (turn, roster) = Setup(AttackMethod.Standard, () => 6, critical: critical.Dequeue);
+            var abilities = useButterfly ? new[] { "Float Like a Butterfly" } : Array.Empty<string>();
+            var pilot = new BattlePilot(Guid.NewGuid(), "Edge tanker", "", 3, abilities.Select(PilotRules.Tag));
+            var attacker = Place(roster, Team.Allied, Origin, "2");
+            var target = Place(roster, Team.Enemy, Contact, "1", kind: UnitKind.CombatVehicle, spa: abilities, pilot: pilot);
+            InstallEdge(turn, pilot, 2);
+            Start(turn, attacker, target);
+            Assert.That(turn.DeclareAttack(attacker, target), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            if (useButterfly)
+            {
+                Assert.That(turn.PendingCombatReaction.Kind, Is.EqualTo(CombatReactionKind.Butterfly));
+                Assert.That(turn.RespondToCombatReaction(0), Is.True);
+            }
+            Assert.That(turn.PendingCombatReaction.Kind, Is.EqualTo(CombatReactionKind.EdgeCritical));
+            if (useButterfly)
+            {
+                Assert.That(turn.RespondToCombatReaction(0), Is.True);
+                Assert.That(turn.PendingCombatReaction.Kind, Is.EqualTo(CombatReactionKind.CriticalButterfly));
+            }
+            Assert.That(turn.RespondToCombatReaction(1), Is.True);
+            Assert.That(turn.PendingCombatReaction.Kind, Is.EqualTo(CombatReactionKind.EdgeMotive));
+            Assert.That(turn.RespondToCombatReaction(1), Is.True);
+            Assert.That(turn.SkipAttack(target), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Enemy), Is.True);
+            Assert.That(turn.AdvanceEnd(), Is.True);
+            Assert.That(target.IsDestroyed, Is.False);
+            Assert.That(target.GroundMove, Is.EqualTo(12));
+            Assert.That(turn.CampaignEdgeRemaining(target), Is.EqualTo(useButterfly ? 1 : 0));
+            Assert.That(critical, Is.Empty);
+        }
+
+        private static void InstallEdge(BattleTurn turn, BattlePilot pilot, int rating, bool auto = false)
+        {
+            var edge = new CampaignEdgeTrack();
+            edge.Register(pilot.Id, rating, Array.Empty<CampaignEdgeUse>(), auto);
+            typeof(BattleTurn).GetMethod("InstallCampaignEdge", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(turn, new object[] { edge });
+        }
+
         [TestCase(AttackMethod.Standard, 1, 2, 2)]
         [TestCase(AttackMethod.MultipleAttackRolls, 1, 6, 2)]
         [TestCase(AttackMethod.DualFactor, 1, 4, 2)]
@@ -417,22 +495,23 @@ namespace AlphaStrike.Battlefield.Tests
             Assert.That(second.Allocation.SpecialAmmunition, Is.EqualTo(1));
         }
 
-        private static (BattleTurn, UnitRoster) Setup(AttackMethod method, Func<int> die, BattlefieldEnvironment environment = null)
+        private static (BattleTurn, UnitRoster) Setup(AttackMethod method, Func<int> die, BattlefieldEnvironment environment = null, Func<int> critical = null)
         {
             var roster = new UnitRoster(BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0), environment));
             var initiative = new Queue<int>(new[] { 1, 1, 6, 6 });
-            return (new BattleTurn(roster, initiative.Dequeue, method: method, combatDie: die, criticalDie: () => 3), roster);
+            return (new BattleTurn(roster, initiative.Dequeue, method: method, combatDie: die, criticalDie: critical ?? (() => 3)), roster);
         }
 
         private static UnitState Place(UnitRoster roster, Team team, Hex hex, string damage, string[] tags = null, string[] spa = null,
-            UnitKind kind = UnitKind.BattleMech, SpecialMunitions munitions = SpecialMunitions.None, ArtilleryAmmo artillery = ArtilleryAmmo.Standard)
+            UnitKind kind = UnitKind.BattleMech, SpecialMunitions munitions = SpecialMunitions.None, ArtilleryAmmo artillery = ArtilleryAmmo.Standard,
+            BattlePilot pilot = null)
         {
             var profile = new UnitProfile("RX", kind, true, 0, 3, 2, 2, damage, damage, damage, 2, 20, 8,
                 Array.ConvertAll(tags ?? Array.Empty<string>(), tag => new AbilityTag(tag, "")),
                 Array.ConvertAll(spa ?? Array.Empty<string>(), PilotRules.Tag),
                 motive: kind == UnitKind.CombatVehicle ? GroundMotive.Tracked : GroundMotive.Mech);
             Assert.That(roster.TryPlace(new UnitDefinition("reaction-test", "Test Unit", 12, profile, munitions: munitions, artilleryAmmunition: artillery), team, hex,
-                team == Team.Allied ? HexDirection.North : HexDirection.South, out var unit), Is.True);
+                team == Team.Allied ? HexDirection.North : HexDirection.South, out var unit, pilot: pilot), Is.True);
             return unit;
         }
 

@@ -181,7 +181,7 @@ namespace AlphaStrike.Battlefield
                 var pilot = state.Pilots.FirstOrDefault(row => row.Id == id);
                 if (pilot.Id == Guid.Empty) continue;
                 var record = Record(state, ledger, pilot);
-                if (!record.Dead && !record.Departed)
+                if (!record.Dead && !record.Departed && !record.Temporary)
                     edge.Register(id, CampaignPersonnelRules.EdgeRating(record.EdgeCredit, record.IsBattleArmor), record.EdgeAbilities, record.AutoEdge);
             }
             return edge;

@@ -74,12 +74,17 @@ namespace AlphaStrike.Battlefield
         public WeaponRollKind Designation { get; }
         public bool FlakNearMiss { get; }
         public bool AmmunitionNearHit { get; }
-        internal AttackDice(int first, int second, int number, WeaponRollKind designation = WeaponRollKind.Standard, bool standardFlak = false, int ammunitionTolerance = 0)
+        [field: CheckpointOptional] public int EdgeBonus { get; }
+        [field: CheckpointOptional] internal bool EdgeCritical { get; }
+        internal AttackDice(int first, int second, int number, WeaponRollKind designation = WeaponRollKind.Standard,
+            bool standardFlak = false, int ammunitionTolerance = 0, int edgeBonus = 0, bool edgeCritical = false)
         {
             First = first;
             Second = second;
             TargetNumber = number;
-            int margin = number - first - second;
+            EdgeBonus = edgeBonus;
+            EdgeCritical = edgeCritical;
+            int margin = number - first - second - edgeBonus;
             AmmunitionNearHit = margin > 0 && margin <= ammunitionTolerance;
             Hit = margin <= 0 || AmmunitionNearHit;
             Designation = designation;
@@ -153,6 +158,11 @@ namespace AlphaStrike.Battlefield
 
     internal static class AttackResolution
     {
+        internal static AttackDice WithEdge(AttackDeclaration attack, AttackMethod method, AttackDice roll, int bonus, bool critical) =>
+            new(roll.First, roll.Second, roll.TargetNumber, roll.Designation,
+                !attack.Physical.HasValue && method == AttackMethod.Standard && attack.Weapon.FlakAvailable,
+                method == AttackMethod.Standard || roll.Designation == WeaponRollKind.SpecialAmmunition ? attack.Weapon.AmmunitionTolerance : 0,
+                bonus, critical);
         internal static double HitChance(int number, int rolls, AttackMethod method)
         {
             if (method == AttackMethod.Standard) return CombatGeometry.SuccessfulRolls(number) / 36.0;
@@ -234,7 +244,7 @@ namespace AlphaStrike.Battlefield
                 if (!roll.Hit)
                 {
                     if (roll.FlakNearMiss && method != AttackMethod.Standard) flakDamage++;
-                    if (!roll.FlakNearMiss && !physical.HasValue && weapon.CoverBuilding.HasValue && rollNumber - roll.First - roll.Second <= 2)
+                    if (!roll.FlakNearMiss && !physical.HasValue && weapon.CoverBuilding.HasValue && rollNumber - roll.First - roll.Second - roll.EdgeBonus <= 2)
                     {
                         if (weapon.HeatOnly || weapon.MagneticPulse &&
                             (method == AttackMethod.Standard || designation == WeaponRollKind.SpecialAmmunition)) continue;
@@ -358,12 +368,13 @@ namespace AlphaStrike.Battlefield
                 string contributions = method == AttackMethod.Standard ? $"target damage {damage}, heat {heat}, self damage {self}" :
                     $"raw contribution {ordinary} ordinary damage, {flak} FLK damage, {ht} HT";
                 calculations.Insert(pointLogIndex + i, $"{(method == AttackMethod.Standard ? "Attack roll" : $"Point {i + 1} ({roll.Designation})")}: " +
-                    $"{dice} = {roll.First + roll.Second} vs TN {roll.TargetNumber} → {outcome}; {contributions}; cover damage {coverByPoint[i]}.");
+                    $"{dice}{(roll.EdgeBonus > 0 ? " + Edge 1" : "")} = {roll.First + roll.Second + roll.EdgeBonus} vs TN {roll.TargetNumber} → {outcome}; {contributions}; cover damage {coverByPoint[i]}.");
             }
             var checks = DamageChecks(attack.Target, damage, depth, normalMinimal && rolls[0].Hit, die, out var hullSave);
             if (count > 0 && attack.Target != null && attack.Target.Definition.Profile?.IsInfantry != true)
             {
                 if ((damage > 0 || heat > 0) && naturalTwelve) checks |= CriticalTrigger.NaturalTwelve;
+                if ((damage > 0 || heat > 0) && Array.Exists(rolls, roll => roll.EdgeCritical)) checks |= CriticalTrigger.AimedFire;
                 if (hits > 0 && physical?.Kind == PhysicalAttackIntent.Dfa) checks |= CriticalTrigger.DeathFromAbove;
                 if (physical?.Kind == PhysicalAttackIntent.AntiMech && (damage > 0 || heat > 0)) checks |= CriticalTrigger.AntiMech;
                 int firstNumber = method != AttackMethod.Standard && rolls[0].Designation != WeaponRollKind.SpecialAmmunition

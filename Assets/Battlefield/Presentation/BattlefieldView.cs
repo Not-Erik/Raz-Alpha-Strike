@@ -738,8 +738,13 @@ namespace AlphaStrike.Battlefield
             if (turn.Conclusion != BattleConclusion.Ongoing) hud.ShowBattleEnd(turn.Conclusion);
         }
 
-        private void RefreshReaction() => hud.ShowReaction(units.Turn?.PendingCombatReaction, units.Turn?.PendingCommandChoice,
-            units.Turn?.TacticalGeniusPending == true);
+        private void RefreshReaction()
+        {
+            var turn = units.Turn;
+            while (turn?.PendingCombatReaction is { IsCampaignEdge: true } reaction && turn.AutomatesCampaignEdge(reaction.Unit))
+                if (!turn.RespondToCombatReaction(reaction.AutomaticEdgeChoice, reaction.EligibleRolls?[0] ?? 0)) break;
+            hud.ShowReaction(turn?.PendingCombatReaction, turn?.PendingCommandChoice, turn?.TacticalGeniusPending == true);
+        }
 
         private void RespondToReaction(int choice, int roll)
         {
