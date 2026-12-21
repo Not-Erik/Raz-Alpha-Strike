@@ -42,5 +42,22 @@ namespace AlphaStrike.Battlefield.Tests
             Assert.That(result.Factions.Single(faction => faction.Id == "A").OpeningReserves, Is.EqualTo(2220));
             Assert.That(StrategicCalibration.FormationPv(1, 1, 1, 1, 1), Is.EqualTo(12100));
         }
+
+        [Test]
+        public void PeacefulProductionAccumulatesWithoutGarrisonCopiesOrRepeatSettlement()
+        {
+            var catalog = Fixture(World("home", "A", 0, Fact("economicTier", "4")), World("opponent", "B", 20));
+            var graph = new StrategicJumpGraph(catalog.Systems);
+            var state = StrategicSimulation.Open(catalog, graph, Opening, 141);
+            var simulation = new StrategicSimulation(state, graph);
+            long initial = simulation.TotalPv();
+            long garrison = state.Worlds.Sum(world => world.Garrison);
+            int month = CampaignCalendar.Add(Opening, 1);
+            Assert.That(simulation.Advance(month), Is.True);
+            Assert.That(simulation.Advance(month), Is.False);
+            Assert.That(simulation.TotalPv(), Is.EqualTo(initial + 12));
+            Assert.That(state.Worlds.Sum(world => world.Garrison), Is.EqualTo(garrison));
+            Assert.That(state.Factions.Single(faction => faction.Id == "A").Net, Is.EqualTo(10));
+        }
     }
 }
