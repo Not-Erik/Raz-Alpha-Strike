@@ -207,6 +207,15 @@ namespace AlphaStrike.Battlefield
                             (war.FrontSystems.Length == 0 || war.FrontSystems.Contains(target.Id) || war.FrontSystems.Contains(origin.Id)))
                             fronts.TryAdd(target, origin);
                 }
+                if (side == war.A)
+                    foreach (var id in war.FrontSystems)
+                        if (!occupiedTargets.Contains(id) && worlds.TryGetValue(id, out var objective) && objective.Owner == enemy &&
+                            !fronts.ContainsKey(objective) && SupplyRoute(side, id) is { } route)
+                        {
+                            var stage = route.Nodes.Reverse().Skip(1).Select(node => worlds.GetValueOrDefault(node.Id))
+                                .FirstOrDefault(world => world?.Owner == side);
+                            if (stage != null) fronts.Add(objective, stage);
+                        }
                 foreach (var front in fronts.OrderByDescending(pair => TargetScore(pair.Value, pair.Key)).ThenBy(pair => pair.Key.Id, StringComparer.Ordinal))
                 {
                     var target = front.Key;
@@ -228,7 +237,8 @@ namespace AlphaStrike.Battlefield
 
         private long TargetScore(StrategicWorldState origin, StrategicWorldState target)
         {
-            double distance = graph.Connections(origin.Id).First(edge => edge.System.Id == target.Id).Distance;
+            double distance = graph.Connections(origin.Id).FirstOrDefault(edge => edge.System.Id == target.Id).Distance;
+            if (distance == 0) distance = SupplyRoute(origin.Owner, target.Id)?.Distance ?? StrategicJumpGraph.StandardRange;
             return target.Economy * 100L + target.GarrisonTier * 80L +
                 (target.Claimants.Contains(origin.Owner) ? 150 : 0) - target.Garrison / 10 - (int)(distance * 3);
         }

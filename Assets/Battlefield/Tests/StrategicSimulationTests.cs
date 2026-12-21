@@ -141,5 +141,33 @@ namespace AlphaStrike.Battlefield.Tests
             Assert.That(state.Factions.Single(faction => faction.Id == "A").Reserve, Is.EqualTo(675));
             simulation.CheckConservation();
         }
+        [Test]
+        public void HistoricalBootstrapRestoresWarAndPeacePreservesDivergentOwnership()
+        {
+            var catalog = Fixture(World("home", "A", 0), World("border", "B", 25), World("taken", "B", 42));
+            var graph = new StrategicJumpGraph(catalog.Systems);
+            var state = StrategicSimulation.Open(catalog, graph, Opening, 6192);
+            var sim = new StrategicSimulation(state, graph);
+            sim.InitializeHistory(catalog, new[]
+            {
+                new StrategicHistoricalEvent { Id = "start", Kind = StrategicEventKind.War, Date = 30600101,
+                    Label = "War", War = "history", A = "A", B = "B" },
+                new StrategicHistoricalEvent { Id = "end", Kind = StrategicEventKind.Peace, Date = 30610201,
+                    Label = "Peace", War = "history" },
+                new StrategicHistoricalEvent { Id = "split", Kind = StrategicEventKind.Partition, Date = 30610301,
+                    Label = "Split", A = "B", B = "A", Systems = new[] { "border", "taken" } }
+            });
+            Assert.That(state.Wars.Single().Id, Is.EqualTo("history"));
+            state.Worlds.Single(world => world.Id == "taken").Owner = null;
+            sim.Advance(306102);
+            Assert.That(state.Wars, Is.Empty);
+            sim.Advance(306103);
+            Assert.That(state.Worlds.Single(world => world.Id == "border").Owner, Is.EqualTo("A"));
+            Assert.That(state.Worlds.Single(world => world.Id == "taken").Owner, Is.Null);
+            Assert.That(sim.Advance(306103), Is.False);
+            Assert.That(state.AppliedHistory, Has.Count.EqualTo(3));
+            sim.CheckConservation();
+        }
+
     }
 }
