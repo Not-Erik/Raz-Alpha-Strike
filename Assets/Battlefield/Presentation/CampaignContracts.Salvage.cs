@@ -14,6 +14,28 @@ namespace AlphaStrike.Battlefield
 
     internal sealed partial class CampaignContracts
     {
+        private bool ValidateSalvage(CampaignSalvageCandidate[] items, Guid[] deployment)
+        {
+            if (items == null) return true;
+            var seen = new HashSet<(Team Side, int Slot)>();
+            foreach (var item in items)
+            {
+                if (item == null || item.Side is not (Team.Allied or Team.Enemy) || item.Slot < 0 || !seen.Add((item.Side, item.Slot)) ||
+                    item.Departure is not (MissionDeparture.None or MissionDeparture.Destroyed or MissionDeparture.Captured) ||
+                    !Enum.IsDefined(typeof(TacticalLoss), item.Cause) || item.PrintedPv < 0 ||
+                    string.IsNullOrWhiteSpace(item.Variant) || string.IsNullOrWhiteSpace(item.Name) ||
+                    item.OwnedUnit.HasValue && (item.Side != Team.Allied || !deployment.Contains(item.OwnedUnit.Value)))
+                    return false;
+                if (workshop.Equipment(item.Variant, out var equipment) &&
+                    (item.PrintedPv != equipment.Definition.Profile.Pv || equipment.Definition.Profile.IsInfantry ||
+                    item.Condition.Armor < 0 || item.Condition.Armor > equipment.Definition.Profile.Armor ||
+                    item.Condition.Structure < 0 || item.Condition.Structure > equipment.Definition.Profile.Structure ||
+                    item.Condition.Engine < 0 || item.Condition.FireControl < 0 || item.Condition.Weapon < 0 ||
+                    item.Condition.Movement < 0 || item.Condition.Motive < 0)) return false;
+            }
+            return true;
+        }
+
         internal static long SalvageCredit(int printedPv, int rights)
         {
             int percentage = rights == -2 ? 25 : Math.Max(0, rights);

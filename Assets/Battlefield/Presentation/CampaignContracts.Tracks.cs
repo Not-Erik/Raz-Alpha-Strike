@@ -100,6 +100,7 @@ namespace AlphaStrike.Battlefield
             if (result == null || track == null || track.Id != result.Track || track.Deployment == null ||
                 result.Equipment == null || result.Personnel?.Pilots == null ||
                 result.Equipment.Any(row => row == null) || result.Personnel.Pilots.Any(row => row == null) ||
+                !ValidateSalvage(result.Salvage, track.Deployment) ||
                 !result.Equipment.Select(row => row.UnitId).OrderBy(id => id).SequenceEqual(track.Deployment) ||
                 !result.Personnel.Pilots.Select(row => row.UnitId).OrderBy(id => id).SequenceEqual(result.Equipment.Where(row => row.Participated)
                     .Select(row => row.UnitId).OrderBy(id => id)) ||
