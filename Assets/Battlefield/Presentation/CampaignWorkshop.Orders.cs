@@ -155,6 +155,44 @@ namespace AlphaStrike.Battlefield
                 return null;
             }, settlement: true);
 
+        internal ICampaignMonthlyRule RecordSalvageLosses(string track, Guid[] lots) => Action((project, state, data) =>
+        {
+            foreach (var id in lots)
+            {
+                if (data.Find(id) is not { } row || !data.SettledTracks.Contains(track, StringComparer.Ordinal))
+                    return "The ransom equipment does not match the settled track.";
+                row.Lost = true;
+            }
+            return null;
+        }, settlement: true);
+
+        internal ICampaignMonthlyRule AcquireSalvage(CampaignSalvageLot lot) => Action((project, state, data) =>
+        {
+            if (data.Find(lot.Id) is { } prior && (!lot.Ransom || !prior.Lost)) return "This equipment is already registered.";
+            var damage = lot.Item.Condition;
+            var row = new WorkshopUnit
+            {
+                UnitId = lot.Id, Variant = lot.Item.Variant, Tactical = damage, Armor = damage.Armor, Structure = damage.Structure,
+                Engine = damage.Engine, FireControl = damage.FireControl, Movement = damage.Movement, Weapon = damage.Weapon,
+                Motive = damage.Motive, Destroyed = lot.Ransom || lot.Item.Departure == MissionDeparture.Destroyed,
+                Crippled = !lot.Ransom && lot.Item.Departure != MissionDeparture.Destroyed,
+                StandardLoaded = false
+            };
+            Put(data, row);
+            project.SetRoster(state.Units.Append(new CampaignUnit { Id = lot.Id, VariantId = lot.Item.Variant }).ToArray(), state.Pilots);
+            return null;
+        }, settlement: true);
+
+        internal ICampaignMonthlyRule ClearDetachments(HashSet<Guid> detachments, HashSet<Guid> lostBarracks, HashSet<Guid> penalized) =>
+            Action((project, state, data) =>
+            {
+                data.Units = data.Units.Where(row => !detachments.Contains(row.UnitId)).ToArray();
+                foreach (var row in data.Units.Where(row => lostBarracks.Contains(row.UnitId))) row.Lost = true;
+                foreach (var row in data.Units.Where(row => penalized.Contains(row.UnitId)))
+                    row.BarracksSkillPenalty = Math.Min(7, row.BarracksSkillPenalty + 1);
+                return null;
+            }, settlement: true);
+
         // One finalized tactical result per track, applied after personnel resolution while the roster still owns its equipment.
         internal ICampaignMonthlyRule RecordTrack(string track, string contract, IReadOnlyList<WorkshopBattleDamage> results) =>
             Action((project, state, data) =>
@@ -204,6 +242,12 @@ namespace AlphaStrike.Battlefield
                         units.Remove(unit.Id);
                         project.Record("captured/" + id, "Equipment captured · " + equipment.Name, track);
                     }
+                    else if (damage.Destroyed && profile.IsInfantry)
+                    {
+                        row.Restore();
+                        row.DamageTrack = row.DamageContract = null;
+                        project.Record("barracks/" + id, "Destroyed detachment replenished from barracks", track);
+                    }
                     else if (damage.Destroyed)
                     {
                         row.Lost = CampaignMaintenanceRules.CatastrophicLoss(profile, damage.Crash, damage.AmmoOrFuel);
@@ -215,7 +259,6 @@ namespace AlphaStrike.Battlefield
                         }
                         if (row.Lost)
                         {
-                            // Special infantry barracks accounting belongs to 7I. Only registered equipment is removed here.
                             units.Remove(unit.Id);
                             if (profile.Pv > 0) Expense(data, project, row.UnitId, WorkshopExpenseKind.Loss,
                                 CampaignPricing.Purchase(CampaignPricing.EquipmentEpv(profile.Pv)), contract, track);

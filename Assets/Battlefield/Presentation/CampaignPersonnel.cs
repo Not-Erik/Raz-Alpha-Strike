@@ -234,6 +234,7 @@ namespace AlphaStrike.Battlefield
                 return "A living pilot must be assigned to this unit.";
             var record = Record(state, ledger, person);
             if (ValidateAbilities(unit, person.Skill, record.Spa, state.CommanderId == person.Id) is string issue) return issue;
+            person.Skill = CampaignWorkshop.BarracksSkill(state, unitId, person.Skill);
             pilot = Identity(state, person);
             if (!catalog.TryCreateDefinition(unit.VariantId, person.Skill, out definition, out string reason, applyCutoff: false,
                 spa: pilot.Abilities.ToArray())) return reason;

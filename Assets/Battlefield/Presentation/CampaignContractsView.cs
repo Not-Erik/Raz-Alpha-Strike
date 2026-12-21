@@ -17,6 +17,7 @@ namespace AlphaStrike.Battlefield
         private readonly StrategicJumpGraph graph;
         private readonly Action<CampaignState> changed;
         private readonly HashSet<Guid> roster = new();
+        private readonly Dictionary<Guid, int> barracksExtras = new();
         private RectTransform body, modal;
         private int scale = 1, selectionScale = 1;
         private string selected, selectionKey, message;
@@ -149,7 +150,8 @@ namespace AlphaStrike.Battlefield
                         Button(content, $"{(hire ? "✓ " : "")}{quote.Pilot.Name} · {economy.UnitName(quote.Unit.VariantId)} · " +
                             $"Skill {quote.Pilot.Skill} · {quote.TrackHirePrice:N0} C-Bills/track", () => { hire = !hire; Draw(); });
                     }
-                    Button(content, "Review deployment", () => Review(rules.Prepare(track.Id, selectionScale, roster.ToArray(), hire)));
+                    Button(content, "Review deployment", () => Review(rules.Prepare(track.Id, selectionScale, roster.ToArray(), hire,
+                        new Dictionary<Guid, int>(barracksExtras))));
                     if (CampaignEconomy.Read(state).Debt > 0)
                         Button(content, "Review Warchest Debt track skip", () => Review(rules.SkipInDebt()));
                 }
@@ -162,6 +164,7 @@ namespace AlphaStrike.Battlefield
             }
             else Line(content, "No unresolved tracks this month. Advance through Finances.");
             Claims(content, state, contract);
+            Salvage(content, contract);
             Followup(content, state, contract);
             if (CampaignContracts.Next(contract)?.Deployment == null)
             {
@@ -179,6 +182,7 @@ namespace AlphaStrike.Battlefield
                 foreach (var track in contract.Tracks.Where(track => track.Outcome != TrackOutcome.Pending))
                     Line(content, $"{track.Mission} · {track.Outcome} · {track.Vp}/{track.EnemyVp} VP · {track.Pay + track.CargoBonus:N0} C-Bills");
                 Claims(content, state, contract);
+                Salvage(content, contract);
                 Followup(content, state, contract);
                 if (ledger.Active == null && CampaignContracts.CanReturn(state, contract))
                     Button(content, "Review employer-covered return", () => Preview(session.PreviewTravel(graph, contract.Offer.Origin, contract.Scale)));
@@ -200,6 +204,63 @@ namespace AlphaStrike.Battlefield
                 Button(content, $"Review support claim · {item.Kind} · {item.BaseAmount:N0} C-Bills", () => Review(rules.Claim(contract.Offer.Id, item.Id)));
         }
 
+        private void Salvage(RectTransform content, CampaignContract contract)
+        {
+            foreach (var track in contract.Tracks.Where(track => track.SalvageShare > 0 || track.SalvageLots.Length > 0))
+            {
+                Line(content, $"{track.Mission} · salvage share {track.SalvageShare:N0} C-Bills");
+                foreach (var lot in track.SalvageLots)
+                {
+                    var condition = lot.Item.Condition;
+                    var repair = rules.SalvageRepairQuote(lot);
+                    Line(content, $"{lot.Item.Name} · {lot.Item.Departure} · armor damage {condition.Armor} · structure damage {condition.Structure}" +
+                        (repair.HasValue ? $" · repair {repair:N0} C-Bills" : " · repair quote unavailable"));
+                    if (lot.Claimed) Line(content, "Recovery complete");
+                    else if (lot.Ransom && contract.Outcome == ContractOutcome.Open) Line(content, "Ransom opens after the contract");
+                    else Button(content, $"Review {(lot.Ransom ? "ransom" : "acquisition")} · {lot.Price:N0} C-Bills",
+                        () => Review(rules.ClaimSalvage(contract.Offer.Id, track.Id, lot.Id)));
+                    if (units != null)
+                        Button(content, "Preview miniature", () => PreviewSalvageModel(lot));
+                }
+            }
+        }
+
+        private void PreviewSalvageModel(CampaignSalvageLot lot)
+        {
+            if (!units.TryCreateDefinition(lot.Item.Variant, 4, out var definition, out var issue, applyCutoff: false))
+            {
+                message = issue;
+                Draw();
+                return;
+            }
+            Clear(ref modal);
+            modal = HudWidgets.Rect(root, "Salvage model preview");
+            HudWidgets.Fill(modal);
+            HudWidgets.Surface(modal, new Color(0, 0, 0, .76f));
+            var modelPanel = HudWidgets.Rect(modal, "Recovered equipment");
+            modelPanel.anchorMin = new Vector2(.32f, .20f);
+            modelPanel.anchorMax = new Vector2(.68f, .80f);
+            HudWidgets.Surface(modelPanel, HudWidgets.Graphite);
+            var miniature = new GameObject("Salvage miniature", typeof(RectTransform), typeof(RawImage), typeof(CatalogModelPreview));
+            miniature.transform.SetParent(modelPanel, false);
+            var frame = (RectTransform)miniature.transform;
+            HudWidgets.Fill(frame);
+            frame.offsetMin = new Vector2(6, 6);
+            frame.offsetMax = new Vector2(-6, -43);
+            var preview = miniature.GetComponent<CatalogModelPreview>();
+            preview.Initialize(miniature.GetComponent<RawImage>(), orbit: true);
+            preview.Show(definition.Profile.IsMech ? "BattleMech" : definition.Profile.Kind.ToString(), null, lot.Item.Variant,
+                lot.Item.Name, definition.Profile.Size, definition.VisualAsset, definition.VisualPaint);
+            var title = Text(modelPanel, lot.Item.Name, 17);
+            title.rectTransform.anchorMin = new Vector2(0, 1);
+            title.rectTransform.anchorMax = new Vector2(1, 1);
+            title.rectTransform.offsetMin = new Vector2(8, -34);
+            title.rectTransform.offsetMax = new Vector2(-98, -6);
+            var returnButton = (RectTransform)HudWidgets.Button(modelPanel, "Close salvage model", "Return", () => Clear(ref modal)).transform;
+            HudWidgets.Anchor(returnButton, 1, 1);
+            HudWidgets.Place(returnButton, -5, 4, 86, 30);
+        }
+
         private void Roster(RectTransform content, CampaignState state, CampaignContract contract, int forceScale)
         {
             var limit = ForceScaleDefinition.For((ForceScale)forceScale).Value;
@@ -210,8 +271,20 @@ namespace AlphaStrike.Battlefield
             var candidates = contract == null ? state.Units : state.Units.Where(unit => contract.Roster.Contains(unit.Id) ||
                 unit.PilotId.HasValue && CampaignPersonnel.Read(state).Find(unit.PilotId.Value)?.HireContract == contract.Offer.Id);
             foreach (var unit in candidates)
+            {
                 Button(content, (roster.Contains(unit.Id) ? "✓ " : "＋ ") + economy.UnitName(unit.VariantId), () =>
-                { if (!roster.Add(unit.Id)) roster.Remove(unit.Id); Draw(); });
+                { if (!roster.Add(unit.Id)) { roster.Remove(unit.Id); barracksExtras.Remove(unit.Id); } Draw(); });
+                if (contract != null && roster.Contains(unit.Id) && rules.IsBarracks(state, unit))
+                {
+                    int current = barracksExtras.GetValueOrDefault(unit.Id);
+                    Button(content, $"Barracks detachments · {current + 1}", () =>
+                    {
+                        if (current == 2) barracksExtras.Remove(unit.Id);
+                        else barracksExtras[unit.Id] = current + 1;
+                        Draw();
+                    });
+                }
+            }
         }
 
         private void ResetSelection(string key, int currentScale)
@@ -219,6 +292,7 @@ namespace AlphaStrike.Battlefield
             if (selectionKey == key) return;
             selectionKey = key;
             roster.Clear();
+            barracksExtras.Clear();
             selectionScale = currentScale;
             hire = false;
         }

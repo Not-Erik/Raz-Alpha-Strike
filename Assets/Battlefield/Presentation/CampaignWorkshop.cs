@@ -10,7 +10,7 @@ namespace AlphaStrike.Battlefield
     {
         public Guid UnitId;
         public string Variant, DamageContract, DamageTrack, AmmoContract, AmmoTrack;
-        public int Armor, Structure, Engine, FireControl, Movement, Weapon, Motive;
+        public int Armor, Structure, Engine, FireControl, Movement, Weapon, Motive, BarracksSkillPenalty;
         public bool Crippled, Destroyed, Lost;
         public bool StandardLoaded = true, WeaponLoaded = true, ArtilleryLoaded = true;
         public SpecialMunitions WeaponAmmo;
@@ -100,6 +100,7 @@ namespace AlphaStrike.Battlefield
             if (data?.Units == null || data.Expenses == null || data.SettledTracks == null ||
                 data.Units.Any(unit => unit == null || unit.UnitId == Guid.Empty || string.IsNullOrWhiteSpace(unit.Variant) ||
                     unit.Armor < 0 || unit.Structure < 0 || unit.Engine < 0 || unit.FireControl < 0 || unit.Movement < 0 || unit.Weapon < 0 || unit.Motive < 0 ||
+                    unit.BarracksSkillPenalty is < 0 or > 7 ||
                     !Enum.IsDefined(typeof(SpecialMunitions), unit.WeaponAmmo) || !Enum.IsDefined(typeof(ArtilleryAmmo), unit.ArtilleryAmmo) ||
                     unit.Job is { } job && (!CampaignCalendar.Valid(job.DueMonth) || string.IsNullOrWhiteSpace(job.Activity))) ||
                 data.Units.Select(unit => unit.UnitId).Distinct().Count() != data.Units.Length ||
@@ -140,6 +141,13 @@ namespace AlphaStrike.Battlefield
         }
 
         internal static WorkshopUnit TrackCondition(CampaignState state, Guid unit) => Read(state).Find(unit);
+
+        internal static int BarracksSkill(CampaignState state, Guid unit, int skill)
+        {
+            var track = CampaignContracts.Next(CampaignContracts.Current(state));
+            var source = track?.Detachments.FirstOrDefault(group => group.Unit == unit)?.Barracks ?? unit;
+            return Math.Min(7, skill + (TrackCondition(state, source)?.BarracksSkillPenalty ?? 0));
+        }
 
         internal static string DeploymentBlock(CampaignState state, Guid unit)
         {

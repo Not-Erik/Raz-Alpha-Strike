@@ -141,6 +141,45 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
+        public void SalvageSettlementCreditsPrintedPvAndSellsRecoverableConditionOnce()
+        {
+            var unit = original.Units.Single();
+            var result = new CampaignTrackResult
+            {
+                Track = workspace.Track, Objectives = 1, TotalObjectives = 1, Vp = 2,
+                Equipment = new[] { new WorkshopBattleDamage { UnitId = unit.Id, Participated = true } },
+                Personnel = new CampaignPersonnelResult
+                {
+                    Pilots = new[] { new CampaignTrackPilot { UnitId = unit.Id, PilotId = unit.PilotId.Value } }
+                },
+                Salvage = new[] {
+                    new CampaignSalvageCandidate { Side = Team.Enemy, Slot = 0, Variant = unit.VariantId,
+                        Name = "Recoverable", PrintedPv = 40, Cause = TacticalLoss.CriticalDestroyed, Departure = MissionDeparture.Destroyed },
+                    new CampaignSalvageCandidate { Side = Team.Enemy, Slot = 1, Variant = unit.VariantId,
+                        Name = "Crash", PrintedPv = 40, Cause = TacticalLoss.Crash, Departure = MissionDeparture.Destroyed }
+                }
+            };
+            var finish = session.PreviewAction(contracts.Settle(result));
+            Assert.That(finish.CanConfirm, Is.True, string.Join("; ", finish.Blockers));
+            Assert.That(session.Confirm(finish), Is.True);
+            Assert.That(session.Confirm(finish), Is.False);
+            var contract = CampaignContracts.Current(store.Load(original.Id));
+            var track = contract.Tracks.Single();
+            Assert.That(track.SalvageShare, Is.EqualTo(4_000_000));
+            Assert.That(CampaignContracts.SalvageCredit(40, -2), Is.EqualTo(2_000_000));
+            var lot = track.SalvageLots.Single();
+            Assert.That(lot.Price, Is.EqualTo(CampaignPricing.Resale(CampaignPricing.EquipmentEpv(40))));
+            var buy = session.PreviewAction(contracts.ClaimSalvage(contract.Offer.Id, track.Id, lot.Id));
+            Assert.That(buy.CanConfirm, Is.True, string.Join("; ", buy.Blockers));
+            Assert.That(session.Confirm(buy), Is.True);
+            Assert.That(session.Confirm(buy), Is.False);
+            var saved = store.Load(original.Id);
+            Assert.That(saved.Units.Count(item => item.Id == lot.Id), Is.EqualTo(1));
+            Assert.That(CampaignWorkshop.TrackCondition(saved, lot.Id).Damage, Is.EqualTo(CampaignRepairLevel.RecoverableDestroyed));
+            Assert.That(session.PreviewAction(contracts.ClaimSalvage(contract.Offer.Id, track.Id, lot.Id)).CanConfirm, Is.False);
+        }
+
+        [Test]
         public void TerrainRelocationPreservesProtectedCellsAndRoundsDistanceDown()
         {
             var map = MapDocument.Blank(MapSize.Small);

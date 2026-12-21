@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace AlphaStrike.Battlefield
@@ -32,7 +33,7 @@ namespace AlphaStrike.Battlefield
             });
 
         internal string RosterBlock(CampaignState state, Guid[] roster, int scale, bool contract, CampaignContract agreement,
-            out int pv, out int capacity)
+            out int pv, out int capacity, IReadOnlyList<BarracksDetachment> detachments = null)
         {
             pv = capacity = 0;
             if (scale is < 1 or > 3 || roster == null || roster.Length == 0 || roster.Distinct().Count() != roster.Length)
@@ -46,10 +47,13 @@ namespace AlphaStrike.Battlefield
                 var crew = unit.PilotId is Guid pilot ? career.Find(pilot) : null;
                 bool hired = crew?.Temporary == true;
                 if (unit.Id == Guid.Empty || hired && (contract || crew.HireContract != agreement?.Offer.Id) ||
-                    agreement != null && !agreement.Roster.Contains(id) && !hired ||
+                    agreement != null && !agreement.Roster.Contains(id) && !hired &&
+                        detachments?.Any(group => group.Unit == id && agreement.Roster.Contains(group.Barracks)) != true ||
                     !catalog.TryUnit(state, unit, !contract, out var definition))
                     return "The selection contains unavailable or unassigned equipment.";
                 int skill = unit.PilotId is Guid pilotId && pilots.TryGetValue(pilotId, out var person) ? person.Skill : 4;
+                if (definition.Profile.IsInfantry)
+                    skill = CampaignWorkshop.BarracksSkill(state, detachments?.FirstOrDefault(group => group.Unit == id)?.Barracks ?? id, skill);
                 pv += checked((int)CombatPointValue.Adjust(definition.Profile.Pv, skill));
                 capacity += ForceScaleDefinition.UnitCapacity(definition.Profile);
             }

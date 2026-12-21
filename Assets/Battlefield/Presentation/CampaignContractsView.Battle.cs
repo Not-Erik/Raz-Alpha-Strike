@@ -173,6 +173,7 @@ namespace AlphaStrike.Battlefield
             var opening = CampaignPersonnel.Read(before);
             var predicted = CampaignPersonnel.Read(after);
             var crew = report.Roster.Where(unit => unit.Deployed && unit.Departure != MissionDeparture.Captured && opening.Find(unit.Pilot)?.Temporary != true &&
+                track.Detachments.All(group => group.Pilot != unit.Pilot) &&
                 predicted.Find(unit.Pilot)?.Dead != true).ToArray();
             if (available > 0 && crew.Length != 0)
                 Button(content, $"Allocate to Skill training · {investment:N0} C-Bills", () =>

@@ -41,8 +41,11 @@ namespace AlphaStrike.Battlefield
         public CampaignHireOffer Quote;
         public string QuoteTrack;
         public CampaignSalvageCandidate[] Salvage = Array.Empty<CampaignSalvageCandidate>();
+        public CampaignSalvageLot[] SalvageLots = Array.Empty<CampaignSalvageLot>();
+        public long SalvageShare;
         public CampaignHireLiability[] HireLiabilities = Array.Empty<CampaignHireLiability>();
         public ContractProcurement[] Procurement;
+        public BarracksDetachment[] Detachments = Array.Empty<BarracksDetachment>();
 
         internal int OpposingInfantry => CommandRoll == 9 ? 2 * Scale : 0;
         internal int OpposingGroundSupportPv => CommandRoll == 10 ? 20 * Scale : 0;
@@ -152,6 +155,13 @@ namespace AlphaStrike.Battlefield
                 CampaignCalendar.Valid(track.Month) && track.Seed > 0 && track.Scale >= 1 && track.Scale <= contract.Scale &&
                 (track.Procurement == null || track.Procurement.Length == track.ProcurementRolls && track.Procurement.All(entry =>
                     entry != null && entry.Table is >= 1 and <= 6 && entry.Row is >= 1 and <= 6 && (!entry.Purchased || entry.Variant != null))) &&
+                track.SalvageShare >= 0 && track.SalvageLots != null && track.SalvageLots.All(lot => lot != null &&
+                    lot.Id != Guid.Empty && lot.Item != null && !string.IsNullOrWhiteSpace(lot.Item.Variant) && lot.Price > 0) &&
+                track.SalvageLots.Select(lot => lot.Id).Distinct().Count() == track.SalvageLots.Length &&
+                track.Detachments != null && track.Detachments.All(group => group != null &&
+                    group.Barracks != Guid.Empty && group.Unit != Guid.Empty && group.Pilot != Guid.Empty &&
+                    track.Deployment?.Contains(group.Barracks) == true && track.Deployment.Contains(group.Unit)) &&
+                track.Detachments.Select(group => group.Unit).Distinct().Count() == track.Detachments.Length &&
                 Enum.IsDefined(typeof(TrackOutcome), track.Outcome)) &&
             contract.Tracks.Select(track => track.Id).Distinct().Count() == contract.Tracks.Length &&
             Enum.IsDefined(typeof(ContractOutcome), contract.Outcome);

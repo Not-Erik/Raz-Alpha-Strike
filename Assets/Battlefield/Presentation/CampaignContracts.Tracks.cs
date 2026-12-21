@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace AlphaStrike.Battlefield
@@ -21,7 +22,7 @@ namespace AlphaStrike.Battlefield
             return null;
         });
 
-        internal ICampaignMonthlyRule Prepare(string id, int scale, Guid[] selection, bool useQuote = false) =>
+        internal ICampaignMonthlyRule Prepare(string id, int scale, Guid[] selection, bool useQuote = false, IDictionary<Guid, int> extras = null) =>
             Action((project, state, ledger) =>
             {
                 var contract = ledger.Active;
@@ -32,6 +33,9 @@ namespace AlphaStrike.Battlefield
                     return "This track is unavailable for deployment.";
                 var chosen = selection;
                 if (RosterBlock(state, chosen, scale, false, contract, out int pv, out _) is string issue) return issue;
+                if (MusterBarracks(project, state, track, extras, ref chosen) is string invalidMuster) return invalidMuster;
+                state = project.Snapshot();
+                if (RosterBlock(state, chosen, scale, false, contract, out pv, out _, track.Detachments) is string musterBlock) return musterBlock;
                 if (useQuote)
                 {
                     if (track.Quote == null) return "There is no contract-authored quote.";
@@ -41,14 +45,14 @@ namespace AlphaStrike.Battlefield
                     if (!projected.Units.Any(row => row.Id == quote.Unit.Id)) return "The temporary hire could not be signed.";
                     chosen = chosen.Append(quote.Unit.Id).ToArray();
                     state = projected;
-                    if (RosterBlock(state, chosen, scale, false, contract, out pv, out _) is string blocked) return blocked;
+                    if (RosterBlock(state, chosen, scale, false, contract, out pv, out _, track.Detachments) is string blocked) return blocked;
                 }
                 var career = CampaignPersonnel.Read(state);
                 var deployment = state.Units.Where(unit => chosen.Contains(unit.Id)).ToArray();
                 var permanent = deployment.Where(unit => !unit.PilotId.HasValue || career.Find(unit.PilotId.Value)?.Temporary != true)
                     .Select(unit => unit.Id).ToArray();
                 if (deployment.Length != permanent.Length && (pv >= scale * 100 || permanent.Length == 0 ||
-                    RosterBlock(state, permanent, scale, false, contract, out int permanentPv, out _) != null || permanentPv >= scale * 80))
+                    RosterBlock(state, permanent, scale, false, contract, out int permanentPv, out _, track.Detachments) != null || permanentPv >= scale * 80))
                     return "Temporary hires require a permanent roster below 80 PV per Scale and a final force below the Track PV cap.";
                 if (pv * 3 < scale * 200) return "Field at least two-thirds of this Track Scale’s Combat PV, including hires.";
                 var hired = state.Units.Where(unit => chosen.Contains(unit.Id) && unit.PilotId.HasValue &&
@@ -113,9 +117,17 @@ namespace AlphaStrike.Battlefield
             project.ApplyModule(personnel.ResolveTrack(new CampaignPersonnelResult
             {
                 TrackId = track.Id, Scale = track.Scale, CombatPay = pay, Successful = won,
-                Allocation = submitted.Allocation, Mvp = submitted.Mvp, Pilots = submitted.Pilots
+                Allocation = submitted.Allocation, Mvp = submitted.Mvp,
+                Pilots = submitted.Pilots.Where(pilot => track.Detachments.All(group => group.Pilot != pilot.PilotId)).ToArray()
             }));
             project.ApplyModule(workshop.RecordTrack(track.Id, contract.Offer.Id, result.Equipment));
+            track.Outcome = won ? TrackOutcome.Success : TrackOutcome.Failure;
+            track.Salvage = result.Salvage ?? Array.Empty<CampaignSalvageCandidate>();
+            if (!result.Breached)
+            {
+                bool enemyWon = ContractRules.Won(result.EnemyObjectives, result.EnemyVp, result.Vp);
+                SettleSalvage(project, state, ledger, track, won, enemyWon, result.Equipment);
+            }
             var hireRoster = CampaignPersonnel.Read(state);
             var lost = CampaignWorkshop.Read(project.Snapshot());
             track.HireLiabilities = state.Units.Where(unit => track.Deployment.Contains(unit.Id) && unit.PilotId.HasValue &&
@@ -123,6 +135,7 @@ namespace AlphaStrike.Battlefield
                 .Select(unit => new CampaignHireLiability { LostUnit = unit.Id, Pilot = unit.PilotId.Value, Variant = unit.VariantId,
                     Kind = catalog.TryUnit(state, unit, false, out var definition) ? definition.Profile.Kind : throw new InvalidOperationException("Missing hire unit profile.") })
                 .ToArray();
+            DemobilizeBarracks(project, track, result.Equipment);
             if (!result.Breached && track.CommandRoll == 3)
             {
                 track.CargoBonus = 2_500_000L * track.Scale;
@@ -130,8 +143,6 @@ namespace AlphaStrike.Battlefield
                 project.ApplyModule(economy.RepayReceiptDebt(track.CargoBonus, "cargo-debt"));
             }
             if (result.UnauthorizedDestruction) project.ChangeReputation(-1, contract.Offer.Employer, -1);
-            track.Outcome = won ? TrackOutcome.Success : TrackOutcome.Failure;
-            track.Salvage = result.Salvage ?? Array.Empty<CampaignSalvageCandidate>();
             (track.Objectives, track.EnemyObjectives, track.Vp, track.EnemyVp, track.Pay) =
                 (result.Objectives, result.EnemyObjectives, result.Vp, result.EnemyVp, pay);
             project.ResolveAction(track.Id);

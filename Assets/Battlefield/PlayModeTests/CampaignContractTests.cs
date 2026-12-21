@@ -158,6 +158,55 @@ namespace AlphaStrike.Battlefield
             Assert.That(saved.History.Count(entry => entry.Label == "Track combat pay"), Is.EqualTo(fought));
         }
 
+        [TestCase(2)]
+        [TestCase(3)]
+        public void BarracksDetachmentsPreserveCapacityAndApplyLossesOnce(int destroyed)
+        {
+            var saved = store.Load(state.Id);
+            saved.Units[0].VariantId = "infantry";
+            var barracks = saved.Units[0];
+            long revision = saved.Revision++;
+            Assert.That(store.TryCommit(revision, saved), Is.True);
+            session.Reload();
+            var offer = Sign();
+            while (CampaignContracts.Next(CampaignContracts.Current(session.Snapshot())) == null)
+                Assert.That(session.Confirm(session.PreviewAdvance()), Is.True);
+            var track = CampaignContracts.Next(CampaignContracts.Current(session.Snapshot()));
+            var roster = saved.Units.Select(unit => unit.Id).ToArray();
+            Assert.That(session.PreviewAction(rules.Prepare(track.Id, 1, roster, extras: new Dictionary<Guid, int>
+                { [barracks.Id] = 3 })).CanConfirm, Is.False);
+            Apply(rules.Prepare(track.Id, 1, roster, extras: new Dictionary<Guid, int> { [barracks.Id] = 2 }));
+            saved = store.Load(state.Id);
+            track = CampaignContracts.Next(CampaignContracts.Current(saved));
+            var attachments = track.Detachments.Select(group => group.Unit).ToHashSet();
+            Assert.That(attachments.Count, Is.EqualTo(2));
+            Assert.That(track.Deployment.Length, Is.EqualTo(4));
+            var result = new CampaignTrackResult
+            {
+                Track = track.Id, Objectives = 1, TotalObjectives = 1, Vp = 2,
+                Equipment = saved.Units.Select(unit => new WorkshopBattleDamage
+                {
+                    UnitId = unit.Id, Participated = true, Destroyed = attachments.Contains(unit.Id) || destroyed == 3 && unit.Id == barracks.Id
+                }).ToArray(),
+                Personnel = new CampaignPersonnelResult
+                {
+                    Pilots = saved.Units.Select(unit => new CampaignTrackPilot
+                    {
+                        UnitId = unit.Id, PilotId = unit.PilotId.Value,
+                        Destroyed = attachments.Contains(unit.Id) || destroyed == 3 && unit.Id == barracks.Id
+                    }).ToArray()
+                }
+            };
+            Apply(rules.Settle(result));
+            saved = store.Load(state.Id);
+            Assert.That(saved.Units.Any(unit => attachments.Contains(unit.Id)), Is.False);
+            Assert.That(saved.Pilots.Length, Is.EqualTo(state.Pilots.Length));
+            Assert.That(saved.Units.Any(unit => unit.Id == barracks.Id), Is.EqualTo(destroyed == 2));
+            Assert.That(CampaignWorkshop.TrackCondition(saved, barracks.Id).BarracksSkillPenalty, Is.EqualTo(destroyed == 2 ? 1 : 0));
+            Assert.That(CampaignContracts.Current(saved).Offer.Id, Is.EqualTo(offer.Id));
+            Assert.That(session.PreviewAction(rules.Settle(result)).CanConfirm, Is.False);
+        }
+
         [Test]
         public void HiringHallUpkeepRunsForSixMonthsAndResetsAfterThreeNormalMonths()
         {
@@ -350,7 +399,10 @@ namespace AlphaStrike.Battlefield
             public string Destination = "home";
             public int HiringHall(CampaignState state) => Grade;
             public int HallTypeShift(CampaignState state) => 0;
-            public IEnumerable<ContractSite> Sites(CampaignState state) => new[] { new ContractSite(Destination, "employer", 0) };
+            public IEnumerable<ContractSite> Sites(CampaignState state)
+            {
+                yield return new ContractSite(Destination, "employer", 0);
+            }
             public bool TryUnit(CampaignState state, CampaignUnit unit, bool track, out UnitDefinition definition)
             {
                 TryEquipment(unit.VariantId, out var equipment);
@@ -362,7 +414,7 @@ namespace AlphaStrike.Battlefield
                     Unit = new CampaignUnit { Id = CampaignEconomy.LotId(state.Id, state.Month, track.Id + "/unit"), VariantId = "variant" },
                     Pilot = new CampaignPilot { Id = CampaignEconomy.LotId(state.Id, state.Month, track.Id + "/pilot"), Name = "Quoted pilot", Skill = skill } };
             public bool CanTravel(CampaignState state, string system) => true;
-            public int? PrintedPv(string variant) => 36;
+            public int? PrintedPv(string variant) => variant == "infantry" ? 18 : 36;
             public string UnitName(string variant) => variant;
             public string MarketFaction(CampaignState state) => null;
             public bool IsOfferLegal(CampaignState state, string faction, CampaignStock offer) => false;
@@ -372,9 +424,11 @@ namespace AlphaStrike.Battlefield
             { variant = ProcurementVariant; adapted = false; return variant == null ? "Unavailable" : null; }
             public bool TryEquipment(string variant, out WorkshopEquipment equipment)
             {
+                var kind = variant == "infantry" ? UnitKind.ConventionalInfantry : variant == "vehicle" ? UnitKind.CombatVehicle : UnitKind.BattleMech;
+                var motive = kind == UnitKind.ConventionalInfantry ? GroundMotive.Foot : kind == UnitKind.CombatVehicle ? GroundMotive.Tracked : GroundMotive.Mech;
                 equipment = new WorkshopEquipment("test", variant, 50, false, false,
-                    new UnitDefinition(variant, variant, 8, new UnitProfile(variant, variant == "vehicle" ? UnitKind.CombatVehicle : UnitKind.BattleMech, false, 36, 4,
-                    2, 1, "3", "2", "1", 0, 4, 3, Array.Empty<AbilityTag>(), motive: variant == "vehicle" ? GroundMotive.Tracked : GroundMotive.Mech)));
+                    new UnitDefinition(variant, variant, 8, new UnitProfile(variant, kind, false, PrintedPv(variant).Value, 4,
+                    2, 1, "3", "2", "1", 0, 4, 3, Array.Empty<AbilityTag>(), motive: motive)));
                 return true;
             }
             public bool RefitEligible(CampaignState state, string variant, string contractFaction) => false;

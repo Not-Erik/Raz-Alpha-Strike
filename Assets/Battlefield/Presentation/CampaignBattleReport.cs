@@ -10,6 +10,7 @@ namespace AlphaStrike.Battlefield
         public MissionDeparture Departure;
         public TacticalLoss Cause;
         public int Slot, PrintedPv;
+        public Guid? OwnedUnit;
         public CampaignUnitCondition Condition;
     }
 
@@ -62,6 +63,8 @@ namespace AlphaStrike.Battlefield
                 {
                     Variant = row.Unit.Definition.Id, Name = row.Unit.Definition.DisplayName, PrintedPv = row.Unit.Definition.Profile.Pv,
                     Side = row.Unit.Team, Slot = row.Unit.DeploymentSlot, Departure = row.Departure,
+                    OwnedUnit = row.Unit.Team == Team.Allied && (uint)row.Unit.DeploymentSlot < deployed.Length
+                        ? deployed[row.Unit.DeploymentSlot] : null,
                     Cause = row.Unit.LossCause, Condition = row.Unit.TrackCondition()
                 }).ToArray();
             return new CampaignBattleReport
@@ -79,7 +82,10 @@ namespace AlphaStrike.Battlefield
         {
             var personnel = CampaignPersonnel.Read(before);
             var survivors = projected == null ? personnel : CampaignPersonnel.Read(projected);
-            int halfShares = Roster.Where(row => row.Deployed && personnel.Find(row.Pilot)?.Temporary != true)
+            var detachments = CampaignContracts.AgreementForTrack(before, Track)?.Tracks.First(track => track.Id == Track)
+                .Detachments.Select(group => group.Pilot).ToHashSet();
+            bool Permanent(Guid pilot) => detachments?.Contains(pilot) != true && personnel.Find(pilot)?.Temporary != true;
+            int halfShares = Roster.Where(row => row.Deployed && Permanent(row.Pilot))
                 .Sum(row => personnel.Find(row.Pilot)?.IsBattleArmor == true ? 1 : 2);
             return new CampaignTrackResult
             {
@@ -91,7 +97,7 @@ namespace AlphaStrike.Battlefield
                     Pilots = Roster.Where(row => row.Deployed).Select(row =>
                     {
                         var record = personnel.Find(row.Pilot);
-                        long award = allocation > 0 && record?.Temporary != true && survivors.Find(row.Pilot)?.Dead != true &&
+                        long award = allocation > 0 && Permanent(row.Pilot) && survivors.Find(row.Pilot)?.Dead != true &&
                             row.Departure != MissionDeparture.Captured
                             ? CampaignPersonnelRules.CombatShare(allocation, halfShares, record?.IsBattleArmor == true) : 0;
                         if (row.Pilot == mvp) award += CampaignPersonnelRules.MvpBonus;

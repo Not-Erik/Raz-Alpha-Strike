@@ -74,6 +74,8 @@ Reuse mission templates, map generation, legal force selection and tactical rule
 
 Use official recovery, salvage shares, exchange restrictions and ransom. Retain standard Skill 4 PV-based Salvage Points for official share accounting, independent of pilot skill and equipment EPV. Use EPV resale values for equipment valuation and ransom where applicable. Verify the exact conversion between those accounting bases before implementation. Recover surviving personnel separately. Adopt persistent infantry barracks and emergency deployment. Preserve official recovery and resale restrictions. Flag any salvage/resale arbitrage before changing formulas.
 
+The Alpha Strike sale basis on p. 154 is 20 SP per standard Skill 4 PV. Apply the salvage percentage, or one-quarter for Exchange, to the total eligible standard PV × 20 SP. The implementation truncates the credit to whole SP before conversion to C-Bills. Use EPV resale pricing for acquisition and equipment ransom. See [Campaign Salvage](Campaign_Salvage.md).
+
 ## 7J · Military career
 
 Use official rank progression and demotion, parent commands, procurement modifiers, training discounts, assigned missions and fixed military support and command terms. Extend to historically eligible factions. Military funds use C-Bills. Preserve the approved standing thresholds: 0–2 Sergeant/Point Commander, 3–4 Lieutenant/Star Commander, and 5+ Captain/Star Captain, subject to verification against applicable tables before implementation.
