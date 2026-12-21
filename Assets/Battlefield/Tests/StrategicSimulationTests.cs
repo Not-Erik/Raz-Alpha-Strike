@@ -88,5 +88,58 @@ namespace AlphaStrike.Battlefield.Tests
             Assert.That(sim.Advance(306102), Is.False);
             sim.CheckConservation();
         }
+
+        [TestCase(110, 0)]
+        [TestCase(111, 1)]
+        [TestCase(125, 1)]
+        [TestCase(126, 2)]
+        [TestCase(150, 3)]
+        [TestCase(200, 4)]
+        public void CombatRatioAndDamageMinimumsRespectInclusiveBoundaries(int stronger, int modifier)
+        {
+            Assert.That(StrategicCombat.Advantage(stronger, 100), Is.EqualTo(modifier));
+            Assert.That(StrategicCombat.Advantage(100, stronger), Is.EqualTo(-modifier));
+            Assert.That(StrategicCombat.Damage(1000, 1000, 5), Is.EqualTo(50));
+            Assert.That(StrategicCombat.Damage(11, 18, 13), Is.EqualTo(11));
+            Assert.That(StrategicCombat.ProgressChange(200, 200, 0, 200), Is.EqualTo(2500));
+        }
+
+        [Test]
+        public void BorderMobilizationLeavesHomeReserveAndMutualLossCannotCapture()
+        {
+            var catalog = Fixture(World("source", "A", 0, Fact("garrisonTier", "1")),
+                World("destination", "B", 20, Fact("garrisonTier", "1"), Fact("garrisonPv", "21")));
+            var parameters = new StrategicParameters { DisputeSupplementPercent = 0 };
+            parameters.GarrisonCapacity[1] = 25;
+            var graph = new StrategicJumpGraph(catalog.Systems);
+            var state = StrategicSimulation.Open(catalog, graph, Opening, 3, parameters);
+            var simulation = new StrategicSimulation(state, graph);
+            Assert.That(simulation.SetRelationship("A", "B", StrategicRelations.BorderDispute), Is.True);
+            Assert.That(simulation.StartDispute("source", "destination"), Is.True);
+            Assert.That(simulation.StartDispute("source", "destination"), Is.False);
+            Assert.That(state.Worlds.Single(world => world.Id == "source").Garrison, Is.EqualTo(4));
+            Assert.That(state.Invasions.Single().Force, Is.EqualTo(21));
+            simulation.Advance(306102);
+            Assert.That(state.Worlds.Single(world => world.Id == "destination").Owner, Is.EqualTo("B"));
+            Assert.That(state.News.Any(row => row.Summary == "Mutual elimination"), Is.True);
+            Assert.That(state.LostPv, Is.EqualTo(42));
+            simulation.CheckConservation();
+        }
+
+        [Test]
+        public void IndependentWarPoolsDrawFromRemainingReserveAndReturnExactlyOnce()
+        {
+            var catalog = Fixture(World("source", "A", 0), World("district", "B", 20), World("other", "C", 40));
+            var graph = new StrategicJumpGraph(catalog.Systems);
+            var state = StrategicSimulation.Open(catalog, graph, Opening, 3);
+            var simulation = new StrategicSimulation(state, graph);
+            Assert.That(simulation.DeclareWar("first", "A", "B"), Is.True);
+            Assert.That(simulation.DeclareWar("second", "A", "C"), Is.True);
+            Assert.That(state.Wars.Select(war => war.PoolA), Is.EqualTo(new long[] { 450, 225 }));
+            Assert.That(simulation.EndWar("first"), Is.True);
+            Assert.That(simulation.EndWar("first"), Is.False);
+            Assert.That(state.Factions.Single(faction => faction.Id == "A").Reserve, Is.EqualTo(675));
+            simulation.CheckConservation();
+        }
     }
 }

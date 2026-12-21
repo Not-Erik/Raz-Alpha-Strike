@@ -21,7 +21,7 @@ namespace AlphaStrike.Battlefield
     public sealed class StrategicMilitaryState
     {
         public string Id;
-        public long Reference, Reserve, OtherCommitments, Gross, Net;
+        public long Reference, Reserve, OtherCommitments, DisplacedMilitia, Gross, Net;
         public StrategicEvidence Evidence;
     }
 
