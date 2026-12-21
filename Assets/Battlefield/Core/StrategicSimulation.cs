@@ -10,6 +10,8 @@ namespace AlphaStrike.Battlefield
         public string[] Claimants;
         public bool Inhabited, SupplyCut;
         public int Economy, GarrisonTier, Capacity, Gross, RecoveryMonth;
+        public int LastGarrisonDispatchMonth;
+        public long GarrisonDispatch;
         public long Militia, Regular;
         public long Garrison => Militia + Regular;
         public StrategicHub Hub;

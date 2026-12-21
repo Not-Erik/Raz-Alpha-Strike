@@ -80,7 +80,7 @@ Cover RNG/save replay, older save migration, exactly-once monthly and tactical s
 - [x] Record the approved design and roadmap.
 - [x] 8A · Source audit, classification and configurable reference forces. Dated all-faction regular deployments remain incomplete. See the local calibration reports.
 - [x] 8B · Versioned economy snapshot, production, reserve accounting and conservation. Allocation services are added by logistics and conflict stages.
-- [ ] 8C · Routing, arrival, cancellation and supply.
+- [x] 8C · Astronomical hub routing, arrival, cancellation and supply accounting.
 - [ ] 8D · Border conflicts, War Pools and simultaneous invasion resolution.
 - [ ] 8E · Historical scripts, mid-era initialization and civil partition.
 - [ ] 8F · Existing contracts and exactly-once campaign battle contributions.

@@ -59,5 +59,34 @@ namespace AlphaStrike.Battlefield.Tests
             Assert.That(state.Worlds.Sum(world => world.Garrison), Is.EqualTo(garrison));
             Assert.That(state.Factions.Single(faction => faction.Id == "A").Net, Is.EqualTo(10));
         }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ShipmentUsesFourAstronomicalJumpsAndCancelsAtMostOnce(bool interrupt)
+        {
+            var catalog = Fixture(World("hub", "A", 0, Fact("logisticsHub", "Primary")),
+                World("passage", "A", 25), World("next", "A", 50), World("last", "A", 75),
+                World("destination", "A", 100, Fact("garrisonPv", "0")));
+            var graph = new StrategicJumpGraph(catalog.Systems);
+            var state = StrategicSimulation.Open(catalog, graph, Opening, 17);
+            var sim = new StrategicSimulation(state, graph);
+            var destination = state.Worlds.Single(world => world.Id == "destination");
+            var route = sim.SupplyRoute("A", destination.Id);
+            Assert.That(route.Jumps, Is.EqualTo(4));
+            Assert.That(sim.ReinforceGarrison(destination.Id, 100), Is.EqualTo(100));
+            Assert.That(state.Transit.Single().ArrivalMonth, Is.EqualTo(306102));
+            Assert.That(destination.Garrison, Is.Zero);
+            if (interrupt)
+            {
+                state.Worlds.Single(world => world.Id == "passage").Owner = "B";
+                state.TerritorialRevision++;
+            }
+            Assert.That(sim.Advance(306102), Is.True);
+            Assert.That(state.News.Count(row => row.Kind == (interrupt ? "cancel" : "arrival")), Is.EqualTo(1));
+            Assert.That(destination.Regular, Is.EqualTo(interrupt ? 0 : 100));
+            Assert.That(destination.SupplyCut, Is.EqualTo(interrupt));
+            Assert.That(sim.Advance(306102), Is.False);
+            sim.CheckConservation();
+        }
     }
 }

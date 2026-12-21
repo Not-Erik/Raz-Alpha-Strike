@@ -80,7 +80,32 @@ namespace AlphaStrike.Battlefield
             return new StrategicRoute(route, segments);
         }
 
-        private (int[] Hops, int[] Previous, double[] EdgeDistance) Traverse(int start, int goal, Func<StrategicSystem, bool> available)
+        internal StrategicRoute FindNearestOrigin(string destination, Func<StrategicSystem, bool> origin,
+            Func<StrategicSystem, bool> available)
+        {
+            if (!ids.TryGetValue(destination, out int target)) return null;
+            if (origin(systems[target])) return new StrategicRoute(new[] { systems[target] }, Array.Empty<double>());
+            var search = Traverse(target, -1, available);
+            int nearest = -1;
+            for (int i = 0; i < systems.Length; i++)
+                if (search.Hops[i] >= 0 && origin(systems[i]) &&
+                    (nearest < 0 || search.Hops[i] < search.Hops[nearest] ||
+                     search.Hops[i] == search.Hops[nearest] && search.Total[i] < search.Total[nearest]))
+                    nearest = i;
+            if (nearest < 0) return null;
+            var path = new StrategicSystem[search.Hops[nearest] + 1];
+            var legs = new double[path.Length - 1];
+            for (int i = 0; i < path.Length; i++)
+            {
+                path[i] = systems[nearest];
+                if (i == legs.Length) break;
+                legs[i] = search.EdgeDistance[nearest];
+                nearest = search.Previous[nearest];
+            }
+            return new StrategicRoute(path, legs);
+        }
+
+        private (int[] Hops, int[] Previous, double[] EdgeDistance, double[] Total) Traverse(int start, int goal, Func<StrategicSystem, bool> available)
         {
             int count = systems.Length;
             var hops = new int[count];
@@ -114,7 +139,7 @@ namespace AlphaStrike.Battlefield
                     total[next] = length;
                 }
             }
-            return (hops, previous, edgeDistance);
+            return (hops, previous, edgeDistance, total);
         }
 
         private readonly struct Edge
