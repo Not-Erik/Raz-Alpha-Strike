@@ -9,6 +9,8 @@ namespace AlphaStrike.Battlefield
     internal sealed class ContractOffer
     {
         public string Id, System, Employer, Enemy, Origin;
+        public string StrategicInvasion;
+        public bool StrategicAttacker;
         public ContractKind Kind;
         public ContractEmployer EmployerType;
         public string Focus;
@@ -90,6 +92,7 @@ namespace AlphaStrike.Battlefield
     {
         internal string Track;
         internal int Objectives, TotalObjectives, EnemyObjectives, Vp, EnemyVp;
+        internal long OpposingPermanentPv;
         internal bool UnauthorizedDestruction, Breached;
         internal CampaignPersonnelResult Personnel;
         internal WorkshopBattleDamage[] Equipment;
@@ -120,10 +123,12 @@ namespace AlphaStrike.Battlefield
         private readonly CampaignEconomy economy;
         private readonly CampaignPersonnel personnel;
         private readonly CampaignWorkshop workshop;
+        private readonly CampaignStrategic strategic;
         public string Id => "contracts";
 
         internal CampaignContracts(ICampaignContractCatalog catalog, CampaignEconomy economy, CampaignPersonnel personnel,
-            CampaignWorkshop workshop) => (this.catalog, this.economy, this.personnel, this.workshop) = (catalog, economy, personnel, workshop);
+            CampaignWorkshop workshop, CampaignStrategic strategic = null) =>
+            (this.catalog, this.economy, this.personnel, this.workshop, this.strategic) = (catalog, economy, personnel, workshop, strategic);
 
         internal static ContractLedger Read(CampaignState state)
         {
@@ -267,6 +272,8 @@ namespace AlphaStrike.Battlefield
                 !CampaignMilitary.Banned(state, site.Faction))
                 .OrderBy(site => site.Jumps).ThenBy(site => site.Id, StringComparer.Ordinal).ToArray();
             var offers = new List<ContractOffer>();
+            var fronts = catalog is CampaignContractCatalog region ? region.Fronts(state, sites) :
+                Array.Empty<(string Invasion, string System, string Employer, string Enemy, bool Attack)>();
             int grade = catalog.HiringHall(state);
             int count = grade is 1 or 2 ? 3 : grade is 3 or 4 ? 2 : 1;
             for (int i = 0; i < count && sites.Length > 0; i++)
@@ -280,6 +287,12 @@ namespace AlphaStrike.Battlefield
                 string enemy = opposition.Length == 0 ? null : opposition[Pick(project, key + "/enemy", opposition.Length)];
                 if (enemy == null && site.Faction != LocalUnitDatabase.MercenaryFactionKey) enemy = LocalUnitDatabase.MercenaryFactionKey;
                 if (enemy == null) continue;
+                var front = fronts.Length > 0 && i == 0 ? fronts[Pick(project, key + "/front", fronts.Length)] : default;
+                if (front.Invasion != null)
+                {
+                    kind = front.Attack ? ContractKind.Invasion : ContractKind.Garrison;
+                    enemy = front.Enemy;
+                }
                 var terms = Enumerable.Range(0, 5).Select(term => ContractRules.Initial((ContractTerm)term,
                     Two(project, key + "/term/" + term), kind, employer)).ToArray();
                 string focus = kind == ContractKind.Expedition ? (Two(project, key + "/focus") switch
@@ -289,8 +302,9 @@ namespace AlphaStrike.Battlefield
                 offers.Add(new ContractOffer
                 {
                     Id = CampaignEconomy.LotId(state.Id, state.Month, state.LocationSystemId + "/contract/" + i).ToString("N"),
-                    System = site.Id, Origin = grade > 0 ? state.LocationSystemId : null, Enemy = enemy,
-                    Employer = site.Faction, EmployerType = employer, Kind = kind, Focus = focus, Terms = terms
+                    System = front.System ?? site.Id, Origin = grade > 0 ? state.LocationSystemId : null, Enemy = enemy,
+                    Employer = front.Employer ?? site.Faction, EmployerType = employer, Kind = kind, Focus = focus, Terms = terms,
+                    StrategicInvasion = front.Invasion, StrategicAttacker = front.Attack
                 });
             }
             ledger.Offers = offers.ToArray();

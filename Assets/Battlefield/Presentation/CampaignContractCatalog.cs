@@ -33,17 +33,43 @@ namespace AlphaStrike.Battlefield
             while (queue.TryDequeue(out var item))
             {
                 if (!atlas.Systems.TryGetValue(item.Id, out var node)) continue;
-                if (!node.Connector && node.Ownership(date) is var location && location.State == StrategicOwnership.Owned &&
-                    atlas.Factions.TryGetValue(location.Owners[0], out var faction))
+                if (!node.Connector && node.Ownership(date) is var location && location.State == StrategicOwnership.Owned)
                 {
-                    var native = faction.MulIds.Append(faction.ExistingId).Where(key => key != null &&
-                        units.FactionSetupBlock(state.Month / 100, key) == null).Distinct(StringComparer.Ordinal).ToArray();
-                    if (native.Length == 1) yield return new ContractSite(item.Id, native[0], item.Jump);
+                    string faction = NativeFaction(state, location.Owners[0]);
+                    if (faction != null) yield return new ContractSite(item.Id, faction, item.Jump);
                 }
                 if (item.Jump == 4) continue;
                 foreach (var (next, _) in graph.Connections(item.Id))
                     if (Navigable(next, date) && seen.Add(next.Id)) queue.Enqueue((next.Id, item.Jump + 1));
             }
+        }
+
+        private string NativeFaction(CampaignState state, string owner)
+        {
+            if (owner == null || !atlas.Factions.TryGetValue(owner, out var faction)) return null;
+            var eligible = faction.MulIds.Append(faction.ExistingId).Where(key => key != null &&
+                units.FactionSetupBlock(state.Month / 100, key) == null).Distinct(StringComparer.Ordinal).ToArray();
+            return eligible.Length == 1 ? eligible[0] : null;
+        }
+
+        internal (string Invasion, string System, string Employer, string Enemy, bool Attack)[] Fronts(CampaignState state, ContractSite[] sites)
+        {
+            var military = CampaignStrategic.Read(state);
+            if (military == null) return Array.Empty<(string, string, string, string, bool)>();
+            var regionalSystems = sites.Select(site => site.Id).ToHashSet(StringComparer.Ordinal);
+            var results = new List<(string, string, string, string, bool)>();
+            foreach (var operation in military.Invasions.OrderBy(op => op.Id, StringComparer.Ordinal))
+            {
+                if (!regionalSystems.Contains(operation.Target)) continue;
+                string attacker = NativeFaction(state, operation.Attacker);
+                string defender = NativeFaction(state, operation.Defender);
+                if (attacker == null || defender == null || attacker == defender) continue;
+                if (CampaignPricing.Standing(state, attacker) > -10 && !CampaignMilitary.Banned(state, attacker))
+                    results.Add((operation.Id, operation.Target, attacker, defender, true));
+                if (CampaignPricing.Standing(state, defender) > -10 && !CampaignMilitary.Banned(state, defender))
+                    results.Add((operation.Id, operation.Target, defender, attacker, false));
+            }
+            return results.ToArray();
         }
 
         public int HiringHall(CampaignState state)

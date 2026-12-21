@@ -30,6 +30,7 @@ namespace AlphaStrike.Battlefield
         public string Track;
         public uint Seed;
         public int Turns, Objectives, TotalObjectives, EnemyObjectives, Vp, EnemyVp;
+        public long OpposingPermanentPv;
         public BattleConclusion Conclusion;
         public string[] Scoring;
         public CampaignBattleCasualty[] Roster;
@@ -70,6 +71,10 @@ namespace AlphaStrike.Battlefield
             return new CampaignBattleReport
             {
                 Track = id, Seed = seed, Conclusion = turn.Conclusion, Turns = turn.Number, Roster = roster, Salvage = salvage,
+                OpposingPermanentPv = mission.Results.Where(row => row.Unit.Team == Team.Enemy &&
+                    row.Departure == MissionDeparture.Destroyed && (row.Unit.Definition.Profile.IsInfantry ||
+                        CampaignMaintenanceRules.CatastrophicLoss(row.Unit.Definition.Profile, row.Unit.LossCause == TacticalLoss.Crash,
+                            row.Unit.LossCause == TacticalLoss.Ammunition))).Sum(row => (long)row.Unit.Definition.Profile.Pv),
                 Vp = mission.Score(Team.Allied), EnemyVp = mission.Score(Team.Enemy),
                 Objectives = final.Count(row => row.Side == Team.Allied && row.Status == ObjectiveStatus.Complete),
                 TotalObjectives = final.Count(row => row.Side == Team.Allied),
@@ -90,7 +95,7 @@ namespace AlphaStrike.Battlefield
             return new CampaignTrackResult
             {
                 Track = Track, Objectives = Objectives, TotalObjectives = TotalObjectives, EnemyObjectives = EnemyObjectives,
-                Vp = Vp, EnemyVp = EnemyVp, Salvage = Salvage,
+                Vp = Vp, EnemyVp = EnemyVp, Salvage = Salvage, OpposingPermanentPv = OpposingPermanentPv,
                 Personnel = new CampaignPersonnelResult
                 {
                     Mvp = mvp, Allocation = allocation,

@@ -7,6 +7,7 @@ namespace AlphaStrike.Battlefield
     {
         private readonly Func<CampaignBattleWorkspace, ArmyBattleSetup, bool, string> launchTrack;
         private readonly Func<ArmyBuilderView.RuleState> trackRules;
+        private CampaignStrategic strategicRules;
 
         private void OpenEconomy(bool finances, string transaction = null, Func<CampaignTransition> preview = null)
         {
@@ -32,10 +33,11 @@ namespace AlphaStrike.Battlefield
             personnel ??= new CampaignPersonnel(campaignCatalog, economy);
             workshop ??= new CampaignWorkshop(new CampaignWorkshopCatalog(campaignCatalog, atlas, personnel), economy);
             graph ??= graphLoading?.GetAwaiter().GetResult() ?? new StrategicJumpGraph(atlas.Catalog.Systems);
-            contracts ??= new CampaignContracts(new CampaignContractCatalog(campaignCatalog, atlas, graph, personnel), economy, personnel, workshop);
+            strategicRules ??= new CampaignStrategic(atlas.Catalog, graph);
+            contracts ??= new CampaignContracts(new CampaignContractCatalog(campaignCatalog, atlas, graph, personnel), economy, personnel, workshop, strategicRules);
             economy.Contracts = contracts;
             campaignSession ??= new CampaignSession(campaignStore, campaign.Id,
-                new CampaignCalendarEngine(new ICampaignMonthlyRule[] { workshop, contracts, economy, personnel, new CampaignMilitary() }, economy));
+                new CampaignCalendarEngine(new ICampaignMonthlyRule[] { strategicRules, workshop, contracts, economy, personnel, new CampaignMilitary() }, economy));
         }
 
         private void OpenPersonnel()

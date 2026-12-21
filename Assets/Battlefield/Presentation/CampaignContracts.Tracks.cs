@@ -105,7 +105,7 @@ namespace AlphaStrike.Battlefield
                 !result.Personnel.Pilots.Select(row => row.UnitId).OrderBy(id => id).SequenceEqual(result.Equipment.Where(row => row.Participated)
                     .Select(row => row.UnitId).OrderBy(id => id)) ||
                 result.Objectives < 0 || result.TotalObjectives < result.Objectives || result.EnemyObjectives < 0 ||
-                result.Vp < 0 || result.EnemyVp < 0)
+                result.Vp < 0 || result.EnemyVp < 0 || result.OpposingPermanentPv < 0)
                 return "A complete authorized tactical result is required for the current prepared track.";
             var crew = state.Units.ToDictionary(unit => unit.Id, unit => unit.PilotId);
             if (result.Personnel.Pilots.Any(row => !crew.TryGetValue(row.UnitId, out var assigned) || assigned != row.PilotId))
@@ -128,6 +128,7 @@ namespace AlphaStrike.Battlefield
             {
                 bool enemyWon = ContractRules.Won(result.EnemyObjectives, result.EnemyVp, result.Vp);
                 SettleSalvage(project, state, ledger, track, won, enemyWon, result.Equipment);
+                strategic?.Settle(project, state, contract.Offer, track.Id, won ? 1 : enemyWon ? -1 : 0, result.OpposingPermanentPv);
             }
             var hireRoster = CampaignPersonnel.Read(state);
             var lost = CampaignWorkshop.Read(project.Snapshot());

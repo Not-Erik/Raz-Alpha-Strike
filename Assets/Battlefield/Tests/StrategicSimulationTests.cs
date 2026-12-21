@@ -142,6 +142,29 @@ namespace AlphaStrike.Battlefield.Tests
             simulation.CheckConservation();
         }
         [Test]
+        public void TrackReceiptsDeductOnlyOpposingForceAndClampMonthlyAdvantage()
+        {
+            var catalog = Fixture(World("origin", "A", 0), World("target", "B", 20));
+            var graph = new StrategicJumpGraph(catalog.Systems);
+            var state = StrategicSimulation.Open(catalog, graph, Opening, 713);
+            var sim = new StrategicSimulation(state, graph);
+            sim.SetRelationship("A", "B", StrategicRelations.BorderDispute);
+            Assert.That(sim.StartDispute("origin", "target"), Is.True);
+            var operation = state.Invasions.Single();
+            long own = operation.Force;
+            long target = state.Worlds.Single(world => world.Id == "target").Garrison;
+            Assert.That(sim.SettleTrack("track1", operation.Id, true, 1, 25), Is.True);
+            Assert.That(sim.SettleTrack("track1", operation.Id, true, 1, 25), Is.False);
+            Assert.That(sim.SettleTrack("track2", operation.Id, true, 1, 0), Is.True);
+            Assert.That(operation.Force, Is.EqualTo(own));
+            Assert.That(state.LostPv, Is.EqualTo(25));
+            int ratio = StrategicCombat.Advantage(own, target - 25);
+            sim.Advance(306102);
+            Assert.That(operation.AttackerModifier, Is.EqualTo(ratio + 1));
+            sim.CheckConservation();
+        }
+
+        [Test]
         public void HistoricalBootstrapRestoresWarAndPeacePreservesDivergentOwnership()
         {
             var catalog = Fixture(World("home", "A", 0), World("border", "B", 25), World("taken", "B", 42));

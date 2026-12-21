@@ -29,14 +29,20 @@ namespace AlphaStrike.Battlefield
                 .Distinct(StringComparer.Ordinal).ToArray();
             if (friendly.Length == 0 || opponents.Length == 0) return "No reachable native assignment with a dated opposing faction.";
             var site = friendly[Pick(project, "orders/site", friendly.Length)];
-            if (!catalog.CanTravel(state, site.Id)) return "The assigned system has no valid route.";
+            var front = catalog is CampaignContractCatalog region ? region.Fronts(state, sites)
+                .FirstOrDefault(item => item.Employer == state.AllegianceFactionId) : default;
+            string system = front.System ?? site.Id;
+            if (!catalog.CanTravel(state, system)) return "The assigned system has no valid route.";
             var kind = ContractRules.Kind(Two(project, "orders/type"));
+            if (front.Invasion != null) kind = front.Attack ? ContractKind.Invasion : ContractKind.Garrison;
             var terms = CampaignMilitary.Terms(CampaignMilitary.Rank(state), autonomy);
             var offer = new ContractOffer
             {
                 Id = CampaignEconomy.LotId(state.Id, state.Month, $"orders/{state.Revision}").ToString("N"),
-                Origin = state.LocationSystemId, System = site.Id, Employer = site.Faction, Enemy = opponents[Pick(project, "orders/enemy", opponents.Length)],
-                Kind = kind, EmployerType = ContractEmployer.House, Focus = $"Assigned {kind}", Terms = terms
+                Origin = state.LocationSystemId, System = system, Employer = site.Faction,
+                Enemy = front.Enemy ?? opponents[Pick(project, "orders/enemy", opponents.Length)],
+                Kind = kind, EmployerType = ContractEmployer.House, Focus = $"Assigned {kind}", Terms = terms,
+                StrategicInvasion = front.Invasion, StrategicAttacker = front.Attack
             };
             int total = ContractRules.TrackCount(kind, Two(project, "orders/intensity"));
             ledger.Active = new CampaignContract
@@ -46,7 +52,7 @@ namespace AlphaStrike.Battlefield
             };
             ledger.Offers = Array.Empty<ContractOffer>();
             project.Record("orders", "Accepted assigned military duty", offer.Id);
-            if (site.Id == state.LocationSystemId) OpenMonth(project, ledger, receipt: true);
+            if (system == state.LocationSystemId) OpenMonth(project, ledger, receipt: true);
             return null;
         });
 

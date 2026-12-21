@@ -85,6 +85,34 @@ namespace AlphaStrike.Battlefield
             Assert.That(after.Extensions.Single().Payload, Is.EqualTo("preserved"));
         }
 
+        [Test]
+        public void StrategicMigrationAndMonthlyProjectionResumeExactlyOnce()
+        {
+            var catalog = new StrategicCatalog
+            {
+                Factions = new[] { new StrategicFaction { Id = "a", Name = "A" } },
+                Systems = new[] { new StrategicSystem { Id = "start", Name = "Start", Facts = new[]
+                {
+                    new StrategicFact { Key = "faction", Values = new[] { "a" } },
+                    new StrategicFact { Key = "economicTier", Values = new[] { "4" } }
+                } } }
+            };
+            var graph = new StrategicJumpGraph(catalog.Systems);
+            var calendar = new CampaignCalendarEngine(new[] { new CampaignStrategic(catalog, graph, Array.Empty<StrategicHistoricalEvent>()) });
+            store.Create(initial);
+            var first = new CampaignSession(store, initial.Id, calendar);
+            var preview = first.PreviewAdvance();
+            Assert.That(CampaignStrategic.Read(store.Load(initial.Id)), Is.Null);
+            Assert.That(first.Confirm(preview), Is.True);
+            Assert.That(first.Confirm(preview), Is.False);
+            var restored = new CampaignSession(new CampaignFileStore(directory), initial.Id, calendar);
+            var next = restored.PreviewAdvance().Snapshot();
+            var equivalent = first.PreviewAdvance().Snapshot();
+            Assert.That(next.Extensions.Select(x => x.Payload), Is.EqualTo(equivalent.Extensions.Select(x => x.Payload)));
+            Assert.That(CampaignStrategic.Read(next).ProducedPv, Is.EqualTo(20));
+            Assert.That(next.Treasury, Is.EqualTo(initial.Treasury));
+        }
+
         [TestCase(CampaignCareer.Mercenary, 12)]
         [TestCase(CampaignCareer.Military, 12)]
         [TestCase(CampaignCareer.Mercenary, 36)]
