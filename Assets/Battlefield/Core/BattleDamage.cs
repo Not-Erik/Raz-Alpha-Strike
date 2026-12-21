@@ -233,6 +233,9 @@ namespace AlphaStrike.Battlefield
                 6 or 8 => Effect.Weapon, 7 => Effect.Movement, 12 => Effect.Destroy, _ => Effect.None
             };
             if (total > 12) effect = Effect.Engine;
+            if (effect == Effect.None && !trigger.EndsWith(" reroll", StringComparison.Ordinal) &&
+                unit.EnvironmentMap?.CommandBattle?.UseCampaignCriticalReroll(unit) == true)
+                return Roll(unit, trigger + " reroll", reengineered);
             if (ReviewCombatCriticals && unit.HasSpa(PilotAbility.FloatLikeButterfly) && effect != Effect.None &&
                 !trigger.EndsWith(" reroll", StringComparison.Ordinal))
                 criticalReviews.Enqueue((pending.Count, trigger, reengineered, $"{first}+{second} → {effect}"));
@@ -297,6 +300,7 @@ namespace AlphaStrike.Battlefield
             unit.Crash();
             Log($"{Name(unit)} crashes and is immobilized.");
             ExtraDamage(unit, "VTOL crash", true, barrierCheck: unit.Definition.Profile.HasAbility("BAR"));
+            unit.MarkCrashLoss();
         }
 
         internal void Remove(UnitRoster roster, UnitState unit, Action<UnitState> removed, Action<UnitState> passengerChanged)
@@ -331,7 +335,8 @@ namespace AlphaStrike.Battlefield
             {
                 if (effect == Effect.Engine)
                     unit.UpdateReadout(unit.Readout.Armor, unit.Readout.Structure, critical: CriticalKind.Engine);
-                unit.Destroy();
+                unit.Destroy(effect == Effect.CrewKilled ? TacticalLoss.CrewKilled :
+                    effect == Effect.Destroy ? TacticalLoss.CriticalDestroyed : TacticalLoss.None);
                 return;
             }
             if (unit.Lethal)
@@ -352,7 +357,7 @@ namespace AlphaStrike.Battlefield
                     Log($"{Name(unit)} ignores the ammo hit.",
                         $"{(CombatGeometry.HasAbility(profile, "ENE") ? "ENE" : "CASEII")} prevents ammunition damage.");
                 else if (CombatGeometry.HasAbility(profile, "CASE")) ExtraDamage(unit, "CASE", true);
-                else unit.Destroy();
+                else unit.Destroy(TacticalLoss.Ammunition);
                 return;
             }
             if ((effect == Effect.Weapon && !HasWeapon(unit)) ||

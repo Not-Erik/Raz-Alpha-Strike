@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
-    internal sealed class CampaignContractsView
+    internal sealed partial class CampaignContractsView
     {
         private readonly RectTransform root, panel;
         private readonly CampaignSession session;
@@ -25,9 +25,12 @@ namespace AlphaStrike.Battlefield
         private float row;
 
         internal CampaignContractsView(RectTransform parent, CampaignSession session, CampaignContracts rules, CampaignEconomy economy,
-            StrategicAtlas atlas, StrategicJumpGraph graph, Action<CampaignState> changed)
+            StrategicAtlas atlas, StrategicJumpGraph graph, Action<CampaignState> changed,
+            CampaignFileStore store = null, LocalUnitDatabase units = null, CampaignPersonnel personnel = null,
+            Func<CampaignBattleWorkspace, ArmyBattleSetup, bool, string> launch = null, Func<ArmyBuilderView.RuleState> battleRules = null)
         {
             (this.session, this.rules, this.economy, this.atlas, this.graph, this.changed) = (session, rules, economy, atlas, graph, changed);
+            (this.store, this.units, this.personnel, this.launch, this.battleRules) = (store, units, personnel, launch, battleRules);
             root = HudWidgets.Rect(parent, "Campaign contracts");
             HudWidgets.Fill(root);
             HudWidgets.Surface(root, new Color(.08f, .09f, .11f, .85f));
@@ -154,7 +157,7 @@ namespace AlphaStrike.Battlefield
                 {
                     Line(content, $"{track.Deployment.Length} units · {track.Bsp} BSP · {track.Command}");
                     Line(content, CampaignContracts.Complication(track.CommandRoll));
-                    Line(content, "Deployment confirmed. Tactical launch and battle settlement are Phase 7H.");
+                    BattleActions(content, state, contract, track);
                 }
             }
             else Line(content, "No unresolved tracks this month. Advance through Finances.");
@@ -175,6 +178,8 @@ namespace AlphaStrike.Battlefield
                 foreach (var track in contract.Tracks.Where(track => track.Outcome != TrackOutcome.Pending))
                     Line(content, $"{track.Mission} · {track.Outcome} · {track.Vp}/{track.EnemyVp} VP · {track.Pay + track.CargoBonus:N0} C-Bills");
                 Claims(content, state, contract);
+                foreach (var liability in contract.Tracks.SelectMany(track => track.HireLiabilities).Where(item => !item.Replacement.HasValue))
+                    Line(content, "Outstanding temporary-hire replacement · " + economy.UnitName(liability.Variant));
                 if (ledger.Active == null && CampaignContracts.CanReturn(state, contract))
                     Button(content, "Review employer-covered return", () => Preview(session.PreviewTravel(graph, contract.Offer.Origin, contract.Scale)));
                 foreach (var record in CampaignPersonnel.Read(state).Records.Where(x => x.HireContract == contract.Offer.Id && x.Temporary && !x.Departed))

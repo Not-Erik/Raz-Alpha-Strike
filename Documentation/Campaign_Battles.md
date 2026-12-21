@@ -1,0 +1,22 @@
+# Campaign battles
+
+Open a mercenary campaign, sign and reach a contract, and prepare the pending track in **Contracts**. Choose company units and an eligible temporary hire using the existing signed-roster, crew, Combat PV and capacity checks. The briefing shows the site, mission, known objectives, planetary conditions, deployment edges and turns, map seed, BSP and the command complication. The opposition comes from the era-legal validated catalog and the shared force generator. The procedural map is bounded and checked with the existing mission/deployment systems. A map or roster that the rules reject remains a pending campaign track.
+
+The planetary adapter uses dated biome and climate facts, the atlas's existing temperature categories, supported atmosphere classes and actual gravity. Unavailable biome and gravity data use Grassland and 1 g. Unsupported atmospheric conditions do not acquire new tactical rules. Campaign rules and settings feed the same `BattleTurn`, generated map, unit placement, modifiers and BSP systems whether the player deploys or requests headless resolution. Headless play controls both sides through the existing AI. It does not create the battlefield scene or use audio.
+
+## Checkpoints and results
+
+- Use **Save campaign battle** or **Save and return to contracts** at a safe tactical boundary. Campaign autosaves are isolated from Skirmish/Sandbox. Reopen the saved company and pending Contracts track to resume or hand the saved battle to headless AI. The checkpoint retains the existing tactical graph, RNG, commands, armies, map, deployment, conditions and turn state. The envelope also checks company, track and seed. Older tactical save graphs may omit the explicitly optional new fields.
+- A completed battle writes its immutable report before settlement. Closing and reopening the company then returns to result review. Unfinished, canceled, stalled or invalid automated results cannot pay. A canceled run leaves the existing checkpoint available. A fresh headless run without a checkpoint can be replayed from its prepared seed.
+- Review actual score and objective completion, casualties, recoverable and permanent damage, and potential salvage. A player may allocate part of the combat pay to Skill training and pick a surviving eligible MVP. The preview uses the saved campaign RNG to forecast crew survival. Confirming applies the existing 7E, 7F and 7G rules within one atomic revision, including injuries and protected or permadeath commander settings. Repeating or reloading an already settled result cannot pay again.
+- The track records potential salvage by stable variant, side, slot, Skill 4 printed PV, departure, cause and condition. Withdrawal and extraction do not create wrecks. Staged recoveries are not awarded. Contract salvage, Exchange and ransom remain Phase 7I.
+
+## Command complications and limits
+
+Contracts carry the p. 149 discriminator into play. Tactical effects cover woods exposure, adjacent home edge choice, opponent critical and initiative rerolls, turn-two infantry, era-legal ground support, predeployment sabotage, free Strike support and opponent initiative modifiers. The opposing AI uses its optional rerolls when doing so may improve the result. The 7G transaction continues to manage cargo pay, intervals with unavailable rearming and support reductions. Mission restrictions take precedence.
+
+Terrain relocation needs an approved inches-to-hex placement rule. The briefing retains the published count and distance roll; it leaves terrain fixed pending that ruling. Complication 15 needs a matching contract purchase table and does not create speculative inventory. Temporary-hire replacement liabilities are recorded from actual lost equipment. Settlement beyond the existing repair and treatment charges remains pending the same-type replacement ruling. The 7E optional Edge opportunity engine remains separate from the battle adapter in this release.
+
+## Sources
+
+Local *Hot Spots: Draconis Reach* pp. 26, 29–32, 148–149 and 156, official errata for pp. 29, 31–32, existing [campaign rules](Campaign_Rules.md), [contracts](Campaign_Contracts.md), [personnel](Campaign_Personnel.md), [Workshop](Campaign_Workshop.md) and [mission framework](Mission_Framework.md). The approved natural 10–12 Command Rights ruling supplies step 11 before the printed adjustments. [Official Draconis Reach errata thread](https://www.battletech.com/forums/index.php/topic,90893.msg2134065.html#msg2134065).

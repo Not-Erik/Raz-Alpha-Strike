@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21 - Phase 7H campaign battles
+
+Connected signed contract tracks to generated tactical missions, campaign checkpoints, manual play and headless AI. Stable results settle equipment, personnel, training, pay and salvage evidence once. Natural Command Rights rolls of 10–12 start at Independent before modifiers.
+
 ## 2026-12-21 - Phase 7G campaign contracts
 
 Added regional contract boards, negotiation, committed rosters, monthly pay and tracks, temporary-hire quotes, support claims and employer standing. Prepared deployments and deterministic tactical result settlement are exposed to Phase 7H.

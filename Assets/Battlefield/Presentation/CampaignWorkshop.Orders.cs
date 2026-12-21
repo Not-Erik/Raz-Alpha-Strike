@@ -169,7 +169,7 @@ namespace AlphaStrike.Battlefield
                         return "Battle damage refers to unavailable owned equipment.";
                     var row = Unit(state, data, unit);
                     var profile = equipment.Definition.Profile;
-                    if (row.Job != null || row.Destroyed || row.Lost || damage.Armor < row.Armor || damage.Structure < row.Structure ||
+                    if (row.Job != null || row.Destroyed || row.Lost || damage.Armor < (damage.Tactical.HasValue ? 0 : row.Armor) || damage.Structure < row.Structure ||
                         damage.Armor > profile.Armor || damage.Structure > profile.Structure || damage.Engine < row.Engine ||
                         damage.FireControl < row.FireControl || damage.Movement < row.Movement || damage.Weapon < row.Weapon || damage.Motive < row.Motive ||
                         !damage.Destroyed && (damage.Crash || damage.AmmoOrFuel || damage.AutomaticRecovery ||
@@ -197,7 +197,14 @@ namespace AlphaStrike.Battlefield
                         row.WeaponLoaded = row.WeaponAmmo == SpecialMunitions.None;
                         row.ArtilleryLoaded = row.ArtilleryAmmo == ArtilleryAmmo.Standard;
                     }
-                    if (damage.Destroyed)
+                    if (damage.Participated && damage.Tactical.HasValue) row.Tactical = damage.Tactical;
+                    if (damage.Captured)
+                    {
+                        row.Lost = true;
+                        units.Remove(unit.Id);
+                        project.Record("captured/" + id, "Equipment captured · " + equipment.Name, track);
+                    }
+                    else if (damage.Destroyed)
                     {
                         row.Lost = CampaignMaintenanceRules.CatastrophicLoss(profile, damage.Crash, damage.AmmoOrFuel);
                         if (!row.Lost && !damage.AutomaticRecovery)

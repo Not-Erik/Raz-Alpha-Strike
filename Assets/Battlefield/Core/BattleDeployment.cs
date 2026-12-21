@@ -14,10 +14,14 @@ namespace AlphaStrike.Battlefield
         public IReadOnlyList<MissionGroup?> Groups { get; }
         public int Commander { get; }
         public int SupportBudget { get; }
+        public CampaignBattleModifiers CampaignModifiers { get; }
+        public BattlefieldSupport? CampaignStrike { get; }
+        public int CampaignStrikeCount { get; }
 
         public SimulationForce(IReadOnlyList<UnitDefinition> units, IReadOnlyList<BattlePilot> pilots = null,
             int commander = -1, IReadOnlyList<int> deputies = null, IReadOnlyList<CommandAbility> commands = null,
-            int supportBudget = 0, IReadOnlyList<int> support = null, IReadOnlyList<MissionGroup?> groups = null)
+            int supportBudget = 0, IReadOnlyList<int> support = null, IReadOnlyList<MissionGroup?> groups = null,
+            CampaignBattleModifiers campaign = default, BattlefieldSupport? campaignStrike = null, int campaignStrikeCount = 0)
         {
             Units = units ?? throw new ArgumentNullException(nameof(units));
             Pilots = pilots ?? new BattlePilot[units.Count];
@@ -25,6 +29,7 @@ namespace AlphaStrike.Battlefield
             Deputies = deputies ?? Array.Empty<int>();
             Commands = commands ?? Array.Empty<CommandAbility>();
             SupportBudget = supportBudget;
+            (CampaignModifiers, CampaignStrike, CampaignStrikeCount) = (campaign, campaignStrike, campaignStrikeCount);
             Support = support ?? new int[SupportRules.Count];
             Groups = groups ?? new MissionGroup?[units.Count];
             if (units.Count == 0 || Pilots.Count != units.Count || Groups.Count != units.Count ||
@@ -50,6 +55,7 @@ namespace AlphaStrike.Battlefield
             Action<UnitState, int> placed = null, Action<UnitState, MissionGroup> grouped = null,
             bool reserveSupport = true)
         {
+            turn.InstallCampaignModifiers(allied.CampaignModifiers);
             var roster = turn.Roster;
             var map = roster.Map;
             turn.SetHomeEdges(HomeEdge.LowRow, HomeEdge.HighRow);
@@ -58,6 +64,8 @@ namespace AlphaStrike.Battlefield
             Deploy(enemy, Team.Enemy);
             if (reserveSupport && turn.BattlefieldSupportEnabled && !turn.TryPreallocateSupport(allied.Support, enemy.Support))
                 throw new InvalidOperationException("The battle rejected the reserved support plan.");
+            if (allied.CampaignStrike.HasValue && allied.CampaignStrikeCount > 0)
+                turn.GrantCampaignStrike(allied.CampaignStrike.Value, allied.CampaignStrikeCount);
 
             void Deploy(SimulationForce force, Team side)
             {
@@ -83,7 +91,7 @@ namespace AlphaStrike.Battlefield
                         var start = mission.Layout?.Start(side, slot) ?? default;
                         if (mission.Layout != null) plan = mission.Layout.Deployment(start, plan);
                         var facing = start.Facing ?? MissionBoard.EntryFacing(plan.Edge);
-                        var cells = MissionBoard.DeploymentCells(map, mission, side, plan, sites);
+                        var cells = start.FreeEntry ? MissionPreparation.FreeEntryCells(map) : MissionBoard.DeploymentCells(map, mission, side, plan, sites);
                         if (mission.Layout != null) cells = mission.Layout.Candidates(side, plan, start, cells);
                         var readout = start.Readout(force.Units[slot]);
                         if (plan.Turn > 0)

@@ -1,6 +1,6 @@
 # Campaign rules
 
-This is the authoritative campaign specification. Explicit project adaptations take precedence, then *Hot Spots: Draconis Reach* with applicable errata, then *Hot Spots: Hinterlands* and its Supplemental for gaps. AS:CE and its errata govern tactical rules. Later milestones verify their detailed rules before implementation. The implementation boundary is Phase 7G.
+This is the authoritative campaign specification. Explicit project adaptations take precedence, then *Hot Spots: Draconis Reach* with applicable errata, then *Hot Spots: Hinterlands* and its Supplemental for gaps. AS:CE and its errata govern tactical rules. Later milestones verify their detailed rules before implementation. The implementation boundary is Phase 7H.
 
 ## 7A · Strategic map
 
@@ -62,13 +62,13 @@ Track general professional reputation and per-faction political reputation indep
 
 Use skill-adjusted Combat PV. Scale 1/2/3 Track limits are 100/200/300 PV, Contract limits 150/300/450 PV, and weighted capacities 4/8/12. Infantry and battle armor cost half a slot. Choose the contract roster at acceptance. Units outside it remain company property and are unavailable for its tracks. Track scale cannot exceed Contract Scale. Ownership is unlimited, scale progression is voluntary, and map presets remain overridable.
 
-For the garrison intensity roll, 10 schedules four tracks and 11–12 schedule five. See [Campaign Contracts](Campaign_Contracts.md) for the implemented contract lifecycle and the 7H integration boundary.
+For the garrison intensity roll, 10 schedules four tracks and 11–12 schedule five. For the Draconis Reach p. 144 Command Rights table, a natural 10–12 starts at Independent (step 11) before employer and mission modifiers. See [Campaign Contracts](Campaign_Contracts.md) for the implemented contract lifecycle and the 7H integration boundary.
 
 Use [shared scale and Track BSP rules](Force_Organization.md#shared-scales). Mission support may add scenario-specific allowances. Purchased support remains provisional at 250,000 C-Bills per BSP, capped at ten purchased BSP per scale per battle, with unused purchased BSP expiring after battle. Resolve its interaction with the Track allowance before enabling purchases. Emergency termination below two-thirds of Contract Scale Combat PV counts surviving eligible company units, including reserves. Verify contract roster amendment timing against applicable errata before adding that operation.
 
 ## 7H · Battle integration
 
-Reuse mission templates, map generation, legal force selection and tactical rules. Planetary biomes and environmental conditions inform battlefields. Manual and auto-resolved battles use the same simulation rules through the existing headless AI. Commit results once, including damage, casualties, pay, ammunition, progression and salvage.
+Reuse mission templates, map generation, legal force selection and tactical rules. Planetary biomes and environmental conditions inform battlefields. Manual and auto-resolved battles use the same simulation rules through the existing headless AI. Commit results once, including damage, casualties, pay, ammunition and progression. Save potential salvage for the separate Phase 7I settlement. See [Campaign Battles](Campaign_Battles.md) for battle preparation, checkpoints and the result transaction.
 
 ## 7I · Salvage
 

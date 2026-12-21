@@ -140,8 +140,9 @@ namespace AlphaStrike.Battlefield
 
         private (int Total, string Detail) CommandInitiative(Team side)
         {
-            int bonus = 0, penalty = 0;
+            int bonus = CampaignInitiativeBonus(side), penalty = 0;
             var terms = new List<string>();
+            if (bonus > 0) terms.Add($"contract orders +{bonus}");
             bool commanderLost = Mission != null ? Mission.Commander(side)?.IsDestroyed == true :
                 commands[(int)side] is { } command && !IsPresent(command.Commander);
             if (commanderLost)

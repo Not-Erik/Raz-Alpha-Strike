@@ -40,6 +40,8 @@ namespace AlphaStrike.Battlefield
         public int Bsp;
         public CampaignHireOffer Quote;
         public string QuoteTrack;
+        public CampaignSalvageCandidate[] Salvage = Array.Empty<CampaignSalvageCandidate>();
+        public CampaignHireLiability[] HireLiabilities = Array.Empty<CampaignHireLiability>();
 
         internal int OpposingInfantry => CommandRoll == 9 ? 2 * Scale : 0;
         internal int OpposingGroundSupportPv => CommandRoll == 10 ? 20 * Scale : 0;
@@ -65,6 +67,14 @@ namespace AlphaStrike.Battlefield
         public string OfferSystem;
     }
 
+    internal sealed class CampaignHireLiability
+    {
+        public Guid Pilot, LostUnit;
+        public Guid? Replacement;
+        public UnitKind Kind;
+        public string Variant;
+    }
+
     internal sealed class CampaignTrackResult
     {
         internal string Track;
@@ -72,6 +82,7 @@ namespace AlphaStrike.Battlefield
         internal bool UnauthorizedDestruction, Breached;
         internal CampaignPersonnelResult Personnel;
         internal WorkshopBattleDamage[] Equipment;
+        internal CampaignSalvageCandidate[] Salvage;
     }
 
     internal readonly struct ContractSite
@@ -135,8 +146,10 @@ namespace AlphaStrike.Battlefield
             contract.Tracks.Select(track => track.Id).Distinct().Count() == contract.Tracks.Length &&
             Enum.IsDefined(typeof(ContractOutcome), contract.Outcome);
 
+        internal static string Encode(ContractLedger ledger) => JsonConvert.SerializeObject(ledger);
+
         private static void Save(CampaignMonthContext month, ContractLedger ledger) =>
-            month.SetExtension("registry", 1, JsonConvert.SerializeObject(ledger));
+            month.SetExtension("registry", 1, Encode(ledger));
 
         internal static CampaignContract Current(CampaignState state) => Read(state).Active;
         internal static ContractTrack Next(CampaignContract contract) =>
@@ -245,18 +258,8 @@ namespace AlphaStrike.Battlefield
                 string enemy = opposition.Length == 0 ? null : opposition[Pick(project, key + "/enemy", opposition.Length)];
                 if (enemy == null && site.Faction != LocalUnitDatabase.MercenaryFactionKey) enemy = LocalUnitDatabase.MercenaryFactionKey;
                 if (enemy == null) continue;
-                var terms = new int[5];
-                for (int term = 0; term < terms.Length; term++)
-                {
-                    int roll = Two(project, key + "/term/" + term);
-                    if (term == (int)ContractTerm.Command && roll == 12)
-                    {
-                        project.Record(key + "/unlisted", "Offer withheld: the published Command Rights table omits 12", site.Id);
-                        break;
-                    }
-                    terms[term] = ContractRules.Initial((ContractTerm)term, roll, kind, employer);
-                }
-                if (!Valid(terms)) continue;
+                var terms = Enumerable.Range(0, 5).Select(term => ContractRules.Initial((ContractTerm)term,
+                    Two(project, key + "/term/" + term), kind, employer)).ToArray();
                 string focus = kind == ContractKind.Expedition ? (Two(project, key + "/focus") switch
                 {
                     <= 8 => "Expedition", <= 11 => "Pirate hunt", _ => "Guerrilla operation"

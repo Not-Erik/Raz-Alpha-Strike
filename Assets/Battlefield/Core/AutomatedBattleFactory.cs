@@ -13,10 +13,11 @@ namespace AlphaStrike.Battlefield
             OptionalBattleRules optional = OptionalBattleRules.All, bool environment = true, AiTerrain terrain = AiTerrain.Open,
             Func<UnitState, MovementPersonality> personality = null, int maxRounds = 30,
             MovementAiWeights movement = null, CombatAiWeights combat = null, HeatRiskWeights heat = null,
-            CombinedArmsWeights special = null, MissionAiWeights objectives = null, ProceduralBoard generated = null, MapDocument edited = null)
+            CombinedArmsWeights special = null, MissionAiWeights objectives = null, ProceduralBoard generated = null, MapDocument edited = null,
+            CampaignWeather? campaignWeather = null, bool fireRules = false)
         {
             IReadOnlyList<MissionSite> sites = null;
-            var weather = new BattlefieldEnvironment(environment);
+            var weather = campaignWeather?.Create(environment, fireRules) ?? new BattlefieldEnvironment(environment);
             int river = (int)size / 2 - 5;
             var map = edited != null ? edited.Create(mission, weather, out sites, optional) :
                 generated != null ? generated.Create(mission, weather, out sites, optional) :

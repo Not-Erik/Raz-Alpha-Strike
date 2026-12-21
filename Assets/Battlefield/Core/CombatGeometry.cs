@@ -717,7 +717,7 @@ namespace AlphaStrike.Battlefield
             int targetModifier = targetFactors.Total + stealth;
             var rangeFactors = PilotRules.RangeFactors(attacker, range, indirect);
             int rangeModifier = rangeFactors.Base + rangeFactors.Mastery + rangeFactors.Sniper;
-            int woods = sight.VegetationModifier + sight.Fields, cover = sight.Cover ? 1 : 0, water = underwater ? 1 : 0;
+            int woods = Math.Max(0, sight.VegetationModifier - (map.CommandBattle?.CampaignWoodsExposed(unit) == true ? 1 : 0)) + sight.Fields, cover = sight.Cover ? 1 : 0, water = underwater ? 1 : 0;
             string reason = sight.BlockedBy ?? ammoRestriction;
             if (reason == null)
             {

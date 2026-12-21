@@ -195,12 +195,18 @@ namespace AlphaStrike.Battlefield
         private object ReadFields(object instance, JToken value, Type type, int depth)
         {
             var layout = Fields(type);
-            if (value is not JObject row || row.Count != layout.Length) throw Invalid("Checkpoint field layout has changed.");
+            if (value is not JObject row || row.Count > layout.Length) throw Invalid("Checkpoint field layout has changed.");
+            int missingOptional = 0;
             foreach (var field in layout)
             {
-                if (!row.TryGetValue(field.Name, out var member)) throw Invalid("Checkpoint field layout has changed.");
+                if (!row.TryGetValue(field.Name, out var member))
+                {
+                    if (field.IsDefined(typeof(CheckpointOptionalAttribute), false)) { missingOptional++; continue; }
+                    throw Invalid("Checkpoint field layout has changed.");
+                }
                 field.SetValue(instance, Decode(member, field.FieldType, depth + 1));
             }
+            if (row.Count != layout.Length - missingOptional) throw Invalid("Checkpoint field layout has changed.");
             return instance;
         }
 

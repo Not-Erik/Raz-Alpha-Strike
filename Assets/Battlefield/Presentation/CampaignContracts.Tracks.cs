@@ -97,7 +97,8 @@ namespace AlphaStrike.Battlefield
                 result.Equipment == null || result.Personnel?.Pilots == null ||
                 result.Equipment.Any(row => row == null) || result.Personnel.Pilots.Any(row => row == null) ||
                 !result.Equipment.Select(row => row.UnitId).OrderBy(id => id).SequenceEqual(track.Deployment) ||
-                !result.Personnel.Pilots.Select(row => row.UnitId).OrderBy(id => id).SequenceEqual(track.Deployment) ||
+                !result.Personnel.Pilots.Select(row => row.UnitId).OrderBy(id => id).SequenceEqual(result.Equipment.Where(row => row.Participated)
+                    .Select(row => row.UnitId).OrderBy(id => id)) ||
                 result.Objectives < 0 || result.TotalObjectives < result.Objectives || result.EnemyObjectives < 0 ||
                 result.Vp < 0 || result.EnemyVp < 0)
                 return "A complete authorized tactical result is required for the current prepared track.";
@@ -115,6 +116,13 @@ namespace AlphaStrike.Battlefield
                 Allocation = submitted.Allocation, Mvp = submitted.Mvp, Pilots = submitted.Pilots
             }));
             project.ApplyModule(workshop.RecordTrack(track.Id, contract.Offer.Id, result.Equipment));
+            var hireRoster = CampaignPersonnel.Read(state);
+            var lost = CampaignWorkshop.Read(project.Snapshot());
+            track.HireLiabilities = state.Units.Where(unit => track.Deployment.Contains(unit.Id) && unit.PilotId.HasValue &&
+                hireRoster.Find(unit.PilotId.Value)?.Temporary == true && lost.Find(unit.Id)?.Lost == true)
+                .Select(unit => new CampaignHireLiability { LostUnit = unit.Id, Pilot = unit.PilotId.Value, Variant = unit.VariantId,
+                    Kind = catalog.TryUnit(state, unit, false, out var definition) ? definition.Profile.Kind : throw new InvalidOperationException("Missing hire unit profile.") })
+                .ToArray();
             if (!result.Breached && track.CommandRoll == 3)
             {
                 track.CargoBonus = 2_500_000L * track.Scale;
@@ -123,6 +131,7 @@ namespace AlphaStrike.Battlefield
             }
             if (result.UnauthorizedDestruction) project.ChangeReputation(-1, contract.Offer.Employer, -1);
             track.Outcome = won ? TrackOutcome.Success : TrackOutcome.Failure;
+            track.Salvage = result.Salvage ?? Array.Empty<CampaignSalvageCandidate>();
             (track.Objectives, track.EnemyObjectives, track.Vp, track.EnemyVp, track.Pay) =
                 (result.Objectives, result.EnemyObjectives, result.Vp, result.EnemyVp, pay);
             project.ResolveAction(track.Id);

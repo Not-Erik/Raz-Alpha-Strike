@@ -51,12 +51,15 @@ namespace AlphaStrike.Battlefield
         internal bool IsOpen => root != null;
 
         internal StrategicMapView(Transform parent, Action returnToMenu, CampaignState campaign = null,
-            Task<StrategicAtlas> atlasLoad = null, LocalUnitDatabase campaignCatalog = null, CampaignFileStore campaignStore = null)
+            Task<StrategicAtlas> atlasLoad = null, LocalUnitDatabase campaignCatalog = null, CampaignFileStore campaignStore = null,
+            Func<CampaignBattleWorkspace, ArmyBattleSetup, bool, string> launchTrack = null, Func<ArmyBuilderView.RuleState> trackRules = null)
         {
             back = returnToMenu;
             this.campaign = campaign;
             this.campaignCatalog = campaignCatalog;
             this.campaignStore = campaignStore;
+            this.launchTrack = launchTrack;
+            this.trackRules = trackRules;
             if (campaign != null)
             {
                 currentDate = CampaignCalendar.FirstDay(campaign.Month);

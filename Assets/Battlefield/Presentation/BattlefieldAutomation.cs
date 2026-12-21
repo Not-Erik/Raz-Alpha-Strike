@@ -14,7 +14,7 @@ namespace AlphaStrike.Battlefield
         private string automationOutput;
         private PlaybackSpeed previousAutomationSpeed;
         private bool automationReported;
-        private bool AutomatedInput => visualAutomation != null || headlessTask is { IsCompleted: false };
+        private bool AutomatedInput => visualAutomation != null || headlessTask is { IsCompleted: false } || campaignAutomation != null;
 
         private void BeginVisualAutomation(ArmyAutomation settings)
         {
@@ -71,6 +71,7 @@ namespace AlphaStrike.Battlefield
 
         private void TickAutomation()
         {
+            TickCampaignBattle();
             if (visualAutomation is { } run)
             {
                 if (run.Status == AutomatedBattleStatus.Running && !hud.HasOpenDrawer)

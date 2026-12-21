@@ -24,6 +24,15 @@ namespace AlphaStrike.Battlefield
 
         private void DrawMainMenu()
         {
+            if (campaignBattleActive?.Invoke() == true)
+            {
+                drawCampaignCheckpoint?.Invoke();
+                SettingsRow("Settings", "Settings", () => SetDrawer(Drawer.Settings));
+                SettingsRow("Objectives", "Objectives", () => SetDrawer(Drawer.Objectives));
+                SettingsRow("Roster", "Roster", () => SetDrawer(Drawer.Roster));
+                SettingsRow("Log", "Log", () => SetDrawer(Drawer.Log));
+                return;
+            }
             DrawBattleSaveEntries();
             SettingsRow("Open campaign setup", "Campaign", OpenCampaignSetup);
             DrawTacticalEntries();

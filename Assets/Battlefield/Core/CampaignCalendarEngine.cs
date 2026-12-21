@@ -39,6 +39,7 @@ namespace AlphaStrike.Battlefield
         public IReadOnlyList<CampaignEvent> Events { get; }
         public IReadOnlyList<string> Blockers { get; }
         public bool CanConfirm => Blockers.Count == 0;
+        public CampaignState Snapshot() => Result.Copy();
 
         internal CampaignTransition(CampaignState original, CampaignState result, CampaignMonthContext context)
         {

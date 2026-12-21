@@ -180,6 +180,14 @@ namespace AlphaStrike.Battlefield
             }
         }
 
+        internal void GrantCampaignStrike(BattlefieldSupport kind, int count)
+        {
+            if (!BattlefieldSupportEnabled || kind is not (BattlefieldSupport.LightStrike or BattlefieldSupport.HeavyStrike) ||
+                Mission?.Definition.AllowsSupport(Team.Allied, kind) == false || count is < 1 or > 3)
+                throw new InvalidOperationException("This contract strike cannot be deployed here.");
+            supportInventory[(int)Team.Allied, (int)kind] += count;
+        }
+
         public decimal RemainingSupportPoints(Team side) => (uint)side < 2 ? supportUnallocated[(int)side] / 2m : 0;
 
         public int SupportCount(Team side, BattlefieldSupport kind) =>

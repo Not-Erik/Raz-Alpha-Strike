@@ -17,6 +17,7 @@ namespace AlphaStrike.Battlefield
         public int JumpMove { get; }
         public int SwimMove { get; }
         public UnitProfile Profile { get; private set; }
+        [field: CheckpointOptional] public CampaignUnitCondition? CampaignCondition { get; private set; }
         public bool CampaignUnrearmed { get; private set; }
         public TransportCapacity Transport { get; }
         public SpecialMunitions Munitions { get; private set; }
@@ -25,6 +26,13 @@ namespace AlphaStrike.Battlefield
         public IReadOnlyList<ArtilleryProfile> Artillery { get; private set; }
         public string VisualAsset { get; private set; }
         public string VisualPaint { get; private set; }
+
+        public UnitDefinition WithCampaignCondition(CampaignUnitCondition condition)
+        {
+            var copy = (UnitDefinition)MemberwiseClone();
+            copy.CampaignCondition = condition;
+            return copy;
+        }
 
         public UnitDefinition WithVisual(string asset, string paint)
         {
@@ -261,11 +269,27 @@ namespace AlphaStrike.Battlefield
         public bool ArmorAbilitiesActive { get; internal set; }
         public bool ArmoredComponentsSpent { get; internal set; }
         internal bool Lethal => MaxStructure > 0 && Readout.Structure == 0;
-        internal void Destroy() { IsDestroyed = true; UpdateReadout(0, 0); }
+        [field: CheckpointOptional] public TacticalLoss LossCause { get; private set; }
+        [field: CheckpointOptional] public bool SufferedCrewStun { get; private set; }
+        internal void Destroy(TacticalLoss cause = TacticalLoss.None)
+        {
+            if (LossCause == TacticalLoss.None) LossCause = cause;
+            IsDestroyed = true;
+            UpdateReadout(0, 0);
+        }
+        internal void MarkCrashLoss() { if (IsDestroyed) LossCause = TacticalLoss.Crash; }
+        public CampaignUnitCondition TrackCondition() => new()
+        {
+            Armor = MaxArmor - Readout.Armor, Structure = MaxStructure - Readout.Structure,
+            Engine = Readout.Received(CriticalKind.Engine), FireControl = Readout.Received(CriticalKind.FireControl),
+            Movement = Readout.Received(CriticalKind.Movement), Weapon = Readout.Received(CriticalKind.Weapon), Motive = MotiveHits,
+            HasMobility = true, Ground = PermanentGroundMove, Jump = permanentJumpMove, Swim = permanentSwimMove,
+            JumpTmm = JumpTmm, WeaponHitsBeforeEngine = weaponHitsBeforeEngine
+        };
         internal bool CanMove => CanAttack && (SubmergedLevel.HasValue ? SwimMove > 0 :
             GroundMove > 0 || JumpMove > 0 || SwimMove > 0 && EnvironmentMap?[Position].TerrainId == "water");
         internal bool CanAttack => Carrier == null && !IsDestroyed && !Withdrawn && !CrewStunned && Readout.Heat != HeatStage.Shutdown;
-        internal void StunCrew() => stunNextTurn = true;
+        internal void StunCrew() { stunNextTurn = true; SufferedCrewStun = true; }
         internal void ScheduleMagneticPulse() => pulseNextTurn = true;
         internal void ApplyMotiveHit(int roll)
         {
@@ -358,6 +382,7 @@ namespace AlphaStrike.Battlefield
             UnitProfile profile = definition.Profile;
             MaxArmor = durabilityOverride?.Armor ?? profile?.Armor ?? 0;
             MaxStructure = durabilityOverride?.Structure ?? profile?.Structure ?? 0;
+            snapshot ??= definition.CampaignCondition?.Readout(profile);
             Readout = profile == null ? default : snapshot.HasValue
                 ? new UnitReadout(profile, snapshot.Value.Armor, snapshot.Value.Structure, snapshot.Value.Heat,
                     snapshot.Value.Received(CriticalKind.Engine), snapshot.Value.Received(CriticalKind.FireControl),
@@ -365,6 +390,15 @@ namespace AlphaStrike.Battlefield
                 : new UnitReadout(profile, MaxArmor, MaxStructure, maxArmor: MaxArmor, maxStructure: MaxStructure);
             ArmorAbilitiesActive = Readout.Armor > 0;
             InitializeMobility();
+            if (definition.CampaignCondition is { } carry)
+            {
+                MotiveHits = carry.Motive;
+                if (carry.HasMobility)
+                {
+                    (PermanentGroundMove, permanentJumpMove, permanentSwimMove, JumpTmm, weaponHitsBeforeEngine) =
+                        (carry.Ground, carry.Jump, carry.Swim, carry.JumpTmm, carry.WeaponHitsBeforeEngine);
+                }
+            }
             IsDestroyed = Lethal || Readout.Received(CriticalKind.Engine) >= 2;
             Team = team;
             this.position = position;

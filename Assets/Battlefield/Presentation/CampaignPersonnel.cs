@@ -21,7 +21,7 @@ namespace AlphaStrike.Battlefield
         public long PrepCredit, SkillCredit, EdgeCredit, AbilityCredit, CombatEarnings;
         public CampaignCrewSpecialty? Specialty;
         [JsonIgnore] internal bool IsBattleArmor => Specialty == CampaignCrewSpecialty.BattleArmor;
-        public bool Dead, MonthlyRecovery, AutoEdge;
+        public bool Dead, Captured, MonthlyRecovery, AutoEdge;
         public bool Temporary, Departed, SuccessfulHireTrack;
         public string CultureId, HireContract, WoundContract, WoundTrack;
         public Guid? HireUnit;
@@ -52,7 +52,7 @@ namespace AlphaStrike.Battlefield
     internal sealed class CampaignTrackPilot
     {
         internal Guid PilotId, UnitId;
-        internal bool Destroyed, KilledCritical, Stunned;
+        internal bool Destroyed, KilledCritical, Stunned, Captured;
         internal CampaignInvestment Allocate;
     }
 

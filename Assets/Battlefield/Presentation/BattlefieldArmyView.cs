@@ -19,8 +19,11 @@ namespace AlphaStrike.Battlefield
             nextOptionalRules.HasFlag(OptionalBattleRules.SpecialCommand), nextBspEnabled,
             nextOptionalRules.HasFlag(OptionalBattleRules.Minefields), nextAlternateAmmunition);
 
-        private void ConfigureTacticalBattles() => hud.ConfigureTacticalBattles(OpenTacticalBuilder,
-            () => ActiveTacticalBattle != null, EditTacticalSetup, ReturnTacticalMenu);
+        private void ConfigureTacticalBattles()
+        {
+            hud.ConfigureTacticalBattles(OpenTacticalBuilder, () => ActiveTacticalBattle != null, EditTacticalSetup, ReturnTacticalMenu);
+            hud.ConfigureCampaignBattle(BeginCampaignBattle, CampaignCheckpointControls, ReviewCampaignResult, () => campaignBattle != null);
+        }
 
         private void OpenTacticalBuilder(TacticalMode mode)
         {

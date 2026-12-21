@@ -57,6 +57,12 @@ namespace AlphaStrike.Battlefield
         private string SaveBattle(string name, string previous)
         {
             if (CheckpointIssue() is string error) return error;
+            if (campaignBattle != null) return SaveCampaignCheckpoint();
+            return SaveBattleCheckpoint(name, previous, null);
+        }
+
+        private string SaveBattleCheckpoint(string name, string previous, CampaignBattleWorkspace workspace)
+        {
             try
             {
                 var turn = units.Turn;
@@ -83,7 +89,8 @@ namespace AlphaStrike.Battlefield
                     ["scenario"] = setup.Scenario == null ? null : JObject.Parse(setup.Scenario.Encode()),
                     ["history"] = new JArray(hud.CheckpointHistory().Select(entry => new JArray(entry.Full, entry.Compact)))
                 };
-                battleSaves.Save(name, file, previous);
+                if (workspace == null) battleSaves.Save(name, file, previous);
+                else workspace.Checkpoint(file);
                 return null;
             }
             catch (Exception failure) when (CheckpointError(failure)) { return failure.Message; }
@@ -97,6 +104,12 @@ namespace AlphaStrike.Battlefield
             try { saved = DecodeBattle(battleSaves.Load(name)); }
             catch (Exception failure) when (CheckpointError(failure)) { return failure.Message; }
 
+            ReturnToSavedBattle(saved);
+            return null;
+        }
+
+        private void ReturnToSavedBattle(BattleResume saved)
+        {
             if (saved.Fixture == BattlefieldFixture.ConstructedArmy)
             {
                 constructedBattle = saved.Setup;
@@ -110,7 +123,6 @@ namespace AlphaStrike.Battlefield
             bool missingModel = saved.Turn.CheckpointUnits.Any(unit => unit.Definition.VisualAsset is string id &&
                 MechGameplayVisuals.AssetIdFor(unit.Definition) != id);
             if (missingModel) hud.RecordEvent("Battle loaded. Some models were replaced with available visuals.");
-            return null;
         }
 
         private BattleResume DecodeBattle(JObject file)
@@ -172,7 +184,7 @@ namespace AlphaStrike.Battlefield
             autosaveTurn = turn.Number;
             try
             {
-                if (SaveBattle(AutosaveName, battleSaves.Revision(AutosaveName)) is string error)
+                if ((campaignBattle == null ? SaveBattle(AutosaveName, battleSaves.Revision(AutosaveName)) : SaveCampaignCheckpoint()) is string error)
                     Debug.LogWarning("Battle autosave failed: " + error);
             }
             catch (Exception failure) when (CheckpointError(failure))
@@ -243,6 +255,7 @@ namespace AlphaStrike.Battlefield
         private void DrawBattleSaveEntries()
         {
             if (battleSaves == null) return;
+            if (drawCampaignCheckpoint?.Invoke() == true) return;
             var latest = ReadSaves().FirstOrDefault();
             AddButton("Continue", "Continue", () =>
             {

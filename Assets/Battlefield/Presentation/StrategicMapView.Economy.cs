@@ -5,6 +5,9 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed partial class StrategicMapView
     {
+        private readonly Func<CampaignBattleWorkspace, ArmyBattleSetup, bool, string> launchTrack;
+        private readonly Func<ArmyBuilderView.RuleState> trackRules;
+
         private void AddEconomyNavigation()
         {
             var nav = HudWidgets.Rect(sidebar, "Campaign navigation");
@@ -79,7 +82,7 @@ namespace AlphaStrike.Battlefield
             catch (Exception error) when (ArmyLibrary.FileError(error)) { status.text = error.Message; }
         }
 
-        private void OpenContracts()
+        internal void OpenContracts()
         {
             if (atlas == null || campaignStore == null || campaignCatalog == null)
             { status.text = "Load the local atlas and unit catalog to open Contracts."; return; }
@@ -87,7 +90,8 @@ namespace AlphaStrike.Battlefield
             try
             {
                 EnsureCampaignSession();
-                contractsView = new CampaignContractsView(root, campaignSession, contracts, economy, atlas, graph, ApplyEconomyState);
+                contractsView = new CampaignContractsView(root, campaignSession, contracts, economy, atlas, graph, ApplyEconomyState,
+                    campaignStore, campaignCatalog, personnel, launchTrack, trackRules);
             }
             catch (Exception error) when (ArmyLibrary.FileError(error)) { status.text = error.Message; }
         }

@@ -26,6 +26,7 @@ namespace AlphaStrike.Battlefield
             missionResultsText.alignment = TMPro.TextAlignmentOptions.TopLeft;
             var close = HudWidgets.Button(missionResults, "Close mission results", "Return", () =>
             {
+                if (reviewCampaignResult?.Invoke() == true) return;
                 if (hasTacticalResults?.Invoke() == true) returnTacticalMenu?.Invoke();
                 else HideBattleEnd();
             });
@@ -70,11 +71,13 @@ namespace AlphaStrike.Battlefield
             float textHeight = missionResultsText.GetPreferredValues(w - 42, 0).y + 8;
             HudWidgets.Place(missionResultsText.rectTransform, 0, 0, w - 42, textHeight);
             missionResultsBody.sizeDelta = new Vector2(0, Mathf.Max(textHeight, h - 104));
-            bool tactical = hasTacticalResults?.Invoke() == true;
-            missionReturnCaption.text = tactical ? "Return to Menu" : "Return";
+            bool campaign = campaignBattleActive?.Invoke() == true;
+            bool tactical = !campaign && hasTacticalResults?.Invoke() == true;
+            missionReturnCaption.text = campaign ? "Review campaign result" : tactical ? "Return to Menu" : "Return";
+            missionResultsRestart.gameObject.SetActive(!campaign);
             missionRestartCaption.text = tactical ? "Rematch" : "Restart";
             missionResultsEdit.gameObject.SetActive(tactical);
-            HudWidgets.Place(missionResultsReturn, w - (tactical ? 368 : 224), h - 49, tactical ? 148 : 100, 40);
+            HudWidgets.Place(missionResultsReturn, w - (campaign ? 220 : tactical ? 368 : 224), h - 49, campaign ? 210 : tactical ? 148 : 100, 40);
             HudWidgets.Place(missionResultsEdit, w - 216, h - 49, 96, 40);
             HudWidgets.Place(missionResultsRestart, w - 116, h - 49, 104, 40);
             missionResults.gameObject.SetActive(true);

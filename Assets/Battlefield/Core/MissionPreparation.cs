@@ -61,7 +61,7 @@ namespace AlphaStrike.Battlefield
                         return $"{side}'s turn {deployment.Turn} reinforcement arrives after the mission ends.";
                     var key = (deployment.Turn, deployment.Standstill);
                     if (!occupied.TryGetValue(key, out var cells)) occupied[key] = cells = new HashSet<Hex>();
-                    var candidates = MissionBoard.DeploymentCells(map, mission, side, deployment, sites);
+                    var candidates = start.FreeEntry ? FreeEntryCells(map) : MissionBoard.DeploymentCells(map, mission, side, deployment, sites);
                     if (mission.Layout != null) candidates = mission.Layout.Candidates(side, deployment, start, candidates);
                     var destination = candidates
                         .Where(hex => MissionBoard.CanDeploy(map, hex, unit.Profile) && !cells.Contains(hex) &&
@@ -76,6 +76,10 @@ namespace AlphaStrike.Battlefield
             }
             return null;
         }
+
+        internal static IEnumerable<Hex> FreeEntryCells(BattlefieldMap map) => Enumerable.Range(0, map.Count)
+            .Select(index => Hex.FromOffset(index % map.Width, index / map.Width))
+            .OrderBy(hex => hex.Distance(Hex.FromOffset(map.Width / 2, map.Height / 2)));
 
         // Forecast is unopposed. It uses actual terrain costs and legal stops but does not predict an enemy's moves.
         public static IReadOnlyList<string> TimingWarnings(BattlefieldMap map, MissionDefinition mission,

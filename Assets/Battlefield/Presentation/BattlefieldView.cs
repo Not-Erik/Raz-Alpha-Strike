@@ -240,6 +240,7 @@ namespace AlphaStrike.Battlefield
                 fireRules: scenarioSetup?.Fire ?? rules?.Fire ?? true);
             var army = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle :
                 scenario == BattlefieldFixture.Mission ? missionFixture : null;
+            if (army?.CampaignWeather is { } weather) normal = weather.Create(rules?.Environment ?? true, rules?.Fire ?? true);
             generatedBoard = army?.Generated;
             editedBoard = editPreview ?? resumed?.VisualMap ?? army?.Edited ??
                 (scenario == BattlefieldFixture.VehicleShowcase ? VehicleShowcaseMap() : null);

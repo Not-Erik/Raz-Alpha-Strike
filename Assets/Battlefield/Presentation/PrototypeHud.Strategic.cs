@@ -5,7 +5,7 @@ namespace AlphaStrike.Battlefield
         private StrategicMapView strategicMap;
         internal bool HasOpenStrategicMap => strategicMap?.IsOpen == true;
 
-        private void OpenStrategicMap(CampaignState campaign = null, System.Threading.Tasks.Task<StrategicAtlas> atlas = null)
+        internal void OpenStrategicMap(CampaignState campaign = null, System.Threading.Tasks.Task<StrategicAtlas> atlas = null)
         {
             if (HasOpenStrategicMap) return;
             SetDrawer(Drawer.None);
@@ -23,7 +23,7 @@ namespace AlphaStrike.Battlefield
                 foreach (var child in covered)
                     if (child != null) child.SetActive(true);
                 SetDrawer(Drawer.Menu);
-            }, campaign, atlas, browserCatalog, campaignStore);
+            }, campaign, atlas, browserCatalog, campaignStore, campaign == null ? null : LaunchCampaignTrack, SaveArmyRules);
         }
 
         internal void TickStrategicMap(bool input) => strategicMap?.Tick(input);

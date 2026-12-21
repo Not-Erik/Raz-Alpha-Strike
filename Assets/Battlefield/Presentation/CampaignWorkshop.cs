@@ -16,13 +16,17 @@ namespace AlphaStrike.Battlefield
         public SpecialMunitions WeaponAmmo;
         public ArtilleryAmmo ArtilleryAmmo;
         public WorkshopJob Job;
+        public CampaignUnitCondition? Tactical;
 
         internal CampaignRepairLevel Damage => Lost ? CampaignRepairLevel.Lost : Destroyed ? CampaignRepairLevel.RecoverableDestroyed :
             Crippled ? CampaignRepairLevel.Crippled : (Structure > 0 || Engine > 0 || FireControl > 0 || Movement > 0 || Weapon > 0)
                 ? CampaignRepairLevel.StructureOrCritical : (Armor > 0 || Motive > 0) ? CampaignRepairLevel.Armor : CampaignRepairLevel.Fit;
 
-        internal void Restore() => (Armor, Structure, Engine, FireControl, Movement, Weapon, Motive, Crippled, Destroyed) =
-            (0, 0, 0, 0, 0, 0, 0, false, false);
+        internal void Restore()
+        {
+            (Armor, Structure, Engine, FireControl, Movement, Weapon, Motive, Crippled, Destroyed) = (0, 0, 0, 0, 0, 0, 0, false, false);
+            Tactical = null;
+        }
     }
 
     internal sealed class WorkshopJob
@@ -56,7 +60,8 @@ namespace AlphaStrike.Battlefield
         internal Guid UnitId;
         // Result carries the total carried-over damage at the end of the track.
         internal int Armor, Structure, Engine, FireControl, Movement, Weapon, Motive;
-        internal bool Participated, Crippled, Destroyed, AmmoOrFuel, Crash, AutomaticRecovery;
+        internal bool Participated, Crippled, Destroyed, AmmoOrFuel, Crash, AutomaticRecovery, Captured;
+        internal CampaignUnitCondition? Tactical;
     }
 
     internal readonly struct WorkshopEquipment

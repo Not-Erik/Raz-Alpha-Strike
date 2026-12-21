@@ -53,15 +53,16 @@ namespace AlphaStrike.Battlefield
         public readonly int? Turn;
         public readonly int ArmorDamage, StructureDamage;
         public readonly HeatStage Heat;
+        [CheckpointOptional] public readonly bool FreeEntry;
 
         public ScenarioUnitStart(Hex? position = null, HexDirection? facing = null, int? turn = null,
-            int armorDamage = 0, int structureDamage = 0, HeatStage heat = HeatStage.Cool)
+            int armorDamage = 0, int structureDamage = 0, HeatStage heat = HeatStage.Cool, bool freeEntry = false)
         {
             if (facing.HasValue && (uint)facing.Value >= 6 || turn is < 0 or > 50 ||
                 armorDamage < 0 || structureDamage < 0 || (uint)heat > 4)
                 throw new ArgumentException("Invalid starting position, facing, turn, damage or heat.");
             Position = position; Facing = facing; Turn = turn; ArmorDamage = armorDamage;
-            StructureDamage = structureDamage; Heat = heat;
+            StructureDamage = structureDamage; Heat = heat; FreeEntry = freeEntry;
         }
 
         public UnitReadout? Readout(UnitDefinition unit)

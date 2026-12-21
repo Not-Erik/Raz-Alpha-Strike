@@ -164,6 +164,7 @@ namespace AlphaStrike.Battlefield
                 Log($"Turn {Number} initiative • Allied {AlliedRoll}, Enemy {EnemyRoll}" +
                     (AlliedRoll == EnemyRoll ? " • tie, reroll" : "") +
                     $"\nAllied {alliedFirst}+{alliedSecond} ({alliedCommand.Detail}); Enemy {enemyFirst}+{enemySecond} ({enemyCommand.Detail}).");
+                CampaignInitiativeReaction(enemyCommand.Total);
             } while (AlliedRoll == EnemyRoll);
         }
 

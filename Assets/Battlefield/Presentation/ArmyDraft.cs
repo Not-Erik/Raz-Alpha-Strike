@@ -533,6 +533,9 @@ namespace AlphaStrike.Battlefield
         internal IReadOnlyList<int> Support { get; }
         internal IReadOnlyList<ForceGroup> Groups { get; }
         internal IReadOnlyList<Guid?> Membership { get; }
+        [field: CheckpointOptional] internal CampaignBattleModifiers CampaignModifiers { get; set; }
+        [field: CheckpointOptional] internal BattlefieldSupport? CampaignStrike { get; set; }
+        [field: CheckpointOptional] internal int CampaignStrikeCount { get; set; }
 
         internal SimulationForce ForSimulation() =>
             new(Units, Pilots, Commander, Deputies, Commands, SupportBudget, Support,
@@ -540,7 +543,7 @@ namespace AlphaStrike.Battlefield
                 {
                     var group = id.HasValue ? Groups.FirstOrDefault(item => item.Id == id.Value) : null;
                     return group == null ? (MissionGroup?)null : new MissionGroup(group.Id, group.Role);
-                }).ToArray());
+                }).ToArray(), CampaignModifiers, CampaignStrike, CampaignStrikeCount);
 
         internal ArmyBattleForce(UnitDefinition[] units, BattlePilot[] pilots, int commander, int[] deputies, CommandAbility[] commands,
             int supportBudget, int[] support, ForceGroup[] groups, Guid?[] membership)
@@ -571,6 +574,7 @@ namespace AlphaStrike.Battlefield
         internal ScenarioFile Scenario { get; set; }
         internal TacticalMode Mode { get; set; }
         internal ArmyBuilderView.RuleState? Rules { get; set; }
+        internal CampaignWeather? CampaignWeather { get; set; }
 
         internal ArmyBattleSetup(ArmyDraft allied, ArmyDraft enemy, MissionDefinition mission = null, ArmyAutomation automation = default)
         {

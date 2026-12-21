@@ -45,7 +45,8 @@ namespace AlphaStrike.Battlefield
                 }
                 crew.Add((row, pilot, record, fate));
             }
-            if (result.Mvp.HasValue && !crew.Any(row => row.Pilot.Id == result.Mvp && row.Fate != CampaignPilotFate.Killed && !row.Career.Temporary))
+            if (result.Mvp.HasValue && !crew.Any(row => row.Pilot.Id == result.Mvp && row.Fate != CampaignPilotFate.Killed &&
+                !row.Input.Captured && !row.Career.Temporary))
                 return "MVP must be a surviving permanent participant.";
             int halfShares = crew.Where(row => !row.Career.Temporary).Sum(row => row.Career.IsBattleArmor ? 1 : 2);
             if (halfShares == 0 && result.Allocation != 0) return "There are no permanent participants to allocate combat pay to.";
@@ -62,7 +63,7 @@ namespace AlphaStrike.Battlefield
                 var pilot = row.Pilot;
                 var record = row.Career;
                 string key = pilot.Id.ToString("N");
-                long share = row.Fate != CampaignPilotFate.Killed && !record.Temporary ?
+                long share = row.Fate != CampaignPilotFate.Killed && !record.Temporary && !row.Input.Captured ?
                     CampaignPersonnelRules.CombatShare(result.Allocation, halfShares, record.IsBattleArmor) : 0;
                 long bonus = result.Mvp == pilot.Id ? CampaignPersonnelRules.MvpBonus : 0;
                 if (row.Input.Allocate.Total != share + bonus)
@@ -90,9 +91,16 @@ namespace AlphaStrike.Battlefield
                         transaction.Record("campaign-ended", "Commander killed · Campaign ended", key);
                     }
                 }
-                if (record.Temporary && result.Successful && !record.Dead) record.SuccessfulHireTrack = true;
+                if (row.Input.Captured && !record.Dead)
+                {
+                    record.Captured = record.Departed = true;
+                    var unit = units[row.Input.UnitId];
+                    unit.PilotId = null;
+                    units[unit.Id] = unit;
+                }
+                if (record.Temporary && result.Successful && !record.Dead && !record.Captured) record.SuccessfulHireTrack = true;
                 if (bonus != 0) transaction.Record("mvp/" + key, $"MVP · {pilot.Name} · {bonus:N0} training credit", key);
-                string label = "Track · " + row.Fate;
+                string label = "Track · " + (row.Input.Captured ? "Captured" : row.Fate.ToString());
                 Service(record, state.Month, label, result.TrackId);
                 transaction.Record("service/" + key, $"{pilot.Name} · {row.Fate}" +
                     (share == 0 ? "" : $" · {share:N0} training credit"), result.TrackId);
