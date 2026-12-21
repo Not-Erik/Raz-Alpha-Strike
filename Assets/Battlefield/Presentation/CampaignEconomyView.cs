@@ -36,6 +36,8 @@ namespace AlphaStrike.Battlefield
             UnityEngine.Object.Destroy(root.gameObject);
         }
 
+        internal void OpenTransaction(string title, Func<CampaignTransition> project) => Preview(project, title);
+
         private RectTransform Panel(string title, out RectTransform content)
         {
             if (body != null)

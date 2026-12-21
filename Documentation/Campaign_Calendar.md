@@ -10,7 +10,9 @@ A travel preview uses the same astronomical graph as the historical atlas. Use a
 
 `CampaignFileStore.ForPlayer()` stores `campaign-<GUID>.json` under the player's external persistent Campaigns folder. The version 2 JSON envelope is `Version` plus `State`. Version 1 is the foundation draft format with separate Year and MonthOfYear fields. It migrates on read and is written in the current format on a later commit. No earlier campaign save system shipped. Unknown versions, corrupt snapshots, duplicated JSON keys and identity mismatches are rejected. Saves use a per-campaign exclusive lease, compare-and-swap revision, a flushed temporary file and atomic replacement. A writer encountering a busy lease may retry without replacing a newer revision.
 
-The snapshot contains company, career and commander, stable unit and pilot IDs, faction standing, cash, month, activities, travel, pending actions, RNG and chronological history. Later contract, workshop, market, loans and historical modules own their independently versioned extension records. Strategic catalog, portrait, model and roster catalog references are identifiers. Phase 7C opens the campaign at its starting world. Phase 7D adds Market and Finances. Full headquarters navigation remains in 7K.
+The snapshot contains company, career and commander, stable unit and pilot IDs, faction standing, cash, month, activities, travel, pending actions, RNG and chronological history. Contract, Workshop, economy, personnel and military modules own independently versioned extension records. Strategic catalog, portrait, model and roster catalog references are identifiers.
+
+The strategic map acts as headquarters. The left company panel switches between readiness, equipment and faction standing. System data and travel review stay on the right. The bottom row opens personnel, Workshop, Market, Contracts, Finances and the existing Advance Month confirmation. The header shows treasury and calendar month. The historical atlas still opens separately. Campaign transactions, including travel initiated from the map, require the same persisted revision check.
 
 ## Verification
 

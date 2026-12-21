@@ -8,22 +8,7 @@ namespace AlphaStrike.Battlefield
         private readonly Func<CampaignBattleWorkspace, ArmyBattleSetup, bool, string> launchTrack;
         private readonly Func<ArmyBuilderView.RuleState> trackRules;
 
-        private void AddEconomyNavigation()
-        {
-            var nav = HudWidgets.Rect(sidebar, "Campaign navigation");
-            nav.anchorMin = Vector2.zero;
-            nav.anchorMax = new Vector2(1, 0);
-            nav.pivot = Vector2.zero;
-            HudWidgets.Place(nav, 0, 0, 0, 108);
-            HudWidgets.Surface(nav, HudWidgets.Title);
-            Button(nav, "Open campaign personnel", "Personnel", OpenPersonnel, 4, 0, .5f);
-            Button(nav, "Open campaign workshop", "Workshop", OpenWorkshop, 4, .5f, 1);
-            Button(nav, "Open campaign market", "Market", () => OpenEconomy(false), 40, 0, .5f);
-            Button(nav, "Open campaign finances", "Finances", () => OpenEconomy(true), 40, .5f, 1);
-            Button(nav, "Open campaign contracts", "Contracts", OpenContracts, 76, 0, 1);
-        }
-
-        private void OpenEconomy(bool finances)
+        private void OpenEconomy(bool finances, string transaction = null, Func<CampaignTransition> preview = null)
         {
             if (atlas == null || campaignStore == null || campaignCatalog == null)
             {
@@ -35,6 +20,7 @@ namespace AlphaStrike.Battlefield
             {
                 EnsureCampaignSession();
                 economyView = new CampaignEconomyView(root, campaignSession, economy, atlas, finances, ApplyEconomyState);
+                if (transaction != null) economyView.OpenTransaction(transaction, preview ?? campaignSession.PreviewAdvance);
             }
             catch (Exception error) when (ArmyLibrary.FileError(error))
             { status.text = error.Message; }
@@ -100,7 +86,7 @@ namespace AlphaStrike.Battlefield
         {
             bool monthChanged = updated.Month != campaign.Month;
             campaign = updated;
-            heading.text = $"{campaign.CompanyName} · {campaign.Treasury:N0} C-Bills";
+            RefreshHeadquarters();
             if (playerSystemId != updated.LocationSystemId) PlayerSystemId = updated.LocationSystemId;
             if (monthChanged) ApplyDate(CampaignCalendar.FirstDay(updated.Month));
         }

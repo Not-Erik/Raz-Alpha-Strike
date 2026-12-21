@@ -81,18 +81,20 @@ namespace AlphaStrike.Battlefield
             heading.textWrappingMode = TextWrappingModes.NoWrap;
             heading.overflowMode = TextOverflowModes.Ellipsis;
             heading.raycastTarget = false;
-            var exit = (RectTransform)HudWidgets.Button(header, "Return from Strategic Map", "Return", Close).transform;
+            var exit = (RectTransform)(campaign == null
+                ? HudWidgets.Button(header, "Return from Strategic Map", "Return", Close)
+                : CreateHeadquartersMenu()).transform;
             HudWidgets.Anchor(exit, 1, 1);
-            HudWidgets.Place(exit, -5, 4, 96, 32);
+            HudWidgets.Place(exit, -5, 4, campaign == null ? 96 : 36, 32);
             CreateMapControls();
-            viewport = Area(root, "Strategic map viewport", 0, .77f, 43, 0, 4);
+            viewport = Area(root, "Strategic map viewport", campaign == null ? 0 : .21f, .77f, 43, campaign == null ? 0 : 49, 4);
             HudWidgets.Surface(viewport, new Color32(17, 20, 25, 255));
             viewport.gameObject.AddComponent<RectMask2D>();
             viewport.gameObject.AddComponent<StrategicViewportInput>().View = this;
             renderer = new StrategicMapRenderer(viewport);
             root.gameObject.AddComponent<StrategicAtlasLifetime>().Renderer = renderer;
             parentCanvas = parent.GetComponentInParent<Canvas>();
-            sidebar = Area(root, "Strategic information", .77f, 1, 43, 0, 6);
+            sidebar = Area(root, "Strategic information", .77f, 1, 43, campaign == null ? 0 : 49, 6);
             HudWidgets.Surface(sidebar, HudWidgets.Graphite);
             search = HudWidgets.Input(sidebar, "Find system", "Name or historical name", _ => Search());
             InRow((RectTransform)search.transform, 7, 32);
@@ -125,8 +127,7 @@ namespace AlphaStrike.Battlefield
             var scrollTop = DetailsTop();
             scroll.anchorMin = new Vector2(0, 0);
             scroll.anchorMax = Vector2.one;
-            scroll.offsetMin = new Vector2(8, campaign == null ? 9 : 115);
-            if (campaign != null) AddEconomyNavigation();
+            scroll.offsetMin = new Vector2(8, campaign == null ? 9 : 44);
             scroll.offsetMax = new Vector2(-8, -scrollTop);
             readout = HudWidgets.Label(content, "System information", "", 16);
             readout.richText = false;
@@ -139,6 +140,7 @@ namespace AlphaStrike.Battlefield
             layout.childControlHeight = true;
             layout.childControlWidth = true;
             layout.childForceExpandHeight = false;
+            if (campaign != null) AddHeadquarters();
             loading = atlasLoad ?? StartAtlasLoad();
         }
 
@@ -173,6 +175,7 @@ namespace AlphaStrike.Battlefield
                 else if (workshopView?.IsOpen == true) workshopView.Back();
                 else if (personnelView?.IsOpen == true) personnelView.Back();
                 else if (economyView?.IsOpen == true) economyView.Close();
+                else if (headquartersMenu != null) CloseHeadquartersMenu();
                 else if (picker != null) CloseMapPicker();
                 else if (filterPanel != null) CloseFilter();
                 else if (presetPanel != null) ClosePresets();
@@ -190,6 +193,7 @@ namespace AlphaStrike.Battlefield
                     CenterOnTerra();
                     ApplyDate(currentDate);
                     Search();
+                    RefreshHeadquarters();
                 }
                 else
                 {

@@ -324,7 +324,7 @@ namespace AlphaStrike.Battlefield
                 yield return null;
             Assert.That(Field<StrategicSystem>(strategic, "selected")?.Id, Is.EqualTo("terra"));
             Assert.That(GameObject.Find("Strategic date").GetComponent<TMP_InputField>().readOnly, Is.True);
-            Click("Open campaign personnel");
+            Click("Personnel");
             Assert.That(GameObject.Find("Personnel roster"), Is.Not.Null);
             Click("Edit campaign pilot identity");
             Assert.That(GameObject.Find("Increase pilot skill rating"), Is.Null);
@@ -336,7 +336,7 @@ namespace AlphaStrike.Battlefield
             Click("Confirm personnel transaction");
             Assert.That(store.Load(state.Id).Units.Any(unit => unit.PilotId == state.CommanderId), Is.False);
             Click("Close campaign personnel");
-            Click("Open campaign market");
+            Click("Market");
             Assert.That(GameObject.Find("Campaign economy"), Is.Not.Null);
             Click("Switch campaign economy");
             Click("Preview Advance Month");
@@ -347,7 +347,8 @@ namespace AlphaStrike.Battlefield
             Assert.That(advanced.Treasury, Is.LessThan(state.Treasury));
             Assert.That(CampaignEconomy.Read(advanced).Markets.Single().Month, Is.EqualTo(306102));
             Click("Close campaign economy");
-            Click("Return from Strategic Map");
+            Click("Campaign menu");
+            Click("Return to main menu");
 
             hud.OpenCampaignSetup(store, atlas);
             hud.TickCampaignSetup(true);
@@ -355,7 +356,8 @@ namespace AlphaStrike.Battlefield
             Pick("Calendar Company · 3061-02 · Mercenary");
             Assert.That(hud.HasOpenStrategicMap, Is.True);
             Assert.That(Field<StrategicMapView>(hud, "strategicMap").PlayerSystemId, Is.EqualTo("terra"));
-            Click("Return from Strategic Map");
+            Click("Campaign menu");
+            Click("Return to main menu");
         }
 
         [TestCase(false)]
