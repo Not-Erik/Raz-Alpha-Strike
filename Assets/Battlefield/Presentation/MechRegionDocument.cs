@@ -175,9 +175,11 @@ namespace AlphaStrike.Battlefield
 
         internal bool HasDefault => Directory.Exists(TemplateFolder(DefaultName));
 
-        internal void Save(string name, MechPaintDocument mask)
+        internal void Save(string name, MechPaintDocument mask) => Save(name, mask.Texture);
+
+        internal void Save(string name, Texture2D mask)
         {
-            byte[] bytes = ImageConversion.EncodeToPNG(mask.Texture);
+            byte[] bytes = ImageConversion.EncodeToPNG(mask);
             var meta = new Metadata
             {
                 version = 1, chassisId = chassisId, assetId = assetId, uvVersion = UvVersion, encoding = Encoding,
@@ -215,7 +217,8 @@ namespace AlphaStrike.Battlefield
             }
             finally
             {
-                UnityEngine.Object.Destroy(decoded);
+                if (Application.isPlaying) UnityEngine.Object.Destroy(decoded);
+                else UnityEngine.Object.DestroyImmediate(decoded);
             }
         }
 

@@ -24,6 +24,7 @@ namespace AlphaStrike.Battlefield
         internal readonly int[] Padding;
 
         internal int TriangleCount => triangles.Length / 3;
+        internal int AdjacentFace(int face, int edge) => neighbors[3 * face + edge];
 
         internal MechPaintSurface(Mesh mesh, int resolution = Size)
         {

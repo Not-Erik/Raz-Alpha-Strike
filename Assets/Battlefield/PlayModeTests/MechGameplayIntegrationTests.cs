@@ -147,6 +147,7 @@ namespace AlphaStrike.Battlefield
                 triangles = new[] { 0, 1, 2 }
             };
             MechGameplayVisuals.VisualSet visual = null;
+            MechGameplayVisuals.VisualSet unpainted = null;
             try
             {
                 var surface = new MechPaintSurface(mesh, asset.Resolution);
@@ -162,6 +163,10 @@ namespace AlphaStrike.Battlefield
                 schemes.Save("Combined", paint, colors);
                 var templates = new MechRegionTemplates(schemes.Folder, asset.chassisId, asset.assetId, asset.Resolution);
                 templates.Save(MechRegionTemplates.DefaultName, region);
+                unpainted = MechGameplayVisuals.LoadSet(asset, (asset.assetId, null), root);
+                Assert.That(unpainted, Is.Not.Null);
+                Assert.That(unpainted.Regions, Is.Null);
+                Assert.That(unpainted.Palette, Is.Null);
                 visual = MechGameplayVisuals.LoadSet(asset, (asset.assetId, "Combined"), root);
                 Assert.That(visual, Is.Not.Null);
                 Assert.That(visual.Material.GetTexture("_PaintMap"), Is.SameAs(visual.Paint));
@@ -177,6 +182,11 @@ namespace AlphaStrike.Battlefield
             }
             finally
             {
+                if (unpainted != null)
+                {
+                    unpainted.References = 1;
+                    MechGameplayVisuals.Release(unpainted);
+                }
                 if (visual != null)
                 {
                     visual.References = 1;

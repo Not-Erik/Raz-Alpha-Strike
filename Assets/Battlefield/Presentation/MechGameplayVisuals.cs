@@ -333,6 +333,8 @@ namespace AlphaStrike.Battlefield
                 catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
                 { Debug.LogWarning($"BattleMech paint unavailable for {asset.chassis}: {ex.Message}"); }
             }
+            // A default template only affects appearances with an active region color.
+            if (colors == null || !Array.Exists(colors, color => color.a != 0)) return set;
             try
             {
                 if (!templates.HasDefault) return set;
@@ -340,7 +342,6 @@ namespace AlphaStrike.Battlefield
                 set.Regions = Upload(asset.Resolution, mask, true);
                 set.Palette = new Texture2D(MechRegionDocument.Definitions.Length, 2, TextureFormat.RGBA32, false)
                 { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-                if (colors == null) colors = new Color32[MechRegionDocument.Definitions.Length];
                 for (int i = 0; i < colors.Length; i++)
                 {
                     set.Palette.SetPixel(i, 0, colors[i]);
