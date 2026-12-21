@@ -17,9 +17,11 @@ namespace AlphaStrike.Battlefield
         private FlightStep origin;
         private int searchBudget;
         private readonly bool swimming, pavementOnly;
+        [CheckpointOptional] private readonly bool crossEnemy;
 
 
-        internal BridgeRoutes(BattlefieldMap map, UnitRoster roster, UnitState unit, GroundEdge groundEdge, bool swimming = false, bool pavementOnly = false)
+        internal BridgeRoutes(BattlefieldMap map, UnitRoster roster, UnitState unit, GroundEdge groundEdge, bool swimming = false,
+            bool pavementOnly = false, bool crossEnemy = false)
         {
             this.map = map;
             this.roster = roster;
@@ -27,6 +29,7 @@ namespace AlphaStrike.Battlefield
             this.groundEdge = groundEdge;
             this.swimming = swimming;
             this.pavementOnly = pavementOnly;
+            this.crossEnemy = crossEnemy;
         }
 
         internal void Search(FlightStep start, int budget, bool minimumEnabled, bool actualOrigin)
@@ -115,7 +118,7 @@ namespace AlphaStrike.Battlefield
             int level = Level(to);
             int height = profile?.Height ?? 2;
             if (!map.HasBridgeClearance(to.Hex, level, height, toBridge != null)) return false;
-            if (roster.TryGet(to.Hex, out var occupant) && occupant != unit && occupant.Team != unit.Team)
+            if (!crossEnemy && roster.TryGet(to.Hex, out var occupant) && occupant != unit && occupant.Team != unit.Team)
             {
                 int other = occupant.LevelOn(map[to.Hex]);
                 if ((long)level + height > other && (long)other + (occupant.Definition.Profile?.Height ?? 2) > level)

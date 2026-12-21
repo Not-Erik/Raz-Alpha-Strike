@@ -200,7 +200,7 @@ namespace AlphaStrike.Battlefield
         public bool IsPending(UnitState unit) => Phase == TurnPhase.Movement && movers.Contains(unit);
         public bool Hold(UnitState unit)
         {
-            if (!CanMove(unit)) return false;
+            if (!CanMove(unit) || PendingCombatReaction?.IsMovementEdge == true) return false;
             if (unit == FollowingDismount)
             {
                 FollowingDismount = null;
@@ -222,7 +222,7 @@ namespace AlphaStrike.Battlefield
         }
 
         public bool CanPassMovementSide => Phase == TurnPhase.Movement && Conclusion == BattleConclusion.Ongoing &&
-            ActiveTeam is { } side && Remaining > 0 && !passedMovement[(int)side];
+            PendingCombatReaction == null && ActiveTeam is { } side && Remaining > 0 && !passedMovement[(int)side];
 
         public bool PassMovementSide(Team side)
         {
@@ -810,7 +810,8 @@ namespace AlphaStrike.Battlefield
         {
             if (declaration.Weapon.Spotter is { } spotter)
             {
-                bool firing = Array.Exists(batch, attack => attack.Attacker == spotter && !attack.Physical.HasValue);
+                bool firing = edgeObservers?.Contains(spotter) != true &&
+                    Array.Exists(batch, attack => attack.Attacker == spotter && !attack.Physical.HasValue);
                 declaration = new AttackDeclaration(declaration.Attacker, declaration.Target,
                     weapon: declaration.Weapon.WithSpotter(spotter, firing, TagResult(spotter, declaration.Target)), overheat: declaration.Overheat);
             }

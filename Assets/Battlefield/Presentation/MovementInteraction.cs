@@ -77,6 +77,17 @@ namespace AlphaStrike.Battlefield
             facing = plan.Unit.Facing;
             ghost = units.CreateGhost(parent, plan.Unit);
             Refresh();
+            if (!verticalOnly) units.Turn.RequestMovementEdge(plan.Unit, mode);
+        }
+
+        internal void RefreshEdgePlan()
+        {
+            if (plan == null || plan.Active) return;
+            var mode = plan.Mode;
+            var intent = plan.AttackIntent;
+            Cancel();
+            Begin(map, mode);
+            if (intent != PhysicalAttackIntent.None) SetAttackIntent(intent);
         }
 
         internal void ChangeAltitude(int delta)

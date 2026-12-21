@@ -115,7 +115,8 @@ namespace AlphaStrike.Battlefield
 
         internal bool RunEnemyMovement()
         {
-            if (!EnemyMovementPending || animation.Busy || hud.HasOpenDrawer || units.Turn.PendingCommandChoice.HasValue) return false;
+            if (!EnemyMovementPending || animation.Busy || hud.HasOpenDrawer || units.Turn.PendingCommandChoice.HasValue ||
+                units.Turn.PendingCombatReaction != null) return false;
             var turn = units.Turn;
             if (turn.DismountCarrier != null && turn.FollowingDismount == null)
             {
@@ -137,6 +138,7 @@ namespace AlphaStrike.Battlefield
                 var guide = coordinator?.Guidance(unit);
                 var origin = unit.Position;
                 var order = movementAi.Choose(units.Roster, unit, PersonalityFor(unit), logMovementAi, out var decision, guide: guide);
+                if (order.Plan != null && !order.Plan.VerticalOnly && turn.RequestMovementEdge(unit, order.Plan.Mode)) return true;
                 if (decision != null && guide != null) decision = coordinator.Reason(unit) + ". " + decision;
                 if (decision != null) hud.RecordBattleEvent($"AI movement · {unit.Definition.DisplayName}", null, decision);
                 if (order.Plan != null && order.Carrier != null)

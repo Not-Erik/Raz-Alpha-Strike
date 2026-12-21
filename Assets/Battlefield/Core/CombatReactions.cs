@@ -5,7 +5,8 @@ using System.Linq;
 namespace AlphaStrike.Battlefield
 {
     public enum CombatReactionKind { PointDefense, Rams, Lucky, Butterfly, WeaponSpecialist, CriticalButterfly, ArrowDefense,
-        EdgeAttack, EdgeCritical, EdgeMotive, EdgeMarksman, EdgeMelee, EdgePatient, EdgeCoolant }
+        EdgeAttack, EdgeCritical, EdgeMotive, EdgeMarksman, EdgeMelee, EdgePatient, EdgeCoolant, EdgeSplitPatient, EdgeObserver,
+        EdgeSpeedDemon, EdgeNimble, EdgeAssassin, EdgeJumpingJack }
 
     public sealed class CombatReaction
     {
@@ -19,12 +20,15 @@ namespace AlphaStrike.Battlefield
         public AttackPreview? Weapon { get; }
         public string CriticalRoll { get; }
         [field: CheckpointOptional] public int[] EligibleRolls { get; }
+        [field: CheckpointOptional] public int EdgeCost { get; }
 
         public bool IsCampaignEdge => Kind >= CombatReactionKind.EdgeAttack;
-        public int AutomaticEdgeChoice => Kind == CombatReactionKind.EdgeCoolant ? Available : 1;
+        public bool IsMovementEdge => Kind is CombatReactionKind.EdgeSpeedDemon or CombatReactionKind.EdgeNimble;
+        public int AutomaticEdgeChoice => Kind == CombatReactionKind.EdgeCoolant ? Available : IsMovementEdge ? EdgeCost : 1;
 
         internal CombatReaction(CombatReactionKind kind, UnitState unit, AttackDeclaration attack,
-            int available = 1, AttackDice[] rolls = null, int? number = null, string criticalRoll = null, int[] eligibleRolls = null)
+            int available = 1, AttackDice[] rolls = null, int? number = null, string criticalRoll = null, int[] eligibleRolls = null,
+            int edgeCost = 1)
         {
             Kind = kind;
             Unit = unit;
@@ -36,15 +40,24 @@ namespace AlphaStrike.Battlefield
             Weapon = attack.Physical.HasValue || rolls == null && number.HasValue ? null : attack.Weapon;
             CriticalRoll = criticalRoll;
             EligibleRolls = eligibleRolls;
+            EdgeCost = edgeCost;
         }
     }
 
     public sealed partial class BattleTurn
     {
-        private enum ReactionStep { Prepare, Roll, Lucky, Butterfly, Specialist, Rams, Apply, EdgeAttack, EdgeMarksman, EdgeReroll }
+        private enum ReactionStep { Prepare, Roll, Lucky, Butterfly, Specialist, Rams, Apply, EdgeAttack, EdgeMarksman, EdgeReroll,
+            EdgeBeforeAssassin, EdgeBeforeJump }
 
         private sealed class CombatWork
         {
+            internal sealed class Shot
+            {
+                internal AttackDeclaration Attack;
+                internal AttackDice[] Dice;
+                internal bool Intercepted, Rerolled, EdgeUsed;
+            }
+
             internal readonly Team Side;
             internal readonly AttackDeclaration[] Batch;
             internal int Index, RamsIndex, ArtilleryIndex;
@@ -55,6 +68,9 @@ namespace AlphaStrike.Battlefield
             internal AttackDice[] Dice;
             internal ArtilleryOrder Arrow;
             internal SwarmWork Swarm;
+            [CheckpointOptional] internal Shot FirstSplit, SecondSplit;
+            [CheckpointOptional] internal bool SplitReviewed;
+            [CheckpointOptional] internal int EdgeObserverIndex;
             internal CombatWork(Team side, AttackDeclaration[] batch) { Side = side; Batch = batch; }
         }
 
@@ -83,6 +99,7 @@ namespace AlphaStrike.Battlefield
         private void ContinueCombatReactions()
         {
             var work = combatWork;
+            if (RequestEdgeObserver(work)) return;
             while (work.Index < work.Batch.Length || work.Swarm != null)
             {
                 if (RequestCriticalReview()) return;
@@ -96,15 +113,43 @@ namespace AlphaStrike.Battlefield
                 switch (work.Step)
                 {
                     case ReactionStep.Prepare:
+                        if (work.SecondSplit != null)
+                        {
+                            RestoreShot(work, work.SecondSplit);
+                            work.SecondSplit = null;
+                            break;
+                        }
+                        work.SplitReviewed = false;
                         attack = work.Attack = RefreshDeclaration(work.Batch[work.Index], work.Batch);
                         work.Batch[work.Index] = attack;
                         work.Dice = null;
                         work.Rerolled = work.Intercepted = work.EdgeUsed = false;
                         work.RamsIndex = -1;
-                        work.Step = ReactionStep.Roll;
+                        work.Step = ReactionStep.EdgeBeforeAssassin;
                         if (attack.Target != null && !attack.Physical.HasValue && attack.Attacker.Definition.Profile is { } launcher &&
                             (launcher.HasRatedAbility("IF") || launcher.HasRatedAbility("LRM") || launcher.HasRatedAbility("SRM")) && PointDefenseRemaining(attack.Target) is var points && points > 0 &&
                             RequestReaction(CombatReactionKind.PointDefense, attack.Target, work, Math.Min(2, points))) return;
+                        break;
+                    case ReactionStep.EdgeBeforeAssassin:
+                        work.Step = ReactionStep.EdgeBeforeJump;
+                        if (!work.Intercepted && !attack.Physical.HasValue && attack.Target != null && attack.Weapon.RearBonus > 0 &&
+                            !attack.Weapon.HeatOnly && !attack.Weapon.UsesMunitions && CanUseCampaignEdge(attack.Attacker, CampaignEdgeUse.Assassin))
+                        {
+                            PendingCombatReaction = new CombatReaction(CombatReactionKind.EdgeAssassin, attack.Attacker, attack,
+                                CampaignEdgeRemaining(attack.Attacker), criticalRoll: "Increase weapon damage rating by one against this rear target.");
+                            return;
+                        }
+                        break;
+                    case ReactionStep.EdgeBeforeJump:
+                        work.Step = ReactionStep.Roll;
+                        if (!work.Intercepted && !attack.Physical.HasValue && attack.Weapon.Range == WeaponRange.Short &&
+                            attack.Attacker.Movement == MovementMode.Jump && CombatGeometry.AttackerMovementModifier(attack.Attacker) == 2 &&
+                            CanUseCampaignEdge(attack.Attacker, CampaignEdgeUse.JumpingJack))
+                        {
+                            PendingCombatReaction = new CombatReaction(CombatReactionKind.EdgeJumpingJack, attack.Attacker, attack,
+                                CampaignEdgeRemaining(attack.Attacker), criticalRoll: "Reduce the jumping attack penalty from +2 to +1.");
+                            return;
+                        }
                         break;
                     case ReactionStep.Roll:
                         work.Step = work.Intercepted ? ReactionStep.Apply : ReactionStep.Lucky;
@@ -148,11 +193,20 @@ namespace AlphaStrike.Battlefield
                             RequestEdgeAttack(work, CombatReactionKind.EdgePatient, CampaignEdgeUse.Patient, roll => !Successful(roll)))) return;
                         break;
                     case ReactionStep.Rams:
+                        if (StageSplitPatient(work)) return;
+                        if (work.Step != ReactionStep.Rams) break;
+                        attack = work.Attack;
                         if (PointDefenseEnabled && attack.Target != null && !attack.Physical.HasValue && work.Dice.Any(Successful) &&
                             WeaponDefense.EligibleMissiles(attack.Attacker, attack.Weapon.Mode) && RequestRams(work)) return;
                         work.Step = ReactionStep.Apply;
                         break;
                     case ReactionStep.Apply:
+                        if (work.Intercepted)
+                        {
+                            if (StageSplitPatient(work)) return;
+                            if (work.Step != ReactionStep.Apply) break;
+                            attack = work.Attack;
+                        }
                         if (work.Intercepted) Log($"{BattleDamage.Name(attack.Target)} intercepted {BattleDamage.Name(attack.Attacker)}'s attack.",
                             detail: "PNT removed the attack before rolling; no dice, damage, heat, or on-hit effects. Declared overheat is still generated.");
                         ApplyWeaponResult(attack, work.Intercepted ? null : work.Dice, work.Intercepted);
@@ -176,6 +230,105 @@ namespace AlphaStrike.Battlefield
         }
 
         private static bool Successful(AttackDice dice) => dice.Hit || dice.FlakNearMiss;
+
+        private bool RequestEdgeObserver(CombatWork work)
+        {
+            if (campaignEdge == null) return false;
+            while (work.EdgeObserverIndex < roster.AllUnits.Count)
+            {
+                var unit = roster.AllUnits[work.EdgeObserverIndex++];
+                if (unit.Team != work.Side || !spotted.TryGetValue(unit, out var target) ||
+                    !CanUseCampaignEdge(unit, CampaignEdgeUse.ForwardObserver) ||
+                    !Array.Exists(work.Batch, shot => shot.Attacker == unit && !shot.Physical.HasValue) ||
+                    !Array.Exists(work.Batch, shot => shot.Weapon.Spotter == unit)) continue;
+                PendingCombatReaction = new CombatReaction(CombatReactionKind.EdgeObserver, unit, new AttackDeclaration(unit, target),
+                    CampaignEdgeRemaining(unit), criticalRoll: "Remove the firing-spotter penalty for this unit and its supported attacks?");
+                return true;
+            }
+            return false;
+        }
+
+        private static CombatWork.Shot CaptureShot(CombatWork work) => new()
+        {
+            Attack = work.Attack, Dice = work.Dice, Intercepted = work.Intercepted,
+            Rerolled = work.Rerolled, EdgeUsed = work.EdgeUsed
+        };
+
+        private static void RestoreShot(CombatWork work, CombatWork.Shot shot)
+        {
+            (work.Attack, work.Dice, work.Intercepted, work.Rerolled, work.EdgeUsed) =
+                (shot.Attack, shot.Dice, shot.Intercepted, shot.Rerolled, shot.EdgeUsed);
+            work.RamsIndex = -1;
+            work.Step = shot.Intercepted ? ReactionStep.Apply : ReactionStep.Rams;
+        }
+
+        // Split declarations are added consecutively. Resolve defenses and dice for both
+        // targets before offering Patient, then apply damage in the original target order.
+        private bool StageSplitPatient(CombatWork work)
+        {
+            if (work.SplitReviewed || work.SecondSplit != null) return false;
+            if (work.FirstSplit == null)
+            {
+                var unit = work.Attack.Attacker;
+                if (work.Index + 1 >= work.Batch.Length || work.Batch[work.Index + 1].Attacker != unit ||
+                    unit.Movement != MovementMode.Standstill || !CanUseCampaignEdge(unit, CampaignEdgeUse.Patient))
+                    return false;
+                work.FirstSplit = CaptureShot(work);
+                work.Index++;
+                work.Step = ReactionStep.Prepare;
+                return false;
+            }
+            var first = work.FirstSplit;
+            var dice = (first.Dice ?? Array.Empty<AttackDice>()).Concat(work.Dice ?? Array.Empty<AttackDice>()).ToArray();
+            if (!first.EdgeUsed && !work.EdgeUsed && !first.Rerolled && !work.Rerolled &&
+                dice.Any(roll => !Successful(roll)) && CanUseCampaignEdge(work.Attack.Attacker, CampaignEdgeUse.Patient))
+            {
+                PendingCombatReaction = new CombatReaction(CombatReactionKind.EdgeSplitPatient, work.Attack.Attacker,
+                    work.Attack, CampaignEdgeRemaining(work.Attack.Attacker), dice,
+                    criticalRoll: $"Reroll all attacks against {BattleDamage.Name(first.Attack.Target)} and {BattleDamage.Name(work.Attack.Target)}?");
+                return true;
+            }
+            FinishSplitReview(work);
+            return false;
+        }
+
+        private static void FinishSplitReview(CombatWork work)
+        {
+            work.SecondSplit = CaptureShot(work);
+            RestoreShot(work, work.FirstSplit);
+            work.FirstSplit = null;
+            work.SplitReviewed = true;
+            work.Index--;
+        }
+
+        private bool RespondSplitPatient(CombatReaction prompt, CombatWork work, int choice)
+        {
+            if (choice != 0)
+            {
+                var roll = prompt.Rolls[0];
+                if (!UseCampaignEdge(prompt.Unit, CampaignEdgeUse.Patient, new CampaignEdgeFacts
+                {
+                    Window = CampaignEdgeWindow.AttackAfterDice, Standstill = true, OriginalRoll = roll.First + roll.Second
+                }, out _)) return false;
+                var first = work.FirstSplit;
+                if (!first.Intercepted)
+                {
+                    var replacement = AttackResolution.RollAttack(first.Attack, Method, CombatD6);
+                    LogReroll(prompt, first.Dice, replacement);
+                    first.Dice = replacement;
+                }
+                if (!work.Intercepted)
+                {
+                    var replacement = AttackResolution.RollAttack(work.Attack, Method, CombatD6);
+                    LogReroll(prompt, work.Dice, replacement);
+                    work.Dice = replacement;
+                }
+            }
+            FinishSplitReview(work);
+            PendingCombatReaction = null;
+            ContinueCombatReactions();
+            return true;
+        }
 
         private bool RequestEdgeAttack(CombatWork work, CombatReactionKind kind, CampaignEdgeUse use, Func<AttackDice, bool> eligible)
         {
@@ -212,10 +365,25 @@ namespace AlphaStrike.Battlefield
         {
             var prompt = PendingCombatReaction;
             if (prompt?.Kind == CombatReactionKind.EdgeCoolant) return RespondCoolant(prompt, choice);
+            if (prompt?.IsMovementEdge == true) return RespondMovementEdge(prompt, choice);
             var work = combatWork;
             if (prompt == null || work == null || choice < 0 || choice > prompt.Available ||
                 (prompt.Kind != CombatReactionKind.PointDefense && prompt.Kind != CombatReactionKind.ArrowDefense && choice > 1)) return false;
             if (prompt.IsCampaignEdge && prompt.EligibleRolls != null && choice != 0 && !prompt.EligibleRolls.Contains(rollIndex)) return false;
+            if (prompt.Kind == CombatReactionKind.EdgeSplitPatient) return RespondSplitPatient(prompt, work, choice);
+            if (prompt.Kind == CombatReactionKind.EdgeObserver)
+            {
+                if (choice != 0)
+                {
+                    if (!UseCampaignEdge(prompt.Unit, CampaignEdgeUse.ForwardObserver,
+                        new CampaignEdgeFacts { Window = CampaignEdgeWindow.Spotting }, out _)) return false;
+                    edgeObservers ??= new HashSet<UnitState>();
+                    edgeObservers.Add(prompt.Unit);
+                }
+                PendingCombatReaction = null;
+                ContinueCombatReactions();
+                return true;
+            }
             if (prompt.Kind == CombatReactionKind.PointDefense && work.Swarm != null)
                 work.Swarm.Defense.Add(prompt.Unit, choice);
             if (choice == 0)
@@ -264,6 +432,17 @@ namespace AlphaStrike.Battlefield
                     case CombatReactionKind.CriticalButterfly:
                         butterflySpent[prompt.Unit] = butterflySpent.GetValueOrDefault(prompt.Unit) + 1;
                         damage.RerollCriticalReview();
+                        break;
+                    case CombatReactionKind.EdgeAssassin:
+                    case CombatReactionKind.EdgeJumpingJack:
+                        bool assassin = prompt.Kind == CombatReactionKind.EdgeAssassin;
+                        if (!UseCampaignEdge(prompt.Unit, assassin ? CampaignEdgeUse.Assassin : CampaignEdgeUse.JumpingJack,
+                            new CampaignEdgeFacts
+                            {
+                                Window = CampaignEdgeWindow.WeaponBeforeDice, RearTarget = attack.Weapon.RearBonus > 0,
+                                Jumped = prompt.Unit.Movement == MovementMode.Jump, ShortRange = attack.Weapon.Range == WeaponRange.Short
+                            }, out var beforeDice)) return false;
+                        work.Attack = WithWeapon(attack, attack.Weapon.WithCampaignEdge(beforeDice));
                         break;
                     case CombatReactionKind.EdgeAttack:
                     case CombatReactionKind.EdgeMarksman:

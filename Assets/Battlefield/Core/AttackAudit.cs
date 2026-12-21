@@ -164,6 +164,7 @@ namespace AlphaStrike.Battlefield
             var source = weapon.Audit;
             Add(terms, "attacker movement", source.Movement + (source.JumpingJack ? 1 : 0));
             if (source.JumpingJack) Add(terms, "Jumping Jack SPA", -1);
+            Add(terms, "Jumping Jack Edge", weapon.CampaignJumpModifier);
             Add(terms, "Berserkers", weapon.CommandModifier);
             Add(terms, "attacker heat", source.Heat);
             Add(terms, "fire control criticals", source.FireControl);

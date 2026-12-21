@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -260,12 +261,14 @@ namespace AlphaStrike.Battlefield
                     var dice = reaction.Rolls[reaction.EligibleRolls[index]];
                     evidence = $"{dice.First}+{dice.Second} vs {dice.TargetNumber}";
                 }
+                else if (reaction.Rolls.Count > 0 && reaction.Kind == CombatReactionKind.EdgeSplitPatient)
+                    evidence += "\n" + string.Join(" · ", reaction.Rolls.Select(dice => $"{dice.First}+{dice.Second} vs {dice.TargetNumber}"));
                 notice.text = $"{reaction.Unit.Definition.DisplayName} · {EdgeReactionTitle(reaction.Kind)}\n{evidence} · {reaction.Available} Edge remaining";
             }
             Refresh();
             HudWidgets.Place((RectTransform)HudWidgets.Button(campaignEdgeDialog, "Pass Edge", "Pass", () => respondCampaignEdge(0, 0)).transform, 0, 60, 100, 40);
-            HudWidgets.Place((RectTransform)HudWidgets.Button(campaignEdgeDialog, "Spend Edge", "Spend 1 Edge", () =>
-                respondCampaignEdge(1, reaction.EligibleRolls?[index] ?? 0), HudWidgets.Amber).transform, 107, 60, 140, 40);
+            HudWidgets.Place((RectTransform)HudWidgets.Button(campaignEdgeDialog, "Spend Edge", $"Spend {reaction.EdgeCost} Edge", () =>
+                respondCampaignEdge(reaction.EdgeCost, reaction.EligibleRolls?[index] ?? 0), HudWidgets.Amber).transform, 107, 60, 140, 40);
             if (reaction.EligibleRolls?.Length > 1)
                 HudWidgets.Place((RectTransform)HudWidgets.Button(campaignEdgeDialog, "Next Edge roll", "Next roll", () =>
                 { index = (index + 1) % reaction.EligibleRolls.Length; Refresh(); }).transform, 254, 60, 116, 40);

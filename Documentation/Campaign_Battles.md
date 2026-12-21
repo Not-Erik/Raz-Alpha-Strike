@@ -25,7 +25,16 @@ Contracts exposes Workshop repairs, between-track treatment, monthly treatment p
 
 Every eligible permanent pilot starts the sortie with their trained Edge budget. In Personnel, **Automated Edge** opts that pilot into spending on eligible reactions. With it off, the player can spend or pass in the tactical reaction panel or in a paused headless run. Both modes use the same reaction state. Checkpoints preserve the remaining budget and preference. Finish the current reaction before saving.
 
-The standard reactions are +1 to one attack roll, reroll a harmful motive result and reroll a harmful critical. Spending adds a modifier to actual dice and cannot create a natural 12. MAR and Dual-Factor apply the +1 to a selected damage point. Dual-Factor keeps the shared pilot die. MARKSMAN, Melee Specialist, single-declaration Patient and Coolant Flush have tactical hooks. Patient across split attacks and the learned setup, spotting, facing, movement and damage prevention abilities still lack battle controls. The automated policy takes the first valid point or largest legal coolant spend, in the same order used by the reaction prompts.
+The standard reactions are +1 to one attack roll, reroll a harmful motive result and reroll a harmful critical. Spending adds a modifier to actual dice and cannot create a natural 12. MAR and Dual-Factor apply the +1 to a selected damage point. Dual-Factor keeps the shared pilot die. Marksman, Melee Specialist and Coolant Flush retain their tactical hooks.
+
+Draconis Reach p. 166 governs the advanced reactions:
+
+- Speed Demon adds 2 inches to Ground or 4 inches to Sprint. Nimble adds one TMM and permits paths through occupied enemy hexes, while destination occupancy and clearance remain authoritative. Nimble costs two Edge at sprinted TMM 3 or higher. The prompt is per movement mode. A spend affects only that mode this turn and immediately invalidates old route calculations.
+- When a unit has declared both spotting and fire, Forward Observer is offered before resolution and removes the extra firing-spotter penalty for both attacks. The normal indirect-fire and movement penalties remain. This is implemented for indirect weapon fire.
+- Patient reviews both targets of a split declaration before allocating either hit. One spend replaces each surviving attack's dice and preserves an intercepted attack. The same reactive reroll lock used for whole attacks applies to the split group. The prompt appears when at least one roll failed.
+- Jumping Jack reduces a short-range jumping weapon penalty from +2 to +1. Assassin adds one to a conventional rear-arc weapon attack's damage rating. Both are offered before dice. Alternate ammunition Assassin, artillery-specific prompts, Cautious facing and Protector/Bulwark damage prevention remain unimplemented.
+
+The automated policy chooses the first eligible point, accepts applicable advanced opportunities and uses the largest legal coolant spend. It follows the same opportunities and rules as manual play.
 
 ## Sources
 

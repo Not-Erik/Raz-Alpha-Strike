@@ -48,6 +48,7 @@ namespace AlphaStrike.Battlefield
             var guide = policy.Objectives?.Guidance(unit);
             Hex origin = unit.Position;
             var order = policy.Movement.Choose(Turn.Roster, unit, personality(unit), Diagnostics, out var notes, guide: guide);
+            if (order.Plan != null && !order.Plan.VerticalOnly && Turn.RequestMovementEdge(unit, order.Plan.Mode)) return true;
             if (notes != null) Decision?.Invoke(policy.Objectives == null ? notes : policy.Objectives.Reason(unit) + ". " + notes);
             bool accepted = order.Plan == null ? Turn.Hold(unit) :
                 presentMovement != null ? presentMovement(unit, order) : CommitMovement(Turn, order);

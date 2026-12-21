@@ -742,14 +742,19 @@ namespace AlphaStrike.Battlefield
         {
             var turn = units.Turn;
             while (turn?.PendingCombatReaction is { IsCampaignEdge: true } reaction && turn.AutomatesCampaignEdge(reaction.Unit))
+            {
                 if (!turn.RespondToCombatReaction(reaction.AutomaticEdgeChoice, reaction.EligibleRolls?[0] ?? 0)) break;
+                if (reaction.IsMovementEdge) movement.RefreshEdgePlan();
+            }
             hud.ShowReaction(turn?.PendingCombatReaction, turn?.PendingCommandChoice, turn?.TacticalGeniusPending == true);
         }
 
         private void RespondToReaction(int choice, int roll)
         {
+            bool movementEdge = units.Turn.PendingCombatReaction?.IsMovementEdge == true;
             if (animation.Busy || !(units.Turn.PendingCommandChoice.HasValue ?
                 units.Turn.RespondToCommandChoice(choice > 0) : units.Turn.RespondToCombatReaction(choice, roll))) return;
+            if (movementEdge) movement.RefreshEdgePlan();
             hud.ShowTurn(units.Turn);
             RefreshReaction();
             EnsureActingSelection();

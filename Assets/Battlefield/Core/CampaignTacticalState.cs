@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace AlphaStrike.Battlefield
 {
@@ -43,6 +44,9 @@ namespace AlphaStrike.Battlefield
         [CheckpointOptional] private CampaignEdgeTrack campaignEdge;
         [CheckpointOptional] private int campaignEdgeOpportunity;
         [CheckpointOptional] private int campaignEndEdgeSlot;
+        [CheckpointOptional] private HashSet<UnitState> edgeObservers;
+        [CheckpointOptional] private Dictionary<(UnitState Unit, MovementMode Mode, CampaignEdgeUse Use), bool> movementEdge;
+        [CheckpointOptional] private MovementMode edgeMovementMode;
 
         internal void InstallCampaignEdge(CampaignEdgeTrack edge) => campaignEdge = edge?.Copy();
         public int CampaignEdgeRemaining(UnitState unit) => unit?.Pilot is { } pilot ? campaignEdge?.Remaining(pilot.Id) ?? 0 : 0;
@@ -50,6 +54,55 @@ namespace AlphaStrike.Battlefield
             unit?.Pilot is { } pilot && campaignEdge?.Available(pilot.Id, use) == true;
 
         public bool AutomatesCampaignEdge(UnitState unit) => unit?.Pilot is { } pilot && campaignEdge?.AutoEnabled(pilot.Id) == true;
+
+        public bool RequestMovementEdge(UnitState unit, MovementMode mode)
+        {
+            if (campaignEdge == null || PendingCombatReaction != null || !CanMove(unit) || FollowingDismount == unit ||
+                mode is not (MovementMode.Ground or MovementMode.Sprint) || roster.MovementReason(unit, mode) != null) return false;
+            if (Offer(CampaignEdgeUse.SpeedDemon, CombatReactionKind.EdgeSpeedDemon, 1, mode == MovementMode.Sprint ? "+4 inches" : "+2 inches")) return true;
+            return Offer(CampaignEdgeUse.Nimble, CombatReactionKind.EdgeNimble, NimbleCost(unit),
+                "+1 TMM and permission to cross enemy hexes. Landing on occupied hexes remains prohibited.");
+
+            bool Offer(CampaignEdgeUse use, CombatReactionKind kind, int cost, string description)
+            {
+                if (!CanUseCampaignEdge(unit, use) || CampaignEdgeRemaining(unit) < cost ||
+                    movementEdge?.ContainsKey((unit, mode, use)) == true ||
+                    movementEdge?.GetValueOrDefault((unit, mode == MovementMode.Ground ? MovementMode.Sprint : MovementMode.Ground, use)) == true)
+                    return false;
+                edgeMovementMode = mode;
+                PendingCombatReaction = new CombatReaction(kind, unit, new AttackDeclaration(null, unit),
+                    CampaignEdgeRemaining(unit), criticalRoll: $"{mode}: {description}", edgeCost: cost);
+                return true;
+            }
+        }
+
+        // Sprint uses the same TMM as Ground in Alpha Strike.
+        private static int NimbleCost(UnitState unit) => unit.GroundTmm >= 3 ? 2 : 1;
+
+        private bool RespondMovementEdge(CombatReaction prompt, int choice)
+        {
+            var unit = prompt.Unit;
+            if (!CanMove(unit) || choice != 0 && choice != prompt.EdgeCost) return false;
+            var use = prompt.Kind == CombatReactionKind.EdgeNimble ? CampaignEdgeUse.Nimble : CampaignEdgeUse.SpeedDemon;
+            if (choice != 0 && !UseCampaignEdge(unit, use, new CampaignEdgeFacts
+            {
+                Window = CampaignEdgeWindow.Movement, Ground = edgeMovementMode == MovementMode.Ground,
+                Sprint = edgeMovementMode == MovementMode.Sprint, SprintedTmm = unit.GroundTmm
+            }, out _)) return false;
+            movementEdge ??= new Dictionary<(UnitState, MovementMode, CampaignEdgeUse), bool>();
+            movementEdge[(unit, edgeMovementMode, use)] = choice != 0;
+            if (choice != 0) roster.InvalidateMovementPlans();
+            PendingCombatReaction = null;
+            RequestMovementEdge(unit, edgeMovementMode);
+            return true;
+        }
+
+        internal bool UsesNimble(UnitState unit, MovementMode mode) =>
+            movementEdge?.GetValueOrDefault((unit, mode, CampaignEdgeUse.Nimble)) == true;
+
+        internal int EdgeMoveBonus(UnitState unit, MovementMode mode) =>
+            movementEdge?.GetValueOrDefault((unit, mode, CampaignEdgeUse.SpeedDemon)) == true
+                ? mode == MovementMode.Sprint ? 4 : 2 : 0;
 
         private bool RequestCoolantFlush()
         {

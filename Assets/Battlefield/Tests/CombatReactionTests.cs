@@ -80,10 +80,121 @@ namespace AlphaStrike.Battlefield.Tests
             Assert.That(critical, Is.Empty);
         }
 
-        private static void InstallEdge(BattleTurn turn, BattlePilot pilot, int rating, bool auto = false)
+        [TestCase(false)]
+        [TestCase(true)]
+        public void SplitPatientRerollsBothTargetsBeforeDamageAndOnlyOnce(bool automated)
+        {
+            var dice = new Queue<int>(new[] { 1, 1, 4, 4, 4, 4, 1, 1 });
+            var (turn, roster) = Setup(AttackMethod.MultipleAttackRolls, dice.Dequeue);
+            var pilot = new BattlePilot(Guid.NewGuid(), "Patient pilot", "", 3);
+            var attacker = Place(roster, Team.Allied, Origin, "2", pilot: pilot);
+            var first = Place(roster, Team.Enemy, Contact, "1");
+            var second = Place(roster, Team.Enemy, Contact.Neighbor(HexDirection.NorthEast), "1");
+            InstallEdge(turn, pilot, 1, automated, CampaignEdgeUse.Patient);
+            Start(turn, attacker, first, second);
+            Assert.That(turn.DeclareSplitAttack(attacker, first, 1, second, 1), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(turn.PendingCombatReaction.Kind, Is.EqualTo(CombatReactionKind.EdgeSplitPatient));
+            Assert.That(turn.PendingCombatReaction.Rolls.Select(roll => roll.First), Is.EqualTo(new[] { 1, 4 }));
+            Assert.That(turn.CombatResults, Is.Empty);
+            if (automated) Assert.That(new AutomatedBattle(turn, 7).Step(), Is.True);
+            else Assert.That(turn.RespondToCombatReaction(1), Is.True);
+            Assert.That(turn.CombatResults.Select(result => result.Declaration.Target), Is.EqualTo(new[] { first, second }));
+            Assert.That(turn.CombatResults.Select(result => result.TargetDamage), Is.EqualTo(new[] { 1, 0 }));
+            Assert.That(turn.CampaignEdgeRemaining(attacker), Is.Zero);
+            Assert.That(turn.RespondToCombatReaction(1), Is.False);
+            Assert.That(dice, Is.Empty);
+        }
+
+        [Test]
+        public void ForwardObserverWaivesBothSpottingPenalties()
+        {
+            var (turn, roster) = Setup(AttackMethod.Standard, () => 4);
+            var pilot = new BattlePilot(Guid.NewGuid(), "Observer", "", 3);
+            var attacker = Place(roster, Team.Allied, Origin, "1", tags: new[] { "IF2" });
+            var spotter = Place(roster, Team.Allied, Origin.Neighbor(HexDirection.NorthEast), "1", pilot: pilot);
+            var target = Place(roster, Team.Enemy, Contact, "1");
+            InstallEdge(turn, pilot, 1, false, CampaignEdgeUse.ForwardObserver);
+            Start(turn, attacker, spotter, target);
+            var indirect = turn.PreviewAttack(attacker, target, 0, mode: WeaponMode.Indirect, spotter: spotter);
+            var direct = turn.PreviewAttack(spotter, target);
+            Assert.That(turn.DeclareAttack(attacker, target, mode: WeaponMode.Indirect, spotter: spotter), Is.True);
+            Assert.That(turn.PreviewAttack(spotter, target).Number, Is.EqualTo(direct.Number + 1));
+            Assert.That(turn.DeclareAttack(spotter, target), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(turn.PendingCombatReaction.Kind, Is.EqualTo(CombatReactionKind.EdgeObserver));
+            Assert.That(turn.RespondToCombatReaction(1), Is.True);
+            Assert.That(turn.CombatResults.Select(result => result.TargetNumber), Is.EqualTo(new[] { indirect.Number, direct.Number }));
+            Assert.That(turn.CampaignEdgeRemaining(spotter), Is.Zero);
+        }
+
+        [Test]
+        public void AssassinIncreasesRearDamageBeforeRolling()
+        {
+            int rolled = 0;
+            var (turn, roster) = Setup(AttackMethod.Standard, () => { rolled++; return 5; });
+            var pilot = new BattlePilot(Guid.NewGuid(), "Assassin", "", 3);
+            var attacker = Place(roster, Team.Allied, Origin, "2", pilot: pilot);
+            var target = Place(roster, Team.Enemy, Contact, "1");
+            InstallEdge(turn, pilot, 1, false, CampaignEdgeUse.Assassin);
+            Assert.That(turn.RollInitiative(), Is.True);
+            while (turn.Phase == TurnPhase.Movement)
+            {
+                if (turn.CanMove(target))
+                {
+                    var plan = roster.BeginMovement(target);
+                    Assert.That(plan.LockDestination(), Is.True);
+                    Assert.That(plan.Confirm(HexDirection.North), Is.True);
+                }
+                else Assert.That(turn.Hold(attacker), Is.True);
+            }
+            var preview = turn.PreviewAttack(attacker, target);
+            Assert.That(preview.RearBonus, Is.EqualTo(1));
+            Assert.That(turn.DeclareAttack(attacker, target), Is.True);
+            Assert.That(turn.FinishCombatSide(Team.Allied), Is.True);
+            Assert.That(turn.PendingCombatReaction.Kind, Is.EqualTo(CombatReactionKind.EdgeAssassin));
+            Assert.That(rolled, Is.Zero);
+            Assert.That(turn.RespondToCombatReaction(1), Is.True);
+            Assert.That(rolled, Is.EqualTo(2));
+            Assert.That(turn.CombatResults.Single().TargetDamage, Is.EqualTo(preview.MaximumDamage + 1));
+        }
+
+        [Test]
+        public void MovementEdgeExtendsGroundRouteAndCannotEndInAnOccupiedHex()
+        {
+            var (turn, roster) = Setup(AttackMethod.Standard, () => throw new AssertionException("Movement consumed combat dice."));
+            var pilot = new BattlePilot(Guid.NewGuid(), "Fast pilot", "", 3);
+            var attacker = Place(roster, Team.Allied, Origin, "1", pilot: pilot);
+            var obstacle = Place(roster, Team.Enemy, Origin.Neighbor(HexDirection.North), "1");
+            var destination = Origin;
+            for (int step = 0; step < 7; step++) destination = destination.Neighbor(HexDirection.North);
+            InstallEdge(turn, pilot, 3, false, CampaignEdgeUse.SpeedDemon, CampaignEdgeUse.Nimble);
+            Assert.That(turn.RollInitiative(), Is.True);
+            if (turn.ActiveTeam == Team.Enemy) Assert.That(turn.Hold(obstacle), Is.True);
+            var original = roster.BeginMovement(attacker);
+            Assert.That(original.IsReachable(destination), Is.False);
+            Assert.That(turn.RequestMovementEdge(attacker, MovementMode.Ground), Is.True);
+            Assert.That(turn.PendingCombatReaction.Kind, Is.EqualTo(CombatReactionKind.EdgeSpeedDemon));
+            Assert.That(turn.RespondToCombatReaction(1), Is.True);
+            Assert.That(turn.PendingCombatReaction.Kind, Is.EqualTo(CombatReactionKind.EdgeNimble));
+            Assert.That(turn.RespondToCombatReaction(turn.PendingCombatReaction.EdgeCost), Is.True);
+            Assert.That(turn.RequestMovementEdge(attacker, MovementMode.Ground), Is.False);
+            Assert.That(original.Active, Is.False);
+            var plan = roster.BeginMovement(attacker);
+            var path = new List<Hex>();
+            Assert.That(plan.Preview(destination, path), Is.True);
+            Assert.That(path, Does.Contain(obstacle.Position));
+            Assert.That(plan.IsReachable(obstacle.Position), Is.False);
+            Assert.That(plan.LockWaypoint(destination), Is.True);
+            Assert.That(plan.LockDestination(), Is.True);
+            Assert.That(plan.Confirm(HexDirection.North), Is.True);
+            Assert.That(attacker.Position, Is.EqualTo(destination));
+        }
+
+        private static void InstallEdge(BattleTurn turn, BattlePilot pilot, int rating, bool auto = false, params CampaignEdgeUse[] abilities)
         {
             var edge = new CampaignEdgeTrack();
-            edge.Register(pilot.Id, rating, Array.Empty<CampaignEdgeUse>(), auto);
+            edge.Register(pilot.Id, rating, abilities, auto);
             typeof(BattleTurn).GetMethod("InstallCampaignEdge", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
                 .Invoke(turn, new object[] { edge });
         }

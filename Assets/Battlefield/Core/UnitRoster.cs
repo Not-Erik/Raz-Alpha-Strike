@@ -304,6 +304,7 @@ namespace AlphaStrike.Battlefield
             }
         }
         public MovementMode Movement { get; private set; }
+        [field: CheckpointOptional] internal bool NimbleMove { get; private set; }
         public PhysicalAttackIntent MovementAttackIntent { get; private set; }
 
         internal void ResetActivation()
@@ -317,6 +318,7 @@ namespace AlphaStrike.Battlefield
             DroppedThisTurn = false;
             MechDoorUses = 0;
             Movement = MovementMode.None;
+            NimbleMove = false;
             MovementAttackIntent = PhysicalAttackIntent.None;
             AirMovementThisTurn = AirMovement.None;
         }
@@ -333,6 +335,7 @@ namespace AlphaStrike.Battlefield
             if (Definition.Profile?.HasFacing != false) Facing = facing;
             HasActed = true;
             Movement = mode;
+            NimbleMove = false;
             MovementAttackIntent = intent;
             if (flight.HasValue)
             {
@@ -354,6 +357,7 @@ namespace AlphaStrike.Battlefield
         internal void ApplyPlannedMove(MovementPlan plan, Hex destination, HexDirection facing)
         {
             ApplyMove(destination, facing, plan.CommittedMode, plan.CommittedIntent, plan.FlightDestination);
+            NimbleMove = !plan.VerticalOnly && EnvironmentMap.CommandBattle?.UsesNimble(plan.Unit, plan.CommittedMode) == true;
             BridgeDeckLevel = plan.DestinationBridgeLevel;
             if (plan.IsSwimming)
             {
@@ -679,12 +683,15 @@ namespace AlphaStrike.Battlefield
             int allowance = turn?.FollowingDismount == unit ? turn.DismountAllowance(mode) :
                 mode == MovementMode.Swim ? unit.SwimMove : mode == MovementMode.Jump ? unit.JumpMove : unit.GroundMove;
             if (mode == MovementMode.Sprint) allowance = unit.SprintAllowance;
+            if (!verticalOnly) allowance += turn?.EdgeMoveBonus(unit, mode) ?? 0;
             var plan = new MovementPlan(this, map, unit, allowance, mode, verticalOnly, dismounting: turn?.FollowingDismount == unit);
             return turn?.PrepareRetreat(plan) == false ? null : plan;
         }
 
         internal bool CanPlan(UnitState unit) => unit != null && Owns(unit) && (!unit.HasActed || turn?.FollowingDismount == unit) && (unit.CanMove || unit.LoadedThisTurn && unit.CanAttack) &&
             (turn != null ? turn.CanMove(unit) : unit.Team == Team.Allied);
+
+        internal void InvalidateMovementPlans() => Revision++;
 
         internal bool ReserveApproach(MovementPlan plan)
         {
@@ -702,7 +709,7 @@ namespace AlphaStrike.Battlefield
         {
             var unit = plan.Unit;
             if ((stagedApproach != null && stagedApproach != plan) ||
-                !CanPlan(unit) || !plan.CanCommit(destination)) return false;
+                turn?.PendingCombatReaction?.IsMovementEdge == true || !CanPlan(unit) || !plan.CanCommit(destination)) return false;
             PhysicalAttackPreview attack = default;
             if (plan.AttackIntent != PhysicalAttackIntent.None && (turn == null || !plan.TryLockedAttack(facing, out attack))) return false;
             turn?.ResolveTerrainMovement(plan, ref facing);
@@ -711,6 +718,7 @@ namespace AlphaStrike.Battlefield
             stagedApproach = null;
             int normal = (plan.IsSwimming ? unit.SwimMove : unit.MovementWithoutGravity(plan.Mode)) + plan.PavedBonus;
             if (plan.Dismounting) normal /= 2;
+            if (!plan.VerticalOnly) normal += turn?.EdgeMoveBonus(unit, plan.Mode) ?? 0;
             turn?.RecordExtremeDepth(plan);
             turn?.ResolveSupportMines(plan);
             turn?.ResolveEnvironmentMovement(plan);

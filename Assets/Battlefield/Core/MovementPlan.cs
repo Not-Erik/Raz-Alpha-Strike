@@ -391,9 +391,9 @@ namespace AlphaStrike.Battlefield
                     (mode is MovementMode.Ground or MovementMode.Sprint) &&
                     unit.Definition.Profile is { IsVehicle: true, Motive: GroundMotive.Tracked or GroundMotive.Wheeled } &&
                     (unit.OnBridgeDeck || map[unit.Position].TerrainId == "paved"))
-                    pavedRoutes = new BridgeRoutes(map, roster, unit, TryGroundStep, pavementOnly: true);
+                    pavedRoutes = new BridgeRoutes(map, roster, unit, TryGroundStep, pavementOnly: true, crossEnemy: CrossEnemy);
                 if (map.Bridges.Count > 0 || pavedRoutes != null || IsSwimming)
-                    bridgeRoutes = new BridgeRoutes(map, roster, unit, TryGroundStep, swimming: IsSwimming);
+                    bridgeRoutes = new BridgeRoutes(map, roster, unit, TryGroundStep, swimming: IsSwimming, crossEnemy: CrossEnemy);
             }
             if (!IsJump) Search();
         }
@@ -1010,7 +1010,8 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        private bool CanTraverse(Hex hex) => !roster.TryGet(hex, out var occupant) || occupant.Team == Unit.Team ||
+        private bool CrossEnemy => !VerticalOnly && roster.Turn?.UsesNimble(Unit, Mode) == true;
+        private bool CanTraverse(Hex hex) => CrossEnemy || !roster.TryGet(hex, out var occupant) || occupant.Team == Unit.Team ||
             occupant.Airborne && occupant.LevelOn(map[hex]) != GroundMovement.Level(map[hex], Unit.Definition.Profile);
         private bool CanStop(Hex hex) => !roster.TryGet(hex, out var occupant) || occupant == Unit;
         private bool TryGroundStep(Hex from, Hex to, out int cost)

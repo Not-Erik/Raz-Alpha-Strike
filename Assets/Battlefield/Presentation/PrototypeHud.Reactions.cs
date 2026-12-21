@@ -25,7 +25,8 @@ namespace AlphaStrike.Battlefield
             reactionReadout = HudWidgets.Label(reactionPanel, "Reaction readout", "", 14);
             reactionReadout.textWrappingMode = TextWrappingModes.Normal;
             passReaction = HudWidgets.Button(reactionPanel, "Decline reaction", "Pass", () => respond(0, reactionRoll));
-            useReaction = HudWidgets.Button(reactionPanel, "Use reaction", "Use", () => respond(1, reactionRoll));
+            useReaction = HudWidgets.Button(reactionPanel, "Use reaction", "Use", () => respond(
+                shownReaction?.IsMovementEdge == true ? shownReaction.EdgeCost : 1, reactionRoll));
             interceptReaction = HudWidgets.Button(reactionPanel, "Spend two PNT", "Intercept · 2", () => respond(2, reactionRoll));
             cycleReactionRoll = HudWidgets.Button(reactionPanel, "Choose point roll", "Next failed point", CycleReactionRoll);
             HintControl(passReaction, "Resolve the attack without spending this reaction.");
@@ -71,7 +72,8 @@ namespace AlphaStrike.Battlefield
             interceptReaction.GetComponentInChildren<HudText>().text = pointDefense ? "Intercept · 2" : "Spend 2 Edge";
             cycleReactionRoll.gameObject.SetActive(reaction.Kind == CombatReactionKind.WeaponSpecialist || reaction.EligibleRolls?.Length > 1);
             cycleReactionRoll.GetComponentInChildren<HudText>().text = reaction.IsCampaignEdge ? "Next roll" : "Next failed point";
-            useReaction.GetComponentInChildren<HudText>().text = pointDefense ? "Defend · 1" : reaction.IsCampaignEdge ? "Spend 1 Edge" : "Use";
+            useReaction.GetComponentInChildren<HudText>().text = pointDefense ? "Defend · 1" :
+                reaction.IsCampaignEdge ? $"Spend {reaction.EdgeCost} Edge" : "Use";
             RefreshReactionReadout();
         }
 
@@ -114,6 +116,12 @@ namespace AlphaStrike.Battlefield
             CombatReactionKind.EdgeMarksman => "Edge · Marksman",
             CombatReactionKind.EdgeMelee => "Edge · Melee Specialist",
             CombatReactionKind.EdgePatient => "Edge · Patient",
+            CombatReactionKind.EdgeSplitPatient => "Edge · Patient (split fire)",
+            CombatReactionKind.EdgeObserver => "Edge · Forward Observer",
+            CombatReactionKind.EdgeNimble => "Edge · Nimble",
+            CombatReactionKind.EdgeSpeedDemon => "Edge · Speed Demon",
+            CombatReactionKind.EdgeAssassin => "Edge · Assassin",
+            CombatReactionKind.EdgeJumpingJack => "Edge · Jumping Jack",
             CombatReactionKind.EdgeCoolant => "Edge · Coolant Flush",
             _ => "Edge"
         };

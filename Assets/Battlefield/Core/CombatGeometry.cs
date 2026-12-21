@@ -17,6 +17,7 @@ namespace AlphaStrike.Battlefield
         public int Skill { get; }
         public int Attacker { get; private set; }
         public int CommandModifier { get; private set; }
+        [field: CheckpointOptional] internal int CampaignJumpModifier { get; private set; }
         public int Target { get; }
         public int DistanceModifier { get; private set; }
         public WeaponRange? NetworkRange { get; private set; }
@@ -203,6 +204,14 @@ namespace AlphaStrike.Battlefield
             var copy = this;
             if (Damage.Minimal) copy.minimalBonus += points;
             else copy.Damage = new DamagePotential(Damage.Points + points);
+            return copy;
+        }
+
+        internal AttackPreview WithCampaignEdge(CampaignEdgeEffect effect)
+        {
+            var copy = WithOverheat(effect.ExtraDamage);
+            copy.Attacker -= effect.JumpPenaltyReduction;
+            copy.CampaignJumpModifier -= effect.JumpPenaltyReduction;
             return copy;
         }
 
@@ -845,7 +854,8 @@ namespace AlphaStrike.Battlefield
             unit.HasStationaryDefense || unit.Movement == MovementMode.Standstill || unit.Movement == MovementMode.Minimum ? 0 :
             unit.Movement == MovementMode.Jump ?
                 unit.JumpTmm + 1 + unit.Definition.Profile.JumpTmmAdjustment :
-            unit.Movement == MovementMode.Swim ? unit.SwimTmm : unit.GroundTmm;
+            unit.Movement == MovementMode.Swim ? unit.SwimTmm :
+            unit.GroundTmm + (unit.NimbleMove ? 1 : 0);
 
         public static bool HasAdjacentInteriorSight(BattlefieldMap map, UnitState attacker, UnitState target) =>
             attacker?.IsInteriorInfantry == true && target?.IsInteriorInfantry == true &&

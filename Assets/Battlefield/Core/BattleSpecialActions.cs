@@ -579,7 +579,7 @@ namespace AlphaStrike.Battlefield
         }
 
         private int SpottingPenalty(UnitState unit) =>
-            (spotted.ContainsKey(unit) || artillerySpots.ContainsKey(unit)) &&
+            edgeObservers?.Contains(unit) != true && (spotted.ContainsKey(unit) || artillerySpots.ContainsKey(unit)) &&
                 !(designations.TryGetValue(unit, out var tag) && tag.Hit) ? 1 : 0;
 
         private void ResetSpecialActions()
@@ -588,6 +588,8 @@ namespace AlphaStrike.Battlefield
             narcUsed.Clear();
             artilleryUsed.Clear();
             artillerySpots.Clear();
+            edgeObservers?.Clear();
+            movementEdge?.Clear();
             declinedSupport.Clear();
             switchedEcm.Clear();
         }
