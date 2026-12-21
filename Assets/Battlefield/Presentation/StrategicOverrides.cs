@@ -18,6 +18,7 @@ namespace AlphaStrike.Battlefield
             public int Version = 1;
             public SystemEdit[] Systems = Array.Empty<SystemEdit>();
             public FactionEdit[] Factions = Array.Empty<FactionEdit>();
+            public StrategicHistoricalEvent[] Events = Array.Empty<StrategicHistoricalEvent>();
         }
         internal sealed class SystemEdit
         {
@@ -48,7 +49,16 @@ namespace AlphaStrike.Battlefield
             ("production", "Other production"), ("spaceport", "Spaceports"), ("repairFacility", "Repair facilities"),
             ("zenithCharge", "Zenith recharge station"), ("nadirCharge", "Nadir recharge station"),
             ("spectralType", "Stellar type"), ("rechargeHours", "Recharge duration (hours)"), ("transitDays", "Transit (days)"),
-            ("hpg", "HPG"), ("hiringHall", "Hiring hall")
+            ("hpg", "HPG"), ("hiringHall", "Hiring hall"),
+            ("economicTier", "Strategic economy tier (0–6)"), ("garrisonTier", "Garrison tier (0–6)"),
+            ("garrisonPv", "Opening garrison PV"), ("regularGarrisonPv", "Regular PV committed to garrison"),
+            ("regionalCapital", "Regional capital (true/false)"), ("logisticsHub", "Hub (None/Industrial/Regional/Primary)"),
+            ("grossMilitaryProduction", "Gross monthly military PV")
+        };
+        internal static readonly (string Key, string Label)[] FactionFields =
+        {
+            ("name", "Faction name"), ("capitalId", "Capital"), ("regularReferencePv", "Regular reference PV"),
+            ("openingCommittedPv", "Regular PV already committed")
         };
 
         internal static StrategicCatalog LoadBaseline()
@@ -75,6 +85,7 @@ namespace AlphaStrike.Battlefield
 
         internal static StrategicCatalog Apply(StrategicCatalog baseline, Document data, ISet<string> validatePlacement = null)
         {
+            StrategicSimulation.ValidateHistory(data.Events);
             if (data == null || data.Version != 1 || data.Systems == null || data.Factions == null)
                 throw new InvalidDataException("Unsupported strategic override schema.");
             if (data.Systems.Length == 0 && data.Factions.Length == 0) return baseline;
@@ -161,7 +172,7 @@ namespace AlphaStrike.Battlefield
                 if (fact == null || fact.Values == null || fact.Values.Length > 128 || !names.Add((fact.Key, fact.Date)) ||
                     fact.Date != 0 && !StrategicDate.Valid(fact.Date) || fact.Values.Any(v => string.IsNullOrWhiteSpace(v) || v.Length > 200))
                     throw new InvalidDataException("Invalid or duplicate override field/date.");
-                var validKey = faction ? fact.Key is "name" or "capitalId" : SystemFields.Any(f => f.Key == fact.Key);
+                var validKey = (faction ? FactionFields : SystemFields).Any(f => f.Key == fact.Key);
                 if (!validKey || fact.Key != "faction" && fact.Values.Length == 0) throw new InvalidDataException("Choose a field and value.");
                 var value = fact.Value;
                 var field = fact.Key;
@@ -176,6 +187,15 @@ namespace AlphaStrike.Battlefield
                     throw new InvalidDataException("Economic and industrial ratings range from one to five.");
                 if (field == "population" && (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var population) || population < 0))
                     throw new InvalidDataException("Population must be a non-negative whole number.");
+                if (field is "economicTier" or "garrisonTier" or "garrisonPv" or "regularGarrisonPv" or "grossMilitaryProduction" or
+                    "regularReferencePv" or "openingCommittedPv" &&
+                    (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int pv) || pv < 0 ||
+                        field is "economicTier" or "garrisonTier" && pv > 6))
+                    throw new InvalidDataException("Enter a non-negative whole number within the stated range.");
+                if (field == "logisticsHub" && (!Enum.TryParse(value, true, out StrategicHub hub) || !Enum.IsDefined(typeof(StrategicHub), hub)))
+                    throw new InvalidDataException("Choose None, Industrial, Regional or Primary for the hub.");
+                if (field == "regionalCapital" && !bool.TryParse(value, out _))
+                    throw new InvalidDataException("Enter true or false for regional capital.");
                 if (field is "temperature" or "gravity" or "water" or "rechargeHours" or "transitDays")
                 {
                     if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ||

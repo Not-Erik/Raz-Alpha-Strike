@@ -88,9 +88,15 @@ namespace AlphaStrike.Battlefield
         {
             bool monthChanged = updated.Month != campaign.Month;
             campaign = updated;
+            bool hasMilitary = RefreshMilitary();
             RefreshHeadquarters();
             if (playerSystemId != updated.LocationSystemId) PlayerSystemId = updated.LocationSystemId;
             if (monthChanged) ApplyDate(CampaignCalendar.FirstDay(updated.Month));
+            else if (hasMilitary)
+            {
+                RefreshWarOverlay();
+                ShowSystem();
+            }
         }
     }
 }

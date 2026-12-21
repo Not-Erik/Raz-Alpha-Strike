@@ -17,15 +17,16 @@ namespace AlphaStrike.Battlefield
         private readonly Camera camera, tacticalCamera;
         private readonly int tacticalMask, layer;
         private readonly RawImage surface;
-        private readonly Material fill, edge, detail, routes, lattice;
+        private readonly Material fill, edge, detail, routes, lattice, invasionMaterial;
         private readonly GameObject grid;
         private readonly List<TextMeshPro> labels = new();
-        private readonly Batch connections, route, selection;
+        private readonly Batch connections, route, selection, invasions;
         private Layer territory, markers;
         private readonly List<Layer> cached = new();
         private RenderTexture target;
         private float lastZoom;
         private bool repaint = true, disposed;
+        private float nextPulse;
 
         internal StrategicMapRenderer(RectTransform viewport)
         {
@@ -64,6 +65,8 @@ namespace AlphaStrike.Battlefield
             lattice.SetFloat(Grid, 1);
             routes = Material(shader, 3003);
             detail = Material(shader, 3004);
+            invasionMaterial = Material(shader, 3005);
+            invasionMaterial.SetFloat("_Pulse", 1);
 
             var gridMesh = new Geometry();
             gridMesh.Quad(new(-.5f, -.5f), new(.5f, -.5f), new(.5f, .5f), new(-.5f, .5f),
@@ -75,6 +78,8 @@ namespace AlphaStrike.Battlefield
             connections = new Batch(this, root.transform, routes);
             route = new Batch(this, root.transform, routes);
             selection = new Batch(this, root.transform, detail);
+            invasions = new Batch(this, root.transform, invasionMaterial);
+            invasions.Object.SetActive(false);
             RenderPipelineManager.endCameraRendering += AfterRender;
         }
 
@@ -131,7 +136,13 @@ namespace AlphaStrike.Battlefield
                 edge.SetFloat(WorldPerUi, inverse);
                 detail.SetFloat(WorldPerUi, inverse);
                 routes.SetFloat(WorldPerUi, inverse);
+                invasionMaterial.SetFloat(WorldPerUi, inverse);
                 lattice.SetFloat(WorldPerUi, inverse);
+                repaint = true;
+            }
+            if (invasions.Object.activeSelf && Time.unscaledTime >= nextPulse)
+            {
+                nextPulse = Time.unscaledTime + .08f;
                 repaint = true;
             }
             if (!repaint) return;
@@ -143,7 +154,7 @@ namespace AlphaStrike.Battlefield
             IReadOnlyDictionary<(int Q, int R), (Color32 Color, string Group)> colors)
         {
             territory?.Root.SetActive(false);
-            var existing = cached.Find(item => item.Snapshot == snapshot && item.Mode == mode && item.Appearance == appearance);
+            var existing = cached.Find(item => SameTerrain(item, snapshot, mode, appearance));
             if (existing == null)
             {
                 existing = new Layer(root.transform, "Dated terrain", snapshot, mode, appearance);
@@ -182,7 +193,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool UseTerrain(StrategicSnapshot snapshot, StrategicMapMode mode, int appearance, bool showBorders)
         {
-            var index = cached.FindIndex(item => item.Snapshot == snapshot && item.Mode == mode && item.Appearance == appearance);
+            var index = cached.FindIndex(item => SameTerrain(item, snapshot, mode, appearance));
             if (index < 0) return false;
             var frame = cached[index];
             cached.RemoveAt(index);
@@ -196,6 +207,10 @@ namespace AlphaStrike.Battlefield
             Borders(showBorders);
             return true;
         }
+
+        private static bool SameTerrain(Layer layer, StrategicSnapshot snapshot, StrategicMapMode mode, int appearance) =>
+            layer.Mode == mode && layer.Appearance == appearance && (layer.Snapshot == snapshot ||
+                mode == StrategicMapMode.Political && layer.Snapshot.Territory == snapshot.Territory);
 
         internal void Borders(bool enabled)
         {
@@ -213,6 +228,8 @@ namespace AlphaStrike.Battlefield
                 var cell = StrategicHex.Cell(item.Point.x, item.Point.y);
                 var bucket = Get(chunks, StrategicAtlas.Chunk(cell.Q, cell.R));
                 if (item.Type == 1) bucket.Star(item.Point, item.Tint, 4.3f);
+                else if (item.Type >= 3) bucket.Circle(item.Point, item.Tint, item.Type == 6 ? 6 : 3,
+                    item.Type is 4 or 6);
                 else bucket.Diamond(item.Point, item.Tint, item.Type == 0 ? 1.6f : 1.12f);
             }
             foreach (var item in chunks.Values) new Batch(this, markers.Root.transform, detail).Set(item);
@@ -221,6 +238,7 @@ namespace AlphaStrike.Battlefield
 
         internal void Connections(Geometry geometry) { connections.Set(geometry); repaint = true; }
         internal void Route(Geometry geometry) { route.Set(geometry); repaint = true; }
+        internal void Invasions(Geometry geometry) { invasions.Set(geometry); repaint = true; }
         internal void Select(Vector2? point)
         {
             var shape = new Geometry();
@@ -307,7 +325,7 @@ namespace AlphaStrike.Battlefield
             foreach (var frame in cached) frame.Dispose();
             markers?.Dispose();
             UnityEngine.Object.Destroy(root);
-            foreach (var item in new[] { fill, edge, detail, lattice, routes }) UnityEngine.Object.Destroy(item);
+            foreach (var item in new[] { fill, edge, detail, lattice, routes, invasionMaterial }) UnityEngine.Object.Destroy(item);
         }
 
         private sealed class Layer : IDisposable
@@ -425,6 +443,20 @@ namespace AlphaStrike.Battlefield
                 var a = size * .18f;
                 Quad(point, point, point, point, color, new(-size, -a), new(size, -a), new(size, a), new(-size, a));
                 Quad(point, point, point, point, color, new(-a, -size), new(a, -size), new(a, size), new(-a, size));
+            }
+
+            internal void Circle(Vector2 point, Color32 color, float radius, bool hollow)
+            {
+                const int sides = 10;
+                float inner = hollow ? radius - 1 : 0;
+                for (int i = 0; i < sides; i++)
+                {
+                    float angle = i * 2 * Mathf.PI / sides;
+                    float next = (i + 1) * 2 * Mathf.PI / sides;
+                    var a = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                    var b = new Vector2(Mathf.Cos(next), Mathf.Sin(next));
+                    Quad(point, point, point, point, color, a * radius, b * radius, b * inner, a * inner);
+                }
             }
         }
     }

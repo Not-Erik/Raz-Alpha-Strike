@@ -84,6 +84,11 @@ namespace AlphaStrike.Battlefield
                 Debug.LogWarning("Strategic routing unavailable: " + graphLoading.Exception?.GetBaseException().Message);
             }
             graphLoading = null;
+            if (graph != null && campaign != null && RefreshMilitary())
+            {
+                snapshotMilitaryRevision = -1;
+                ApplyDate(CampaignCalendar.FirstDay(campaign.Month));
+            }
             RefreshConnections();
             RefreshRoute();
             ShowSystem();

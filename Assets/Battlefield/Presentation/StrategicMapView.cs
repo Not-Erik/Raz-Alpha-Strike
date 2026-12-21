@@ -279,14 +279,18 @@ namespace AlphaStrike.Battlefield
             if (atlas == null) return;
             requestedDate = value;
             date.SetTextWithoutNotify(StrategicDate.Label(value));
-            if (snapshotLoading == null && snapshot?.Date != value) ResolveSnapshot(value);
+            if (snapshotLoading == null && (snapshot?.Date != value || snapshotMilitaryRevision != (military?.TerritorialRevision ?? -1)))
+                ResolveSnapshot(value);
         }
 
         private void ResolveSnapshot(int value)
         {
-            if (snapshots.TryGetValue(value, out var known)) { CommitDate(known); return; }
+            if (campaign == null && snapshots.TryGetValue(value, out var known)) { CommitDate(known); return; }
             status.text = "Loading ownership · " + StrategicDate.Label(value);
-            snapshotLoading = Task.Run(() => atlas.Snapshot(value));
+            var worlds = militaryWorlds;
+            var prior = worlds != null && snapshotMilitaryRevision == military.TerritorialRevision ? snapshot : null;
+            pendingMilitaryRevision = military?.TerritorialRevision ?? -1;
+            snapshotLoading = Task.Run(() => worlds == null ? atlas.Snapshot(value) : atlas.Snapshot(value, worlds, prior));
         }
 
         private void TickHistory()
@@ -299,13 +303,15 @@ namespace AlphaStrike.Battlefield
                 status.text = "Cannot load this date: " + result.Exception?.GetBaseException().Message;
                 return;
             }
-            if (!snapshots.ContainsKey(result.Result.Date))
+            if (campaign == null && !snapshots.ContainsKey(result.Result.Date))
             {
                 if (snapshotOrder.Count >= 3) snapshots.Remove(snapshotOrder.Dequeue());
                 snapshots.Add(result.Result.Date, result.Result);
                 snapshotOrder.Enqueue(result.Result.Date);
             }
-            if (result.Result.Date != requestedDate) { ResolveSnapshot(requestedDate); return; }
+            if (result.Result.Date != requestedDate || pendingMilitaryRevision != (military?.TerritorialRevision ?? -1))
+            { ResolveSnapshot(requestedDate); return; }
+            snapshotMilitaryRevision = pendingMilitaryRevision;
             CommitDate(result.Result);
         }
 
@@ -326,6 +332,7 @@ namespace AlphaStrike.Battlefield
             foreach (var button in matches) button.transform.SetAsLastSibling();
             RefreshTerritory();
             RefreshConnections();
+            RefreshWarOverlay();
             if (!initialCampaignFocus && campaign != null && atlas.Systems.TryGetValue(campaign.LocationSystemId, out var home))
             {
                 initialCampaignFocus = true;
@@ -444,6 +451,13 @@ namespace AlphaStrike.Battlefield
         private void Select(StrategicSystem system)
         {
             selected = system;
+            if (mode == StrategicMapMode.Diplomacy && system != null && militaryWorlds != null &&
+                militaryWorlds.TryGetValue(system.Id, out var focusWorld) && focusWorld.Owner != militaryFocusFaction)
+            {
+                militaryFocusFaction = focusWorld.Owner;
+                filterRevision++;
+                RefreshTerritory();
+            }
             markersDirty = true;
             RefreshRoute();
             ShowSystem();
@@ -467,6 +481,7 @@ namespace AlphaStrike.Battlefield
             lines.Add($"Hex  {placement.Assigned.Q}, {placement.Assigned.R} · 10 LY");
             if (placement.Steps != 0) lines.Add($"Display relocation  {placement.Steps} hex(es)");
             AddDetails(lines);
+            AppendMilitaryDetails(lines);
             readout.text = string.Join("\n", lines);
         }
 

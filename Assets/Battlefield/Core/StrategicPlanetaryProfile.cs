@@ -3,7 +3,8 @@ using System.Globalization;
 
 namespace AlphaStrike.Battlefield
 {
-    public enum StrategicMapMode { Political, Wealth, Technology, Industry, Population, Environment }
+    public enum StrategicMapMode { Political, Wealth, Technology, Industry, Population, Environment,
+        Military, Economy, Logistics, Diplomacy, HistoricalClaims }
 
     public readonly struct StrategicPlanetaryProfile
     {

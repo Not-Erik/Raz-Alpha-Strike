@@ -21,15 +21,22 @@ namespace AlphaStrike.Battlefield
             events = timeline ?? LoadTimeline();
         }
 
-        internal static StrategicHistoricalEvent[] LoadTimeline()
+        internal static StrategicHistoricalEvent[] BaselineTimeline()
         {
-            var path = Path.Combine(StrategicCatalogFile.Folder, "strategic-events.json");
             var baseline = Resources.Load<TextAsset>("StrategicHistoricalEvents");
-            var events = JsonConvert.DeserializeObject<StrategicHistoricalEvent[]>(File.Exists(path) ? File.ReadAllText(path) :
-                baseline == null ? "[]" : baseline.text);
-            StrategicSimulation.ValidateHistory(events);
-            return events;
+            return JsonConvert.DeserializeObject<StrategicHistoricalEvent[]>(baseline == null ? "[]" : baseline.text);
         }
+
+        internal static StrategicHistoricalEvent[] MergeTimeline(StrategicHistoricalEvent[] baseline, StrategicHistoricalEvent[] overrides)
+        {
+            StrategicSimulation.ValidateHistory(overrides);
+            var replaced = overrides.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+            var result = baseline.Where(item => !replaced.Contains(item.Id)).Concat(overrides).ToArray();
+            StrategicSimulation.ValidateHistory(result);
+            return result;
+        }
+
+        internal static StrategicHistoricalEvent[] LoadTimeline() => MergeTimeline(BaselineTimeline(), StrategicOverrides.Load().Events);
 
         internal static StrategicSimulationState Read(CampaignState campaign)
         {

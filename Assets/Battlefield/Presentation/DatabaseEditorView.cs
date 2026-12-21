@@ -13,7 +13,7 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed partial class DatabaseEditorView
     {
-        private enum Tab { Units, Models, Pilots, Objects, Systems, Factions }
+        private enum Tab { Units, Models, Pilots, Objects, Systems, Factions, Events }
         private sealed class State
         {
             internal readonly Document Data;
@@ -41,7 +41,7 @@ namespace AlphaStrike.Battlefield
         private readonly DatabaseModelPicker models;
         private readonly HudText title, status, details;
         private readonly TMP_InputField search, file;
-        private readonly Button[] categories = new Button[6];
+        private readonly Button[] categories = new Button[7];
         private readonly Button variants, chassis, assign, paint, editModel, toggle, validate, save, restore, create, duplicate;
         private readonly Action<string> openModelEditor;
         private readonly Action<string, string, string, Action<string>> openPaint;
@@ -92,11 +92,11 @@ namespace AlphaStrike.Battlefield
 
             var tabs = HudWidgets.Rect(left, "Database tabs");
             Top(tabs, 4, 36);
-            string[] names = { "Units", "Unit Models", "Pilots", "Objects", "Systems", "Factions" };
+            string[] names = { "Units", "Unit Models", "Pilots", "Objects", "Systems", "Factions", "Events" };
             foreach (Tab tab in Enum.GetValues(typeof(Tab)))
-                categories[(int)tab] = Slice(tabs, names[(int)tab], (int)tab / 6f, ((int)tab + 1) / 6f,
+                categories[(int)tab] = Slice(tabs, names[(int)tab], (float)tab / names.Length, ((int)tab + 1f) / names.Length,
                     () => Category(tab, tab == Tab.Pilots ? Kind.Pilots : tab == Tab.Objects ? Kind.Objects :
-                        tab is Tab.Systems or Tab.Factions ? Kind.Factions : Kind.Units));
+                        tab is Tab.Systems or Tab.Factions or Tab.Events ? Kind.Factions : Kind.Units));
 
             scope = HudWidgets.Rect(left, "Units scope");
             Top(scope, 45, 27);

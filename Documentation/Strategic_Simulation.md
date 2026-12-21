@@ -82,7 +82,7 @@ Cover RNG/save replay, older save migration, exactly-once monthly and tactical s
 - [x] 8B · Versioned economy snapshot, production, reserve accounting and conservation. Allocation services are added by logistics and conflict stages.
 - [x] 8C · Astronomical hub routing, arrival, cancellation and supply accounting.
 - [x] 8D · Border mobilization, War Pools, simultaneous resolution, capture and peace.
-- [ ] 8E · Historical scripts, mid-era initialization and civil partition.
-- [ ] 8F · Existing contracts and exactly-once campaign battle contributions.
-- [ ] 8G · HQ, map overlays, news, faction overview and editor.
+- [x] 8E · Historical scripts, mid-era initialization and civil partition. Coverage and source limits are in the stage report.
+- [x] 8F · Existing contracts and exactly-once campaign battle contributions.
+- [x] 8G · HQ, map overlays, news, faction overview and editor. Windows visual inspection is part of 8H.
 - [ ] 8H · Long runs, evidence-based tuning, regressions, Windows build and reports.

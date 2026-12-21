@@ -13,7 +13,8 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed partial class DatabaseEditorView
     {
-        private bool IsStrategic => tabMode is Tab.Systems or Tab.Factions;
+        private bool IsStrategic => tabMode is Tab.Systems or Tab.Factions or Tab.Events;
+        private bool IsEvent => tabMode == Tab.Events;
         private bool IsSystem => tabMode == Tab.Systems;
         private StrategicCatalog strategicBaseline, strategicEffective;
         private StrategicHexLayout strategicLayout;
@@ -22,6 +23,7 @@ namespace AlphaStrike.Battlefield
         private Dictionary<string, StrategicSystem> strategicSystems = new(StringComparer.Ordinal);
         private Dictionary<string, StrategicFaction> strategicFactions = new(StringComparer.Ordinal);
         private int historyPage;
+        private StrategicHistoricalEvent[] baselineEvents, effectiveEvents = Array.Empty<StrategicHistoricalEvent>();
 
         private void BeginStrategicLoad()
         {
@@ -56,10 +58,13 @@ namespace AlphaStrike.Battlefield
             strategicLayout = new StrategicHexLayout(strategicEffective.Systems);
             strategicSystems = strategicEffective.Systems.Where(s => !s.Connector).ToDictionary(s => s.Id, StringComparer.Ordinal);
             strategicFactions = strategicEffective.Factions.ToDictionary(f => f.Id, StringComparer.Ordinal);
+            baselineEvents ??= CampaignStrategic.BaselineTimeline();
+            effectiveEvents = CampaignStrategic.MergeTimeline(baselineEvents, strategicData.Events);
         }
 
         private IEnumerable<LocalUnitDatabase.EditorEntry> StrategicEntries()
         {
+            if (IsEvent) return effectiveEvents.Select(item => new LocalUnitDatabase.EditorEntry(item.Id, $"{item.Date} · {item.Label}"));
             if (IsSystem)
                 return strategicSystems.Values.Select(s => new LocalUnitDatabase.EditorEntry(s.Id, s.Name));
             return strategicFactions.Values.Select(f => new LocalUnitDatabase.EditorEntry(f.Id, f.Name));
@@ -76,7 +81,7 @@ namespace AlphaStrike.Battlefield
             if (key != null && strategicData != null)
             {
                 var serializer = JsonSerializer.Create(StrategicCatalogFile.Format);
-                draft = IsSystem
+                draft = IsEvent ? EventDraft(effectiveEvents.Single(item => item.Id == key)) : IsSystem
                     ? JObject.FromObject(strategicData.Systems.FirstOrDefault(edit => edit.Id == key) ?? new StrategicOverrides.SystemEdit { Id = key }, serializer)
                     : JObject.FromObject(strategicData.Factions.FirstOrDefault(edit => edit.Id == key) ?? new StrategicOverrides.FactionEdit { Id = key }, serializer);
                 draft.Remove("Id");
@@ -88,17 +93,17 @@ namespace AlphaStrike.Battlefield
 
         private void RefreshStrategicSelection()
         {
-            title.text = Name(draft) ?? (IsSystem ? strategicSystems.GetValueOrDefault(id ?? "")?.Name :
+            title.text = IsEvent ? (string)draft?["Label"] ?? "Historical events" : Name(draft) ?? (IsSystem ? strategicSystems.GetValueOrDefault(id ?? "")?.Name :
                 strategicFactions.GetValueOrDefault(id ?? "")?.Name) ?? (IsSystem ? "Systems" : "Factions");
             toggle.gameObject.SetActive(false);
             duplicate.gameObject.SetActive(false);
-            create.gameObject.SetActive(IsSystem);
+            create.gameObject.SetActive(IsSystem || IsEvent);
             create.interactable = strategicData != null;
             validate.gameObject.SetActive(true);
             save.gameObject.SetActive(true);
             restore.gameObject.SetActive(true);
             validate.interactable = save.interactable = draft != null;
-            restore.interactable = id != null && (IsSystem ? strategicData?.Systems.Any(s => s.Id == id) :
+            restore.interactable = id != null && (IsEvent ? strategicData?.Events.Any(item => item.Id == id) : IsSystem ? strategicData?.Systems.Any(s => s.Id == id) :
                 strategicData?.Factions.Any(f => f.Id == id)) == true;
             BuildForm();
             StrategicContext();
@@ -107,6 +112,17 @@ namespace AlphaStrike.Battlefield
 
         private void NewStrategic(bool copy)
         {
+            if (IsEvent && !copy && strategicData != null)
+            {
+                history.Sync(Capture());
+                id = "local-event-" + Guid.NewGuid().ToString("N");
+                editingNew = true;
+                section = Section.General;
+                draft = EventDraft(new StrategicHistoricalEvent { Date = 30610101, Label = "New historical event" });
+                RefreshStrategicSelection();
+                history.Record(Capture());
+                return;
+            }
             if (!IsSystem || copy || strategicData == null) return;
             history.Sync(Capture());
             id = StrategicOverrides.CustomPrefix + Guid.NewGuid().ToString("N");
@@ -121,6 +137,7 @@ namespace AlphaStrike.Battlefield
 
         private void StrategicForm()
         {
+            if (IsEvent) { EventForm(); return; }
             if (draft == null)
             {
                 Read(IsSystem ? "Systems" : "Factions", strategicLoading != null ? "Loading external data." :
@@ -154,6 +171,8 @@ namespace AlphaStrike.Battlefield
             else if (section == Section.Abilities)
             {
                 Read("Faction properties", "Use Availability for dated names and capitals.", 48);
+                foreach (var field in StrategicOverrides.FactionFields.Where(field => field.Key is "regularReferencePv" or "openingCommittedPv"))
+                    EditDefault(field.Key, field.Label);
             }
             else StrategicHistoryForm();
         }
@@ -172,11 +191,79 @@ namespace AlphaStrike.Battlefield
             });
         }
 
+        private static JObject EventDraft(StrategicHistoricalEvent entry)
+        {
+            var form = JObject.FromObject(entry);
+            form.Remove("Id");
+            form["Kind"] = entry.Kind.ToString();
+            form["Systems"] = string.Join("; ", entry.Systems);
+            form["AlternateOwners"] = string.Join("; ", entry.AlternateOwners);
+            return form;
+        }
+
+        private void EventForm()
+        {
+            if (draft == null)
+            {
+                Read("Historical events", "Select a dated event. Overrides apply when starting a new strategic campaign.");
+                return;
+            }
+            Text(draft, "Label", "Event label", limit: 140);
+            Number(draft, "Date", "Date (YYYYMMDD)");
+            Choice(draft, "Kind", "Event type", Enum.GetNames(typeof(StrategicEventKind)).Select(key => (key, key)));
+            var factions = strategicFactions.Values.OrderBy(item => item.Name, StringComparer.Ordinal)
+                .Select(item => (item.Id, item.Name)).Prepend(("", "None")).ToArray();
+            Choice(draft, "A", "First participant", factions);
+            Choice(draft, "B", "Second participant", factions);
+            Choice(draft, "AlternateA", "Fallback first participant", factions);
+            Choice(draft, "AlternateB", "Fallback second participant", factions);
+            Text(draft, "War", "Linked war identifier");
+            Choice(draft, "Site", "Location", strategicSystems.Values.OrderBy(item => item.Name, StringComparer.Ordinal)
+                .Select(item => (item.Id, item.Name)).Prepend(("", "None")));
+            Number(draft, "AllegianceDate", "Allegiance/front date (0 = none)");
+            Text(draft, "ReserveShare", "Reserve split % (blank = roll)", limit: 3);
+            Text(draft, "Systems", "System references", limit: 1000);
+            Text(draft, "AlternateOwners", "Alternate host faction codes", limit: 300);
+            Text(draft, "Source", "Historical reference", limit: 300);
+        }
+
+        private void ApplyEvent(bool saveChanges)
+        {
+            var entry = (JObject)draft.DeepClone();
+            entry["Id"] = id;
+            entry["Systems"] = new JArray(Tokens((string)draft["Systems"] ?? ""));
+            entry["AlternateOwners"] = new JArray(Tokens((string)draft["AlternateOwners"] ?? ""));
+            string share = (string)draft["ReserveShare"];
+            if (!string.IsNullOrWhiteSpace(share) && !int.TryParse(share, NumberStyles.None, CultureInfo.InvariantCulture, out _))
+                throw new InvalidDataException("Reserve share must be a whole percentage.");
+            entry["ReserveShare"] = string.IsNullOrWhiteSpace(share) ? JValue.CreateNull() :
+                new JValue(int.Parse(share, CultureInfo.InvariantCulture));
+            foreach (string key in new[] { "A", "B", "Site", "War", "AlternateA", "AlternateB" })
+                if (string.IsNullOrWhiteSpace((string)entry[key])) entry[key] = JValue.CreateNull();
+            var item = entry.ToObject<StrategicHistoricalEvent>();
+            if (item.Systems.Any(key => !strategicSystems.ContainsKey(key)) ||
+                item.AlternateOwners.Any(key => !strategicFactions.ContainsKey(key)))
+                throw new InvalidDataException("Use existing system and faction references.");
+            if (item.Kind is StrategicEventKind.War or StrategicEventKind.Peace && string.IsNullOrWhiteSpace(item.War) ||
+                item.Kind is not StrategicEventKind.Peace and not StrategicEventKind.Conference &&
+                (item.A == null || item.B == null || item.A == item.B) ||
+                item.Kind == StrategicEventKind.Conference && item.Site == null)
+                throw new InvalidDataException("Set the required war, participants or conference location.");
+            history.Sync(Capture());
+            var data = new StrategicOverrides.Document
+            {
+                Systems = strategicData.Systems, Factions = strategicData.Factions,
+                Events = strategicData.Events.Where(value => value.Id != id).Append(item).ToArray()
+            };
+            AdoptStrategic(data, saveChanges);
+            if (saveChanges) CaptureAfter();
+            status.text = saveChanges ? "Historical event override saved." : "Historical event validated.";
+        }
+
         private void StrategicHistoryForm()
         {
             var edits = Facts();
-            var availableFields = IsSystem ? StrategicOverrides.SystemFields :
-                new[] { ("name", "Faction name"), ("capitalId", "Capital") };
+            var availableFields = IsSystem ? StrategicOverrides.SystemFields : StrategicOverrides.FactionFields;
             var world = IsSystem ? strategicSystems.GetValueOrDefault(id) : null;
             var faction = IsSystem ? null : strategicFactions.GetValueOrDefault(id);
             var source = IsSystem ? world?.Facts : faction?.Facts;
@@ -287,7 +374,8 @@ namespace AlphaStrike.Battlefield
         private void ApplyStrategic(bool saveChanges)
         {
             if (draft == null || strategicData == null) return;
-            var data = new StrategicOverrides.Document { Systems = strategicData.Systems, Factions = strategicData.Factions };
+            if (IsEvent) { ApplyEvent(saveChanges); return; }
+            var data = new StrategicOverrides.Document { Systems = strategicData.Systems, Factions = strategicData.Factions, Events = strategicData.Events };
             var facts = Facts().ToObject<StrategicFact[]>(JsonSerializer.Create(StrategicCatalogFile.Format));
             var name = (string)draft["Name"];
             if (string.IsNullOrWhiteSpace(name)) name = null;
@@ -331,9 +419,11 @@ namespace AlphaStrike.Battlefield
             if (strategicData == null || id == null) return;
             history.Sync(Capture());
             var data = new StrategicOverrides.Document { Systems = IsSystem ? strategicData.Systems.Where(e => e.Id != id).ToArray() : strategicData.Systems,
-                Factions = IsSystem ? strategicData.Factions : strategicData.Factions.Where(e => e.Id != id).ToArray() };
+                Factions = IsSystem || IsEvent ? strategicData.Factions : strategicData.Factions.Where(e => e.Id != id).ToArray(),
+                Events = IsEvent ? strategicData.Events.Where(item => item.Id != id).ToArray() : strategicData.Events };
             AdoptStrategic(data, true);
             if (IsSystem && !strategicSystems.ContainsKey(id)) id = null;
+            if (IsEvent) SelectStrategic(effectiveEvents.Any(item => item.Id == id) ? id : null);
             CaptureAfter();
             status.text = "Local override removed.";
         }
@@ -347,10 +437,13 @@ namespace AlphaStrike.Battlefield
             history.Sync(Capture());
             var replacedSystems = incoming.Systems.Select(e => e?.Id).ToHashSet(StringComparer.Ordinal);
             var replacedFactions = incoming.Factions.Select(e => e?.Id).ToHashSet(StringComparer.Ordinal);
+            StrategicSimulation.ValidateHistory(incoming.Events);
+            var replacedEvents = incoming.Events.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
             var merged = new StrategicOverrides.Document
             {
                 Systems = strategicData.Systems.Where(e => !replacedSystems.Contains(e.Id)).Concat(incoming.Systems).ToArray(),
-                Factions = strategicData.Factions.Where(e => !replacedFactions.Contains(e.Id)).Concat(incoming.Factions).ToArray()
+                Factions = strategicData.Factions.Where(e => !replacedFactions.Contains(e.Id)).Concat(incoming.Factions).ToArray(),
+                Events = strategicData.Events.Where(item => !replacedEvents.Contains(item.Id)).Concat(incoming.Events).ToArray()
             };
             AdoptStrategic(merged, true);
             CaptureAfter();

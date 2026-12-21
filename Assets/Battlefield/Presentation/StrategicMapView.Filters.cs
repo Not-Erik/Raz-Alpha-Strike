@@ -26,12 +26,15 @@ namespace AlphaStrike.Battlefield
         private void ChooseMode()
         {
             if (picker != null) return;
-            Pick("Map mode", Enum.GetValues(typeof(StrategicMapMode)).Cast<StrategicMapMode>().Select(m => (m.ToString(), m.ToString())),
+            Pick("Map mode", Enum.GetValues(typeof(StrategicMapMode)).Cast<StrategicMapMode>()
+                .Where(m => campaign != null || m <= StrategicMapMode.Environment || m == StrategicMapMode.HistoricalClaims)
+                .Select(m => (m.ToString(), m == StrategicMapMode.HistoricalClaims ? "Historical claims" : m.ToString())),
                 key =>
                 {
                     mode = Enum.Parse<StrategicMapMode>(key);
-                    modeCaption.text = key;
+                    modeCaption.text = mode == StrategicMapMode.HistoricalClaims ? "Historical claims" : key;
                     RefreshTerritory();
+                    RefreshWarOverlay();
                     ShowSystem();
                 });
         }
@@ -152,6 +155,7 @@ namespace AlphaStrike.Battlefield
             if (selected != null && !Displayed(selected)) Select(null);
             Search();
             RefreshTerritory();
+            RefreshWarOverlay();
             ShowSystem();
         }
 
@@ -209,6 +213,7 @@ namespace AlphaStrike.Battlefield
         private Color ModeColor(StrategicSnapshot.Claims claims)
         {
             if (mode == StrategicMapMode.Political) return CellColor(claims);
+            if (mode >= StrategicMapMode.Military) return MilitaryTint(claims);
             var world = claims.System;
             var profile = new StrategicPlanetaryProfile(world, currentDate);
             if (mode == StrategicMapMode.Environment)
@@ -252,6 +257,13 @@ namespace AlphaStrike.Battlefield
                 if (showPlayer && world.Id == PlayerSystemId) yield return (point, new Color32(100, 220, 244, 255), 1);
                 else if (capitals && snapshot.Capitals.ContainsKey(world.Id)) yield return (point, HudWidgets.Amber, 1);
                 else if (showProduction && productionSites.Contains(world.Id)) yield return (point, new Color32(239, 168, 103, 255), 1);
+                else if (militaryWorlds != null && militaryWorlds.TryGetValue(world.Id, out var militaryWorld))
+                {
+                    if (showContested && snapshot.Ownership[world.Id].State == StrategicOwnership.Contested)
+                        yield return (point, new Color32(243, 185, 233, 255), 6);
+                    int marker = !militaryWorld.Inhabited ? 5 : militaryWorld.Hub == StrategicHub.None ? 4 : 3;
+                    yield return (point, marker == 5 ? new Color32(8, 9, 12, 245) : (Color32)HudWidgets.Ink, marker);
+                }
                 else
                 {
                     var tint = snapshot.Ownership[world.Id].State is StrategicOwnership.Unknown or StrategicOwnership.Abandoned or

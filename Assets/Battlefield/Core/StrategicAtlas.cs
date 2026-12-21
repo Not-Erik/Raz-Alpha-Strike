@@ -49,6 +49,8 @@ namespace AlphaStrike.Battlefield
         }
 
         public StrategicSnapshot Snapshot(int date) => new(this, date);
+        public StrategicSnapshot Snapshot(int date, IReadOnlyDictionary<string, StrategicWorldState> worlds,
+            StrategicSnapshot unchangedGeography = null) => new(this, date, worlds, unchangedGeography);
 
     }
 
@@ -66,7 +68,8 @@ namespace AlphaStrike.Battlefield
         public readonly double OwnershipMilliseconds, TerritoryMilliseconds;
         private static readonly (int Q, int R, int DistanceSquared)[] Influence = BuildInfluence();
 
-        internal StrategicSnapshot(StrategicAtlas atlas, int date)
+        internal StrategicSnapshot(StrategicAtlas atlas, int date, IReadOnlyDictionary<string, StrategicWorldState> worlds = null,
+            StrategicSnapshot unchangedGeography = null)
         {
             if (!StrategicDate.Valid(date)) throw new ArgumentOutOfRangeException(nameof(date));
             Date = date;
@@ -78,8 +81,11 @@ namespace AlphaStrike.Battlefield
             {
                 var system = entry.Value;
                 var ownership = system.Ownership(date);
-                var claims = new Claims(system, ownership.State, ownership.Owners);
-                Territory.Add(entry.Key, claims);
+                if (worlds != null && worlds.TryGetValue(system.Id, out var world))
+                    ownership = world.Owner != null ? (StrategicOwnership.Owned, world.Claimants) :
+                        world.Claimants.Length > 1 ? (StrategicOwnership.Contested, world.Claimants) : ownership;
+                var claims = unchangedGeography?.Ownership[system.Id] ?? new Claims(system, ownership.State, ownership.Owners);
+                if (unchangedGeography == null) Territory.Add(entry.Key, claims);
                 Ownership.Add(system.Id, claims);
                 IndexName(names, system.Name, system);
                 var display = system.NameAt(date);
@@ -87,6 +93,13 @@ namespace AlphaStrike.Battlefield
                 IndexName(names, display, system);
             }
             OwnershipMilliseconds = watch.Elapsed.TotalMilliseconds;
+            if (unchangedGeography != null)
+            {
+                Territory = unchangedGeography.Territory;
+                Capitals = unchangedGeography.Capitals;
+                RegionalLabels = unchangedGeography.RegionalLabels;
+                return;
+            }
             watch.Restart();
             var candidates = new Dictionary<(int Q, int R), InfluenceCandidate>();
             foreach (var claims in Ownership.Values)
@@ -174,7 +187,7 @@ namespace AlphaStrike.Battlefield
             public readonly StrategicOwnership State;
             public readonly string[] Owners;
             public readonly string Key;
-            internal Claims(StrategicSystem system, StrategicOwnership state, string[] owners) =>
+            public Claims(StrategicSystem system, StrategicOwnership state, string[] owners) =>
                 (System, State, Owners, Key) = (system, state, owners, owners.Length == 1 ? owners[0] : state.ToString());
         }
     }

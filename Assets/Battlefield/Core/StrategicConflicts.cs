@@ -18,8 +18,8 @@ namespace AlphaStrike.Battlefield
         public long PoolA, PoolB;
         public string[] FrontSystems = Array.Empty<string>();
 
-        internal bool Includes(string faction) => faction == A || faction == B;
-        internal long Balance(string faction) => faction == A ? PoolA : faction == B ? PoolB : 0;
+        public bool Includes(string faction) => faction == A || faction == B;
+        public long Balance(string faction) => faction == A ? PoolA : faction == B ? PoolB : 0;
         internal void Transfer(string faction, long delta)
         {
             if (faction == A) PoolA += delta;

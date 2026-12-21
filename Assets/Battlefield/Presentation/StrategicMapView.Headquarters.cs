@@ -9,7 +9,7 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed partial class StrategicMapView
     {
-        private enum CompanyPage { Readiness, Units, Factions }
+        private enum CompanyPage { Readiness, Units, Factions, Military, News }
         private CompanyPage companyPage;
         private RectTransform headquartersMenu;
         private PilotPortraitView commanderPortrait;
@@ -27,14 +27,23 @@ namespace AlphaStrike.Battlefield
             if (headquartersMenu != null) { CloseHeadquartersMenu(); return; }
             headquartersMenu = HudWidgets.Rect(root, "Campaign menu");
             HudWidgets.Anchor(headquartersMenu, 1, 1);
-            HudWidgets.Place(headquartersMenu, -7, 44, 188, 78);
+            HudWidgets.Place(headquartersMenu, -7, 44, 210, 149);
             HudWidgets.Surface(headquartersMenu, HudWidgets.Graphite);
             Button(headquartersMenu, "Company overview", "Company overview", () =>
             {
                 ShowCompany(CompanyPage.Readiness);
                 CloseHeadquartersMenu();
             }, 5, 0, 1);
-            Button(headquartersMenu, "Return to main menu", "Return to main menu", Close, 42, 0, 1);
+            Button(headquartersMenu, "Faction military strength", "Faction military strength", () =>
+            { ShowCompany(CompanyPage.Military); CloseHeadquartersMenu(); }, 40, 0, 1);
+            Button(headquartersMenu, "Strategic news", "Strategic news", () =>
+            {
+                if (companyPage == CompanyPage.News) detailedNews = !detailedNews;
+                companyPage = CompanyPage.News;
+                RefreshHeadquarters();
+                CloseHeadquartersMenu();
+            }, 75, 0, 1);
+            Button(headquartersMenu, "Return to main menu", "Return to main menu", Close, 110, 0, 1);
         }
 
         private void CloseHeadquartersMenu()
@@ -159,6 +168,13 @@ namespace AlphaStrike.Battlefield
                 case CompanyPage.Factions:
                     foreach (var item in campaign.FactionReputation.OrderBy(item => FactionName(item.FactionId), StringComparer.Ordinal))
                         report.AppendLine($"{FactionName(item.FactionId)}  {item.Reputation:+#;-#;0}");
+                    break;
+                case CompanyPage.Military:
+                    report.Append(MilitaryOverview());
+                    break;
+                case CompanyPage.News:
+                    companyTitle.text = detailedNews ? "Strategic news · detailed" : "Strategic news";
+                    report.Append(MilitaryNews());
                     break;
                 default:
                     int ready = campaign.Units.Count(unit => unit.PilotId.HasValue &&

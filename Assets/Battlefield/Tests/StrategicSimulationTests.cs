@@ -142,6 +142,21 @@ namespace AlphaStrike.Battlefield.Tests
             simulation.CheckConservation();
         }
         [Test]
+        public void DynamicAtlasUsesCampaignTerritoryWithoutMutatingHistoricalClaims()
+        {
+            var catalog = Fixture(World("origin", "A", 0), World("target", "B", 20));
+            var atlas = new StrategicAtlas(catalog);
+            var opening = StrategicSimulation.Open(catalog, new StrategicJumpGraph(catalog.Systems), Opening, 116);
+            var worlds = opening.Worlds.ToDictionary(world => world.Id);
+            worlds["target"].Owner = "A";
+            worlds["target"].Claimants = new[] { "A" };
+            var dynamic = atlas.Snapshot(30610101, worlds);
+            Assert.That(dynamic.Ownership["target"].Owners, Is.EqualTo(new[] { "A" }));
+            Assert.That(atlas.Snapshot(30610101).Ownership["target"].Owners, Is.EqualTo(new[] { "B" }));
+            Assert.That(atlas.Snapshot(30610201, worlds, dynamic).Territory, Is.SameAs(dynamic.Territory));
+        }
+
+        [Test]
         public void TrackReceiptsDeductOnlyOpposingForceAndClampMonthlyAdvantage()
         {
             var catalog = Fixture(World("origin", "A", 0), World("target", "B", 20));

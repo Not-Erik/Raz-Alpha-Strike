@@ -133,12 +133,20 @@ namespace AlphaStrike.Battlefield
                 if (world.Owner == null || !world.Inhabited) continue;
                 if (world.RecoveryMonth != 0 && CampaignCalendar.Add(world.RecoveryMonth, 3) == State.Month)
                     Publish("recovery", world.Id, "Industrial recovery complete");
-                int percentage = world.RecoveryMonth == 0 ? 100 : Math.Min(100, (MonthsBetween(world.RecoveryMonth, State.Month) + 1) * 25);
                 var faction = factions[world.Owner];
-                faction.Gross += (long)world.Gross * percentage / 100;
-                faction.Net += (long)world.Gross * percentage / 200;
+                faction.Gross += GrossAt(world, State.Month);
+                faction.Net += NetAt(world, State.Month);
             }
         }
+
+        private static long GrossAt(StrategicWorldState world, int month)
+        {
+            int percentage = world.RecoveryMonth == 0 ? 100 :
+                Math.Clamp((MonthsBetween(world.RecoveryMonth, month) + 1) * 25, 25, 100);
+            return (long)world.Gross * percentage / 100;
+        }
+
+        public static long NetAt(StrategicWorldState world, int month) => GrossAt(world, month) / 2;
 
         private static int MonthsBetween(int from, int to) => (to / 100 - from / 100) * 12 + to % 100 - from % 100;
 
