@@ -15,7 +15,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator RiverSurfaceUsesDepthPaletteAndUrbanScenarioRendersBothDecks()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("River crossing scenario");
             yield return null;
@@ -52,7 +52,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(atlas.transform.localPosition.y, Is.EqualTo(BattlefieldView.ElevationStep));
             Assert.That(GameObject.Find("Hex 13,8").transform.localPosition.y, Is.EqualTo(-BattlefieldView.ElevationStep));
 
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Urban overpass scenario");
             yield return null;
@@ -64,7 +64,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator ElevationActionAndPhysicalKeyCycleTheLockedDestinationWithoutConfirming()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Urban overpass scenario");
             yield return null;
@@ -124,7 +124,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator UrbanShowcaseCanMoveOntoUpperDeckAboveTheOverpass()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Urban bridge showcase");
             yield return null;

@@ -85,7 +85,7 @@ namespace AlphaStrike.Battlefield
             var hud = Field<PrototypeHud>(view, "hud");
             var catalog = Catalog();
             hud.ConfigureUnitBrowser(catalog);
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             var skirmishButton = Button("Skirmish").GetComponent<RectTransform>();
             var sandboxButton = Button("Sandbox").GetComponent<RectTransform>();
             Assert.That(skirmishButton.anchoredPosition, Is.Not.EqualTo(sandboxButton.anchoredPosition));
@@ -271,7 +271,7 @@ namespace AlphaStrike.Battlefield
             hud.ConfigureUnitBrowser(Catalog());
             var store = new CampaignFileStore(Path.Combine(root, "Campaigns"));
             var atlas = Task.FromResult(CampaignAtlas());
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Assert.That(Button("Open campaign setup"), Is.Not.Null);
             hud.OpenCampaignSetup(store, atlas);
             hud.TickCampaignSetup(true);

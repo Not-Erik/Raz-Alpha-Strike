@@ -52,7 +52,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator EditorPaintingUndoRedoAndArmyBuilderRoundTripUseTheLiveScene()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Editors");
             Click("Map Editor");
             yield return null;

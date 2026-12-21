@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Linq;
 using NUnit.Framework;
 using TMPro;
@@ -20,7 +20,7 @@ namespace AlphaStrike.Battlefield
             Click("Gameplay");
             Assert.That(Caption("Environmental rules"), Does.Contain("Current: on"));
             Assert.That(GameObject.Find("Environmental conditions"), Is.Null);
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Storm and corrosion scenario");
             yield return null;
@@ -33,7 +33,7 @@ namespace AlphaStrike.Battlefield
             Click("Settings");
             Click("Gameplay");
             Click("Environmental rules");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Storm and corrosion scenario");
             yield return null;
@@ -45,7 +45,7 @@ namespace AlphaStrike.Battlefield
             Click("Gameplay");
             Click("Environmental rules");
             Click("Fire and smoke");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Low gravity and fire scenario");
             yield return null;
@@ -56,7 +56,7 @@ namespace AlphaStrike.Battlefield
             Click("Settings");
             Click("Gameplay");
             Click("Fire and smoke");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Low gravity and fire scenario");
             yield return null;

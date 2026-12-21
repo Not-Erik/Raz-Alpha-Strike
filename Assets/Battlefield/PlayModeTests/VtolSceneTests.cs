@@ -15,7 +15,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator AltitudeControlsAndFlightAnimationKeepBaseOnTerrain()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;
@@ -69,7 +69,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator HoldLandsAtTerrainLevelAndSecondClickConfirmsOnce()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;
@@ -103,7 +103,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator HoldConfirmsUnchangedLandedAndAirborneStates()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;
@@ -136,7 +136,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator MixedAirliftBoardsFliesDropsArmorAndLandsToUnloadInfantry()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;
@@ -224,7 +224,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator SelectingTheAirborneModelDrawsItsActualAttackLine()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;
@@ -249,7 +249,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator TrackedFixtureShowsFlakOddsAndExpectedDamageAgainstAirborneVtol()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;

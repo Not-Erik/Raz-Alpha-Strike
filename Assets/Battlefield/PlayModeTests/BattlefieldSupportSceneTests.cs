@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Linq;
 using NUnit.Framework;
 using TMPro;
@@ -20,7 +20,7 @@ namespace AlphaStrike.Battlefield
             Click("Gameplay");
             Assert.That(Caption("Battlefield support"), Does.Contain("Current: on"));
             Assert.That(Caption("BSP test budget"), Does.Contain("12 per side"));
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("BSP and pilot test scenario");
             yield return null;

@@ -17,7 +17,7 @@ namespace AlphaStrike.Battlefield
             foreach (var aiSide in new[] { Team.Allied, Team.Enemy })
             {
                 yield return SceneManager.LoadSceneAsync("Battlefield");
-                Click("Menu");
+                MainMenuTestNavigation.Open();
                 Click("Scenarios");
                 Click("Mission · Breakthrough");
                 yield return null;
@@ -55,7 +55,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             foreach (var kind in MissionTemplates.All)
             {
-                Click("Menu");
+                MainMenuTestNavigation.Open();
                 Click("Scenarios");
                 Click("Mission · " + MissionTemplates.Title(kind));
                 yield return null;
@@ -88,7 +88,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator ArmyBuilderBriefingShowsRolesAndKeepsStrikeIdentityHidden()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Army Builder");
             Click("Mission template");
             GameObject.Find("Filter options").GetComponent<TMP_InputField>().text = "Strike";

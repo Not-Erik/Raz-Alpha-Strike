@@ -197,6 +197,7 @@ namespace AlphaStrike.Battlefield
                 returnToSandbox = false;
                 OpenTacticalBuilder(TacticalMode.Sandbox);
             }
+            else RestoreEditorMenu();
         }
 
         private void ChooseEnum<T>(string title, Action<T> accept) where T : struct, Enum =>

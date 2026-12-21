@@ -15,7 +15,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator MarFixtureEditsTwoTargetsAndDeclaresOnce()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("MAR split-fire scenario");
             yield return null;
@@ -76,7 +76,7 @@ namespace AlphaStrike.Battlefield
             foreach (string option in new[] { "Resolution method", "Alternate ammunition", "Special pilot abilities",
                 "Battlefield support", "Expanded ground ranges", "Detailed combat log" })
                 Assert.That(GameObject.Find(option)?.GetComponent<HudHint>()?.Explanation, Is.Not.Empty, option);
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Mixed HUD review scenario");
             yield return null;
@@ -106,7 +106,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator ReactionFixturePausesCombatAndInterceptsFromTheHud()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Combat reactions");
             yield return null;

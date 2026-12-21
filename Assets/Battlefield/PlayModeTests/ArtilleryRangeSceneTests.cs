@@ -1,4 +1,4 @@
-﻿using TMPro;
+using TMPro;
 using System.Collections;
 using System.Linq;
 using NUnit.Framework;
@@ -24,7 +24,7 @@ namespace AlphaStrike.Battlefield
             setting = GameObject.Find("Alternate ammunition").GetComponentInChildren<TMP_Text>();
             Assert.That(setting.text, Does.Contain("off").And.Contain("Current: on"));
             Click("Alternate ammunition");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Ammunition test scenario");
             yield return null;
@@ -66,7 +66,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator DeepWaterHasAnUpwardSurfaceAndAnExposedShallowSidewall()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;
@@ -92,7 +92,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator NamedGunsShowConventionalAndDelayedHomingPreviewAndLog()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;
@@ -150,7 +150,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator AirSupportScenarioUsesAirborneArrowAndKeepsTheGroundFixtureAvailable()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Mixed air support scenario");
             yield return null;
@@ -170,7 +170,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(title.preferredWidth, Is.LessThanOrEqualTo(title.rectTransform.rect.width + 0.01f));
             Assert.That(identity.GetComponent<HudHint>().Explanation, Does.Contain(craft.State.Definition.DisplayName));
 
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;

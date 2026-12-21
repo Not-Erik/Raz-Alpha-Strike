@@ -17,7 +17,7 @@ namespace AlphaStrike.Battlefield
             foreach (string name in new[] { "Target priority", "Mixed and melee" })
             {
                 yield return SceneManager.LoadSceneAsync("Battlefield");
-                Click("Menu");
+                MainMenuTestNavigation.Open();
                 Click("Scenarios");
                 Click($"AI combat · {name}");
                 yield return null;
@@ -47,7 +47,7 @@ namespace AlphaStrike.Battlefield
             foreach (string name in new[] { "AI combat · Combined arms", "AI movement · Airlift and bridges" })
             {
                 yield return SceneManager.LoadSceneAsync("Battlefield");
-                Click("Menu");
+                MainMenuTestNavigation.Open();
                 Click("Scenarios");
                 Click(name);
                 yield return null;
@@ -77,7 +77,7 @@ namespace AlphaStrike.Battlefield
             foreach (bool cooling in new[] { true, false })
             {
                 yield return SceneManager.LoadSceneAsync("Battlefield");
-                Click("Menu");
+                MainMenuTestNavigation.Open();
                 Click("Scenarios");
                 Click(cooling ? "AI heat · Cooling and withdrawal" : "AI heat · Finishing and risk");
                 yield return null;

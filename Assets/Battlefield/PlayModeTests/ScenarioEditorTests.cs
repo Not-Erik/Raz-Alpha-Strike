@@ -167,7 +167,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var view = Object.FindAnyObjectByType<BattlefieldView>();
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Editors");
             var map = GameObject.Find("Map Editor").GetComponent<RectTransform>();
             var scenario = GameObject.Find("Scenario Editor").GetComponent<RectTransform>();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21 - Startup menu and Recolor navigation
+
+Added the fullscreen startup menu, newest-valid-save continuation, focused battle and editor commands, and a five-column pattern picker with full-name tooltips.
+
 ## 2026-12-21 - Phase 8.1 historical audit
 
 Expanded dated historical events and corrected named references against the external atlas. FedCom Civil War

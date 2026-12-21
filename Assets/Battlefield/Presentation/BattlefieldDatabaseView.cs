@@ -100,7 +100,7 @@ namespace AlphaStrike.Battlefield
             databaseEditor.Close();
             var resume = databaseReturn;
             databaseReturn = null;
-            if (resume == null) SetDrawer(Drawer.Editors);
+            if (resume == null) OpenEditorsMenu();
             else resume();
         }
 

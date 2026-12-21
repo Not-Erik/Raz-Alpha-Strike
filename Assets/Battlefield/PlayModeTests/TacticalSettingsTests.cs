@@ -9,6 +9,11 @@ using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
+    internal static class MainMenuTestNavigation
+    {
+        internal static void Open() => Object.FindAnyObjectByType<BattlefieldView>().Hud.OpenMainMenu();
+    }
+
     public sealed class TacticalSettingsTests
     {
         [Test]
@@ -82,7 +87,8 @@ namespace AlphaStrike.Battlefield
         public IEnumerator SettingsValuesUseReadableTextAndDisableOnlyStepsAtLimits()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            foreach (string name in new[] { "Menu", "Settings", "Audio" })
+            MainMenuTestNavigation.Open();
+            foreach (string name in new[] { "Settings", "Audio" })
                 GameObject.Find(name).GetComponent<Button>().onClick.Invoke();
             var readout = GameObject.Find("Music volume").GetComponent<HudText>();
             Assert.That(readout, Is.Not.Null);
@@ -102,7 +108,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator MainMenuOpensEditorsAndDisplayConfirmation()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Editors");
             Assert.That(GameObject.Find("Map Editor"), Is.Not.Null);
             Assert.That(GameObject.Find("Scenario Editor"), Is.Not.Null);
@@ -114,6 +120,20 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Keep display changes"), Is.Not.Null);
             Click("Revert display changes");
             Assert.That(GameObject.Find("Display window mode"), Is.Not.Null);
+            Click("Close drawer");
+            Click("Close drawer");
+            Click("Scenarios");
+            Click("Small");
+            Assert.That(GameObject.Find("Main Menu"), Is.Null);
+            Click("Menu");
+            Assert.That(GameObject.Find("Scenarios"), Is.Null);
+            Assert.That(GameObject.Find("Objectives"), Is.Not.Null);
+            Click("Return to Main Menu");
+            Click("Close drawer");
+            Assert.That(GameObject.Find("Objectives"), Is.Not.Null);
+            Click("Return to Main Menu");
+            Click("Confirm return to main menu");
+            Assert.That(GameObject.Find("Main Menu"), Is.Not.Null);
 
             static void Click(string name)
             {
@@ -122,5 +142,76 @@ namespace AlphaStrike.Battlefield
                 control.GetComponent<Button>().onClick.Invoke();
             }
         }
+
+#if UNITY_EDITOR
+        [UnityTest, Explicit("Captures the redesigned menus at 1920×1080.")]
+        public IEnumerator CaptureRefinedMenusAt1080p()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var camera = Camera.main;
+            using var capture = new MechRegionTests.Capture(camera, 1920, 1080);
+            if (!capture.Available) Assert.Ignore("Menu capture requires a graphics device.");
+            var canvas = GameObject.Find("Battlefield HUD").GetComponent<Canvas>();
+            var scaler = canvas.GetComponent<CanvasScaler>();
+            float originalScale = scaler.scaleFactor;
+            var original = canvas.renderMode;
+            int cameraMask = camera.cullingMask;
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = camera;
+            canvas.planeDistance = camera.nearClipPlane + .1f;
+            camera.cullingMask |= 1 << canvas.gameObject.layer;
+            string folder = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "..", "Reports"));
+            System.IO.Directory.CreateDirectory(folder);
+            try
+            {
+                MainMenuTestNavigation.Open();
+                yield return null;
+                Save("Main_Menu");
+                Click("Settings");
+                Save("Settings_Menu");
+                Click("Close drawer");
+                Click("Editors");
+                Save("Editors_Menu");
+                Click("Map Editor");
+                yield return null;
+                Click("Map editor Menu");
+                Save("Map_Editor_Menu");
+                Click("Map editor Return");
+                Click("Scenario Editor");
+                yield return null;
+                Click("Map editor Menu");
+                Save("Scenario_Editor_Menu");
+                Click("Map editor Return");
+                Click("Close drawer");
+                Click("Battle saves");
+                Save("Battle_Saves");
+                Click("Close drawer");
+                Click("Scenarios");
+                Save("Scenarios_Menu");
+                Click("Small");
+                Click("Menu");
+                Save("Tactical_Menu");
+            }
+            finally
+            {
+                canvas.renderMode = original;
+                canvas.scaleFactor = scaler.scaleFactor = originalScale;
+                camera.cullingMask = cameraMask;
+            }
+
+            void Save(string name)
+            {
+                canvas.scaleFactor = scaler.scaleFactor = 1.2f;
+                capture.Save(System.IO.Path.Combine(folder, "AlphaStrike_UI_" + name + ".png"));
+            }
+
+            static void Click(string name)
+            {
+                var button = GameObject.Find(name)?.GetComponent<Button>();
+                Assert.That(button, Is.Not.Null, name);
+                button.onClick.Invoke();
+            }
+        }
+#endif
     }
 }

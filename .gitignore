@@ -60,3 +60,7 @@ strategic-import-audit.txt
 campaign-*.json
 campaign-*.json.lock
 campaign-*.json.*.tmp
+
+# User-supplied main menu illustration
+/Assets/Battlefield/Presentation/Resources/MainMenuArtwork.png
+/Assets/Battlefield/Presentation/Resources/MainMenuArtwork.png.meta

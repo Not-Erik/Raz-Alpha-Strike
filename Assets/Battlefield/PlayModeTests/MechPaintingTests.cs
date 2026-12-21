@@ -194,7 +194,7 @@ namespace AlphaStrike.Battlefield
             yield return null;
             var battlefield = Object.FindAnyObjectByType<BattlefieldView>();
             var scene = battlefield.gameObject.scene;
-            Find<Button>(battlefield.transform, "Menu").onClick.Invoke();
+            MainMenuTestNavigation.Open();
             Find<Button>(battlefield.transform, "Editors").onClick.Invoke();
             Find<Button>(battlefield.transform, "Database Editor").onClick.Invoke();
             Find<Button>(battlefield.transform, "Unit Models").onClick.Invoke();
@@ -211,6 +211,15 @@ namespace AlphaStrike.Battlefield
             var indicator = Find<MeshRenderer>(editor.transform, "Stationary forward +Z");
             Assert.That(hex.sharedMaterial.shader, Is.SameAs(Resources.Load<Shader>(MechCelPreview.ShaderResource)));
             Assert.That(indicator.sharedMaterial.shader, Is.SameAs(hex.sharedMaterial.shader));
+            editor.Painting.SetMode(MechPaintingPanel.Mode.Recolor);
+            editor.Painting.ChooseRegion(1);
+            Find<Button>(editor.transform, "Patterns").onClick.Invoke();
+            yield return null;
+            Assert.That(Find<Button>(editor.transform, "Save alignment").gameObject.activeInHierarchy, Is.False);
+            Assert.That(hex.gameObject.activeInHierarchy, Is.True);
+            editor.Painting.ClosePalette();
+            yield return null;
+            Assert.That(Find<Button>(editor.transform, "Save alignment").gameObject.activeInHierarchy, Is.True);
             Find<Button>(editor.transform, "Return to Database").onClick.Invoke();
             yield return new WaitUntil(() => battlefield.gameObject.activeSelf);
             Find<Button>(battlefield.transform, "Return from Database Editor").onClick.Invoke();

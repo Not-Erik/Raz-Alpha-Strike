@@ -456,6 +456,9 @@ namespace AlphaStrike.Battlefield
         private void Update()
         {
             if (leaving) return;
+            painting?.LayoutPatterns();
+            if (alignment != null && alignment.gameObject.activeSelf == painting.PatternOpen)
+                alignment.gameObject.SetActive(!painting.PatternOpen);
             if (leavePrompt != null && leavePrompt.gameObject.activeSelf)
             {
                 if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) leavePrompt.gameObject.SetActive(false);

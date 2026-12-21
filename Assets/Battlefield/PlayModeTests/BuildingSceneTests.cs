@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -14,7 +14,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator UrbanFixtureCreatesBuildingGeometryAndSupportsRoofAsAnOrdinaryWaypoint()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Urban combat scenario");
             yield return null;
@@ -41,7 +41,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator LoadOpensAnInteriorRouteWithoutACompatibleCarrier()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Urban combat scenario");
             yield return null;

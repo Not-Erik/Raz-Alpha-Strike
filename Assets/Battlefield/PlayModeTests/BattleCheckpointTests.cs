@@ -60,6 +60,8 @@ namespace AlphaStrike.Battlefield
                 typeof(BattlefieldView).GetField("battleSaves", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(view, store);
                 typeof(BattlefieldView).GetField("autosavesEnabled", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(view, false);
                 typeof(PrototypeHud).GetField("battleSaves", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(hud, store);
+                typeof(PrototypeHud).GetField("campaignStore", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(hud, new CampaignFileStore(Path.Combine(folder, "Campaigns")));
                 var mission = MissionTemplates.Create(MissionKind.MeetingEngagement, Team.Enemy, ForceScale.Scale1);
                 var unit = PrototypeUnitData.Load("PrototypeAtlas");
                 var forces = new ArmyBattleForce(new[] { unit }, new BattlePilot[1], -1, Array.Empty<int>(),
@@ -85,14 +87,23 @@ namespace AlphaStrike.Battlefield
                 Assert.That(restored.Remaining, Is.EqualTo(before.Remaining));
                 Assert.That(restored.CheckpointUnits.Count, Is.EqualTo(before.CheckpointUnits.Count));
 
-                File.WriteAllText(path, "corrupt");
-                Click("Menu");
+                string damaged = Path.Combine(folder, "Latest.battle.json");
+                File.WriteAllText(damaged, "corrupt");
+                File.SetLastWriteTimeUtc(damaged, File.GetLastWriteTimeUtc(path).AddMinutes(1));
+                MainMenuTestNavigation.Open();
                 Click("Continue");
-                Assert.That(Field<BattlefieldUnits>(view, "units").Turn, Is.SameAs(restored));
-                Assert.That(File.ReadAllText(path), Is.EqualTo("corrupt"));
-                Click("Delete battle Battle");
+                var continued = Field<BattlefieldUnits>(view, "units").Turn;
+                Assert.That(continued, Is.Not.SameAs(restored));
+                Assert.That(continued.Number, Is.EqualTo(restored.Number));
+                Assert.That(continued.Remaining, Is.EqualTo(restored.Remaining));
+                Assert.That(File.ReadAllText(damaged), Is.EqualTo("corrupt"));
+                MainMenuTestNavigation.Open();
+                Click("Battle saves");
+                Assert.That(GameObject.Find("Save battle slot"), Is.Null);
+                Click("Delete battle Latest");
                 Click("Confirm battle save change");
-                Assert.That(File.Exists(path), Is.False);
+                Assert.That(File.Exists(damaged), Is.False);
+                Assert.That(store.Revision("Battle"), Is.EqualTo(original));
             }
             finally { Directory.Delete(folder, true); }
 

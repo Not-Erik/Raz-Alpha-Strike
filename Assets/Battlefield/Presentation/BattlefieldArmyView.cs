@@ -100,14 +100,7 @@ namespace AlphaStrike.Battlefield
         internal void ConfigureTacticalBattles(Action<TacticalMode> open, Func<bool> hasResults, Action edit, Action menu) =>
             (openTacticalBuilder, hasTacticalResults, editTacticalResult, returnTacticalMenu) = (open, hasResults, edit, menu);
 
-        private void DrawTacticalEntries()
-        {
-            if (openTacticalBuilder == null) return;
-            AddScenario("Skirmish", () => openTacticalBuilder(TacticalMode.Skirmish));
-            AddScenario("Sandbox", () => openTacticalBuilder(TacticalMode.Sandbox));
-        }
-
-        internal void OpenTacticalReturnMenu() => SetDrawer(Drawer.Menu);
+        internal void OpenTacticalReturnMenu() => OpenMainMenu();
 
         internal void OpenTacticalBuilder(TacticalMode mode, MapLibrary maps, Action<ScenarioFile, ProceduralBoard> edit,
             string draftDirectory = null, ArmyLibrary library = null)
@@ -137,7 +130,7 @@ namespace AlphaStrike.Battlefield
 
         private Action afterArmyBuilder;
 
-        internal void OpenArmyBuilder() => OpenEditedMapArmyBuilder(null, () => SetDrawer(Drawer.Menu));
+        internal void OpenArmyBuilder() => OpenEditedMapArmyBuilder(null, OpenMainMenu);
 
         internal void OpenEditedMapArmyBuilder(MapDocument document, Action after)
         {

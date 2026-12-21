@@ -17,7 +17,7 @@ namespace AlphaStrike.Battlefield
             foreach (string scenario in new[] { "Open", "Urban", "Mixed units", "Bridges" })
             {
                 yield return SceneManager.LoadSceneAsync("Battlefield");
-                Click("Menu");
+                MainMenuTestNavigation.Open();
                 Click("Scenarios");
                 Click($"AI movement · {scenario}");
                 var view = Object.FindAnyObjectByType<BattlefieldView>();

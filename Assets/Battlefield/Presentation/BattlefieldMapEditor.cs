@@ -12,6 +12,7 @@ namespace AlphaStrike.Battlefield
         private MapLibrary mapLibrary;
         private MapDocument editedBoard;
         private bool editingPreview, mapEditorSuspended, editorLevels;
+        private bool editorFromMainMenu;
         private MapSize editorReturnSize;
         private BattlefieldFixture editorReturnFixture;
         private ArmyBattleSetup editorReturnArmy, editorReturnMission;
@@ -41,6 +42,7 @@ namespace AlphaStrike.Battlefield
             if (animation.Busy) return;
             if (editorHistory == null)
             {
+                editorFromMainMenu = hud.HasMainMenu;
                 editorMapSource = generatedBoard != null ? "Generated" : editedBoard != null ? "Custom" : "Existing";
                 var document = editedBoard?.Copy() ?? MapDocument.Capture(map, generatedBoard?.RoadPorts ??
                     streetLayout.ToDictionary(pair => pair.Key, pair => pair.Value.Ports));
@@ -205,6 +207,7 @@ namespace AlphaStrike.Battlefield
                         missionFixture = editorReturnMission;
                         constructedRules = editorReturnRules;
                         ShowMap(editorReturnSize, 0, scenario: editorReturnFixture);
+                        RestoreEditorMenu();
                     });
                     return;
                 case MapEditorCommand.Undo:
@@ -320,6 +323,13 @@ namespace AlphaStrike.Battlefield
             mapEditorSuspended = false;
             hud.SetMapEditor(mapEditor, true);
         }
+
+        private void RestoreEditorMenu()
+        {
+            if (!editorFromMainMenu) return;
+            editorFromMainMenu = false;
+            hud.OpenEditorsMenu();
+        }
     }
 
     internal sealed partial class PrototypeHud
@@ -327,6 +337,12 @@ namespace AlphaStrike.Battlefield
         private Action openMapEditor;
         private MapEditorView mapEditorView;
         internal void ConfigureMapEditor(Action open) => openMapEditor = open;
+
+        internal void OpenEditorsMenu()
+        {
+            OpenMainMenu();
+            SetDrawer(Drawer.Editors);
+        }
 
         internal MapEditorView CreateMapEditor(MapEditorAssets assets,
             Action<MapEditorCommand> command, Action<MapEditorAsset> selected, Action<string> rename, Action sync, bool scenario = false)

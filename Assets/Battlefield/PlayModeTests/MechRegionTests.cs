@@ -73,6 +73,13 @@ namespace AlphaStrike.Battlefield
             try
             {
                 preview.GetComponentsInChildren<Button>(true).Single(button => button.name == "Patterns").onClick.Invoke();
+                yield return null;
+                capture.Save(Path.Combine(directory, "PatternGrid.png"));
+                var swatch = preview.GetComponentsInChildren<HudHint>().First(hint => hint.name == "Pattern swatch 24");
+                swatch.OnPointerEnter(null);
+                yield return null;
+                capture.Save(Path.Combine(directory, "PatternTooltip.png"));
+                swatch.OnPointerExit(null);
                 var search = preview.GetComponentsInChildren<TMP_InputField>(true).Single(field => field.name == "Search patterns");
                 search.text = "Checker";
                 yield return null;
@@ -158,6 +165,15 @@ namespace AlphaStrike.Battlefield
             var pickerCorners = new Vector3[4];
             var recolorCorners = new Vector3[4];
             picker.GetWorldCorners(pickerCorners);
+            if (MechPatternLibrary.Local.Entries.Count > 30)
+            {
+                var swatches = picker.GetComponentsInChildren<Button>().Where(item => item.name.StartsWith("Pattern swatch ")).ToArray();
+                Assert.That(swatches.Length, Is.EqualTo(30));
+                Assert.That(swatches.Take(5).Select(item => ((RectTransform)item.transform).anchoredPosition.x).Distinct().Count(), Is.EqualTo(5));
+                Assert.That(swatches[0].GetComponent<HudHint>().Explanation, Is.Not.Empty);
+                picker.GetComponentsInChildren<Button>().Single(item => item.name == "Next pattern page").onClick.Invoke();
+                Assert.That(swatches[0].GetComponent<HudHint>().Explanation, Is.EqualTo(MechPatternLibrary.Name(MechPatternLibrary.Local.Entries.ElementAt(30))));
+            }
             recolor.GetWorldCorners(recolorCorners);
             Assert.That(pickerCorners, Is.EqualTo(recolorCorners));
             Assert.That(recolor.gameObject.activeInHierarchy, Is.False);
@@ -588,7 +604,7 @@ namespace AlphaStrike.Battlefield
         private static AsyncOperation Open() => EditorSceneManager.LoadSceneAsyncInPlayMode(
             "Assets/Scenes/MechCelPreview.unity", new LoadSceneParameters(LoadSceneMode.Single));
 
-        private sealed class Capture : IDisposable
+        internal sealed class Capture : IDisposable
         {
             private readonly Camera camera;
             private readonly RenderTexture target;

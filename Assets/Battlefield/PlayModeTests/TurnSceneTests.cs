@@ -46,7 +46,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator FollowupScenarioExercisesRoadShoreAndEndControls()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Pavement, heat, stealth and UMU");
             yield return null;
@@ -99,7 +99,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator ComplianceFixtureOffersCommandBeforeInitiativeAndPreviewsMandatoryRetreat()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Terrain, retreat and command");
             yield return null;

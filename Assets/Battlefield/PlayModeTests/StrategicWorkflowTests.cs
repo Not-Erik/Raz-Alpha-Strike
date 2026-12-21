@@ -108,7 +108,7 @@ namespace AlphaStrike.Battlefield
         {
             StrategicCatalogFile.Write(Path.Combine(folder, StrategicCatalog.FileName), Fixture());
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Strategic Map");
             yield return WaitUntil(() => GameObject.Find("Frame atlas") != null &&
                 UnityEngine.Object.FindObjectsByType<HudText>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)

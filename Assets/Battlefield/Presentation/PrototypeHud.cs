@@ -13,7 +13,7 @@ namespace AlphaStrike.Battlefield
     internal sealed partial class PrototypeHud
     {
         internal static Color Amber => HudWidgets.Amber;
-        private enum Drawer { None, Roster, Log, Objectives, Menu, Scenarios, Information, Explanation, BattleSaves, Editors, Settings, Display, Visual, Audio, Camera, Gameplay, Controls, SettingsReset, Credits, ExitConfirm }
+        private enum Drawer { None, Main, Roster, Log, Objectives, Menu, LeaveBattle, Scenarios, Information, Explanation, BattleSaves, Editors, Settings, Display, Visual, Audio, Camera, Gameplay, Controls, SettingsReset, Credits, ExitConfirm }
 
         private readonly List<RectTransform> blocking = new();
         private readonly List<CombatHistoryEntry> events = new();
@@ -220,6 +220,7 @@ namespace AlphaStrike.Battlefield
             canvas.scaleFactor = scaler.scaleFactor = scale;
             width = screenWidth / scale;
             height = screenHeight / scale;
+            LayoutMainMenu();
             float target = 48 * ButtonScale;
             touch = Mathf.Max(target, target * Mathf.Max(1, screenDpi / 160f) / scale);
             mapEditorView?.Layout(width, height, touch);
@@ -241,12 +242,12 @@ namespace AlphaStrike.Battlefield
             LayoutReaction();
             LayoutEnvironment();
             LayoutShot();
-            if (open != Drawer.None) DrawDrawer(keepLogScroll: true);
+            if (HasOpenDrawer) DrawDrawer(keepLogScroll: true);
             if (HasOpenUnitBrowser) unitBrowser.Layout(width, height, touch);
             if (HasOpenArmyBuilder) armyBuilder.Layout(width, height, touch);
         }
 
-        internal bool HasOpenDrawer => open != Drawer.None;
+        internal bool HasOpenDrawer => open is not (Drawer.None or Drawer.Main);
         internal bool HasOpenUnitBrowser => unitBrowser?.IsOpen == true;
         internal void ConfigureUnitBrowser(LocalUnitDatabase database) => browserCatalog = database;
 
@@ -257,7 +258,7 @@ namespace AlphaStrike.Battlefield
             unitBrowser ??= new UnitBrowser(canvasRect, browserCatalog, () =>
             {
                 unitBrowser.Close();
-                SetDrawer(Drawer.Menu);
+                OpenMainMenu();
             });
             unitBrowser.Open(width, height, touch);
         }
@@ -268,13 +269,13 @@ namespace AlphaStrike.Battlefield
             if (escape && !unitBrowser.DismissPopup())
             {
                 unitBrowser.Close();
-                SetDrawer(Drawer.Menu);
+                OpenMainMenu();
             }
         }
 
         internal bool Contains(Vector2 position)
         {
-            if (HasOpenDatabaseEditor || HasOpenUnitBrowser || HasOpenArmyBuilder) return true;
+            if (HasMainMenu || HasOpenDatabaseEditor || HasOpenUnitBrowser || HasOpenArmyBuilder) return true;
             foreach (var rect in blocking)
                 if (rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(rect, position))
                     return true;
@@ -1001,7 +1002,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool CloseOpenDrawer()
         {
-            if (open == Drawer.None) return false;
+            if (!HasOpenDrawer) return false;
             if (open == Drawer.Display && displayPending?.Invoke() == true) confirmDisplay(false);
             SetDrawer(ParentMenu(open));
             return true;
@@ -1011,10 +1012,22 @@ namespace AlphaStrike.Battlefield
         {
             if (target != Drawer.BattleSaves) saveConfirmation = null;
             open = target;
+            if (target == Drawer.Main)
+            {
+                ShowMainMenu();
+                mainMenu.SetAsLastSibling();
+            }
+            else if (HasMainMenu)
+            {
+                if (target == Drawer.None || target == Drawer.Menu) mainMenu.gameObject.SetActive(false);
+                else mainCommands.interactable = mainCommands.blocksRaycasts = false;
+            }
             closeDrawer.GetComponentInChildren<HudText>().text = ParentMenu(target) == Drawer.None ? "Close" : "Back";
-            drawer.gameObject.SetActive(target != Drawer.None);
+            drawer.gameObject.SetActive(HasOpenDrawer);
             ShowHint(null);
-            if (target != Drawer.None) DrawDrawer();
+            if (!HasOpenDrawer) return;
+            drawer.SetAsLastSibling();
+            DrawDrawer();
         }
 
         internal void ShowTransportHint(string value) => ShowHint(value);
@@ -1077,7 +1090,11 @@ namespace AlphaStrike.Battlefield
                 case Drawer.Objectives:
                     DrawMissionObjectives();
                     break;
-                case Drawer.Menu: DrawMainMenu(); break;
+                case Drawer.Menu: DrawBattleMenu(); break;
+                case Drawer.LeaveBattle:
+                    Paragraph("Return to the main menu? Unsaved battle progress will be lost.");
+                    SettingsRow("Confirm return to main menu", "Return to Main Menu", leaveBattleForMain);
+                    break;
                 case Drawer.Editors: DrawEditors(); break;
                 case Drawer.Settings: DrawSettings(); break;
                 case Drawer.Display: DrawDisplaySettings(); break;
@@ -1096,6 +1113,8 @@ namespace AlphaStrike.Battlefield
                 case Drawer.Credits:
                     Paragraph("AlphaStrike • Tactical alpha\nBattleTech and Alpha Strike • Catalyst Game Labs and their respective rights holders\nUnity • Unity Technologies\nUI icons • Lucide\nUnit data • local MekBay export\nMiniatures, terrain, portraits and audio • see the local asset attribution and license files.");
                     if (Resources.Load<TextAsset>("RazgrizMusicCredits") is { } credits) Paragraph(credits.text);
+                    if (mainMenu?.Find("Main menu illustration") != null)
+                        Paragraph("Main Menu illustration · supplied by the project owner for this local build.");
                     break;
                 case Drawer.ExitConfirm:
                     Paragraph("Exit AlphaStrike?");
@@ -1258,9 +1277,11 @@ namespace AlphaStrike.Battlefield
         private void LayoutDrawer()
         {
             float header = touch + 8;
-            float maxHeight = Mathf.Clamp(height - recentLogHeight - 2 * touch - 36, header + 55, 415);
+            float maxHeight = HasMainMenu ? Mathf.Max(header + 55, height - touch - 35) :
+                Mathf.Clamp(height - recentLogHeight - 2 * touch - 36, header + 55, 415);
             float drawerHeight = Mathf.Min(maxHeight, header + Mathf.Max(42, drawerCursor) + 8);
-            HudWidgets.Place(drawer, -10, touch + 15, drawerWidth, drawerHeight);
+            HudWidgets.Anchor(drawer, HasMainMenu ? 0 : 1, 1);
+            HudWidgets.Place(drawer, HasMainMenu ? 14 : -10, touch + 15, drawerWidth, drawerHeight);
             HudWidgets.Place(drawerScroll, 8, header, drawerWidth - 16, drawerHeight - header - 8);
         }
 
@@ -1289,7 +1310,7 @@ namespace AlphaStrike.Battlefield
         private Button AddButton(string name, string caption, Action activate, float x = 0, float proportion = 1)
         {
             float inner = drawerWidth - 16;
-            float buttonWidth = Mathf.Max(touch, inner * proportion * ButtonScale);
+            float buttonWidth = Mathf.Max(touch, inner * proportion - (proportion < 1 ? 3 : 0));
             var button = HudWidgets.Button(drawerContent, name, caption, activate);
             HintControl(button, caption);
             var rect = (RectTransform)button.transform;

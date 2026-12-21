@@ -252,24 +252,9 @@ namespace AlphaStrike.Battlefield
             foreach (var entry in history) RecordHistory(entry);
         }
 
-        private void DrawBattleSaveEntries()
-        {
-            if (battleSaves == null) return;
-            if (drawCampaignCheckpoint?.Invoke() == true) return;
-            var latest = ReadSaves().FirstOrDefault();
-            AddButton("Continue", "Continue", () =>
-            {
-                var error = loadBattle(latest.Name);
-                if (error == null) SetDrawer(Drawer.None);
-                else { battleSaveStatus = error; SetDrawer(Drawer.BattleSaves); }
-            }).interactable = latest.Name != null;
-            drawerCursor += touch + 4;
-            AddButton("Battle saves", "Battle saves", () => SetDrawer(Drawer.BattleSaves));
-            drawerCursor += touch + 4;
-        }
-
         private void DrawBattleSaves()
         {
+            if (battleSaves == null) return;
             drawerTitle.text = "Battle saves";
             if (battleSaveStatus != null) Paragraph(battleSaveStatus);
             if (saveConfirmation != null)
@@ -285,25 +270,7 @@ namespace AlphaStrike.Battlefield
                 drawerCursor += touch + 4;
                 return;
             }
-            var issue = battleSaveIssue();
-            if (issue != null) Paragraph(issue);
-            var input = HudWidgets.Input(drawerContent, "Battle save name", "Save name", name => battleSlotName = name);
-            input.SetTextWithoutNotify(battleSlotName);
-            input.characterLimit = 96;
-            var row = (RectTransform)input.transform;
-            drawerRows.Add(row);
-            HudWidgets.Place(row, 0, drawerCursor, drawerWidth - 16, touch);
-            drawerCursor += touch + 4;
-            AddButton("Save battle slot", "Save battle", () => TryBattleSave(() =>
-            {
-                string name = ArmyFile.CheckedSaveName(battleSlotName);
-                if (string.Equals(name, "Autosave", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Choose a manual slot name.");
-                string existing = battleSaves.Revision(name);
-                if (existing == null) CommitSave(name, null);
-                else { battleSaveStatus = $"Overwrite {name}?"; saveConfirmation = () => CommitSave(name, existing); }
-            })).interactable = issue == null;
-            drawerCursor += touch + 4;
+            if (!HasMainMenu) DrawSaveSlot();
             AddButton("Toggle battle autosave", autosaves() ? "Autosave · On" : "Autosave · Off",
                 () => { toggleAutosaves(); DrawDrawer(); });
             drawerCursor += touch + 4;
@@ -327,6 +294,29 @@ namespace AlphaStrike.Battlefield
                 }), .75f, .25f);
                 drawerCursor += touch + 4;
             }
+        }
+
+        private void DrawSaveSlot()
+        {
+            var issue = battleSaveIssue();
+            if (issue != null) Paragraph(issue);
+            var input = HudWidgets.Input(drawerContent, "Battle save name", "Save name", name => battleSlotName = name);
+            input.SetTextWithoutNotify(battleSlotName);
+            input.characterLimit = 96;
+            var row = (RectTransform)input.transform;
+            drawerRows.Add(row);
+            HudWidgets.Place(row, 0, drawerCursor, drawerWidth - 16, touch);
+            drawerCursor += touch + 4;
+            AddButton("Save battle slot", "Save battle", () => TryBattleSave(() =>
+            {
+                string name = ArmyFile.CheckedSaveName(battleSlotName);
+                if (string.Equals(name, "Autosave", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Choose a manual slot name.");
+                string existing = battleSaves.Revision(name);
+                if (existing == null) CommitSave(name, null);
+                else { battleSaveStatus = $"Overwrite {name}?"; saveConfirmation = () => CommitSave(name, existing); }
+            })).interactable = issue == null;
+            drawerCursor += touch + 4;
         }
 
         private void CommitSave(string name, string previous) => battleSaveStatus = saveBattle(name, previous) ?? $"Saved {name}.";

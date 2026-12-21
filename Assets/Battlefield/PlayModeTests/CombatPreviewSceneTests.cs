@@ -159,7 +159,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(setting.GetComponentInChildren<TMP_Text>().text, Does.Contain("MAR"));
             Assert.That(System.Array.Exists(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None),
                 label => label.text == "Current battle: Standard"), Is.True);
-            GameObject.Find("Menu").GetComponent<Button>().onClick.Invoke();
+            MainMenuTestNavigation.Open();
             GameObject.Find("Scenarios").GetComponent<Button>().onClick.Invoke();
             GameObject.Find("Small").GetComponent<Button>().onClick.Invoke();
             yield return null;

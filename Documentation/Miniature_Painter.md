@@ -14,6 +14,8 @@ Run `Tools/Import-MegaMek-Camo.ps1 -MekHQ <suite folder>` to populate the local 
 
 Run `Tools/Optimize-MegaMek-Camo.ps1` to create local, aspect-preserving 512-pixel model tiles and 144-pixel picker previews with periodic resampling and bounded edge sharpening. The original files and scheme IDs stay intact. The painter loads only visible thumbnails and active model tiles. The detailed model tiles share a 64 MiB residency budget, with originals used when a derivative is unavailable or the budget is full.
 
+The pattern picker replaces Recolor in the same sidebar bounds. At 1080p each page shows five columns and six rows with full names on hover. Search, Credits, Solid, numeric transforms and region linking stay on the same page. The Model Editor hides the separate yaw controls while the picker is open and restores them on close.
+
 ## Batch region assignment
 
 In an idle Editor with graphics enabled, run `MiniatureRegionBatch.Start(reportRoot, referenceFile)` through Pipeline `script eval` using a C# file. Keep the reference JSON local. Each model entry records its catalog ID, chassis, variant or sculpt designation, reference URLs, review notes and optional component selections. A selection records the component name, source URL, view (front 0, rear 1, right 2, left 3), existing region ID and a normalized top-left rectangle. A model with no confirmed selections receives Primary throughout.

@@ -12,42 +12,30 @@ namespace AlphaStrike.Battlefield
         private Action<bool> confirmDisplay;
         private Action resetSettings;
         private Func<bool> displayPending;
-        internal bool UsesMenuSoundtrack => HasOpenArmyBuilder || HasOpenDatabaseEditor || HasOpenUnitBrowser || HasOpenStrategicMap || HasOpenCampaignSetup ||
-            open is Drawer.Menu or Drawer.Scenarios or Drawer.Editors or Drawer.Settings or Drawer.Display or
-                Drawer.Visual or Drawer.Audio or Drawer.Camera or Drawer.Gameplay or Drawer.Controls or Drawer.Credits or
-                Drawer.BattleSaves or Drawer.SettingsReset or Drawer.ExitConfirm;
+        internal bool UsesMenuSoundtrack => HasMainMenu || HasOpenArmyBuilder || HasOpenDatabaseEditor ||
+            HasOpenUnitBrowser || HasOpenStrategicMap || HasOpenCampaignSetup;
 
         internal void ConfigureTacticalSettings(Func<TacticalSettings> state, Action<Action<TacticalSettings>> change,
             Action<int, int, FullScreenMode> preview, Action<bool> confirm, Action reset, Func<bool> pending) =>
             (playerSettings, updateSettings, previewDisplay, confirmDisplay, resetSettings, displayPending) =
                 (state, change, preview, confirm, reset, pending);
 
-        private void DrawMainMenu()
+        private void DrawBattleMenu()
         {
-            if (campaignBattleActive?.Invoke() == true)
-            {
-                drawCampaignCheckpoint?.Invoke();
-                SettingsRow("Settings", "Settings", () => SetDrawer(Drawer.Settings));
-                SettingsRow("Objectives", "Objectives", () => SetDrawer(Drawer.Objectives));
-                SettingsRow("Roster", "Roster", () => SetDrawer(Drawer.Roster));
-                SettingsRow("Log", "Log", () => SetDrawer(Drawer.Log));
-                return;
-            }
-            DrawBattleSaveEntries();
-            SettingsRow("Open campaign setup", "Campaign", OpenCampaignSetup);
-            DrawTacticalEntries();
-            SettingsRow("Scenarios", "Scenarios", () => SetDrawer(Drawer.Scenarios));
-            SettingsRow("Strategic Map", "Strategic Map", () => OpenStrategicMap());
-            SettingsRow("Editors", "Editors", () => SetDrawer(Drawer.Editors));
-            SettingsRow("Settings", "Settings", () => SetDrawer(Drawer.Settings));
-            SettingsRow("Credits", "Credits", () => SetDrawer(Drawer.Credits));
-            SettingsRow("Exit game", "Exit", () => SetDrawer(Drawer.ExitConfirm));
-            SettingsRow("Army Builder", "Army Builder", OpenArmyBuilder);
-            SettingsRow("Unit Browser", "Unit Browser", OpenUnitBrowser);
+            drawerTitle.text = "Battle menu";
+            bool inCampaign = campaignBattleActive?.Invoke() == true;
+            if (inCampaign) drawCampaignCheckpoint?.Invoke();
+            else if (battleSaves != null)
+                SettingsRow("Battle saves", "Battle saves", () => SetDrawer(Drawer.BattleSaves));
             SettingsRow("Objectives", "Objectives", () => SetDrawer(Drawer.Objectives));
             SettingsRow("Roster", "Roster", () => SetDrawer(Drawer.Roster));
             SettingsRow("Log", "Log", () => SetDrawer(Drawer.Log));
-            DrawAutomationControls();
+            SettingsRow("Settings", "Battle settings", () => SetDrawer(Drawer.Settings));
+            if (!inCampaign)
+            {
+                DrawAutomationControls();
+                SettingsRow("Return to Main Menu", "Return to Main Menu", () => SetDrawer(Drawer.LeaveBattle));
+            }
         }
 
         private void DrawEditors()
@@ -60,6 +48,11 @@ namespace AlphaStrike.Battlefield
 
         private void DrawSettings()
         {
+            if (!HasMainMenu)
+            {
+                SettingsRow("Gameplay", "Gameplay", () => SetDrawer(Drawer.Gameplay));
+                return;
+            }
             foreach (var page in new[] { Drawer.Display, Drawer.Visual, Drawer.Audio, Drawer.Camera, Drawer.Gameplay, Drawer.Controls })
                 SettingsRow(page.ToString(), page.ToString(), () => SetDrawer(page));
             SettingsRow("Reset tactical settings", "Reset defaults", () => SetDrawer(Drawer.SettingsReset));
@@ -174,9 +167,11 @@ namespace AlphaStrike.Battlefield
             drawerCursor += touch + 4;
         }
 
-        private static Drawer ParentMenu(Drawer page) => page switch
+        private Drawer ParentMenu(Drawer page) => page switch
         {
-            Drawer.Editors or Drawer.Settings or Drawer.Credits or Drawer.ExitConfirm or Drawer.Scenarios or Drawer.BattleSaves => Drawer.Menu,
+            Drawer.Editors or Drawer.Settings or Drawer.Credits or Drawer.ExitConfirm or Drawer.Scenarios or Drawer.BattleSaves =>
+                HasMainMenu ? Drawer.Main : Drawer.Menu,
+            Drawer.LeaveBattle => Drawer.Menu,
             Drawer.Display or Drawer.Visual or Drawer.Audio or Drawer.Camera or Drawer.Gameplay or Drawer.Controls or Drawer.SettingsReset => Drawer.Settings,
             _ => Drawer.None
         };

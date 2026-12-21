@@ -140,8 +140,9 @@ namespace AlphaStrike.Battlefield
 
             menu = Box(sidebar, "Map editor commands", HudWidgets.Title);
             var commands = new[] { MapEditorCommand.New, MapEditorCommand.Generate, MapEditorCommand.Load, MapEditorCommand.Save,
-                MapEditorCommand.Duplicate, MapEditorCommand.Validate, MapEditorCommand.Playtest, MapEditorCommand.SwitchEditor, MapEditorCommand.Return };
-            fileButtons = (scenario ? commands.Take(5).Concat(new[] { MapEditorCommand.Import, MapEditorCommand.Export }).Concat(commands.Skip(5)) : commands)
+                MapEditorCommand.Duplicate, MapEditorCommand.Validate, MapEditorCommand.Playtest, MapEditorCommand.SwitchEditor };
+            fileButtons = (scenario ? commands.Take(4).Concat(new[] { MapEditorCommand.Import, MapEditorCommand.Export }).Concat(commands.Skip(4)) : commands)
+                .Append(MapEditorCommand.Return)
                 .Select(item => HudWidgets.Button(menu, "Map editor " + item,
                     item == MapEditorCommand.SwitchEditor ? scenario ? "Terrain editor" : "Scenario editor" :
                     scenario && item == MapEditorCommand.Generate ? "Choose map" : item.ToString(), () =>
@@ -301,8 +302,12 @@ namespace AlphaStrike.Battlefield
             Place(parameters.rectTransform, 82, 61, inner - 89, 31);
             Place(hover.rectTransform, 7, 88, inner - 14, 17);
             Place(status.rectTransform, 7, 105, inner - 14, 20);
-            Place(menu, 6, 57, inner, fileButtons.Length * 31 + 6);
-            for (int i = 0; i < fileButtons.Length; i++) Put(fileButtons[i], 5, 3 + i * 31, inner - 10, 29);
+            int returnRow = (fileButtons.Length - 1) / 2;
+            Place(menu, 6, 57, inner, (returnRow + 1) * 31 + 6);
+            float buttonWidth = (inner - 14) / 2;
+            for (int i = 0; i < fileButtons.Length - 1; i++)
+                Put(fileButtons[i], 5 + (i % 2) * (buttonWidth + 4), 3 + (i / 2) * 31, buttonWidth, 29);
+            Put(fileButtons[^1], 5, 3 + returnRow * 31, inner - 10, 29);
             families.Refresh();
             variants.Refresh();
         }

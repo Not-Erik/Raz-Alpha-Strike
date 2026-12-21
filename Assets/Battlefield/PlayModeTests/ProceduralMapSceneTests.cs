@@ -16,7 +16,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             foreach (var (label, size) in new[] { ("River valley", 16), ("Industrial district", 32), ("Alpine frontier", 48) })
             {
-                Click("Menu");
+                MainMenuTestNavigation.Open();
                 Click("Scenarios");
                 Click("Generated · " + label);
                 yield return null;
@@ -36,7 +36,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator ArmyBuilderPreviewCanRegenerateAndEnableTheProceduralSource()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Army Builder");
             Click("Map generation");
             yield return null;

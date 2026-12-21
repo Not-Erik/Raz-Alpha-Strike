@@ -40,13 +40,22 @@ namespace AlphaStrike.Battlefield
 
         public CampaignState Load(Guid id) => Load(FilePath(id), id);
 
-        internal System.Collections.Generic.IEnumerable<(Guid Id, string Label)> Entries()
+        internal System.Collections.Generic.IEnumerable<(Guid Id, DateTime Utc)> RecentFiles()
         {
             if (!Directory.Exists(directory)) yield break;
-            foreach (var file in Directory.EnumerateFiles(directory, "campaign-*.json").OrderByDescending(File.GetLastWriteTimeUtc))
+            foreach (var file in new DirectoryInfo(directory).EnumerateFiles("campaign-*.json")
+                         .OrderByDescending(item => item.LastWriteTimeUtc).ThenBy(item => item.Name, StringComparer.Ordinal))
             {
-                string name = Path.GetFileNameWithoutExtension(file);
-                if (!Guid.TryParseExact(name.AsSpan("campaign-".Length), "N", out var id)) continue;
+                string name = Path.GetFileNameWithoutExtension(file.Name);
+                if (Guid.TryParseExact(name.AsSpan("campaign-".Length), "N", out var id))
+                    yield return (id, file.LastWriteTimeUtc);
+            }
+        }
+
+        internal System.Collections.Generic.IEnumerable<(Guid Id, string Label)> Entries()
+        {
+            foreach (var (id, _) in RecentFiles())
+            {
                 string label;
                 try
                 {

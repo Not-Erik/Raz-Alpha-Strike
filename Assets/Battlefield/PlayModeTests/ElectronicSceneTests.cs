@@ -15,7 +15,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator MixedEmitterShowsOnlyBoundaryAndKeepsColorInEccm()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;

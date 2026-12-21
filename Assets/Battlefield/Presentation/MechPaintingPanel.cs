@@ -107,6 +107,7 @@ namespace AlphaStrike.Battlefield
         internal bool Active => panel.gameObject.activeSelf;
         internal bool PaletteOpen => palette.IsOpen || patternPicker.IsOpen;
         internal bool PatternOpen => patternPicker.IsOpen;
+        internal void LayoutPatterns() => patternPicker.UpdateLayout();
         internal void ClosePalette()
         {
             patternPicker.Close();

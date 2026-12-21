@@ -176,12 +176,19 @@ namespace AlphaStrike.Battlefield
             ClearShot();
             ShowMap(MapSize.Small);
             ConfigureCatalogFixtures();
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-vehicle-showcase") >= 0 &&
+            var args = Environment.GetCommandLineArgs();
+            bool showcase = Array.IndexOf(args, "-vehicle-showcase") >= 0;
+            bool benchmark = AtlasBenchmark.Requested(args);
+            if (showcase &&
                 Resources.Load<TextAsset>($"{MechCelPreview.ResourceRoot}/VehicleMappings") != null)
                 ShowVehicleShowcase();
             StartStaticTerrainCommand();
-            if (!Application.isEditor && AtlasBenchmark.Requested(Environment.GetCommandLineArgs()))
+            hud.ConfigureMainMenu(ReturnTacticalMenu);
+            if (!Application.isEditor && benchmark)
                 StartCoroutine(gameObject.AddComponent<AtlasBenchmark>().Measure(this));
+            else if (!Application.isEditor && !showcase && Array.IndexOf(args, StaticTerrainBenchmarkFlag) < 0 &&
+                     Array.IndexOf(args, StaticTerrainShowcaseFlag) < 0)
+                hud.OpenMainMenu();
         }
 
         private Material CreateMaterial(Color color)
@@ -438,6 +445,12 @@ namespace AlphaStrike.Battlefield
             if (visualAutomation?.Status != AutomatedBattleStatus.Paused) animation.Tick(Time.unscaledDeltaTime);
             hud.UpdateLayout();
             TickTacticalSettings();
+            if (hud.HasMainMenu)
+            {
+                if (AcceptsPlayerInput && !EditorHistoryInput.Typing && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+                    hud.CloseOpenDrawer();
+                return;
+            }
             if (hud.HasOpenCampaignSetup)
             {
                 rightCaptured = false;

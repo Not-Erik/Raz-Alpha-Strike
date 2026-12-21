@@ -49,7 +49,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator FixturesKeepTerrainUnderStreetAndLeaveBridgeCornersOpen()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Street tiles scenario");
             yield return null;
@@ -64,7 +64,7 @@ namespace AlphaStrike.Battlefield
             Assert.That((Color32)water.GetComponent<MeshRenderer>().sharedMaterial.GetColor("_WaterColor"),
                 Is.EqualTo(new Color32(0x16, 0x2f, 0x80, 255)));
 
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("River crossing scenario");
             yield return null;

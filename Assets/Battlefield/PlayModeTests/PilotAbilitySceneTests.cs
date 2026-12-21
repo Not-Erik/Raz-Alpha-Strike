@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Linq;
 using NUnit.Framework;
 using TMPro;
@@ -21,7 +21,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(Caption("Special pilot abilities"), Does.Contain("on").And.Contain("Current: on"));
             Click("Special pilot abilities");
             Assert.That(Caption("Special pilot abilities"), Does.Contain("off").And.Contain("Current: on"));
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Pilot ability test scenario");
             yield return null;
@@ -32,7 +32,7 @@ namespace AlphaStrike.Battlefield
             Click("Gameplay");
             Assert.That(Caption("Special pilot abilities"), Does.Contain("Current: off"));
             Click("Special pilot abilities");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Pilot ability test scenario");
             yield return null;

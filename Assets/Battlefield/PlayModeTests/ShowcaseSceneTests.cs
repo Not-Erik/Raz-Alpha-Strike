@@ -14,7 +14,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator MenuOpensEachShowcaseAndPreservesPreviousFixtures()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Assert.That(GameObject.Find("Street showcase"), Is.Null);
             Click("Scenarios");
             Click("Close drawer");
@@ -33,7 +33,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Water surface (3, 12)"), Is.Not.Null);
             AssertPlayable();
 
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Water bridge showcase");
             yield return null;
@@ -76,7 +76,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(mover.transform.position.y, Is.EqualTo(rampTop).Within(.0001f));
             Assert.That(mover.transform.up, Is.EqualTo(Vector3.up));
 
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Urban bridge showcase");
             yield return null;

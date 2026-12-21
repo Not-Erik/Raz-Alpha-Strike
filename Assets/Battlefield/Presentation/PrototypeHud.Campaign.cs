@@ -70,7 +70,7 @@ namespace AlphaStrike.Battlefield
             campaignRoster = null;
             campaignCreation?.Dispose();
             campaignCreation = null;
-            if (returnToMenu) SetDrawer(Drawer.Menu);
+            if (returnToMenu) OpenMainMenu();
         }
     }
 }

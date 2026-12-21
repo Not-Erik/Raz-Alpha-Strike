@@ -285,7 +285,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(pass.interactable, Is.True);
             Assert.That(phaseIcon.Icon, Is.EqualTo(HudIcon.Combat));
             Assert.That(GameObject.Find("Toggle special actions").GetComponent<Button>().interactable, Is.False);
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Small");
             Assert.That(GameObject.Find("Recent combat log"), Is.Null);
@@ -300,7 +300,7 @@ namespace AlphaStrike.Battlefield
             Click("Gameplay");
             Assert.That(GameObject.Find("Digging in").GetComponentInChildren<TMP_Text>().text, Does.EndWith("on"));
             Click("Digging in");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Optional rules scenario");
             yield return null;

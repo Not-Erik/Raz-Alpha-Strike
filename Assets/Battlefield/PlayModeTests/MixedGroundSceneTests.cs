@@ -16,7 +16,7 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             Assert.That(Object.FindObjectsByType<UnitPiece>().Count(piece => piece.GetComponent<BoxCollider>() != null), Is.EqualTo(4));
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;
@@ -46,7 +46,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Heat counter"), Is.Not.Null);
             Assert.That(GameObject.Find("MEL"), Is.Not.Null);
 
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Small");
             yield return null;
@@ -57,7 +57,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator InfantryFixturesExposeOnlyApplicableReadoutsAndAntiMechAction()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;
@@ -94,7 +94,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator TransportActionsBoardAndUnloadInfantryInThePlayableMixedFixture()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;
@@ -141,7 +141,7 @@ namespace AlphaStrike.Battlefield
         public IEnumerator MixedFixtureWeaponSelectorRefreshesAndDeclaresSpecialAttack()
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
-            Click("Menu");
+            MainMenuTestNavigation.Open();
             Click("Scenarios");
             Click("Mixed ground scenario");
             yield return null;
