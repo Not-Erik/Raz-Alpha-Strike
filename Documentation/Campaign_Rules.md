@@ -1,6 +1,6 @@
 # Campaign rules
 
-This is the authoritative campaign specification. Explicit project adaptations take precedence, then *Hot Spots: Draconis Reach* with applicable errata, then *Hot Spots: Hinterlands* and its Supplemental for gaps. AS:CE and its errata govern tactical rules. Later milestones verify their detailed rules before implementation. The implementation boundary is Phase 7D.
+This is the authoritative campaign specification. Explicit project adaptations take precedence, then *Hot Spots: Draconis Reach* with applicable errata, then *Hot Spots: Hinterlands* and its Supplemental for gaps. AS:CE and its errata govern tactical rules. Later milestones verify their detailed rules before implementation. The implementation boundary is Phase 7E.
 
 ## 7A · Strategic map
 
@@ -34,7 +34,9 @@ See [Campaign Creation](Campaign_Creation.md) for the roster, dated opening loca
 
 All permanent pilots can progress. Adopt *Draconis Reach* combat-pay allocation, MVP bonus, cumulative Skill training, Edge, injuries, survival and temporary hires. Authoritative tables and errata override conflicting examples. Keep skill-adjusted Combat PV and pilot EPV. Automated Edge use is optional. Preserve portrait, identity, birth faction, current allegiance and service history.
 
-Allow paid training outside combat, trainable SPAs and escalating SCA training. Use one active SCA per battle and the official initiative compensation. Formation training and bonuses remain excluded. Preserve the approved pilot healing limit of one wound between tracks and two per month where eligible. Temporary hires cover all supported unit types and obey normal deployment limits. Their exact pricing is deferred.
+Allow paid training outside combat, trainable SPAs and escalating SCA training. Use one active SCA per battle and the official initiative compensation. Formation training and bonuses remain excluded. Skill 7→6, 6→5 and 5→4 cost 50, 100 and 200 SP respectively. At Skill 4 and better, use the Draconis Reach cumulative table. Keep separate crew specialties for Mechs, ground vehicles, VTOLs, infantry and Battle Armor. Battle Armor retains the published half-rate progression and combat-pay shares.
+
+Preserve one wound healed between tracks and two per month. Temporary hires require explicit contract-authored quotes, cover supported profiles and obey normal deployment limits. Procedural offers and pricing belong to 7G. See [Campaign Personnel](Campaign_Personnel.md) for the settlement and tactical integration contract.
 
 ## 7F · Maintenance
 

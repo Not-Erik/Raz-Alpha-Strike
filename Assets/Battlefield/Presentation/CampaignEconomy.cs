@@ -166,9 +166,15 @@ namespace AlphaStrike.Battlefield
             data.Recruit(state, stock, market.Faction);
         internal long? Maintenance(CampaignState state)
         {
-            long total = state.Pilots.Sum(pilot => (long)CampaignPricing.PilotEpv(pilot.Skill));
+            var personnel = CampaignPersonnel.Read(state);
+            var inactive = personnel.Records.Where(record => record.Dead || record.Temporary || record.Departed).ToArray();
+            var excludedPilots = inactive.Select(record => record.PilotId).ToHashSet();
+            var hiredUnits = inactive.Where(record => record.Temporary).Select(record => record.HireUnit).ToHashSet();
+            long total = state.Pilots.Where(pilot => !excludedPilots.Contains(pilot.Id))
+                .Sum(pilot => (long)CampaignPricing.PilotEpv(pilot.Skill));
             foreach (var unit in state.Units)
             {
+                if (hiredUnits.Contains(unit.Id)) continue;
                 if (EquipmentEpv(unit.VariantId) is not long epv) return null;
                 total = checked(total + epv);
             }
@@ -195,7 +201,13 @@ namespace AlphaStrike.Battlefield
 
         public void ProjectFare(CampaignMonthContext project, long amount, string destinationId)
         {
-            var ledger = Read(project.Snapshot());
+            var state = project.Snapshot();
+            if (CampaignPersonnel.Read(state).Ended)
+            {
+                project.RequireResolution("The commander was killed. This campaign has ended.");
+                return;
+            }
+            var ledger = Read(state);
             PayOperatingCost(project, ledger, amount, "Transportation", destinationId);
             Save(project, ledger);
         }
@@ -244,6 +256,26 @@ namespace AlphaStrike.Battlefield
             project.Record("debt-reputation", "Prolonged Warchest Debt lowered General Reputation");
         }
 
+        internal ICampaignMonthlyRule CombatIncome(long amount, string trackId) => new TrackReceipt(this, amount, trackId);
+
+        private sealed class TrackReceipt : ICampaignMonthlyRule
+        {
+            private readonly CampaignEconomy economy;
+            private readonly long amount;
+            private readonly string trackId;
+            public string Id => economy.Id;
+            internal TrackReceipt(CampaignEconomy economy, long amount, string trackId) =>
+                (this.economy, this.amount, this.trackId) = (economy, amount, trackId);
+            public void Project(CampaignMonthContext project)
+            {
+                if (amount == 0) return;
+                var ledger = Read(project.Snapshot());
+                project.Post("combat-pay", "Track combat pay", amount, trackId);
+                RepayDebtFromIncome(project, ledger, amount);
+                Save(project, ledger);
+            }
+        }
+
         internal ICampaignMonthlyRule Action(CampaignEconomyOrder order) => new Transaction(this, order);
 
         private sealed class Transaction : ICampaignMonthlyRule
@@ -259,6 +291,11 @@ namespace AlphaStrike.Battlefield
         {
             var state = project.Snapshot();
             var ledger = Read(state);
+            if (CampaignPersonnel.Read(state).Ended)
+            {
+                project.RequireResolution("The commander was killed. This campaign has ended.");
+                return;
+            }
             string issue = order.Action switch
             {
                 CampaignEconomyAction.Sell => Sell(project, state, ledger, order.Item),
@@ -302,6 +339,7 @@ namespace AlphaStrike.Battlefield
                 var pilot = data.Recruit(state, entry, market.Faction);
                 project.SetRoster(state.Units, state.Pilots.Append(pilot).ToArray());
                 project.Record("hire", "Recruited " + pilot.Name, pilot.Id.ToString("N"));
+                project.ApplyModule(new CampaignPersonnel(null).RegisterRecruit(pilot));
             }
             else AddEquipment(project, state, entry.Id, entry.Variant);
             entry.Sold = true;
@@ -315,12 +353,15 @@ namespace AlphaStrike.Battlefield
             if (state.Travel.HasValue || data.MarketFaction(state) == null) return "There is no verified local market here.";
             var unit = state.Units.FirstOrDefault(row => row.Id == id);
             if (unit.Id == Guid.Empty) return "This equipment is no longer owned.";
+            if (CampaignPersonnel.Read(state).Records.Any(record => record.Temporary && record.HireUnit == id))
+                return "Contract-hire equipment cannot be sold.";
             if (ledger.DamagedEquipment.Contains(id)) return "Repair this equipment before selling it.";
             if (EquipmentEpv(unit.VariantId) is not long epv) return "The equipment has no verified printed PV.";
             long price = CampaignPricing.Resale(epv);
             project.Post("sale", "Sold " + data.UnitName(unit.VariantId), price, id.ToString("N"));
             RepayDebtFromIncome(project, ledger, price);
             project.SetRoster(state.Units.Where(row => row.Id != id).ToArray(), state.Pilots);
+            if (unit.PilotId is Guid pilotId) project.ApplyModule(new CampaignPersonnel(null).ReleaseOnSale(pilotId, unit.VariantId));
             return null;
         }
 

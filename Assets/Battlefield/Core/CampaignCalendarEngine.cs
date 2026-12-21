@@ -80,6 +80,13 @@ namespace AlphaStrike.Battlefield
             rule.Project(this);
         }
 
+        public void ApplyModule(ICampaignMonthlyRule rule)
+        {
+            string previous = scope;
+            try { Apply(rule); }
+            finally { scope = previous; }
+        }
+
         internal void ApplyFare(ICampaignTravelFunding funding, long cost, string destinationId)
         {
             scope = funding.Id;
@@ -140,6 +147,12 @@ namespace AlphaStrike.Battlefield
             projected.FactionReputation = projected.FactionReputation.Where(row => row.FactionId != factionId)
                 .Append(new CampaignFactionStanding { FactionId = factionId, Reputation = checked(previous + faction) })
                 .OrderBy(row => row.FactionId, StringComparer.Ordinal).ToArray();
+        }
+
+        public void ResolveAction(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A campaign action needs its stable ID.");
+            projected.PendingActions = projected.PendingActions.Where(action => action.Id != id).ToArray();
         }
 
         public void QueueAction(CampaignPendingAction action)

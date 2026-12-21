@@ -42,6 +42,7 @@ namespace AlphaStrike.Battlefield
         private RectTransform popup;
         private ArmyDraft draft;
         private ArmySlot slot;
+        private Func<BattlePilot, string> identityEdit;
         private ArmyOfficer officer;
         private int selectedSkill;
         private string cultureId;
@@ -187,10 +188,14 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        internal void Open(ArmyDraft source, ArmySlot target, float w, float h, float t)
+        internal void Open(ArmyDraft source, ArmySlot target, float w, float h, float t,
+            Func<BattlePilot, string> applyIdentity = null)
         {
             draft = source;
             slot = target;
+            identityEdit = applyIdentity;
+            foreach (var item in new Component[] { lessSkill, moreSkill, skillLabel, skill, spa, shuffleSpa, role, command, training })
+                item.gameObject.SetActive(identityEdit == null);
             var pilot = slot.Pilot;
             selectedSkill = pilot.Skill;
             name.SetTextWithoutNotify(pilot.Name);
@@ -296,7 +301,12 @@ namespace AlphaStrike.Battlefield
             Put(shuffleSpa, first, 4 * row, touch);
             Put(role, first + touch + gap, 4 * row, first);
             var hasPresets = DatabaseOverrides.Current?.EntriesFor(DatabaseOverrides.Kind.Pilots).Any(entry => !entry.Disabled) == true;
-            presets.gameObject.SetActive(hasPresets);
+            presets.gameObject.SetActive(hasPresets && identityEdit == null);
+            if (identityEdit != null)
+            {
+                pages[(int)Tab.Pilot].Content.sizeDelta = new Vector2(0, 3 * row);
+                return;
+            }
             Put(command, 0, 5 * row, hasPresets ? (width - gap) * .5f : width);
             Put(presets, (width + gap) * .5f, 5 * row, (width - gap) * .5f);
             HudWidgets.Place(training.rectTransform, 2, 6 * row + 2, width - 4, 58);
@@ -352,8 +362,8 @@ namespace AlphaStrike.Battlefield
                     portraitEdited || slot.Pilot.Portrait.Count == 0
                         ? catalog.WithUnrecognizedParts(parts, slot.Pilot.Portrait) : slot.Pilot.Portrait,
                     birthplace, cultureId);
-                warning.text = draft.ApplyPilot(slot, pilot, officer,
-                    officer == ArmyOfficer.Commander ? commands.ToArray() : null, rules()) ?? "";
+                warning.text = (identityEdit != null ? identityEdit(pilot) : draft.ApplyPilot(slot, pilot, officer,
+                    officer == ArmyOfficer.Commander ? commands.ToArray() : null, rules())) ?? "";
                 if (warning.text.Length == 0) Close();
             }
             catch (ArgumentException error)
@@ -425,6 +435,13 @@ namespace AlphaStrike.Battlefield
             var background = Background(random);
             ShuffleName(random, background);
             ShuffleCallsign(random);
+            if (identityEdit != null)
+            {
+                parts = ShuffledPortrait(random, background);
+                portraitEdited = true;
+                Refresh();
+                return;
+            }
             var legal = Enumerable.Range(0, 8).Where(value => value != selectedSkill &&
                 ValidateTraining(value, Array.Empty<AbilityTag>())).ToArray();
             if (legal.Length > 0) selectedSkill = legal[random.Next(legal.Length)];
@@ -569,7 +586,8 @@ namespace AlphaStrike.Battlefield
             int allowance = BattleTurn.CommandSlots(totalSkill, draft.Slots.Count, commands.Count == 1 ? commands.First() : null);
             int spent = abilities.Sum(tag => PilotRules.TrainingCost(tag.Code));
             RefreshIdentity();
-            summaryTraining.text = $"Skill {selectedSkill} · {AdjustedPv(selectedSkill)} · SPA {spent}/{points} pts";
+            summaryTraining.text = identityEdit != null ? $"Skill {selectedSkill} · Campaign personnel" :
+                $"Skill {selectedSkill} · {AdjustedPv(selectedSkill)} · SPA {spent}/{points} pts";
             skill.text = selectedSkill.ToString();
             lessSkill.interactable = selectedSkill > 0;
             moreSkill.interactable = selectedSkill < 7;
@@ -585,7 +603,7 @@ namespace AlphaStrike.Battlefield
                 assignments.Add(string.Join(", ", commands.OrderBy(value => value).Select(value => ArmyBuilderView.Readable(value.ToString()))));
             if (catalog.Collection == null) assignments.Add("Modular portrait collection unavailable.");
             training.text = string.Join("\n", assignments);
-            SizeTrainingSummary();
+            if (identityEdit == null) SizeTrainingSummary();
             foreach (var row in layerRows)
             {
                 var part = Part(row.Layer);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phase 7E campaign personnel
+
+Added a personnel roster, crew specialties, assignments, paid training and treatment. Added deterministic track settlement, Edge budgets and explicit temporary-hire quotes for campaign battle integration.
+
 ## 2026-12-20 - Phase 7D campaign economy
 
 Added EPV-based procurement, recruitment, resale and maintenance, seeded planetary markets, faction requisitions, and separate Warchest Debt and voluntary loans. Market and Finances use revision-guarded campaign transaction previews.

@@ -28,6 +28,8 @@ namespace AlphaStrike.Battlefield
         private readonly HudText heading;
         private CampaignEconomyView economyView;
         private CampaignEconomy economy;
+        private CampaignPersonnel personnel;
+        private CampaignPersonnelView personnelView;
         private CampaignSession campaignSession;
         private bool initialCampaignFocus;
         private readonly List<Rect> usedLabelBounds = new(110);
@@ -160,7 +162,8 @@ namespace AlphaStrike.Battlefield
             if (!IsOpen) return;
             if (input && !EditorHistoryInput.Typing && UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             {
-                if (economyView?.IsOpen == true) economyView.Close();
+                if (personnelView?.IsOpen == true) personnelView.Back();
+                else if (economyView?.IsOpen == true) economyView.Close();
                 else if (picker != null) CloseMapPicker();
                 else if (filterPanel != null) CloseFilter();
                 else if (presetPanel != null) ClosePresets();
@@ -187,6 +190,7 @@ namespace AlphaStrike.Battlefield
                         : loading.Exception?.GetBaseException().Message) + "\n\n" + StrategicCatalogFile.Folder;
                 }
             }
+            if (personnelView?.IsOpen == true) personnelView.Tick();
             TickNavigation();
             TickHistory();
             if (snapshot == null) return;

@@ -146,6 +146,7 @@ namespace AlphaStrike.Battlefield
                 } }
             };
             new CampaignEconomy(new CampaignEconomyCatalog(catalog, atlas)).Initialize(state);
+            new CampaignPersonnel(catalog).Initialize(state);
             state.Validate();
             store.Create(state);
             return state;

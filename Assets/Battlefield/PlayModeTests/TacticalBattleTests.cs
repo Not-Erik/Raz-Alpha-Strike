@@ -324,6 +324,18 @@ namespace AlphaStrike.Battlefield
                 yield return null;
             Assert.That(Field<StrategicSystem>(strategic, "selected")?.Id, Is.EqualTo("terra"));
             Assert.That(GameObject.Find("Strategic date").GetComponent<TMP_InputField>().readOnly, Is.True);
+            Click("Open campaign personnel");
+            Assert.That(GameObject.Find("Personnel roster"), Is.Not.Null);
+            Click("Edit campaign pilot identity");
+            Assert.That(GameObject.Find("Increase pilot skill rating"), Is.Null);
+            GameObject.Find("Pilot name input").GetComponent<TMP_InputField>().text = "Edited campaign pilot";
+            Click("Apply pilot");
+            Assert.That(store.Load(state.Id).Pilots.Single(pilot => pilot.Id == state.CommanderId).Name, Is.EqualTo("Edited campaign pilot"));
+            Click("Change equipment or reserve");
+            Pick("Send to reserve");
+            Click("Confirm personnel transaction");
+            Assert.That(store.Load(state.Id).Units.Any(unit => unit.PilotId == state.CommanderId), Is.False);
+            Click("Close campaign personnel");
             Click("Open campaign market");
             Assert.That(GameObject.Find("Campaign economy"), Is.Not.Null);
             Click("Switch campaign economy");
@@ -344,6 +356,77 @@ namespace AlphaStrike.Battlefield
             Assert.That(hud.HasOpenStrategicMap, Is.True);
             Assert.That(Field<StrategicMapView>(hud, "strategicMap").PlayerSystemId, Is.EqualTo("terra"));
             Click("Return from Strategic Map");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void CampaignPersonnelPreservesCommanderSurvivalAndBlocksFurtherTurnsAfterDeath(bool ends)
+        {
+            var survival = ends ? CommanderSurvival.Permadeath : CommanderSurvival.Protected;
+            var catalog = Catalog();
+            var roster = new ArmyDraft(catalog);
+            var atlas = CampaignAtlas();
+            var start = new CampaignStart("Command", 306101, CampaignCareer.Mercenary, "mul:34", "terra",
+                CampaignCreation.DefaultTreasury, survival, false);
+            CampaignCreation.ConfigureRoster(roster, start);
+            Assert.That(roster.TryAdd("early", out var unit), Is.Null);
+            unit.Officer = ArmyOfficer.Commander;
+            var store = new CampaignFileStore(Path.Combine(root, "Command"));
+            var state = new CampaignCreation(catalog, atlas, new StrategicHistoryPolicy()).Create(start, roster, Guid.NewGuid(), 42, store);
+            var economy = new CampaignEconomy(new CampaignEconomyCatalog(catalog, atlas));
+            var personnel = new CampaignPersonnel(catalog, economy);
+            var session = new CampaignSession(store, state.Id, new CampaignCalendarEngine(new ICampaignMonthlyRule[] { economy, personnel }));
+            var proposal = session.PreviewAction(personnel.ResolveTrack(new CampaignPersonnelResult
+            {
+                TrackId = "fatal", Scale = 1, Pilots = new[] { new CampaignTrackPilot { PilotId = state.CommanderId.Value,
+                    UnitId = unit.Id, Destroyed = true, KilledCritical = true } }
+            }));
+            Assert.That(session.Confirm(proposal), Is.True);
+            var ledger = CampaignPersonnel.Read(store.Load(state.Id));
+            Assert.That(ledger.Ended, Is.EqualTo(ends));
+            Assert.That(ledger.Find(state.CommanderId.Value).Wounds, Is.EqualTo(ends ? 0 : 3));
+            Assert.That(session.PreviewAdvance().CanConfirm, Is.EqualTo(!ends));
+        }
+
+        [Test]
+        public void CampaignPersonnelAcceptsOnlyQuotedTemporaryHiresAndRetainsEligibleVeterans()
+        {
+            var catalog = Catalog();
+            var atlas = CampaignAtlas();
+            var roster = new ArmyDraft(catalog);
+            var start = new CampaignStart("Hires", 306101, CampaignCareer.Mercenary, "mul:34", "terra",
+                CampaignCreation.DefaultTreasury, CommanderSurvival.Protected, false);
+            CampaignCreation.ConfigureRoster(roster, start);
+            Assert.That(roster.TryAdd("early", out var unit), Is.Null);
+            unit.Officer = ArmyOfficer.Commander;
+            var store = new CampaignFileStore(Path.Combine(root, "Hires"));
+            var state = new CampaignCreation(catalog, atlas, new StrategicHistoryPolicy()).Create(start, roster, Guid.NewGuid(), 42, store);
+            var economy = new CampaignEconomy(new CampaignEconomyCatalog(catalog, atlas));
+            var personnel = new CampaignPersonnel(catalog, economy);
+            var session = new CampaignSession(store, state.Id, new CampaignCalendarEngine(new ICampaignMonthlyRule[] { economy, personnel }));
+            var hire = new CampaignHireOffer { ContractId = "defend", Unit = new CampaignUnit { Id = Guid.NewGuid(), VariantId = "early" },
+                Pilot = new CampaignPilot { Id = Guid.NewGuid(), Name = "Hired", Skill = 4, FactionBornId = "mul:30" } };
+            Guid[] selected = { unit.Id };
+            Assert.That(session.PreviewAction(personnel.AcceptHire(hire, 1, selected)).CanConfirm, Is.False);
+            hire.TrackHirePrice = 300_000;
+            var signed = session.PreviewAction(personnel.AcceptHire(hire, 1, selected));
+            Assert.That(signed.CanConfirm, Is.True, string.Join(", ", signed.Blockers));
+            Assert.That(session.Confirm(signed), Is.True);
+            Assert.That(economy.Maintenance(session.Snapshot()), Is.EqualTo(economy.Maintenance(state)));
+            Assert.That(session.PreviewAction(personnel.Train(hire.Pilot.Id, CampaignTraining.Skill)).CanConfirm, Is.False);
+            Assert.That(session.PreviewAction(personnel.FinishHire(hire.Pilot.Id, "defend", true, 700_000)).CanConfirm, Is.False);
+            Assert.That(session.Confirm(session.PreviewAction(personnel.ResolveTrack(new CampaignPersonnelResult
+            {
+                TrackId = "contract-a", Scale = 1, Successful = true, Pilots = new[]
+                {
+                    new CampaignTrackPilot { PilotId = hire.Pilot.Id, UnitId = hire.Unit.Id }
+                }
+            }))), Is.True);
+            Assert.That(session.Confirm(session.PreviewAction(personnel.FinishHire(hire.Pilot.Id, "defend", true, 700_000))), Is.True);
+            var saved = store.Load(state.Id);
+            Assert.That(CampaignPersonnel.Read(saved).Find(hire.Pilot.Id).Temporary, Is.False);
+            Assert.That(saved.Pilots.Single(pilot => pilot.Id == hire.Pilot.Id).FactionBornId, Is.EqualTo("mul:30"));
+            Assert.That(economy.Maintenance(saved), Is.EqualTo(2 * economy.Maintenance(state)));
         }
 
         private static StrategicAtlas CampaignAtlas()
