@@ -41,7 +41,8 @@ namespace AlphaStrike.Battlefield
 
         private sealed class Metadata
         {
-            public string chassis, model, techBase, role;
+            public string chassis, model, techBase, role, level;
+            public bool mixed;
         }
 
         private sealed class Card

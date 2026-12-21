@@ -145,6 +145,7 @@ namespace AlphaStrike.Battlefield
                     Payload = JsonConvert.SerializeObject(new OpeningRoster(start.Survival, start.EraWide, army), Formatting.None)
                 } }
             };
+            new CampaignEconomy(new CampaignEconomyCatalog(catalog, atlas)).Initialize(state);
             state.Validate();
             store.Create(state);
             return state;

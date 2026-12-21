@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phase 7D campaign economy
+
+Added EPV-based procurement, recruitment, resale and maintenance, seeded planetary markets, faction requisitions, and separate Warchest Debt and voluntary loans. Market and Finances use revision-guarded campaign transaction previews.
+
 ## 2026-12-20 - Phase 7C campaign creation
 
 Added a Campaign menu, historically validated opening choices, a shared Army Builder starting roster and durable company creation. Saved campaigns open in the strategic atlas at their saved system and month.

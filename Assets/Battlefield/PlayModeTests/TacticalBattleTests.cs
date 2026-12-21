@@ -233,7 +233,33 @@ namespace AlphaStrike.Battlefield
             Assert.That(roster.UsedCapacity, Is.EqualTo(8));
             var state = service.Create(Start(wide: true), roster, Guid.NewGuid(), 42, store);
             Assert.That(state.Treasury, Is.EqualTo(CampaignCreation.DefaultTreasury), "Unused PV stays outside the treasury.");
-            Assert.That(CampaignCreation.ReadOpeningRoster(state.Extensions.Single()).EraWide, Is.True);
+            Assert.That(CampaignCreation.ReadOpeningRoster(state.Extensions.Single(extension => extension.Id == CampaignCreation.ExtensionId)).EraWide, Is.True);
+        }
+
+        [Test]
+        public void CampaignMarketKeepsFactionRestrictionsAndUsesVerifiedProductionAndRarity()
+        {
+            var catalog = Catalog();
+            var atlas = CampaignAtlas();
+            var world = atlas.Systems["terra"];
+            world.Facts = world.Facts.Concat(new[] { new StrategicFact { Date = 30600101, Key = "production",
+                Values = new[] { "other" }, Evidence = StrategicEvidence.Override } }).ToArray();
+            var extractor = new CampaignEconomyCatalog(catalog, atlas, new System.Collections.Generic.Dictionary<string, string[]>());
+            var service = new CampaignEconomy(extractor);
+            var state = new CampaignState { Id = Guid.NewGuid(), Month = 306101, LocationSystemId = "terra" };
+            var market = service.Market(state);
+            Assert.That(market.Faction, Is.EqualTo("mul:30"));
+            Assert.That(market.Stock.Where(row => row.Variant != null).Select(row => row.Variant), Is.EqualTo(new[] { "other" }));
+            Assert.That(market.Stock.Single(row => row.Variant == "other").Source, Is.EqualTo(CampaignStockSource.Manufactured));
+            Assert.That(catalog.MarketWeights("other", "CLAN", "mul:30")?.Trade, Is.EqualTo(45));
+            Assert.That(catalog.MarketWeights("other", "CLAN", "mul:34"), Is.Null);
+            state.Career = CampaignCareer.Military;
+            state.AllegianceFactionId = "mul:30";
+            Assert.That(extractor.Requisition(state, 2, 2, out var requested, out bool adapted), Is.Null);
+            Assert.That(requested, Is.EqualTo("other"));
+            Assert.That(adapted, Is.True);
+            state.LocationSystemId = "abandoned";
+            Assert.That(service.Market(state).Stock, Is.Empty);
         }
 
         [UnityTest]
@@ -287,7 +313,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(state.Treasury, Is.EqualTo(30_000_000));
             Assert.That(state.GeneralReputation, Is.EqualTo(1));
             Assert.That(state.FactionReputation.Single().Reputation, Is.EqualTo(1));
-            var opening = CampaignCreation.ReadOpeningRoster(state.Extensions.Single());
+            var opening = CampaignCreation.ReadOpeningRoster(state.Extensions.Single(extension => extension.Id == CampaignCreation.ExtensionId));
             Assert.That(opening.Survival, Is.EqualTo(CommanderSurvival.Permadeath));
             Assert.That(opening.Army.Units.Single(unit => unit.Pilot.Id == commander.Pilot.Id).Pilot.Portrait, Is.Not.Empty);
             Assert.That(state.Units.Select(unit => unit.Id), Is.EqualTo(roster.Slots.Select(slot => slot.Id)));
@@ -298,12 +324,23 @@ namespace AlphaStrike.Battlefield
                 yield return null;
             Assert.That(Field<StrategicSystem>(strategic, "selected")?.Id, Is.EqualTo("terra"));
             Assert.That(GameObject.Find("Strategic date").GetComponent<TMP_InputField>().readOnly, Is.True);
+            Click("Open campaign market");
+            Assert.That(GameObject.Find("Campaign economy"), Is.Not.Null);
+            Click("Switch campaign economy");
+            Click("Preview Advance Month");
+            Assert.That(Button("Confirm transaction").interactable, Is.True);
+            Click("Confirm transaction");
+            var advanced = store.Load(state.Id);
+            Assert.That(advanced.Month, Is.EqualTo(306102));
+            Assert.That(advanced.Treasury, Is.LessThan(state.Treasury));
+            Assert.That(CampaignEconomy.Read(advanced).Markets.Single().Month, Is.EqualTo(306102));
+            Click("Close campaign economy");
             Click("Return from Strategic Map");
 
             hud.OpenCampaignSetup(store, atlas);
             hud.TickCampaignSetup(true);
             Click("Open saved campaigns");
-            Pick("Calendar Company · 3061-01 · Mercenary");
+            Pick("Calendar Company · 3061-02 · Mercenary");
             Assert.That(hud.HasOpenStrategicMap, Is.True);
             Assert.That(Field<StrategicMapView>(hud, "strategicMap").PlayerSystemId, Is.EqualTo("terra"));
             Click("Return from Strategic Map");
@@ -334,7 +371,8 @@ namespace AlphaStrike.Battlefield
             const string support = "\"nativeAvailability\":{\"factions\":[{\"id\":34,\"name\":\"Mercenary\"},{\"id\":30,\"name\":\"Free Worlds League\"}]}," +
                 "\"historyFactions\":[{\"id\":\"FWL\",\"name\":\"Free Worlds League\",\"mulIds\":[30],\"periods\":[{\"start\":2271,\"end\":3081}]}]," +
                 "\"availability\":[{\"variantId\":\"early\",\"nativeKnown\":true,\"eraRows\":[{\"era\":\"CLAN\",\"factionIds\":[34]}]}," +
-                "{\"variantId\":\"other\",\"nativeKnown\":true,\"eraRows\":[{\"era\":\"CLAN\",\"factionIds\":[30]}]}," +
+                "{\"variantId\":\"other\",\"nativeKnown\":true,\"weightedMatch\":\"exact\",\"weightedByEra\":{\"CLAN\":{\"30\":[45,7],\"34\":[0,1]}}," +
+                "\"eraRows\":[{\"era\":\"CLAN\",\"factionIds\":[30]}]}," +
                 "{\"variantId\":\"late\",\"nativeKnown\":true,\"eraRows\":[{\"era\":\"REP\",\"factionIds\":[34]}]}]";
             var variants = new[]
             {

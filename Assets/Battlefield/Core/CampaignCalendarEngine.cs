@@ -10,6 +10,11 @@ namespace AlphaStrike.Battlefield
         void Project(CampaignMonthContext month);
     }
 
+    public interface ICampaignTravelFunding : ICampaignMonthlyRule
+    {
+        void ProjectFare(CampaignMonthContext transaction, long cost, string destinationId);
+    }
+
     public sealed class CampaignTransition
     {
         internal CampaignState Result { get; }
@@ -58,6 +63,7 @@ namespace AlphaStrike.Battlefield
         internal long Expenses { get; private set; }
         public int Month => projected.Month;
         public long ProjectedBalance => projected.Treasury;
+        public long ProjectedIncome => Income;
         public IReadOnlyList<CampaignActivity> Completed { get; }
 
         internal CampaignMonthContext(CampaignState projected, CampaignActivity[] completed)
@@ -72,6 +78,13 @@ namespace AlphaStrike.Battlefield
         {
             scope = rule.Id;
             rule.Project(this);
+        }
+
+        internal void ApplyFare(ICampaignTravelFunding funding, long cost, string destinationId)
+        {
+            scope = funding.Id;
+            funding.ProjectFare(this, cost, destinationId);
+            scope = "";
         }
 
         public void Post(string key, string label, long amount, string relatedId = null)
@@ -113,6 +126,22 @@ namespace AlphaStrike.Battlefield
             if (!Blockers.Contains(reason)) Blockers.Add(reason);
         }
 
+        public void SetRoster(CampaignUnit[] units, CampaignPilot[] pilots)
+        {
+            projected.Units = (CampaignUnit[])units.Clone();
+            projected.Pilots = (CampaignPilot[])pilots.Clone();
+        }
+
+        public void ChangeReputation(int general, string factionId = null, int faction = 0)
+        {
+            projected.GeneralReputation = checked(projected.GeneralReputation + general);
+            if (factionId == null || faction == 0) return;
+            int previous = projected.FactionReputation.FirstOrDefault(row => row.FactionId == factionId).Reputation;
+            projected.FactionReputation = projected.FactionReputation.Where(row => row.FactionId != factionId)
+                .Append(new CampaignFactionStanding { FactionId = factionId, Reputation = checked(previous + faction) })
+                .OrderBy(row => row.FactionId, StringComparer.Ordinal).ToArray();
+        }
+
         public void QueueAction(CampaignPendingAction action)
         {
             if (string.IsNullOrWhiteSpace(action.Id) || string.IsNullOrWhiteSpace(action.Label) ||
@@ -148,10 +177,12 @@ namespace AlphaStrike.Battlefield
     {
         public const long CbillsPerSupportPoint = 10_000;
         private readonly ICampaignMonthlyRule[] rules;
+        private readonly ICampaignTravelFunding funding;
 
-        public CampaignCalendarEngine(IEnumerable<ICampaignMonthlyRule> rules = null)
+        public CampaignCalendarEngine(IEnumerable<ICampaignMonthlyRule> rules = null, ICampaignTravelFunding funding = null)
         {
             this.rules = (rules ?? Array.Empty<ICampaignMonthlyRule>()).ToArray();
+            this.funding = funding;
             if (this.rules.Any(rule => rule == null || string.IsNullOrWhiteSpace(rule.Id) || rule.Id.Contains("/")) ||
                 this.rules.Select(rule => rule.Id).Distinct(StringComparer.Ordinal).Count() != this.rules.Length)
                 throw new ArgumentException("Campaign rule IDs must be unique and must not contain '/'.", nameof(rules));
@@ -181,6 +212,15 @@ namespace AlphaStrike.Battlefield
             return Finish(state, next, context);
         }
 
+        public CampaignTransition PreviewAction(CampaignState state, ICampaignMonthlyRule action)
+        {
+            if (action == null) throw new ArgumentNullException(nameof(action));
+            var next = Begin(state);
+            var context = new CampaignMonthContext(next, Array.Empty<CampaignActivity>());
+            context.Apply(action);
+            return Finish(state, next, context);
+        }
+
         public CampaignTransition PreviewTravel(CampaignState state, StrategicJumpGraph graph, string destinationId, int contractScale)
         {
             if (graph == null) throw new ArgumentNullException(nameof(graph));
@@ -202,7 +242,8 @@ namespace AlphaStrike.Battlefield
                 {
                     var quote = StrategicTransportation.Quote(route.Jumps, contractScale, 0);
                     long cost = quote.Gross * CbillsPerSupportPoint;
-                    context.Post("transport", "Transportation", -cost, destinationId);
+                    if (funding == null) context.Post("transport", "Transportation", -cost, destinationId);
+                    else context.ApplyFare(funding, cost, destinationId);
                     context.Add("departure", "Trip booked", CampaignEventKind.TravelDeparted, destinationId);
                     if (quote.DraconisMonths == 0) Arrive(next, destinationId, context);
                     else next.Travel = new CampaignTravel
@@ -275,6 +316,7 @@ namespace AlphaStrike.Battlefield
 
         public CampaignState Snapshot() => state.Copy();
         public CampaignTransition PreviewAdvance() => calendar.PreviewAdvance(state);
+        public CampaignTransition PreviewAction(ICampaignMonthlyRule action) => calendar.PreviewAction(state, action);
         public CampaignTransition PreviewTravel(StrategicJumpGraph graph, string destinationId, int contractScale) =>
             calendar.PreviewTravel(state, graph, destinationId, contractScale);
 

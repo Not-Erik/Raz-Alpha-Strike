@@ -1,6 +1,6 @@
 # Campaign rules
 
-This is the authoritative campaign specification. Explicit project adaptations take precedence, then *Hot Spots: Draconis Reach* with applicable errata, then *Hot Spots: Hinterlands* and its Supplemental for gaps. AS:CE and its errata govern tactical rules. Later milestones verify their detailed rules before implementation. The implementation boundary is Phase 7B.
+This is the authoritative campaign specification. Explicit project adaptations take precedence, then *Hot Spots: Draconis Reach* with applicable errata, then *Hot Spots: Hinterlands* and its Supplemental for gaps. AS:CE and its errata govern tactical rules. Later milestones verify their detailed rules before implementation. The implementation boundary is Phase 7D.
 
 ## 7A · Strategic map
 
@@ -26,8 +26,9 @@ See [Campaign Creation](Campaign_Creation.md) for the roster, dated opening loca
 - Equipment EPV is official Skill 7 PV. Pilot EPV for Skills 7 through 0 is 0, 2, 4, 6, 12, 18, 24, 30. Equipment and pilots are owned separately. Pilots are ineligible for resale.
 - Purchase and recruitment cost 500,000 C-Bills per EPV. Normal equipment resale earns 250,000 per equipment EPV and requires prior repair. Monthly maintenance is 60,000 per EPV for all owned equipment and permanent personnel, including reserves. Nominal contract base pay is 5,000,000 per month × Contract Scale, adjusted by negotiated terms.
 - Seeded monthly markets use verified database rarity, historical legality, faction reputation, planetary technology, local production and salvage. Wealth and population influence stock. Preserve provenance and missing data. Sparse strategic facility facts do not establish a market or service entitlement.
-- Keep voluntary mercenary loans separate from Warchest Debt. The approved loan terms are up to 20,000,000 C-Bills × Scale, 20% one-time interest, 12 monthly installments, early and partial payments, and one outstanding loan. Preserve both reputation eligibility checks, nonnegative lending faction standing, default penalties and financial-service restrictions.
+- Keep voluntary mercenary loans separate from Warchest Debt. The approved loan terms are up to 20,000,000 C-Bills × Scale, 20% one-time interest, 12 monthly installments, early and partial payments, and one outstanding loan. Require General Reputation +1, affiliated-faction standing +1, and nonnegative lender standing. Default costs −1 General and −1 lender standing and blocks new loans until the outstanding balance is paid.
 - Warchest Debt funds maintenance and transportation. Mandatory repayment takes priority and uses at least half of applicable incoming funds. Debt cannot finance voluntary loan payments. Apply the six-month rules, temporary command downgrade and official one-track skip per debt episode.
+- Military procurement gives one faction purchase roll per month. Rank 2+ may adjust each purchase-table die by ±1 within die bounds. If a published result is unavailable or no table applies, use the approved labeled fallback from the faction’s era-legal implemented catalog. See [Campaign Economy](Campaign_Economy.md).
 
 ## 7E · Personnel
 

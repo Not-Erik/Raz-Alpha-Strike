@@ -22,7 +22,13 @@ namespace AlphaStrike.Battlefield
         private readonly Canvas parentCanvas;
         private readonly Action back;
         private readonly Task<StrategicAtlas> loading;
-        private readonly CampaignState campaign;
+        private CampaignState campaign;
+        private readonly LocalUnitDatabase campaignCatalog;
+        private readonly CampaignFileStore campaignStore;
+        private readonly HudText heading;
+        private CampaignEconomyView economyView;
+        private CampaignEconomy economy;
+        private CampaignSession campaignSession;
         private bool initialCampaignFocus;
         private readonly List<Rect> usedLabelBounds = new(110);
         private StrategicAtlas atlas;
@@ -39,10 +45,12 @@ namespace AlphaStrike.Battlefield
         internal bool IsOpen => root != null;
 
         internal StrategicMapView(Transform parent, Action returnToMenu, CampaignState campaign = null,
-            Task<StrategicAtlas> atlasLoad = null)
+            Task<StrategicAtlas> atlasLoad = null, LocalUnitDatabase campaignCatalog = null, CampaignFileStore campaignStore = null)
         {
             back = returnToMenu;
             this.campaign = campaign;
+            this.campaignCatalog = campaignCatalog;
+            this.campaignStore = campaignStore;
             if (campaign != null)
             {
                 currentDate = CampaignCalendar.FirstDay(campaign.Month);
@@ -57,7 +65,7 @@ namespace AlphaStrike.Battlefield
             root.SetAsLastSibling();
             header = Area(root, "Strategic header", 0, 1, 0, 41, 0, true);
             HudWidgets.Surface(header, HudWidgets.Title);
-            var heading = RowLabel(header, campaign == null ? "Strategic Map · Historical atlas" :
+            heading = RowLabel(header, campaign == null ? "Strategic Map · Historical atlas" :
                 $"{campaign.CompanyName} · {campaign.Treasury:N0} C-Bills", 20, 0, 38);
             heading.richText = false;
             heading.rectTransform.anchorMax = new Vector2(.46f, 1);
@@ -108,7 +116,8 @@ namespace AlphaStrike.Battlefield
             var scrollTop = DetailsTop();
             scroll.anchorMin = new Vector2(0, 0);
             scroll.anchorMax = Vector2.one;
-            scroll.offsetMin = new Vector2(8, 9);
+            scroll.offsetMin = new Vector2(8, campaign == null ? 9 : 49);
+            if (campaign != null) AddEconomyNavigation();
             scroll.offsetMax = new Vector2(-8, -scrollTop);
             readout = HudWidgets.Label(content, "System information", "", 16);
             readout.richText = false;
@@ -151,7 +160,8 @@ namespace AlphaStrike.Battlefield
             if (!IsOpen) return;
             if (input && !EditorHistoryInput.Typing && UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             {
-                if (picker != null) CloseMapPicker();
+                if (economyView?.IsOpen == true) economyView.Close();
+                else if (picker != null) CloseMapPicker();
                 else if (filterPanel != null) CloseFilter();
                 else if (presetPanel != null) ClosePresets();
                 else Close();

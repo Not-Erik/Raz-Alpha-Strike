@@ -77,6 +77,7 @@ namespace AlphaStrike.Battlefield
             public string variantId, weightedMatch;
             public bool nativeKnown;
             public EraMembership[] eraRows;
+            public Dictionary<string, Dictionary<string, int[]>> weightedByEra { get; set; }
         }
 
         [Serializable] private sealed class EraMembership
@@ -161,6 +162,7 @@ namespace AlphaStrike.Battlefield
             {
                 if (row?.variantId == null || !variants.ContainsKey(row.variantId) || !history.TryAdd(row.variantId, row))
                     throw new InvalidDataException("Invalid or duplicate unit availability reference.");
+                RetainMarketWeights(row);
                 int introduced = variants[row.variantId].Year;
                 if (!row.nativeKnown || introduced <= 0) continue;
                 foreach (var period in row.eraRows ?? Array.Empty<EraMembership>())

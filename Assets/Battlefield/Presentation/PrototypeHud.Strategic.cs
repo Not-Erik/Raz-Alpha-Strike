@@ -23,7 +23,7 @@ namespace AlphaStrike.Battlefield
                 foreach (var child in covered)
                     if (child != null) child.SetActive(true);
                 SetDrawer(Drawer.Menu);
-            }, campaign, atlas);
+            }, campaign, atlas, browserCatalog, campaignStore);
         }
 
         internal void TickStrategicMap(bool input) => strategicMap?.Tick(input);
