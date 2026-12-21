@@ -149,6 +149,13 @@ namespace AlphaStrike.Battlefield
                 .OrderBy(row => row.FactionId, StringComparer.Ordinal).ToArray();
         }
 
+        public void ScheduleActivity(CampaignActivity activity)
+        {
+            if (string.IsNullOrWhiteSpace(activity.Id) || !CampaignCalendar.Valid(activity.DueMonth) || activity.DueMonth <= Month ||
+                projected.Activities.Any(row => row.Id == activity.Id)) throw new ArgumentException("Invalid or duplicate campaign activity.");
+            projected.Activities = projected.Activities.Append(activity).ToArray();
+        }
+
         public void ResolveAction(string id)
         {
             if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("A campaign action needs its stable ID.");

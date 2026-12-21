@@ -226,6 +226,7 @@ namespace AlphaStrike.Battlefield
             definition = null;
             pilot = null;
             var unit = state.Units.FirstOrDefault(row => row.Id == unitId);
+            if (CampaignWorkshop.DeploymentBlock(state, unitId) is string unavailable) return unavailable;
             var person = state.Pilots.FirstOrDefault(row => row.Id == unit.PilotId);
             var ledger = Read(state);
             if (ledger.Ended || person.Id == Guid.Empty || ledger.Find(person.Id) is { Dead: true } or { Departed: true })
@@ -233,8 +234,11 @@ namespace AlphaStrike.Battlefield
             var record = Record(state, ledger, person);
             if (ValidateAbilities(unit, person.Skill, record.Spa, state.CommanderId == person.Id) is string issue) return issue;
             pilot = Identity(state, person);
-            return catalog.TryCreateDefinition(unit.VariantId, person.Skill, out definition, out string reason, applyCutoff: false,
-                spa: pilot.Abilities.ToArray()) ? null : reason;
+            if (!catalog.TryCreateDefinition(unit.VariantId, person.Skill, out definition, out string reason, applyCutoff: false,
+                spa: pilot.Abilities.ToArray())) return reason;
+            definition = CampaignWorkshop.Supply(state, unit, definition.WithVisual(unit.ModelId ?? definition.VisualAsset,
+                unit.PaintSchemeId ?? definition.VisualPaint));
+            return null;
         }
 
         internal CommandAbility? TrackCommand(CampaignState state, IEnumerable<Guid> deployedPilots)

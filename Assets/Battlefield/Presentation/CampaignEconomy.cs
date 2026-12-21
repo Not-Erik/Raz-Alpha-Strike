@@ -256,21 +256,22 @@ namespace AlphaStrike.Battlefield
             project.Record("debt-reputation", "Prolonged Warchest Debt lowered General Reputation");
         }
 
-        internal ICampaignMonthlyRule CombatIncome(long amount, string trackId) => new TrackReceipt(this, amount, trackId);
+        internal ICampaignMonthlyRule CombatIncome(long amount, string trackId) => new IncomeReceipt(this, amount, trackId, "Track combat pay");
+        internal ICampaignMonthlyRule Receipt(long amount, string label, string reference) => new IncomeReceipt(this, amount, reference, label);
 
-        private sealed class TrackReceipt : ICampaignMonthlyRule
+        private sealed class IncomeReceipt : ICampaignMonthlyRule
         {
             private readonly CampaignEconomy economy;
             private readonly long amount;
-            private readonly string trackId;
+            private readonly string reference, label;
             public string Id => economy.Id;
-            internal TrackReceipt(CampaignEconomy economy, long amount, string trackId) =>
-                (this.economy, this.amount, this.trackId) = (economy, amount, trackId);
+            internal IncomeReceipt(CampaignEconomy economy, long amount, string reference, string label) =>
+                (this.economy, this.amount, this.reference, this.label) = (economy, amount, reference, label);
             public void Project(CampaignMonthContext project)
             {
                 if (amount == 0) return;
                 var ledger = Read(project.Snapshot());
-                project.Post("combat-pay", "Track combat pay", amount, trackId);
+                project.Post(label == "Track combat pay" ? "combat-pay" : "workshop-receipt/" + reference, label, amount, reference);
                 RepayDebtFromIncome(project, ledger, amount);
                 Save(project, ledger);
             }
@@ -355,7 +356,7 @@ namespace AlphaStrike.Battlefield
             if (unit.Id == Guid.Empty) return "This equipment is no longer owned.";
             if (CampaignPersonnel.Read(state).Records.Any(record => record.Temporary && record.HireUnit == id))
                 return "Contract-hire equipment cannot be sold.";
-            if (ledger.DamagedEquipment.Contains(id)) return "Repair this equipment before selling it.";
+            if (ledger.DamagedEquipment.Contains(id) || CampaignWorkshop.BlocksSale(state, id)) return "Repair this equipment before selling it.";
             if (EquipmentEpv(unit.VariantId) is not long epv) return "The equipment has no verified printed PV.";
             long price = CampaignPricing.Resale(epv);
             project.Post("sale", "Sold " + data.UnitName(unit.VariantId), price, id.ToString("N"));

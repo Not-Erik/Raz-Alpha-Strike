@@ -44,19 +44,24 @@ namespace AlphaStrike.Battlefield
                 {
                     if (entry.spanMm > 0) continue;
                     bool backwards = reversed.Contains(entry.DisplayName);
-                    Assert.That(entry.VisualYaw, Is.EqualTo(backwards ? 180f : 0f), entry.DisplayName);
-                    if (!backwards && !forward.Contains(entry.DisplayName)) continue;
+                    float automatic = backwards ? 180f : 0f;
+                    int? saved = DatabaseOverrides.SavedYaw(entry.assetId);
+                    float expected = saved.HasValue ? saved.Value : automatic;
+                    Assert.That(entry.AutomaticYaw, Is.EqualTo(automatic), entry.DisplayName);
+                    Assert.That(entry.VisualYaw, Is.EqualTo(expected), entry.DisplayName);
+                    if (!backwards && !forward.Contains(entry.DisplayName) && !saved.HasValue) continue;
+                    var expectedFront = Quaternion.Euler(0, expected - automatic, 0) * Vector3.forward;
                     Vector3 rawFront = backwards ? Vector3.back : Vector3.forward;
                     preview.SelectAsset(entry.assetId);
                     var painterModel = preview.SelectedModel;
-                    Assert.That(Vector3.Dot(painterModel.transform.TransformDirection(rawFront), Vector3.forward),
+                    Assert.That(Vector3.Dot(painterModel.transform.TransformDirection(rawFront), expectedFront),
                         Is.EqualTo(1f).Within(.0001f), entry.DisplayName);
-                    Assert.That(MechGameplayVisuals.TryAttach(null, entry.chassis, 3, mount, null, out var visual),
+                    Assert.That(MechGameplayVisuals.TryAttach(null, entry.chassis, 3, mount, null, out var visual, assigned: entry.assetId),
                         Is.True, entry.DisplayName);
                     var tactical = mount.GetChild(mount.childCount - 1).GetComponent<LODGroup>();
                     try
                     {
-                        Assert.That(Vector3.Dot(tactical.transform.TransformDirection(rawFront), mount.forward),
+                        Assert.That(Vector3.Dot(tactical.transform.TransformDirection(rawFront), mount.TransformDirection(expectedFront)),
                             Is.EqualTo(1f).Within(.0001f), entry.DisplayName);
                         Assert.That(tactical.transform.localPosition.x, Is.Zero);
                         Assert.That(tactical.transform.localPosition.z, Is.Zero);

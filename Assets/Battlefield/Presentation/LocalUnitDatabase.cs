@@ -43,6 +43,8 @@ namespace AlphaStrike.Battlefield
         {
             public string chassis, model, techBase, role, level;
             public bool mixed;
+            public int omni;
+            public decimal? tons;
         }
 
         private sealed class Card

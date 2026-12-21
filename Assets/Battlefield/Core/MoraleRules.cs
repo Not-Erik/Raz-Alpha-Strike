@@ -23,7 +23,7 @@ namespace AlphaStrike.Battlefield
             if (unit.MaxStructure > 0 && unit.Readout.Armor == 0 && unit.Readout.Structure <= (unit.MaxStructure + 1) / 2) return true;
             var definition = unit.Definition;
             if ((definition.PrintedWeaponDamage(WeaponRange.Medium).Present || definition.PrintedWeaponDamage(WeaponRange.Long).Present) &&
-                !unit.WeaponDamage(WeaponRange.Medium).Present && !unit.WeaponDamage(WeaponRange.Long).Present) return true;
+                !unit.PhysicalWeaponReference(WeaponRange.Medium).Present && !unit.PhysicalWeaponReference(WeaponRange.Long).Present) return true;
             return (definition.GroundMove > 0 || definition.JumpMove > 0 || definition.SwimMove > 0) &&
                 unit.PermanentGroundMove == 0 && unit.JumpMove == 0 && unit.SwimMove == 0;
         }

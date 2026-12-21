@@ -16,12 +16,13 @@ namespace AlphaStrike.Battlefield
         public int GroundMove { get; }
         public int JumpMove { get; }
         public int SwimMove { get; }
-        public UnitProfile Profile { get; }
+        public UnitProfile Profile { get; private set; }
+        public bool CampaignUnrearmed { get; private set; }
         public TransportCapacity Transport { get; }
-        public SpecialMunitions Munitions { get; }
-        public ArtilleryAmmo ArtilleryAmmunition { get; }
+        public SpecialMunitions Munitions { get; private set; }
+        public ArtilleryAmmo ArtilleryAmmunition { get; private set; }
         public string Network { get; }
-        public IReadOnlyList<ArtilleryProfile> Artillery { get; }
+        public IReadOnlyList<ArtilleryProfile> Artillery { get; private set; }
         public string VisualAsset { get; private set; }
         public string VisualPaint { get; private set; }
 
@@ -30,6 +31,21 @@ namespace AlphaStrike.Battlefield
             var copy = (UnitDefinition)MemberwiseClone();
             copy.VisualAsset = asset;
             copy.VisualPaint = paint;
+            return copy;
+        }
+
+        public UnitDefinition WithCampaignSupply(bool standardLoaded, SpecialMunitions munitions, ArtilleryAmmo artillery)
+        {
+            var copy = (UnitDefinition)MemberwiseClone();
+            copy.CampaignUnrearmed = !standardLoaded && Profile != null && !Profile.HasAbility("ENE");
+            copy.Munitions = copy.CampaignUnrearmed ? SpecialMunitions.None : munitions;
+            copy.ArtilleryAmmunition = copy.CampaignUnrearmed ? ArtilleryAmmo.Standard : artillery;
+            if (!copy.CampaignUnrearmed) return copy;
+            var armed = Profile;
+            copy.Profile = new UnitProfile(armed.Variant, armed.Kind, armed.IsPrototype, armed.Pv, armed.Skill, armed.Size,
+                armed.Tmm, armed.ShortDamage, armed.MediumDamage, armed.LongDamage, armed.Overheat, armed.Armor, armed.Structure,
+                armed.Sua.Where(tag => !CampaignMaintenanceRules.RequiresAmmo(tag.Code)).ToArray(), armed.Spa.ToArray(), armed.Motive);
+            copy.Artillery = ArtilleryProfile.From(copy.Profile);
             return copy;
         }
 
@@ -400,6 +416,16 @@ namespace AlphaStrike.Battlefield
         internal DamagePotential EffectiveWeaponDamage(DamagePotential printed) => EffectiveWeaponDamage(printed, out _);
 
         internal DamagePotential EffectiveWeaponDamage(DamagePotential printed,
+            out (int Before, DamagePotential BeforeHalving, DamagePotential Halved, int After)? engineSteps)
+        {
+            var damage = DamageBeforeSupply(printed, out engineSteps);
+            return Definition.CampaignUnrearmed ? CampaignMaintenanceRules.UnrearmedDamage(damage) : damage;
+        }
+
+        internal DamagePotential PhysicalWeaponReference(WeaponRange range) =>
+            DamageBeforeSupply(Definition.PrintedWeaponDamage(range), out _);
+
+        private DamagePotential DamageBeforeSupply(DamagePotential printed,
             out (int Before, DamagePotential BeforeHalving, DamagePotential Halved, int After)? engineSteps)
         {
             engineSteps = null;

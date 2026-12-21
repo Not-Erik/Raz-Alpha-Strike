@@ -109,7 +109,7 @@ namespace AlphaStrike.Battlefield
             int jumpJets = profile.JumpTmmAdjustment;
             int jetsDamage = dfa && Math.Abs(jumpJets) >= 2 ? Math.Sign(jumpJets) : 0;
             int kindDamage = (dfa || kind == PhysicalAttackIntent.Mel ? 1 : 0) - highlander;
-            var shortDamage = antiMech ? attacker.ModifyHullDownDamage(attacker.WeaponDamage(WeaponRange.Short)) : default;
+            var shortDamage = antiMech ? attacker.ModifyHullDownDamage(attacker.PhysicalWeaponReference(WeaponRange.Short)) : default;
             int heat = antiMech && !targetProfile.HasAbility("FR") ? attacker.AbilityDamage("HT", WeaponRange.Short).Points : 0;
             if (antiMech && !shortDamage.Present && heat == 0) return false;
             int baseDamage = antiMech ? shortDamage.Minimal ? 1 : shortDamage.Points :
@@ -123,7 +123,7 @@ namespace AlphaStrike.Battlefield
             if (swordsmanCritical && !swordsman) return false;
             int master = attacker.HasSpa(PilotAbility.MeleeMaster) ? (size + 1) / 2 : 0;
             bool melee = kind is PhysicalAttackIntent.Standard or PhysicalAttackIntent.Mel;
-            int fist = melee && attacker.HasSpa(PilotAbility.FistFire) ? (attacker.WeaponDamage(WeaponRange.Short).Points + 1) / 2 : 0;
+            int fist = melee && attacker.HasSpa(PilotAbility.FistFire) ? (attacker.PhysicalWeaponReference(WeaponRange.Short).Points + 1) / 2 : 0;
             int zwei = melee && attacker.HasSpa(PilotAbility.Zweihander) ? 1 : 0;
             int sword = swordsman && !swordsmanCritical ? 1 : 0;
             int pilotDamage = master + fist + zwei + sword, rear = CombatGeometry.RearBonus(target, from);

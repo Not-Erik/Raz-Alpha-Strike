@@ -144,7 +144,7 @@ namespace AlphaStrike.Battlefield
             foreach (var unit in state.Units)
             {
                 long? epv = economy.EquipmentEpv(unit.VariantId);
-                string quote = ledger.DamagedEquipment.Contains(unit.Id) ? "Repair required" :
+                string quote = (ledger.DamagedEquipment.Contains(unit.Id) || CampaignWorkshop.BlocksSale(state, unit.Id)) ? "Repair required" :
                     epv.HasValue ? Money(CampaignPricing.Resale(epv.Value)) : "Unknown value";
                 Command(content, $"{economy.UnitName(unit.VariantId)} · {quote}", () =>
                     Transaction(new(CampaignEconomyAction.Sell, unit.Id)), ref row);

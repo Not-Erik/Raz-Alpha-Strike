@@ -40,11 +40,11 @@ Preserve one wound healed between tracks and two per month. Temporary hires requ
 
 ## 7F · Maintenance
 
-Use the highest applicable repair category only. Multiply tonnage by 5,000 C-Bills for armor, 20,000 for structure or criticals, 30,000 for crippled units, or 50,000 for recoverable destroyed units. Apply Clan or mixed technology ×1.5, vehicles or battle armor ×0.5 and official rounding. Preserve official recovery eligibility.
+Use the highest applicable repair category only. Multiply tonnage by 5,000 C-Bills for armor, 20,000 for structure or criticals, 30,000 for crippled units, or 50,000 for recoverable destroyed units. Apply Clan or mixed technology ×1.5 and vehicles or battle armor ×0.5, rounding up in SP after each applied modifier before converting to C-Bills. Motive damage alone uses the armor category. Preserve official recovery eligibility.
 
-Armor repairs, rearming, Omni reconfiguration and eligible Omni repairs fit between tracks. Other repairs, conventional refits and applicable injury recovery take one month. Verify eligible Omni repair severity and the interaction between between-track healing and month-long recovery against applicable tables before implementing those cases. Apply official ammunition depletion, rearming costs and employer reimbursement.
+Armor repairs, rearming, Omni reconfiguration and non-crippling Omni structural or critical repairs fit between tracks. Other repairs, conventional refits and applicable injury recovery take one month. Standard reloads cost 20 SP and alternate loads cost 100 SP each, following the Alpha Strike rearming section. An unrearmed non-ENE unit loses one weapon damage per bracket and its weapon- and ammunition-based SUAs. Physical attacks are unaffected. Contract support reimburses eligible contract-incurred costs only.
 
-Omni reconfiguration costs tonnage × 5,000 C-Bills. Conventional refits use the agreed 25% charge plus equipment price difference. Preserve the same-chassis restriction, historical eligibility, suitable facility, repaired starting condition, pilot and history, and the no-refund policy. Verify charge basis and rounding before 7F implementation.
+Omni reconfiguration costs tonnage × 5,000 C-Bills. A conventional same-chassis refit costs 25% of the current variant’s EPV purchase price plus any positive difference to the replacement variant’s EPV purchase price. Both require a fully repaired unit, historical eligibility and compatible crew. Conventional refits require a suitable facility. Where explicit facility evidence is absent, both planetary technology and industry must be at least 3/5 using non-procedural data. Unknown ratings do not qualify. Contract-authored facility terms may qualify. Preserve unit, pilot and history through all refits. See [Campaign Workshop](Campaign_Workshop.md) for implementation and integration boundaries.
 
 ## 7G · Contracts and reputation
 

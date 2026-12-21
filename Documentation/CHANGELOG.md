@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 - Phase 7F campaign Workshop
+
+Added campaign repair and recovery orders, ammunition status and reloads, Omni reconfiguration and conventional refits. Workshop costs and availability use the same atomic monthly ledger as personnel recovery and upkeep. The painter alignment regression verifies factory yaw and the saved per-model override.
+
 ## 2026-12-20 - Phase 7E campaign personnel
 
 Added a personnel roster, crew specialties, assignments, paid training and treatment. Added deterministic track settlement, Edge budgets and explicit temporary-hire quotes for campaign battle integration.

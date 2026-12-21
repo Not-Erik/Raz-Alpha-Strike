@@ -379,7 +379,7 @@ namespace AlphaStrike.Battlefield
             return null;
         }
 
-        private static string LoadoutBlock(UnitDefinition definition, SpecialMunitions munitions, ArtilleryAmmo artillery)
+        internal static string LoadoutBlock(UnitDefinition definition, SpecialMunitions munitions, ArtilleryAmmo artillery)
         {
             if (!CombatGeometry.CanEquipAmmunition(definition.Profile, munitions))
                 return $"The unit cannot equip {munitions} ammunition.";

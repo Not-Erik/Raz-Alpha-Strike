@@ -1,0 +1,199 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace AlphaStrike.Battlefield
+{
+    internal sealed partial class CampaignWorkshop
+    {
+        internal long? RepairQuote(WorkshopEquipment equipment, CampaignRepairLevel damage) =>
+            equipment.Tons is decimal tons && damage is > CampaignRepairLevel.Fit and < CampaignRepairLevel.Lost ?
+                CampaignMaintenanceRules.RepairCost(tons, damage, equipment.ClanOrMixed,
+                    equipment.Definition.Profile.IsVehicle || equipment.Definition.Profile.Kind == UnitKind.BattleArmor) : null;
+
+        internal ICampaignMonthlyRule Repair(Guid id) => UnitAction(id, (project, _, data, unit, condition, equipment) =>
+        {
+            if (RepairQuote(equipment, condition.Damage) is not long price)
+                return condition.Damage == CampaignRepairLevel.Fit ? "There is no verified reparable damage." : "Verified tonnage is required.";
+            if (price > project.ProjectedBalance) return "The treasury cannot cover that repair.";
+            bool immediate = CampaignMaintenanceRules.ImmediateRepair(condition.Damage, equipment.Omni);
+            project.Post("repair", "Repair · " + equipment.Name, -price, id.ToString("N"));
+            Expense(data, project, condition.UnitId, WorkshopExpenseKind.Repair, price, condition.DamageContract, condition.DamageTrack);
+            if (immediate) condition.Restore();
+            else StartJob(project, condition, "Repair · " + equipment.Name);
+            condition.DamageContract = condition.DamageTrack = null;
+            return null;
+        });
+
+        private const long AlternateReloadCost = 100 * CampaignCalendarEngine.CbillsPerSupportPoint;
+
+        internal long RearmQuote(WorkshopUnit condition, WorkshopEquipment equipment, SpecialMunitions weapon, ArtilleryAmmo artillery) =>
+            (!condition.StandardLoaded && !equipment.Definition.Profile.HasAbility("ENE") ? CampaignMaintenanceRules.StandardReloadCost : 0) +
+            (weapon != SpecialMunitions.None && (weapon != condition.WeaponAmmo || !condition.WeaponLoaded) ? AlternateReloadCost : 0) +
+            (artillery != ArtilleryAmmo.Standard && (artillery != condition.ArtilleryAmmo || !condition.ArtilleryLoaded) ? AlternateReloadCost : 0);
+
+        internal ICampaignMonthlyRule Rearm(Guid id, SpecialMunitions weapon, ArtilleryAmmo artillery) =>
+            UnitAction(id, (project, _, data, unit, condition, equipment) =>
+            {
+                if (condition.Destroyed) return "Recover the unit before loading ammunition.";
+                if (!Enum.IsDefined(typeof(SpecialMunitions), weapon) || !Enum.IsDefined(typeof(ArtilleryAmmo), artillery))
+                    return "Choose valid ammunition types.";
+                if (ArmyDraft.LoadoutBlock(equipment.Definition, weapon, artillery) is string invalid) return invalid;
+                long price = RearmQuote(condition, equipment, weapon, artillery);
+                if (price > project.ProjectedBalance) return "The treasury cannot cover that ammunition load.";
+                if (price == 0 && weapon == condition.WeaponAmmo && artillery == condition.ArtilleryAmmo && condition.StandardLoaded)
+                    return "This ammunition load is already ready.";
+                if (price > 0)
+                {
+                    project.Post("rearm", "Rearm · " + equipment.Name, -price, id.ToString("N"));
+                    long eligible = RearmQuote(condition, equipment, weapon == condition.WeaponAmmo ? weapon : SpecialMunitions.None,
+                        artillery == condition.ArtilleryAmmo ? artillery : ArtilleryAmmo.Standard);
+                    Expense(data, project, condition.UnitId, WorkshopExpenseKind.Rearm, eligible, condition.AmmoContract, condition.AmmoTrack);
+                }
+                else project.Record("load", "Ammunition selection changed · " + equipment.Name, id.ToString("N"));
+                condition.StandardLoaded = condition.WeaponLoaded = condition.ArtilleryLoaded = true;
+                condition.AmmoContract = condition.AmmoTrack = null;
+                condition.WeaponAmmo = weapon;
+                condition.ArtilleryAmmo = artillery;
+                return null;
+            });
+
+        internal (long Price, bool Omni)? RefitQuote(WorkshopEquipment source, WorkshopEquipment target)
+        {
+            if (source.Chassis == null || source.Chassis != target.Chassis || source.Definition.Id == target.Definition.Id) return null;
+            bool omni = source.Omni && target.Omni;
+            if (omni) return source.Tons is decimal tons ? (CampaignMaintenanceRules.OmniCost(tons), true) : null;
+            if (source.Definition.Profile.Pv <= 0 || target.Definition.Profile.Pv <= 0) return null;
+            long current = CampaignPricing.Purchase(CampaignPricing.EquipmentEpv(source.Definition.Profile.Pv));
+            long next = CampaignPricing.Purchase(CampaignPricing.EquipmentEpv(target.Definition.Profile.Pv));
+            return ((current + 3) / 4 + Math.Max(0, next - current), false);
+        }
+
+        internal ICampaignMonthlyRule Refit(Guid id, string targetId, bool contractFacility = false, string contractFaction = null) =>
+            UnitAction(id, (project, state, _, unit, condition, equipment) =>
+            {
+                if (condition.Damage != CampaignRepairLevel.Fit || CampaignEconomy.Read(state).DamagedEquipment.Contains(id))
+                    return "Fully repair the unit before reconfiguration or refit.";
+                if (!catalog.TryEquipment(targetId, out var target) || RefitQuote(equipment, target) is not { } quote)
+                    return "A different, verified variant of the same chassis is required.";
+                if (!catalog.RefitEligible(state, targetId, contractFaction))
+                    return "The target variant is outside verified historical availability.";
+                if (!catalog.PilotCompatible(state, unit, targetId))
+                    return "The assigned pilot or abilities are incompatible with that configuration.";
+                if (!quote.Omni && !contractFacility && !catalog.Facility(state, equipment))
+                    return "Conventional refits require a verified suitable facility.";
+                if (quote.Price > project.ProjectedBalance) return "The treasury cannot cover this refit.";
+                project.Post("refit", (quote.Omni ? "Omni configuration · " : "Conventional refit · ") + target.Name,
+                    -quote.Price, id.ToString("N"));
+                if (quote.Omni)
+                {
+                    unit.VariantId = targetId;
+                    condition.Variant = targetId;
+                    project.SetRoster(state.Units.Select(row => row.Id == id ? unit : row).ToArray(), state.Pilots);
+                    ResetForRefit(condition, target.Definition);
+                }
+                else StartJob(project, condition, "Refit · " + target.Name, targetId);
+                return null;
+            });
+
+        private static void Expense(WorkshopLedger data, CampaignMonthContext project, Guid unit,
+            WorkshopExpenseKind kind, long amount, string contract, string track)
+        {
+            if (amount == 0 || string.IsNullOrWhiteSpace(contract) || string.IsNullOrWhiteSpace(track)) return;
+            string id = $"{project.Snapshot().Revision}/{unit:N}/{kind}";
+            data.Expenses = data.Expenses.Append(new WorkshopExpense
+            {
+                Id = id, Contract = contract, Track = track, Kind = kind, BaseAmount = amount
+            }).ToArray();
+        }
+
+        // An authoritative contract adapter passes approved coverage and the expense's owning contract.
+        internal ICampaignMonthlyRule Reimburse(string contract, string expenseId, WorkshopSupport support, int percentage) =>
+            Action((project, _, data) =>
+            {
+                var expense = data.Expenses.FirstOrDefault(row => row.Id == expenseId && row.Contract == contract);
+                if (expense == null || expense.Settled || percentage is < 0 or > 100 || !Enum.IsDefined(typeof(WorkshopSupport), support))
+                    return "This contract expense or support rate is unavailable.";
+                if (expense.Kind == WorkshopExpenseKind.Loss && support != WorkshopSupport.Battle)
+                    return "Straight support does not cover permanent loss.";
+                long credit = (long)decimal.Floor(expense.BaseAmount * (support == WorkshopSupport.Battle && expense.Kind != WorkshopExpenseKind.Loss ? 100 : percentage) / 100m);
+                if (credit > 0)
+                {
+                    if (economy == null) return "Reimbursement requires a campaign economy.";
+                    project.ApplyModule(economy.Receipt(credit, "Employer Workshop reimbursement", expenseId));
+                }
+                expense.Settled = true;
+                expense.Reimbursed = credit;
+                project.Record("reimbursed/" + expenseId, "Recorded employer reimbursement", expenseId);
+                return null;
+            }, settlement: true);
+
+        // One finalized tactical result per track, applied after personnel resolution while the roster still owns its equipment.
+        internal ICampaignMonthlyRule RecordTrack(string track, string contract, IReadOnlyList<WorkshopBattleDamage> results) =>
+            Action((project, state, data) =>
+            {
+                if (string.IsNullOrWhiteSpace(track) || results == null || data.SettledTracks.Contains(track, StringComparer.Ordinal) ||
+                    results.Any(row => row == null) || results.Select(row => row.UnitId).Distinct().Count() != results.Count)
+                    return "Invalid or already recorded Workshop battle result.";
+                var units = state.Units.ToDictionary(unit => unit.Id);
+                foreach (var damage in results.OrderBy(row => row.UnitId))
+                {
+                    if (!units.TryGetValue(damage.UnitId, out var unit) || !catalog.TryEquipment(unit.VariantId, out var equipment))
+                        return "Battle damage refers to unavailable owned equipment.";
+                    var row = Unit(state, data, unit);
+                    var profile = equipment.Definition.Profile;
+                    if (row.Job != null || row.Destroyed || row.Lost || damage.Armor < row.Armor || damage.Structure < row.Structure ||
+                        damage.Armor > profile.Armor || damage.Structure > profile.Structure || damage.Engine < row.Engine ||
+                        damage.FireControl < row.FireControl || damage.Movement < row.Movement || damage.Weapon < row.Weapon || damage.Motive < row.Motive ||
+                        !damage.Destroyed && (damage.Crash || damage.AmmoOrFuel || damage.AutomaticRecovery ||
+                        profile.Structure > 0 && damage.Structure == profile.Structure))
+                        return "Battle result carries an invalid condition or an unavailable unit.";
+                    string id = unit.Id.ToString("N");
+                    bool priorDamage = row.Damage != CampaignRepairLevel.Fit;
+                    bool priorSupply = !row.StandardLoaded || !row.WeaponLoaded || !row.ArtilleryLoaded;
+                    bool newDamage = damage.Armor > row.Armor || damage.Structure > row.Structure || damage.Engine > row.Engine ||
+                        damage.FireControl > row.FireControl || damage.Movement > row.Movement || damage.Weapon > row.Weapon || damage.Motive > row.Motive ||
+                        damage.Crippled && !row.Crippled || damage.Destroyed;
+                    if (newDamage)
+                    {
+                        row.DamageContract = !priorDamage || row.DamageContract == contract ? contract : null;
+                        row.DamageTrack = row.DamageContract == null ? null : track;
+                    }
+                    (row.Armor, row.Structure, row.Engine, row.FireControl, row.Movement, row.Weapon, row.Motive, row.Crippled, row.Destroyed) =
+                        (damage.Armor, damage.Structure, damage.Engine, damage.FireControl, damage.Movement, damage.Weapon, damage.Motive,
+                            damage.Crippled || row.Crippled, damage.Destroyed);
+                    if (damage.Participated)
+                    {
+                        row.AmmoContract = !priorSupply || row.AmmoContract == contract ? contract : null;
+                        row.AmmoTrack = row.AmmoContract == null ? null : track;
+                        row.StandardLoaded = profile.HasAbility("ENE");
+                        row.WeaponLoaded = row.WeaponAmmo == SpecialMunitions.None;
+                        row.ArtilleryLoaded = row.ArtilleryAmmo == ArtilleryAmmo.Standard;
+                    }
+                    if (damage.Destroyed)
+                    {
+                        row.Lost = CampaignMaintenanceRules.CatastrophicLoss(profile, damage.Crash, damage.AmmoOrFuel);
+                        if (!row.Lost && !damage.AutomaticRecovery)
+                        {
+                            int? target = CampaignMaintenanceRules.RecoveryTarget(profile.Kind);
+                            row.Lost = !target.HasValue || project.Roll("recovery-a/" + id, "Equipment recovery die 1", 6) +
+                                project.Roll("recovery-b/" + id, "Equipment recovery die 2", 6) < target;
+                        }
+                        if (row.Lost)
+                        {
+                            // Special infantry barracks accounting belongs to 7I. Only registered equipment is removed here.
+                            units.Remove(unit.Id);
+                            if (profile.Pv > 0) Expense(data, project, row.UnitId, WorkshopExpenseKind.Loss,
+                                CampaignPricing.Purchase(CampaignPricing.EquipmentEpv(profile.Pv)), contract, track);
+                        }
+                    }
+                    Put(data, row);
+                    project.Record("damage/" + id, $"{equipment.Name} · {row.Damage}" +
+                        (row.StandardLoaded ? "" : " · needs rearming"), track);
+                }
+                project.SetRoster(state.Units.Where(unit => units.ContainsKey(unit.Id)).ToArray(), state.Pilots);
+                data.SettledTracks = data.SettledTracks.Append(track).ToArray();
+                return null;
+            }, settlement: true);
+    }
+}

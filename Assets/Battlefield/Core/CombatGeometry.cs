@@ -742,7 +742,7 @@ namespace AlphaStrike.Battlefield
                     attacker.MagneticPulseActive ? 1 : 0, profile.FireControlPenalty, shield, rearMode, ammoModifier,
                     attacker.Readout.Received(CriticalKind.Weapon), attacker.Readout.Received(CriticalKind.Engine),
                     targetFactors, rangeModifier, attacker.HasSpa(PilotAbility.JumpingJack) && attacker.Movement == MovementMode.Jump,
-                    engineSteps),
+                    engineSteps, attacker.Definition.CampaignUnrearmed),
                     environment, sight.Smoke,
                     sight.CoverHex, rangeFactors, sight.ShieldingWall)
                 .WithAmmunition(ammoRating, paired, extraCritical, pulse, ammunition == SpecialMunitions.Flechette && conventionalInfantry);

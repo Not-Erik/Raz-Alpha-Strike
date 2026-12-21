@@ -206,6 +206,7 @@ namespace AlphaStrike.Battlefield
                 if (source.EngineSteps is { } engine)
                     calculations.Add($"Vehicle profile: {source.Printed} → {engine.BeforeHalving} after {engine.Before} weapon hits before engine; " +
                         $"divide by 2 → {engine.Halved}; {engine.After} subsequent weapon hits → {source.Effective}.");
+                if (source.CampaignUnrearmed) calculations.Add("Unrearmed: −1 weapon damage, minimum 0; weapon and ammunition SUAs unavailable.");
                 if (weapon.BeforeHullDown is { } upright) calculations.Add($"Hull down reduces {upright} to {weapon.Damage}.");
                 if (weapon.ExpandedRangeBase is { } longDamage)
                     calculations.Add($"{weapon.Range} range: effective Long {longDamage} → {weapon.Damage} before additional bonuses.");

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace AlphaStrike.Battlefield
@@ -81,13 +81,14 @@ namespace AlphaStrike.Battlefield
         internal readonly SpecialMunitions Ammunition;
         internal readonly int Movement, Heat, FireControl, Magnetic, Equipment, Shield, Rear, AmmoTn, WeaponHits, EngineHits, OriginalRange;
         internal readonly TargetAttackFactors Target;
-        internal readonly bool JumpingJack;
+        internal readonly bool JumpingJack, CampaignUnrearmed;
         internal readonly (int Before, DamagePotential BeforeHalving, DamagePotential Halved, int After)? EngineSteps;
 
         internal WeaponAttackFactors(DamagePotential printed, DamagePotential effective, DamagePotential withAmmunition,
             string code, SpecialMunitions ammunition, int movement, int heat, int fireControl, int magnetic, int equipment,
             int shield, int rear, int ammoTn, int weaponHits, int engineHits, TargetAttackFactors target, int originalRange,
-            bool jumpingJack, (int Before, DamagePotential BeforeHalving, DamagePotential Halved, int After)? engineSteps)
+            bool jumpingJack, (int Before, DamagePotential BeforeHalving, DamagePotential Halved, int After)? engineSteps,
+            bool campaignUnrearmed = false)
         {
             Printed = printed;
             Effective = effective;
@@ -108,6 +109,7 @@ namespace AlphaStrike.Battlefield
             OriginalRange = originalRange;
             JumpingJack = jumpingJack;
             EngineSteps = engineSteps;
+            CampaignUnrearmed = campaignUnrearmed;
         }
     }
 
