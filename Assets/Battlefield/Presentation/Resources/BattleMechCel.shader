@@ -151,15 +151,13 @@ Shader "AlphaStrike/BattleMech Cel"
                 weight *= weight;
                 weight *= weight;
                 weight /= max(dot(weight, float3(1, 1, 1)), 1e-6);
-                half4 sampled;
+                half4 sampled = half4(0, 0, 0, 0);
                 if (id == 1 && _PatternEnabled.x > 0.5)
                     sampled = Triplanar(TEXTURE2D_ARGS(_RegionPattern0, sampler_LinearRepeat), position, dx, dy, weight, _PatternTransform0);
                 else if (id == 2 && _PatternEnabled.y > 0.5)
                     sampled = Triplanar(TEXTURE2D_ARGS(_RegionPattern1, sampler_LinearRepeat), position, dx, dy, weight, _PatternTransform1);
                 else if (id == 7 && _PatternEnabled.z > 0.5)
                     sampled = Triplanar(TEXTURE2D_ARGS(_RegionPattern2, sampler_LinearRepeat), position, dx, dy, weight, _PatternTransform2);
-                else
-                    return solid;
                 half luminance = dot(sampled.rgb, half3(0.2126, 0.7152, 0.0722));
                 half3 tinted = saturate(region.rgb * lerp(0.32h, 1.22h, luminance));
                 return lerp(solid, lerp(sampled.rgb, tinted, region.a), sampled.a);
