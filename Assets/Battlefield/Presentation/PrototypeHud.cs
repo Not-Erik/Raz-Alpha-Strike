@@ -526,6 +526,7 @@ namespace AlphaStrike.Battlefield
                 top += h + 5;
             }
             Stack(support);
+            LayoutBspCards(top);
             Stack(bspPanel);
 
             void Stack(RectTransform panel)

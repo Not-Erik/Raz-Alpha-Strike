@@ -29,13 +29,14 @@ namespace AlphaStrike.Battlefield
         internal PlaybackSpeed HeatPlayback { get; set; } = PlaybackSpeed.Normal;
         internal float EffectScale => Mathf.Max(0.15f, modelBounds.size.y / (2 * BattlefieldView.ElevationStep));
         private float wobbleStart, wobbleDuration, wobbleSide;
-        internal const float BaseHeight = 0.12f;
+        internal const float PreviousBaseHeight = .12f;
+        internal const float BaseHeight = PreviousBaseHeight * 1.25f;
         internal const float SelectionRadius = .89f;
 
         public UnitState State { get; private set; }
         internal bool IsMovementGhost { get; private set; }
 
-        public void Initialize(UnitState state, Mesh[] models, Mesh hex, Material team, Material body,
+        public void Initialize(UnitState state, Mesh[] models, Mesh hex, Material body,
             Material indicator, Material amber, bool ghost = false, Mesh proxyBox = null)
         {
             State = state;
@@ -44,13 +45,13 @@ namespace AlphaStrike.Battlefield
             selection = amber;
             Face(state.Facing);
 
-            AddMesh("Team base", hex, team, new Vector3(0, BaseHeight, 0), new Vector3(0.80f, BaseHeight, 0.80f));
+            MiniatureBase.Attach(transform, "Team base", .80f, BaseHeight, state.Team, ghost);
             if (!ghost)
             {
                 ring = AddMesh("Selection rim", hex, amber, new Vector3(0, 0.035f, 0), new Vector3(SelectionRadius, 0.03f, SelectionRadius));
                 ring.enabled = false;
             }
-            if (state.Definition.Profile?.HasFacing != false) front = AddMesh("Front indicator", hex, indicator, new Vector3(0, 0.15f, 0.56f), new Vector3(0.13f, 0.03f, 0.13f));
+            if (state.Definition.Profile?.HasFacing != false) front = AddMesh("Front indicator", hex, indicator, new Vector3(0, BaseHeight + .03f, 0.56f), new Vector3(0.13f, 0.03f, 0.13f));
 
             model = new GameObject("Model pivot").transform;
             model.SetParent(transform, false);
@@ -89,13 +90,13 @@ namespace AlphaStrike.Battlefield
             if (state.TracksHeat) SetupHeat(body);
             var collider = gameObject.AddComponent<BoxCollider>();
             // Preserve the established selection volume and gameplay dimensions when art changes.
-            float pickHeight = BaseHeight + (prepared == null ? modelBounds.size.y :
+            float pickHeight = PreviousBaseHeight + (prepared == null ? modelBounds.size.y :
                 models == null ? 2 * BattlefieldView.ElevationStep : models[0].bounds.size.y);
             collider.center = Vector3.up * (pickHeight * 0.5f);
             collider.size = new Vector3(1.15f, pickHeight, 1.15f);
             if (state.Definition.Profile?.IsVtol == true)
             {
-                collider.center = Vector3.up * BaseHeight;
+                collider.center = Vector3.up * PreviousBaseHeight;
                 collider.size = new Vector3(1.08f, 0.19f, 1.08f);
                 model.gameObject.layer = gameObject.layer;
                 var modelCollider = model.gameObject.AddComponent<BoxCollider>();

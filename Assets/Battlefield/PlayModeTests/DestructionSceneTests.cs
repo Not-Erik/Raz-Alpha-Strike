@@ -117,7 +117,7 @@ namespace AlphaStrike.Battlefield
             material.EnableKeyword("_EMISSION");
             material.SetColor("_BaseColor", Color.blue);
             var piece = new GameObject("Shutdown fixture").AddComponent<UnitPiece>();
-            piece.Initialize(state, null, mesh, material, material, material, material);
+            piece.Initialize(state, null, mesh, material, material, material);
             piece.HeatPlayback = PlaybackSpeed.Instant;
             piece.ReactToRolls(0, 1, 1);
             yield return null;
@@ -133,11 +133,34 @@ namespace AlphaStrike.Battlefield
             Assert.That(light.color, Is.EqualTo(TacticalUnitCard.HeatColor(HeatStage.Shutdown)));
             var emission = properties.GetColor("_EmissionColor");
             Assert.That(emission.r, Is.GreaterThan(emission.g));
-            Assert.That(piece.transform.Find("Team base").GetComponent<MeshRenderer>().sharedMaterial.GetColor("_BaseColor"),
-                Is.EqualTo(Color.blue));
+            var teamTint = piece.transform.Find("Team base").GetComponent<MeshRenderer>().sharedMaterials[1].GetColor("_Tint");
+            Assert.That((Color32)teamTint, Is.EqualTo(new Color32(0x30, 0x5B, 0x91, 255)));
             Object.Destroy(piece.gameObject);
             Object.Destroy(material);
             Object.Destroy(mesh);
+        }
+
+        [UnityTest]
+        public IEnumerator BeveledBaseKeepsItsFootprintAndOnlyTheForwardFaceGlows()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            var piece = Object.FindObjectsByType<UnitPiece>().First(unit => !unit.IsMovementGhost);
+            var pedestal = piece.transform.Find("Team base");
+            var mesh = pedestal.GetComponent<MeshFilter>().sharedMesh;
+            var vertices = mesh.vertices;
+            var shell = mesh.GetTriangles(0).Select(index => vertices[index]).ToArray();
+            var front = mesh.GetTriangles(1).Select(index => vertices[index]).ToArray();
+            float Radius(Vector3 v) => new Vector2(v.x, v.z).magnitude * pedestal.localScale.x;
+            Assert.That(shell.Where(v => v.y == 0).Max(Radius), Is.EqualTo(.8f).Within(.001f));
+            Assert.That(shell.Where(v => v.y == 1).Max(Radius), Is.LessThan(.8f));
+            Assert.That(pedestal.localScale.y, Is.EqualTo(.15f).Within(.001f));
+            Assert.That(front.Length, Is.EqualTo(6));
+            Assert.That(front.All(point => point.z > 0), Is.True);
+            var facing = front.Aggregate(Vector3.zero, (sum, value) => sum + value);
+            facing.y = 0;
+            piece.Face(HexDirection.SouthEast);
+            Assert.That(Vector3.Dot(pedestal.TransformDirection(facing.normalized), piece.transform.forward), Is.GreaterThan(.999f));
+            Assert.That(pedestal.GetComponentInChildren<Light>(), Is.Null);
         }
 
         [UnityTest]

@@ -2,9 +2,10 @@
 
 namespace AlphaStrike.Battlefield
 {
+    internal enum BspCommand { Buy, Refund, Aim, Confirm, Back, Ready, LightCover, HeavyCover, Decline }
+
     public sealed partial class BattlefieldView
     {
-        private enum BspCommand { Previous, Next, Buy, Refund, Aim, Confirm, Back, Ready, LightCover, HeavyCover, Decline }
         private bool nextBspEnabled = true, aimBsp;
         private static readonly int[] bspBudgets = { 5, 12, 20, 35 };
         private static readonly string[] bspTierNames = { "Extraction Raid", "Objective Raid", "Diversionary Raid", "Planetary Assault" };
@@ -20,22 +21,17 @@ namespace AlphaStrike.Battlefield
                 bspKind = BattlefieldSupport.LightStrike;
                 ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.BattlefieldSupport);
             }, () => $"{bspTierNames[bspTier]} · {bspBudgets[bspTier]} per side",
-            () => bspTier = (bspTier + 1) % bspBudgets.Length, index => RunBsp((BspCommand)index));
+            () => bspTier = (bspTier + 1) % bspBudgets.Length, RunBsp);
 
         private static int BspButton(BspCommand command) => 1 << (int)command;
         private bool BspCombat => units.Turn.Phase == TurnPhase.Combat && units.Turn.Conclusion == BattleConclusion.Ongoing;
         private static bool BspOffensive(BattlefieldSupport kind) =>
             SupportRules.Profile(kind).Target is SupportTarget.Unit or SupportTarget.Point or SupportTarget.Lane;
 
-        private bool SelectBsp(Team side, int step, bool setup)
+        private bool HasOffensiveBsp(BattleTurn turn, Team side)
         {
-            for (int i = 1; i <= SupportRules.Count; i++)
-            {
-                var option = (BattlefieldSupport)(((int)bspKind + i * step + SupportRules.Count) % SupportRules.Count);
-                if (!setup && (!BspOffensive(option) || units.Turn.SupportCount(side, option) == 0)) continue;
-                bspKind = option;
-                return true;
-            }
+            for (int i = 0; i < SupportRules.Count; i++)
+                if (BspOffensive((BattlefieldSupport)i) && turn.SupportCount(side, (BattlefieldSupport)i) > 0) return true;
             return false;
         }
 
@@ -63,16 +59,13 @@ namespace AlphaStrike.Battlefield
             }
             bool setup = turn.SupportSetupTeam.HasValue;
             var active = turn.SupportSetupTeam ?? turn.ActiveTeam;
-            if (!active.HasValue || (!setup && (!BspCombat ||
-                ((!BspOffensive(bspKind) || turn.SupportCount(active.Value, bspKind) == 0) && !SelectBsp(active.Value, 1, false)))))
+            if (!active.HasValue || (!setup && (!BspCombat || !HasOffensiveBsp(turn, active.Value))))
             {
                 CancelBsp();
                 hud.ShowBsp(null);
                 return;
             }
-            var side = active.Value;
             var profile = SupportRules.Profile(bspKind);
-            int count = turn.SupportCount(side, bspKind);
             if (aimBsp)
             {
                 int buttons = BspButton(BspCommand.Back);
@@ -90,24 +83,10 @@ namespace AlphaStrike.Battlefield
                 return;
             }
 
-            int cycle = BspButton(BspCommand.Previous) | BspButton(BspCommand.Next);
-            int shown = cycle | BspButton(BspCommand.Aim);
-            int enabled = cycle;
-            if (count > 0 && (!setup || profile.Target == SupportTarget.Minefield)) enabled |= BspButton(BspCommand.Aim);
-            string text = $"{side} BSP · {profile.Name} ({count})";
-            if (setup)
-            {
-                text += $"\n{turn.RemainingSupportPoints(side)} remaining · {profile.Cost} to buy";
-                shown |= BspButton(BspCommand.Buy) | BspButton(BspCommand.Refund) | BspButton(BspCommand.Ready);
-                enabled |= BspButton(BspCommand.Ready);
-                if (turn.CanPurchaseSupport(side, bspKind)) enabled |= BspButton(BspCommand.Buy);
-                if (count > 0) enabled |= BspButton(BspCommand.Refund);
-                if (profile.Target != SupportTarget.Minefield) shown &= ~BspButton(BspCommand.Aim);
-            }
-            hud.ShowBsp(bspDetails ?? text, shown, enabled);
+            hud.ShowBspCards(turn, active.Value, setup, bspDetails);
         }
 
-        private void RunBsp(BspCommand command)
+        private void RunBsp(BspCommand command, BattlefieldSupport? option)
         {
             var turn = units.Turn;
             if (turn == null || animation.Busy) return;
@@ -133,12 +112,12 @@ namespace AlphaStrike.Battlefield
             bspDetails = null;
             switch (command)
             {
-                case BspCommand.Previous: SelectBsp(side, -1, setup); break;
-                case BspCommand.Next: SelectBsp(side, 1, setup); break;
-                case BspCommand.Buy: turn.PurchaseSupport(side, bspKind); break;
-                case BspCommand.Refund: turn.RefundSupport(side, bspKind); break;
-                case BspCommand.Aim:
-                    if (turn.SupportCount(side, bspKind) == 0) break;
+                case BspCommand.Buy when option is { } purchase: turn.PurchaseSupport(side, purchase); break;
+                case BspCommand.Refund when option is { } refund: turn.RefundSupport(side, refund); break;
+                case BspCommand.Aim when option is { } aim:
+                    if (turn.SupportCount(side, aim) == 0 ||
+                        (setup ? SupportRules.Profile(aim).Target != SupportTarget.Minefield : !BspOffensive(aim))) break;
+                    bspKind = aim;
                     ClearShot();
                     aimBsp = true;
                     break;

@@ -209,8 +209,8 @@ namespace AlphaStrike.Battlefield
             Assert.That(Find<Button>(editor.transform, "Save alignment").gameObject.activeInHierarchy, Is.True);
             var hex = Find<MeshRenderer>(editor.transform, "Stationary alignment hex");
             var indicator = Find<MeshRenderer>(editor.transform, "Stationary forward +Z");
-            Assert.That(hex.sharedMaterial.shader, Is.SameAs(Resources.Load<Shader>(MechCelPreview.ShaderResource)));
-            Assert.That(indicator.sharedMaterial.shader, Is.SameAs(hex.sharedMaterial.shader));
+            Assert.That(hex.sharedMaterials[1].shader, Is.SameAs(Resources.Load<Shader>("MiniatureBaseFace")));
+            Assert.That(indicator.sharedMaterial.shader, Is.SameAs(Resources.Load<Shader>(MechCelPreview.ShaderResource)));
             editor.Painting.SetMode(MechPaintingPanel.Mode.Recolor);
             editor.Painting.ChooseRegion(1);
             Find<Button>(editor.transform, "Patterns").onClick.Invoke();
@@ -223,10 +223,12 @@ namespace AlphaStrike.Battlefield
             Find<Button>(editor.transform, "Return to Database").onClick.Invoke();
             yield return new WaitUntil(() => battlefield.gameObject.activeSelf);
             Find<Button>(battlefield.transform, "Return from Database Editor").onClick.Invoke();
-            battlefield.OpenPaintEditor(MechPaintingPanel.Access.Player, catalog[0].assetId, null, null, null);
+            battlefield.OpenPaintEditor(MechPaintingPanel.Access.Player, catalog[0].assetId, null, null, null, Team.Enemy);
             yield return new WaitUntil(() => !battlefield.gameObject.activeSelf);
 
             var painter = Object.FindAnyObjectByType<MechCelPreview>();
+            var painterBase = Find<MeshRenderer>(painter.transform, "Stationary alignment hex");
+            Assert.That((Color32)painterBase.sharedMaterials[1].GetColor("_Tint"), Is.EqualTo(new Color32(0x80, 0x2E, 0x35, 255)));
             Assert.That(painter.ModelCount, Is.EqualTo(catalog.Length));
             Assert.That(painter.GetComponentsInChildren<LODGroup>(), Has.Length.EqualTo(1));
             Assert.That(painter.Painting.SurfaceMode, Is.True);

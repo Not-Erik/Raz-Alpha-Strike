@@ -38,7 +38,7 @@ namespace AlphaStrike.Battlefield
         internal ArmyUnitCard(Transform parent, Action<ArmySlot> choose, Action<ArmySlot> toggle,
             Action<ArmySlot> editPilot, Action<string> hint, Action<string> explain,
             ArmyDragSurface drag = null, Func<ArmySlot, UnityEngine.EventSystems.PointerEventData, bool> begin = null,
-            Action<ArmySlot> editModel = null, Action<ArmySlot> paint = null)
+            Action<ArmySlot> editModel = null, Action<ArmySlot> paint = null, Team? team = null)
         {
             this.choose = choose;
             this.toggle = toggle;
@@ -64,6 +64,7 @@ namespace AlphaStrike.Battlefield
             picture = imageRect.gameObject.AddComponent<RawImage>();
             preview = imageRect.gameObject.AddComponent<CatalogModelPreview>();
             preview.Initialize(picture, () => this.choose(Slot));
+            preview.SetTeam(team);
             Hints(picture, "Drag to rotate miniature. Click to select unit.");
             modelChoice = HudWidgets.Button(body, "Choose unit model", "Model", () => editModel?.Invoke(Slot));
             paintChoice = HudWidgets.Button(body, "Paint unit model", "Paint", () => paint?.Invoke(Slot));

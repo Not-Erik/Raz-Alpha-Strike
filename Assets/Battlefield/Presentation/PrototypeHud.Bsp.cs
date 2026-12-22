@@ -10,7 +10,7 @@ namespace AlphaStrike.Battlefield
         private bool detailedCombatLog = PlayerPrefs.GetInt(DetailedLogPreference, 1) != 0;
         private RectTransform bspPanel;
         private HudText bspText;
-        private Button[] bspButtons;
+        private (BspCommand Command, Button Button)[] bspButtons;
         private int bspVisible, bspEnabled;
         private Func<bool> nextBsp;
         private Func<string> bspTierLabel;
@@ -29,7 +29,8 @@ namespace AlphaStrike.Battlefield
             DrawDrawer();
         }
 
-        internal void ConfigureBsp(Func<bool> next, Action toggle, Action fixture, Func<string> tier, Action changeTier, Action<int> command)
+        internal void ConfigureBsp(Func<bool> next, Action toggle, Action fixture, Func<string> tier, Action changeTier,
+            Action<BspCommand, BattlefieldSupport?> command)
         {
             nextBsp = next;
             toggleBsp = toggle;
@@ -39,38 +40,39 @@ namespace AlphaStrike.Battlefield
             bspPanel = Panel("Battlefield support controls");
             bspPanel.SetParent(leftContext, false);
             bspText = IconText(bspPanel, "Battlefield support preview", "", 14);
-            string[] labels = { "Previous", "Next", "Buy", "Refund", "Aim", "Confirm", "Back", "Ready", "Light cover", "Heavy cover", "Decline" };
-            string[] hints =
+            var actions = new[]
             {
-                "Previous support option", "Next support option", "Purchase one use with scenario BSP",
-                "Refund one unplaced or unused setup purchase", "Select the support point, lane or unit",
-                "Commit the chosen support target · Space", "Cancel support aiming",
-                "Lock purchases and hand off setup", "Spend one Light Air Cover reaction",
-                "Spend one Heavy Air Cover reaction", "Let the incoming support resolve"
+                (BspCommand.Confirm, "Confirm", "Commit the chosen support target · Space"),
+                (BspCommand.Back, "Back", "Cancel support aiming"),
+                (BspCommand.LightCover, "Light cover", "Spend one Light Air Cover reaction"),
+                (BspCommand.HeavyCover, "Heavy cover", "Spend one Heavy Air Cover reaction"),
+                (BspCommand.Decline, "Decline", "Let the incoming support resolve")
             };
-            bspButtons = new Button[labels.Length];
-            for (int i = 0; i < labels.Length; i++)
+            bspButtons = new (BspCommand, Button)[actions.Length];
+            for (int i = 0; i < actions.Length; i++)
             {
-                int index = i;
-                var button = HudWidgets.Button(bspPanel, $"BSP {labels[i]}", labels[i], () => command(index));
-                var hint = button.gameObject.AddComponent<HudHint>();
-                hint.Explanation = hints[i];
-                hint.Show = ShowHint;
-                bspButtons[i] = button;
+                var (action, label, details) = actions[i];
+                var button = HudWidgets.Button(bspPanel, $"BSP {label}", label, () => command(action, null));
+                HintControl(button, details);
+                bspButtons[i] = (action, button);
             }
+            CreateBspCards(command);
             bspPanel.gameObject.SetActive(false);
         }
 
         internal void ShowBsp(string message, int visible = 0, int enabled = -1)
         {
-            if (bspPanel == null || (bspText.text == message && bspVisible == visible && bspEnabled == enabled)) return;
+            if (bspPanel == null || (!bspCardPanel.gameObject.activeSelf && bspText.text == message && bspVisible == visible && bspEnabled == enabled)) return;
+            bspCardPanel.gameObject.SetActive(false);
+            if (message == null) bspCardSide = null;
+            bspText.gameObject.SetActive(true);
             bspText.text = message;
             bspVisible = visible;
             bspEnabled = enabled;
-            for (int i = 0; i < bspButtons.Length; i++)
+            foreach (var (command, button) in bspButtons)
             {
-                bspButtons[i].gameObject.SetActive((visible & 1 << i) != 0);
-                bspButtons[i].interactable = (enabled & 1 << i) != 0;
+                button.gameObject.SetActive((visible & 1 << (int)command) != 0);
+                button.interactable = (enabled & 1 << (int)command) != 0;
             }
             LayoutBsp();
         }
@@ -78,6 +80,7 @@ namespace AlphaStrike.Battlefield
         private void LayoutBsp()
         {
             if (bspPanel == null) return;
+            if (bspCardPanel.gameObject.activeSelf) { LayoutContextRail(); return; }
             bool visible = !string.IsNullOrEmpty(bspText.text);
             bspPanel.gameObject.SetActive(visible);
             if (!visible) { LayoutContextRail(); return; }
@@ -87,7 +90,7 @@ namespace AlphaStrike.Battlefield
             float height = Mathf.Max(24, bspText.preferredHeight + 5);
             HudWidgets.Place(bspText.rectTransform, 6, 4, lineWidth, height);
             float x = 6, y = height + 5;
-            foreach (var button in bspButtons)
+            foreach (var (_, button) in bspButtons)
             {
                 if (!button.gameObject.activeSelf) continue;
                 float buttonWidth = Mathf.Min(panelWidth - 12, Mathf.Max(touch, 12 + button.GetComponentInChildren<HudText>().preferredWidth));

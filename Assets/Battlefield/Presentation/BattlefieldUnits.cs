@@ -12,8 +12,8 @@ namespace AlphaStrike.Battlefield
         private readonly UnitDefinition atlas = PrototypeUnitData.Load();
         private readonly Mesh[] atlasMeshes = new Mesh[4];
         private readonly Mesh baseMesh, proxyBox;
-        private readonly Material allied, enemy, body, front, selection, targetRim;
-        private readonly Material ghostAllied, ghostEnemy, ghostBody, ghostFront;
+        private readonly Material body, front, selection, targetRim;
+        private readonly Material ghostBody, ghostFront;
         private readonly List<UnitPiece> visuals = new();
         private readonly Dictionary<UnitState, MissionGroup> missionGroups = new();
         private GameObject root;
@@ -28,16 +28,12 @@ namespace AlphaStrike.Battlefield
             primitive.SetActive(false);
             proxyBox = primitive.GetComponent<MeshFilter>().sharedMesh;
             Object.Destroy(primitive);
-            allied = Paint(shader, new Color32(0x30, 0x5B, 0x91, 255));
-            enemy = Paint(shader, new Color32(0x80, 0x2E, 0x35, 255));
             // Serialized keyword retains the Lit emission variant in the player.
             body = new Material(Resources.Load<Material>("UnitBodyHeat")) { renderQueue = OpaqueUnitQueue };
             body.SetColor("_BaseColor", new Color32(0x8C, 0x96, 0x9F, 255));
             front = Paint(shader, new Color32(0xEB, 0xE9, 0xE4, 255));
             selection = Paint(shader, PrototypeHud.Amber);
             targetRim = Paint(shader, HudWidgets.Damage);
-            ghostAllied = GhostMaterial(allied);
-            ghostEnemy = GhostMaterial(enemy);
             ghostBody = GhostMaterial(body);
             ghostBody.SetColor("_EmissionColor", Color.black);
             ghostFront = GhostMaterial(front);
@@ -601,7 +597,7 @@ namespace AlphaStrike.Battlefield
             var (x, z) = hex.ToPlane();
             piece.transform.localPosition = new Vector3((float)x,
                 (definition.Profile.IsVtol ? map[hex].Elevation : state.LevelOn(map[hex])) * elevationStep, (float)z);
-            piece.Initialize(state, definition == atlas ? atlasMeshes : null, baseMesh, team == Team.Allied ? allied : enemy, body, front, selection, proxyBox: proxyBox);
+            piece.Initialize(state, definition == atlas ? atlasMeshes : null, baseMesh, body, front, selection, proxyBox: proxyBox);
             if (definition.Profile.IsVtol) piece.SetFlightHeight((state.Altitude ?? GroundMovement.Level(map[hex], definition.Profile)) * elevationStep);
             visuals.Add(piece);
         }
@@ -667,13 +663,13 @@ namespace AlphaStrike.Battlefield
         {
             var ghost = new GameObject("Destination preview").AddComponent<UnitPiece>();
             ghost.transform.SetParent(parent, false);
-            ghost.Initialize(unit, unit.Definition == atlas ? atlasMeshes : null, baseMesh, unit.Team == Team.Allied ? ghostAllied : ghostEnemy, ghostBody, ghostFront, selection, ghost: true, proxyBox: proxyBox);
+            ghost.Initialize(unit, unit.Definition == atlas ? atlasMeshes : null, baseMesh, ghostBody, ghostFront, selection, ghost: true, proxyBox: proxyBox);
             return ghost;
         }
 
         internal void Dispose()
         {
-            foreach (var material in new[] { allied, enemy, body, front, selection, targetRim, ghostAllied, ghostEnemy, ghostBody, ghostFront })
+            foreach (var material in new[] { body, front, selection, targetRim, ghostBody, ghostFront })
                 Object.Destroy(material);
         }
 

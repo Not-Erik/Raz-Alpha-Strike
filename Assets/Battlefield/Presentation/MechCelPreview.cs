@@ -73,8 +73,9 @@ namespace AlphaStrike.Battlefield
         private Slider yawControl;
         private HudText yawLabel, yawStatus;
         private GameObject alignmentBase;
-        private Mesh alignmentMesh, alignmentMarkerMesh;
-        private Material alignmentMaterial, alignmentMarkerMaterial;
+        private Team? previewTeam;
+        private Mesh alignmentMarkerMesh;
+        private Material alignmentMarkerMaterial;
 
         public int ModelCount => models.Count;
         public int SelectedLod => lod;
@@ -85,7 +86,7 @@ namespace AlphaStrike.Battlefield
         public void Initialize(Camera camera) => previewCamera = camera;
 
         internal void EnterFromGame(Action returnToMenu, MechPaintingPanel.Access access, string asset,
-            string savedPaint = null, string unitPaint = null, Action<string> applyPaint = null)
+            string savedPaint = null, string unitPaint = null, Action<string> applyPaint = null, Team? team = null)
         {
             returnToGame = returnToMenu;
             this.access = access;
@@ -93,6 +94,8 @@ namespace AlphaStrike.Battlefield
             savedUnitScheme = savedPaint;
             unitScheme = unitPaint;
             applyUnitPaint = applyPaint;
+            previewTeam = team;
+            if (alignmentBase != null) MiniatureBase.SetTeam(alignmentBase.GetComponent<MeshRenderer>(), team);
             if (canvas != null) OpenGameEditor();
         }
 
@@ -271,6 +274,7 @@ namespace AlphaStrike.Battlefield
             focus = index;
             zoom = 1;
             next.Group.gameObject.SetActive(true);
+            PositionPreviewBase();
             chassisCaption.text = next.Entry.DisplayName;
             SelectLod(0);
             ApplySurface();
@@ -323,16 +327,7 @@ namespace AlphaStrike.Battlefield
             SetYaw(models[focus].Entry.VisualYaw);
             recordedYaw = yawControl.value;
 
-            alignmentBase = new GameObject("Stationary alignment hex", typeof(MeshFilter), typeof(MeshRenderer));
-            alignmentBase.transform.SetParent(transform, false);
-            alignmentBase.transform.localScale = new Vector3(.025f, .0015f, .025f);
-            var foot = SelectedModel.GetLODs()[0].renderers[0].bounds.min.y;
-            alignmentBase.transform.position = new Vector3(SelectedModel.transform.position.x, foot - .0002f, SelectedModel.transform.position.z);
-            alignmentMesh = HexGeometry.CreateMesh();
-            alignmentBase.GetComponent<MeshFilter>().sharedMesh = alignmentMesh;
-            // The painting scene already includes this Resources shader in the player.
-            alignmentMaterial = new Material(outlineMaterial.shader) { color = HudWidgets.Title };
-            alignmentBase.GetComponent<MeshRenderer>().sharedMaterial = alignmentMaterial;
+            PositionPreviewBase();
             var marker = new GameObject("Stationary forward +Z", typeof(MeshFilter), typeof(MeshRenderer));
             marker.transform.SetParent(alignmentBase.transform, false);
             alignmentMarkerMesh = new Mesh
@@ -340,9 +335,9 @@ namespace AlphaStrike.Battlefield
                 name = "Alignment forward indicator",
                 vertices = new[]
                 {
-                    new Vector3(-.16f, .22f, .56f), new Vector3(0, .22f, .82f), new Vector3(.16f, .22f, .56f),
-                    new Vector3(-.055f, .22f, .35f), new Vector3(-.055f, .22f, .57f),
-                    new Vector3(.055f, .22f, .57f), new Vector3(.055f, .22f, .35f)
+                    new Vector3(-.16f, 1.18f, .56f), new Vector3(0, 1.18f, .82f), new Vector3(.16f, 1.18f, .56f),
+                    new Vector3(-.055f, 1.18f, .35f), new Vector3(-.055f, 1.18f, .57f),
+                    new Vector3(.055f, 1.18f, .57f), new Vector3(.055f, 1.18f, .35f)
                 },
                 triangles = new[] { 0, 1, 2, 3, 4, 5, 3, 5, 6 }
             };
@@ -353,6 +348,16 @@ namespace AlphaStrike.Battlefield
 
             void Command(string caption, int x, int y, int width, Action action) =>
                 HudWidgets.Place((RectTransform)HudWidgets.Button(alignment, caption, caption, action).transform, x, y, width, 24);
+        }
+
+        private void PositionPreviewBase()
+        {
+            const float thickness = .001875f;
+            if (alignmentBase == null)
+                alignmentBase = MiniatureBase.Attach(transform, "Stationary alignment hex", .025f, thickness, previewTeam).gameObject;
+            var selected = SelectedModel;
+            float foot = selected.GetLODs()[0].renderers[0].bounds.min.y;
+            alignmentBase.transform.position = new Vector3(selected.transform.position.x, foot - thickness - .0002f, selected.transform.position.z);
         }
 
         private void SaveAlignment(int? value)
@@ -639,9 +644,7 @@ namespace AlphaStrike.Battlefield
 
         private void OnDestroy()
         {
-            Destroy(alignmentMesh);
             Destroy(alignmentMarkerMesh);
-            Destroy(alignmentMaterial);
             Destroy(alignmentMarkerMaterial);
             painting?.Dispose();
             foreach (var model in models)

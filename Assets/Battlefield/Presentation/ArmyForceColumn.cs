@@ -70,7 +70,7 @@ namespace AlphaStrike.Battlefield
             Roster = new ArmyCardGrid(Root, catalog, slot => builder.Select(team, slot), slot => builder.EditPilot(team, slot),
                 builder.ShowHint, builder.ShowHint, drag, (slot, data) => builder.BeginRosterDrag(team, slot, data),
                 group => builder.EditGroup(team, group), (group, data) => builder.BeginGroupDrag(team, group, data),
-                slot => builder.EditUnitModel(slot), slot => builder.PaintUnit(slot));
+                slot => builder.EditUnitModel(slot), slot => builder.PaintUnit(slot, team), team);
 
             var scroll = BrowserList.CreateScroll(Root, side + " validation messages", out messageContent);
             messages = (RectTransform)scroll.transform;

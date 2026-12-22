@@ -170,8 +170,13 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.Movement.ContactPending, Is.False);
         }
 
-        private static Color BasePaint(GameObject unit) =>
-            unit.transform.Find("Team base").GetComponent<Renderer>().sharedMaterial.GetColor("_BaseColor");
+        private static Color BasePaint(GameObject unit)
+        {
+            var face = unit.transform.Find("Team base").GetComponent<Renderer>().sharedMaterials[1];
+            var color = face.GetColor("_Tint");
+            color.a = face.GetFloat("_Opacity");
+            return color;
+        }
 
         private static void AssertTeamTint(UnitPiece piece, float alpha)
         {

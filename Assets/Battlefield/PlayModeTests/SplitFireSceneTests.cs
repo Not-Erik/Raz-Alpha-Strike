@@ -82,7 +82,7 @@ namespace AlphaStrike.Battlefield
             MainMenuTestNavigation.FilterScenario("Mixed HUD review scenario");
             Click("Mixed HUD review scenario");
             yield return null;
-            Assert.That(GameObject.Find("BSP Buy"), Is.Not.Null);
+            Assert.That(GameObject.Find("BSP Buy Light Strike"), Is.Not.Null);
             Click("BSP Ready");
             Click("BSP Ready");
             yield return null;

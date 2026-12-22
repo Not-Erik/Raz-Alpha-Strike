@@ -169,7 +169,7 @@ namespace AlphaStrike.Battlefield
         }
 
         internal static float ScaleFor(float meshHeight, float targetMm) =>
-            (Mathf.Clamp(targetMm, MinimumMm, MaximumMm) * UnityPerMm - UnitPiece.BaseHeight) / meshHeight;
+            (Mathf.Clamp(targetMm, MinimumMm, MaximumMm) * UnityPerMm - UnitPiece.PreviousBaseHeight) / meshHeight;
 
         private static float ClampScale(float meshHeight, float scale) =>
             Mathf.Clamp(scale, ScaleFor(meshHeight, MinimumMm), ScaleFor(meshHeight, MaximumMm));

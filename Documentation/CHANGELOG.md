@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21 - Battlefield Support cards and miniature bases
+
+Added scrollable support cards with per-option purchases, refunds, quantities and effect tooltips. Tactical miniatures and previews share a slightly thicker beveled base with one forward-facing team-color glow.
+
 ## 2026-12-21 - Main menu consolidation and tactical layout
 
 Grouped Custom Battle, saved games, editors and searchable scenarios in the main menu. Moved mission details to Objectives and stacked terrain and Battlefield Support controls on the left.

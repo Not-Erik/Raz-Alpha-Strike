@@ -15,9 +15,11 @@ namespace AlphaStrike.Battlefield
         private Camera preview;
         private RenderTexture texture;
         private Transform stage;
+        private Transform orbitPivot;
         private Transform model;
         private Mesh cube;
-        private Mesh pedestal;
+        private MeshRenderer pedestal;
+        private Team? team;
         private Material material;
         private RawImage image;
         private MechGameplayVisuals.VisualSet prepared;
@@ -56,7 +58,7 @@ namespace AlphaStrike.Battlefield
             }
             MechGameplayVisuals.Release(prepared);
             prepared = null;
-            model.localRotation = Quaternion.Euler(0, -20, 0);
+            orbitPivot.localRotation = Quaternion.Euler(0, -20, 0);
             if ((assigned != null || variantId != null) &&
                 MechGameplayVisuals.TryAttach(variantId, chassis, size, model, null, out var mini,
                     assigned, paint, unitClass == "BattleMech"))
@@ -89,6 +91,13 @@ namespace AlphaStrike.Battlefield
         }
 
         internal bool IsShowing => stage != null && stage.gameObject.activeSelf;
+
+        internal void SetTeam(Team? value)
+        {
+            if (team == value) return;
+            team = value;
+            if (pedestal != null) MiniatureBase.SetTeam(pedestal, team);
+        }
 
         internal void Reveal()
         {
@@ -124,7 +133,7 @@ namespace AlphaStrike.Battlefield
         {
             if (!interactive || !isActiveAndEnabled || model == null || eventData.button != PointerEventData.InputButton.Left) return;
             dragged = true;
-            model.Rotate(0, -eventData.delta.x * 0.6f, 0, Space.Self);
+            orbitPivot.Rotate(0, -eventData.delta.x * 0.6f, 0, Space.Self);
             preview.enabled = true;
         }
 
@@ -146,17 +155,19 @@ namespace AlphaStrike.Battlefield
             // Preview cameras and lights share one layer but have disjoint frusta and light ranges.
             int slot = nextStage++;
             stage.position = new Vector3(300 + 18 * (slot % 32), -30, 300 + 18 * (slot / 32));
+            orbitPivot = new GameObject("Catalog display orientation") { layer = PreviewLayer }.transform;
+            orbitPivot.SetParent(stage, false);
             model = new GameObject("Catalog model").transform;
-            model.SetParent(stage, false);
-            model.localRotation = Quaternion.Euler(0, -20, 0);
+            model.SetParent(orbitPivot, false);
             var primitive = GameObject.CreatePrimitive(PrimitiveType.Cube);
             primitive.SetActive(false);
             cube = primitive.GetComponent<MeshFilter>().sharedMesh;
             Destroy(primitive);
-            pedestal = HexGeometry.CreateMesh();
             var shader = Shader.Find("Universal Render Pipeline/Lit");
             material = new Material(shader) { color = HudWidgets.Secondary };
-            Part(pedestal, Vector3.zero, new Vector3(1, .10f, 1), stage);
+            const float thickness = .125f;
+            pedestal = MiniatureBase.Attach(orbitPivot, "Preview hex base", 1, thickness, team);
+            pedestal.transform.localPosition = Vector3.down * thickness;
             int resolution = interactive && select == null ? 640 : 320;
             texture = new RenderTexture(resolution, resolution, 24, RenderTextureFormat.ARGB32)
                 { name = "Catalog model render", filterMode = FilterMode.Bilinear };
@@ -233,10 +244,10 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        private void Part(Mesh mesh, Vector3 position, Vector3 scale, Transform parent = null)
+        private void Part(Mesh mesh, Vector3 position, Vector3 scale)
         {
             var piece = new GameObject("Preview part", typeof(MeshFilter), typeof(MeshRenderer)) { layer = PreviewLayer };
-            piece.transform.SetParent(parent ?? model, false);
+            piece.transform.SetParent(model, false);
             piece.transform.localPosition = position;
             piece.transform.localScale = scale;
             piece.GetComponent<MeshFilter>().sharedMesh = mesh;
@@ -255,7 +266,6 @@ namespace AlphaStrike.Battlefield
             if (texture != null) texture.Release();
             Destroy(texture);
             Destroy(material);
-            Destroy(pedestal);
             if (stage != null) Destroy(stage.gameObject);
         }
     }

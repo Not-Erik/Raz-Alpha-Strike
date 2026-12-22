@@ -15,15 +15,16 @@ namespace AlphaStrike.Battlefield
         private bool usingMechShowcase;
         private bool painterOpen;
 
-        internal void OpenPaintEditor(MechPaintingPanel.Access access, string asset, string savedPaint, string unitPaint, Action<string> apply)
+        internal void OpenPaintEditor(MechPaintingPanel.Access access, string asset, string savedPaint, string unitPaint,
+            Action<string> apply, Team? team = null)
         {
             if (painterOpen || animation.Busy || asset == null) return;
             painterOpen = true;
-            StartCoroutine(ShowMiniaturePainter(access, asset, savedPaint, unitPaint, apply));
+            StartCoroutine(ShowMiniaturePainter(access, asset, savedPaint, unitPaint, apply, team));
         }
 
         private IEnumerator ShowMiniaturePainter(MechPaintingPanel.Access access, string asset, string savedPaint,
-            string unitPaint, Action<string> apply)
+            string unitPaint, Action<string> apply, Team? team)
         {
             var battlefieldScene = gameObject.scene;
             yield return SceneManager.LoadSceneAsync(MechCelPreview.ScenePath, LoadSceneMode.Additive);
@@ -50,7 +51,7 @@ namespace AlphaStrike.Battlefield
                     hud.DatabasePainterReturned();
                     Resources.UnloadUnusedAssets();
                 };
-            }, access, asset, savedPaint, unitPaint, apply);
+            }, access, asset, savedPaint, unitPaint, apply, team);
             foreach (var root in suspended) root.SetActive(false);
         }
 

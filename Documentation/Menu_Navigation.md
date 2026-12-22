@@ -17,6 +17,6 @@ Custom Battle opens the existing Army Builder. Its Setup selector switches betwe
 
 Scenario metadata assigns each fixture to Missions, Gameplay Tests, AI Tests, Terrain Showcases or Miniature Showcases. AI tests are grouped by Movement, Combat, Heat and Support. Local saved scenarios appear under Custom Scenarios and are validated before deployment. Search works across the entire catalog from Scenarios or within the selected category.
 
-The Objectives button on the right opens the existing mission drawer with VP, progress, visible sites and cargo. Terrain, electronic commands and Battlefield Support share a left-hand stack.
+The Objectives button on the right opens the existing mission drawer with VP, progress, visible sites and cargo. Terrain, electronic commands and Battlefield Support share a left-hand stack. Scroll through support cards to buy or refund with + and −, hover for effects, and use Ready after placing or refunding purchased minefields. In Combat, available strikes have their own Aim buttons.
 
 For a local art-inclusive build, copy the supplied illustration to `Assets/Battlefield/Presentation/Resources/MainMenuArtwork.png`. Use a default 2D texture with no NPOT scaling, mipmaps or compression, and Clamp wrapping. Unity fits the image to the viewport without stretching or cropping. The artwork and its import metadata are ignored by Git. A build without the local image uses the graphite background.
