@@ -46,7 +46,7 @@ namespace AlphaStrike.Battlefield
         internal static string AssetKey(string assetKey, bool atlas) =>
             string.IsNullOrWhiteSpace(assetKey) && atlas ? "Units/atlas/LOD0" : assetKey;
 
-        internal bool Show(string unitClass, string key, string variantId = null, string chassis = null, int size = 2,
+        internal bool Show(string unitClass, string key, string variantId = null, string chassis = null, int size = 0,
             string assigned = null, string paint = null)
         {
             if (stage == null) BuildStage();
@@ -59,13 +59,24 @@ namespace AlphaStrike.Battlefield
             MechGameplayVisuals.Release(prepared);
             prepared = null;
             orbitPivot.localRotation = Quaternion.Euler(0, -20, 0);
+            bool classHeight = unitClass == "BattleMech";
+            float heightMm = MechGameplayVisuals.HeightMm(variantId, size, assigned);
+            const float legacyThickness = .125f;
+            void SetThickness(float thickness)
+            {
+                var scale = pedestal.transform.localScale;
+                pedestal.transform.localScale = new Vector3(scale.x, thickness, scale.z);
+                pedestal.transform.localPosition = Vector3.down * thickness;
+            }
             if ((assigned != null || variantId != null) &&
                 MechGameplayVisuals.TryAttach(variantId, chassis, size, model, null, out var mini,
                     assigned, paint, unitClass == "BattleMech"))
             {
                 prepared = mini.Source;
                 var child = model.GetChild(model.childCount - 1);
-                float fit = 1.45f / Mathf.Max(mini.Bounds.size.x, mini.Bounds.size.y, mini.Bounds.size.z);
+                classHeight &= size > 0 || !MechGameplayVisuals.IsVehicleAsset(assigned);
+                SetThickness(classHeight ? UnitPiece.BaseHeight : legacyThickness);
+                float fit = classHeight ? 1f : 1.45f / Mathf.Max(mini.Bounds.size.x, mini.Bounds.size.y, mini.Bounds.size.z);
                 child.localScale *= fit;
                 child.localPosition = (child.localPosition -
                     new Vector3(mini.Bounds.center.x, mini.Bounds.min.y, mini.Bounds.center.z)) * fit;
@@ -74,17 +85,30 @@ namespace AlphaStrike.Battlefield
                 Reveal();
                 return true;
             }
+            SetThickness(classHeight ? UnitPiece.BaseHeight : legacyThickness);
             Mesh mesh = string.IsNullOrWhiteSpace(key) ? null : Resources.Load<Mesh>(key) ?? Resources.Load<Mesh>(key + "/LOD0");
             if (mesh != null && mesh.bounds.size.sqrMagnitude > 0.0001f)
             {
                 var bounds = mesh.bounds;
-                float scale = 1.45f / Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+                float scale = classHeight ? MechGameplayVisuals.ClassScale(bounds.size.y, heightMm,
+                    MechGameplayVisuals.UnityPerMm, UnitPiece.BaseHeight) : 1.45f / Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
                 Part(mesh, -(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z)) * scale, Vector3.one * scale);
             }
             else
             {
                 mesh = null;
                 BuildProxy(unitClass);
+                if (classHeight)
+                {
+                    const float proxyHeight = 1.47f;
+                    float fit = MechGameplayVisuals.ClassScale(proxyHeight, heightMm, MechGameplayVisuals.UnityPerMm, UnitPiece.BaseHeight);
+                    foreach (Transform part in model)
+                    {
+                        if (!part.gameObject.activeSelf) continue;
+                        part.localScale *= fit;
+                        part.localPosition *= fit;
+                    }
+                }
             }
             Reveal();
             return mesh != null;

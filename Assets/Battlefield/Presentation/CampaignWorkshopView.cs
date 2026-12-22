@@ -52,6 +52,7 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Fill((RectTransform)visual.transform);
             miniature = visual.GetComponent<CatalogModelPreview>();
             miniature.Initialize(visual.GetComponent<RawImage>(), orbit: true);
+            miniature.SetTeam(Team.Allied);
             Draw();
         }
 
@@ -114,7 +115,7 @@ namespace AlphaStrike.Battlefield
             if (previewKey != unit.Id + "/" + unit.VariantId)
             {
                 previewKey = unit.Id + "/" + unit.VariantId;
-                miniature.Show(profile.IsMech ? "BattleMech" : profile.Kind.ToString(), null, unit.VariantId, equipment.Name, profile.Size,
+                miniature.Show(profile.Kind.ToString(), null, unit.VariantId, equipment.Name, profile.Size,
                     unit.ModelId ?? definition.VisualAsset, unit.PaintSchemeId ?? definition.VisualPaint);
             }
             float y = 0;

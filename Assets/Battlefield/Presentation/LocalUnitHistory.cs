@@ -241,6 +241,17 @@ namespace AlphaStrike.Battlefield
         private static bool Contains(string value, string query) =>
             string.IsNullOrEmpty(query) || value?.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
 
+        internal bool TryDescribe(string id, out CatalogUnit card)
+        {
+            if (id != null && variants.TryGetValue(id, out var variant))
+            {
+                card = Describe(variant);
+                return true;
+            }
+            card = default;
+            return false;
+        }
+
         private CatalogUnit Describe(Variant variant) => new(variant.id, variant.chassisId, chassis[variant.chassisId].name,
             variant.metadata.chassis, variant.metadata.model, variant.unitClass, variant.card?.SZ, variant.card?.PV,
             variant.Year > 0 ? variant.Year : null);

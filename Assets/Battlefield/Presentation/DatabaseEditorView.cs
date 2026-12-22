@@ -44,7 +44,7 @@ namespace AlphaStrike.Battlefield
         private readonly Button[] categories = new Button[7];
         private readonly Button variants, chassis, assign, paint, editModel, toggle, validate, save, restore, create, duplicate;
         private readonly Action<string> openModelEditor;
-        private readonly Action<string, string, string, Action<string>> openPaint;
+        private readonly Action<string, string, string, Action<string>, float?> openPaint;
         private readonly Dictionary<string, string> modelNames = MechPaintCatalog.Load()
             .Where(row => ValidAssetId(row.assetId)).GroupBy(row => row.assetId)
             .ToDictionary(group => group.Key, group => group.First().DisplayName);
@@ -58,7 +58,7 @@ namespace AlphaStrike.Battlefield
         internal DatabaseEditorView(RectTransform parent, LocalUnitDatabase baseline, LocalUnitDatabase live,
             DatabaseOverrides store, Func<Kind, IEnumerable<(string Id, JObject Properties)>> registered,
             Action changed, Action back, Action<string> openModelEditor,
-            Action<string, string, string, Action<string>> openPaint)
+            Action<string, string, string, Action<string>, float?> openPaint)
         {
             (this.baseline, effective, this.store, this.registered, this.changed, this.back, this.openModelEditor, this.openPaint) =
                 (baseline, live, store, registered, changed, back, openModelEditor, openPaint);
@@ -478,13 +478,16 @@ namespace AlphaStrike.Battlefield
             if (tabMode != Tab.Units || kind != Kind.Units || model == null) return;
             history.Sync(Capture());
             var previous = PaintFor(variant, model);
+            var card = SelectedVariant();
+            float? height = card?.UnitClass == "BattleMech" ? MechGameplayVisuals.HeightMm(variant, card.Value.Size ?? 2) :
+                card.HasValue ? 0 : null;
             openPaint(model, previous, "Unit-" + Guid.NewGuid().ToString("N"), scheme => Run(() =>
             {
                 var data = store.Copy();
                 data.VariantPaint[variant] = new PaintBinding { Model = model, Scheme = scheme };
                 Commit(data, true);
                 history.Record(Capture());
-            }));
+            }), height);
         }
 
         internal void PainterReturned()
@@ -493,6 +496,9 @@ namespace AlphaStrike.Battlefield
             if (tabMode == Tab.Models) BuildForm();
             RenderContext();
         }
+
+        private CatalogUnit? SelectedVariant() =>
+            tabMode == Tab.Units && kind == Kind.Units && effective.TryDescribe(id, out var card) ? card : null;
 
         internal void RenderContext()
         {
@@ -507,6 +513,8 @@ namespace AlphaStrike.Battlefield
             portrait.Root.gameObject.SetActive(kind == Kind.Pilots && draft != null);
             if (portrait.Root.gameObject.activeSelf) portrait.Bind(PilotParts(), Name(draft), PresetBirthplace);
             if (model == null) preview.Hide();
+            else if (SelectedVariant() is { } card)
+                preview.Show(card.UnitClass, null, card.Id, card.Chassis, card.Size ?? 2, model, PaintFor(card.Id, model));
             else preview.Show("BattleMech", null, assigned: model,
                 paint: tabMode == Tab.Units && kind == Kind.Units ? PaintFor(id, model) : null);
             string description = model == null ? "No installed model selected." :

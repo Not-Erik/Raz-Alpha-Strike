@@ -691,9 +691,22 @@ namespace AlphaStrike.Battlefield
                         editor.Pick(new Ray(Vector3.one * 100, Vector3.up));
                     }
                     preview.GetComponentsInChildren<Button>().Single(button => button.name == "Triangle").onClick.Invoke();
-                    for (int y = 1; y < 5 && editor.SelectionCount == 0; y++)
-                        for (int x = 1; x < 5 && editor.SelectionCount == 0; x++)
-                            editor.Pick(camera.ViewportPointToRay(new Vector3(x / 5f, y / 5f)));
+                    // Aim the real viewport rays inside the miniature's projected bounds.
+                    // Fixed viewport fractions can fall between limbs on smaller classes.
+                    var bounds = MechGameplayVisuals.ModelBounds(group);
+                    Vector3 low = Vector3.one, high = Vector3.zero;
+                    for (int corner = 0; corner < 8; corner++)
+                    {
+                        var point = new Vector3((corner & 1) == 0 ? bounds.min.x : bounds.max.x,
+                            (corner & 2) == 0 ? bounds.min.y : bounds.max.y, (corner & 4) == 0 ? bounds.min.z : bounds.max.z);
+                        var screenPoint = camera.WorldToViewportPoint(group.transform.TransformPoint(point));
+                        low = Vector3.Min(low, screenPoint);
+                        high = Vector3.Max(high, screenPoint);
+                    }
+                    for (int y = 1; y < 10 && editor.SelectionCount == 0; y++)
+                        for (int x = 1; x < 10 && editor.SelectionCount == 0; x++)
+                            editor.Pick(camera.ViewportPointToRay(new Vector3(
+                                Mathf.Lerp(low.x, high.x, x / 10f), Mathf.Lerp(low.y, high.y, y / 10f))));
                     Assert.That(editor.SelectionCount, Is.EqualTo(1), chassis);
                     Assert.That(editor.HighlightVisible, Is.True, chassis);
                     Assert.That(document.Texture.GetPixels32().All(pixel => pixel.a == 0), Is.True);

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted, ConstructedArmy, RazgrizShowcase, StaticTerrainShowcase, AiOpen, AiUrban, AiMixed, AiBridges, AiCombatPriority, AiCombatMixed, AiHeatCooling, AiHeatFinishing, AiCombinedArms, AiAirlift, Mission, VehicleShowcase, Tutorial }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted, ConstructedArmy, RazgrizShowcase, StaticTerrainShowcase, AiOpen, AiUrban, AiMixed, AiBridges, AiCombatPriority, AiCombatMixed, AiHeatCooling, AiHeatFinishing, AiCombinedArms, AiAirlift, Mission, VehicleShowcase, Tutorial, MechScaleShowcase }
 
     internal sealed class BattlefieldUnits
     {
@@ -12,8 +12,8 @@ namespace AlphaStrike.Battlefield
         private readonly UnitDefinition atlas = PrototypeUnitData.Load();
         private readonly Mesh[] atlasMeshes = new Mesh[4];
         private readonly Mesh baseMesh, proxyBox;
-        private readonly Material body, front, selection, targetRim;
-        private readonly Material ghostBody, ghostFront;
+        private readonly Material body, selection, targetRim;
+        private readonly Material ghostBody;
         private readonly List<UnitPiece> visuals = new();
         private readonly Dictionary<UnitState, MissionGroup> missionGroups = new();
         private GameObject root;
@@ -31,12 +31,10 @@ namespace AlphaStrike.Battlefield
             // Serialized keyword retains the Lit emission variant in the player.
             body = new Material(Resources.Load<Material>("UnitBodyHeat")) { renderQueue = OpaqueUnitQueue };
             body.SetColor("_BaseColor", new Color32(0x8C, 0x96, 0x9F, 255));
-            front = Paint(shader, new Color32(0xEB, 0xE9, 0xE4, 255));
             selection = Paint(shader, PrototypeHud.Amber);
             targetRim = Paint(shader, HudWidgets.Damage);
             ghostBody = GhostMaterial(body);
             ghostBody.SetColor("_EmissionColor", Color.black);
-            ghostFront = GhostMaterial(front);
             for (int i = 0; i < atlasMeshes.Length; i++)
             {
                 atlasMeshes[i] = Resources.Load<Mesh>($"Units/{atlas.Id}/LOD{i}");
@@ -91,6 +89,19 @@ namespace AlphaStrike.Battlefield
                 BattleDeployment.Install(Turn, army.Force(Team.Allied).ForSimulation(), army.Force(Team.Enemy).ForSimulation(),
                     army.Mission, sites, (unit, index) => CreatePiece(unit, index, map, elevationStep),
                     (unit, group) => missionGroups.Add(unit, group), reserveSupport: fixture != BattlefieldFixture.Mission);
+                return;
+            }
+
+            if (fixture == BattlefieldFixture.MechScaleShowcase)
+            {
+                string[] names = { "Locust", "Hunchback", "Timber Wolf", "Atlas" };
+                for (int i = 0; i < names.Length; i++)
+                {
+                    var profile = new UnitProfile(names[i], UnitKind.BattleMech, true, 0, 4, i + 1, 1, "2", "2", "1", 0, 4, 4);
+                    var trial = new UnitDefinition("mech-scale-" + i, names[i], 8, profile);
+                    Place(4 + 2 * i, 7, 100 + 2 * i, map, elevationStep, HexDirection.South, trial);
+                    Place(4 + 2 * i, 9, 101 + 2 * i, map, elevationStep, HexDirection.South, trial);
+                }
                 return;
             }
 
@@ -609,7 +620,7 @@ namespace AlphaStrike.Battlefield
             var (x, z) = hex.ToPlane();
             piece.transform.localPosition = new Vector3((float)x,
                 (definition.Profile.IsVtol ? map[hex].Elevation : state.LevelOn(map[hex])) * elevationStep, (float)z);
-            piece.Initialize(state, definition == atlas ? atlasMeshes : null, baseMesh, body, front, selection, proxyBox: proxyBox);
+            piece.Initialize(state, definition == atlas ? atlasMeshes : null, baseMesh, body, selection, proxyBox: proxyBox);
             if (definition.Profile.IsVtol) piece.SetFlightHeight((state.Altitude ?? GroundMovement.Level(map[hex], definition.Profile)) * elevationStep);
             visuals.Add(piece);
         }
@@ -675,13 +686,13 @@ namespace AlphaStrike.Battlefield
         {
             var ghost = new GameObject("Destination preview").AddComponent<UnitPiece>();
             ghost.transform.SetParent(parent, false);
-            ghost.Initialize(unit, unit.Definition == atlas ? atlasMeshes : null, baseMesh, ghostBody, ghostFront, selection, ghost: true, proxyBox: proxyBox);
+            ghost.Initialize(unit, unit.Definition == atlas ? atlasMeshes : null, baseMesh, ghostBody, selection, ghost: true, proxyBox: proxyBox);
             return ghost;
         }
 
         internal void Dispose()
         {
-            foreach (var material in new[] { body, front, selection, targetRim, ghostBody, ghostFront })
+            foreach (var material in new[] { body, selection, targetRim, ghostBody })
                 Object.Destroy(material);
         }
 

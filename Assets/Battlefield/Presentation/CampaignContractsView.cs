@@ -250,7 +250,7 @@ namespace AlphaStrike.Battlefield
             frame.offsetMax = new Vector2(-6, -43);
             var preview = miniature.GetComponent<CatalogModelPreview>();
             preview.Initialize(miniature.GetComponent<RawImage>(), orbit: true);
-            preview.Show(definition.Profile.IsMech ? "BattleMech" : definition.Profile.Kind.ToString(), null, lot.Item.Variant,
+            preview.Show(definition.Profile.Kind.ToString(), null, lot.Item.Variant,
                 lot.Item.Name, definition.Profile.Size, definition.VisualAsset, definition.VisualPaint);
             var title = Text(modelPanel, lot.Item.Name, 17);
             title.rectTransform.anchorMin = new Vector2(0, 1);

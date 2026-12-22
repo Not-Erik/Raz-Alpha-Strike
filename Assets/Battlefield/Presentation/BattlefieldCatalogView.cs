@@ -16,15 +16,15 @@ namespace AlphaStrike.Battlefield
         private bool painterOpen;
 
         internal void OpenPaintEditor(MechPaintingPanel.Access access, string asset, string savedPaint, string unitPaint,
-            Action<string> apply, Team? team = null)
+            Action<string> apply, Team? team = null, float? heightMm = null)
         {
             if (painterOpen || animation.Busy || asset == null) return;
             painterOpen = true;
-            StartCoroutine(ShowMiniaturePainter(access, asset, savedPaint, unitPaint, apply, team));
+            StartCoroutine(ShowMiniaturePainter(access, asset, savedPaint, unitPaint, apply, team, heightMm));
         }
 
         private IEnumerator ShowMiniaturePainter(MechPaintingPanel.Access access, string asset, string savedPaint,
-            string unitPaint, Action<string> apply, Team? team)
+            string unitPaint, Action<string> apply, Team? team, float? heightMm)
         {
             var battlefieldScene = gameObject.scene;
             yield return SceneManager.LoadSceneAsync(MechCelPreview.ScenePath, LoadSceneMode.Additive);
@@ -51,14 +51,25 @@ namespace AlphaStrike.Battlefield
                     hud.DatabasePainterReturned();
                     Resources.UnloadUnusedAssets();
                 };
-            }, access, asset, savedPaint, unitPaint, apply, team);
+            }, access, asset, savedPaint, unitPaint, apply, team, heightMm);
             foreach (var root in suspended) root.SetActive(false);
+        }
+
+        private void ShowMechScaleShowcase()
+        {
+            if (animation.Busy) return;
+            ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.MechScaleShowcase);
+            focus = units.Visuals.Aggregate(Vector3.zero, (sum, unit) => sum + unit.transform.position) / units.Visuals.Count;
+            focus.y = .8f;
+            (yaw, tilt, zoom) = (12, 30, 3.9f);
+            UpdateCamera();
         }
 
         private void ConfigureCatalogFixtures()
         {
             var args = Environment.GetCommandLineArgs();
             int pathArgument = Array.IndexOf(args, "-unit-catalog");
+            hud.ConfigureMechScaleShowcase(ShowMechScaleShowcase);
             bool openArmy = Array.IndexOf(args, "-army-builder") >= 0;
             if (pathArgument < 0 || pathArgument + 1 >= args.Length)
             {

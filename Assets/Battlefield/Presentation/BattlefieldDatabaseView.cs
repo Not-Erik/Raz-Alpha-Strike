@@ -75,12 +75,12 @@ namespace AlphaStrike.Battlefield
     internal sealed partial class PrototypeHud
     {
         private Action openDatabaseEditor;
-        private Action<MechPaintingPanel.Access, string, string, string, Action<string>, Team?> openPaintEditor;
+        private Action<MechPaintingPanel.Access, string, string, string, Action<string>, Team?, float?> openPaintEditor;
         private DatabaseEditorView databaseEditor;
         private Action databaseReturn;
         internal bool HasOpenDatabaseEditor => databaseEditor?.IsOpen == true;
 
-        internal void ConfigureDatabaseEditor(Action open, Action<MechPaintingPanel.Access, string, string, string, Action<string>, Team?> paint) =>
+        internal void ConfigureDatabaseEditor(Action open, Action<MechPaintingPanel.Access, string, string, string, Action<string>, Team?, float?> paint) =>
             (openDatabaseEditor, openPaintEditor) = (open, paint);
 
         internal void OpenDatabaseEditor(LocalUnitDatabase baseline, LocalUnitDatabase catalog,
@@ -90,8 +90,8 @@ namespace AlphaStrike.Battlefield
             databaseReturn = returnToEditor;
             databaseEditor ??= new DatabaseEditorView(canvasRect, baseline, catalog, DatabaseOverrides.Current,
                 registered, changed, ReturnFromDatabase,
-                asset => openPaintEditor?.Invoke(MechPaintingPanel.Access.Model, asset, null, null, null, null),
-                (asset, saved, scheme, apply) => openPaintEditor?.Invoke(MechPaintingPanel.Access.Catalog, asset, saved, scheme, apply, null));
+                asset => openPaintEditor?.Invoke(MechPaintingPanel.Access.Model, asset, null, null, null, null, null),
+                (asset, saved, scheme, apply, height) => openPaintEditor?.Invoke(MechPaintingPanel.Access.Catalog, asset, saved, scheme, apply, null, height));
             databaseEditor.Open();
         }
 
@@ -112,7 +112,7 @@ namespace AlphaStrike.Battlefield
             if (HasOpenArmyBuilder) armyBuilder.RefreshModelViews();
         }
 
-        private void OpenRosterPainter(string asset, string savedPaint, string unitPaint, Action<string> apply, Team team) =>
-            openPaintEditor?.Invoke(MechPaintingPanel.Access.Player, asset, savedPaint, unitPaint, apply, team);
+        private void OpenRosterPainter(string asset, string savedPaint, string unitPaint, Action<string> apply, Team team, float height) =>
+            openPaintEditor?.Invoke(MechPaintingPanel.Access.Player, asset, savedPaint, unitPaint, apply, team, height);
     }
 }

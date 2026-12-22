@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-22 - BattleMech miniature heights and team bases
+
+Fixed total heights for the four BattleMech classes across the battlefield and previews. Added a paired BLUFOR/REDFOR scale showcase. Dark team colors on the beveled bases complement the existing emissive front face, which now serves as the tactical facing marker.
+
 ## 2026-12-22 - Tutorials
 
 Added the tutorial library, isolated lesson progress, real tactical and Army Builder practice, guided sessions for every registered mission, and contextual help. Campaign, strategic and editor workflows have illustrated reference lessons.

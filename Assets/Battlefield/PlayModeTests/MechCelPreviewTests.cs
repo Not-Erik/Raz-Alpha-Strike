@@ -54,6 +54,11 @@ namespace AlphaStrike.Battlefield
                     Vector3 rawFront = backwards ? Vector3.back : Vector3.forward;
                     preview.SelectAsset(entry.assetId);
                     var painterModel = preview.SelectedModel;
+                    var pedestal = preview.transform.Find("Stationary alignment hex");
+                    var modelBounds = MechGameplayVisuals.ModelBounds(painterModel);
+                    float top = painterModel.transform.TransformPoint(modelBounds.max).y;
+                    Assert.That((top - pedestal.position.y) * 1000f,
+                        Is.EqualTo(MechGameplayVisuals.HeightMm(null, 0, entry.assetId)).Within(.001f), entry.DisplayName);
                     Assert.That(Vector3.Dot(painterModel.transform.TransformDirection(rawFront), expectedFront),
                         Is.EqualTo(1f).Within(.0001f), entry.DisplayName);
                     Assert.That(MechGameplayVisuals.TryAttach(null, entry.chassis, 3, mount, null, out var visual, assigned: entry.assetId),

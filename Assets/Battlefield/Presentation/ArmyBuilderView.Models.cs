@@ -6,7 +6,7 @@ namespace AlphaStrike.Battlefield
     internal sealed partial class ArmyBuilderView
     {
         private DatabaseModelPicker rosterModelPicker;
-        internal Action<string, string, string, Action<string>, Team> RosterPainter { get; set; }
+        internal Action<string, string, string, Action<string>, Team, float> RosterPainter { get; set; }
 
         internal void EditUnitModel(ArmySlot slot)
         {
@@ -34,7 +34,8 @@ namespace AlphaStrike.Battlefield
                 slot.PaintAsset = asset;
                 slot.PaintScheme = scheme;
                 MechGameplayVisuals.InvalidateSavedVisuals();
-            }, team);
+            }, team, slot.Definition.Profile.Kind == UnitKind.BattleMech
+                ? MechGameplayVisuals.HeightMm(slot.Definition.Id, slot.Definition.Profile.Size) : 0);
         }
 
         internal void RefreshModelViews() => Refresh();

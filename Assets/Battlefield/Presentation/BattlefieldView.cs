@@ -184,11 +184,13 @@ namespace AlphaStrike.Battlefield
             if (showcase &&
                 Resources.Load<TextAsset>($"{MechCelPreview.ResourceRoot}/VehicleMappings") != null)
                 ShowVehicleShowcase();
+            bool mechScaleShowcase = Array.IndexOf(args, "-mech-scale-showcase") >= 0;
+            if (mechScaleShowcase) ShowMechScaleShowcase();
             StartStaticTerrainCommand();
             hud.ConfigureMainMenu(ReturnTacticalMenu);
             if (!Application.isEditor && benchmark)
                 StartCoroutine(gameObject.AddComponent<AtlasBenchmark>().Measure(this));
-            else if (!Application.isEditor && !showcase && Array.IndexOf(args, StaticTerrainBenchmarkFlag) < 0 &&
+            else if (!Application.isEditor && !showcase && !mechScaleShowcase && Array.IndexOf(args, StaticTerrainBenchmarkFlag) < 0 &&
                      Array.IndexOf(args, StaticTerrainShowcaseFlag) < 0)
                 hud.OpenMainMenu();
         }
@@ -263,7 +265,7 @@ namespace AlphaStrike.Battlefield
             {
                 BattlefieldFixture.Tutorial => BattlefieldMap.Create(size, hex => hex.ToOffset() == (4, 7)
                     ? new Tile("woods", 0) : new Tile("clear", 0), normal),
-                BattlefieldFixture.AiOpen => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
+                BattlefieldFixture.AiOpen or BattlefieldFixture.MechScaleShowcase => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.AiCombatPriority => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.AiCombinedArms => BattlefieldMap.Create(size, hex => hex.ToOffset() switch
                 {

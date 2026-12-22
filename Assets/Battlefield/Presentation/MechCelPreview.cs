@@ -27,6 +27,7 @@ namespace AlphaStrike.Battlefield
         {
             internal MechPaintCatalog.Entry Entry;
             internal LODGroup Group;
+            internal Vector3 OriginalScale;
             internal Material Material;
         }
         private readonly List<Model> models = new();
@@ -73,6 +74,9 @@ namespace AlphaStrike.Battlefield
         private Slider yawControl;
         private HudText yawLabel, yawStatus;
         private GameObject alignmentBase;
+        private const float PreviewBaseHeight = .001875f;
+        private const float MetresPerMm = .001f;
+        private float? requestedHeight;
         private Team? previewTeam;
         private Mesh alignmentMarkerMesh;
         private Material alignmentMarkerMaterial;
@@ -86,7 +90,7 @@ namespace AlphaStrike.Battlefield
         public void Initialize(Camera camera) => previewCamera = camera;
 
         internal void EnterFromGame(Action returnToMenu, MechPaintingPanel.Access access, string asset,
-            string savedPaint = null, string unitPaint = null, Action<string> applyPaint = null, Team? team = null)
+            string savedPaint = null, string unitPaint = null, Action<string> applyPaint = null, Team? team = null, float? heightMm = null)
         {
             returnToGame = returnToMenu;
             this.access = access;
@@ -95,6 +99,7 @@ namespace AlphaStrike.Battlefield
             unitScheme = unitPaint;
             applyUnitPaint = applyPaint;
             previewTeam = team;
+            requestedHeight = heightMm;
             if (alignmentBase != null) MiniatureBase.SetTeam(alignmentBase.GetComponent<MeshRenderer>(), team);
             if (canvas != null) OpenGameEditor();
         }
@@ -102,6 +107,9 @@ namespace AlphaStrike.Battlefield
         private void OpenGameEditor()
         {
             SelectAsset(requestedAsset);
+            ApplyPreviewScale();
+            PositionPreviewBase();
+            ApplyCamera();
             SetPainting(true);
             painting.Configure(access, savedUnitScheme, unitScheme, applyUnitPaint);
             changeModel.gameObject.SetActive(false);
@@ -190,6 +198,7 @@ namespace AlphaStrike.Battlefield
             instance.name = model.Entry.DisplayName;
             instance.transform.localRotation = Quaternion.Euler(0, model.Entry.VisualYaw, 0);
             model.Group = instance.GetComponent<LODGroup>();
+            model.OriginalScale = instance.transform.localScale;
             string path = model.Entry.AssetFolder;
             model.Material = new Material(outlineMaterial.shader) { name = $"{model.Entry.chassis} cel preview" };
             model.Material.SetTexture("_AOMap", Resources.Load<Texture2D>($"{path}/AO"));
@@ -274,6 +283,7 @@ namespace AlphaStrike.Battlefield
             focus = index;
             zoom = 1;
             next.Group.gameObject.SetActive(true);
+            ApplyPreviewScale();
             PositionPreviewBase();
             chassisCaption.text = next.Entry.DisplayName;
             SelectLod(0);
@@ -350,14 +360,33 @@ namespace AlphaStrike.Battlefield
                 HudWidgets.Place((RectTransform)HudWidgets.Button(alignment, caption, caption, action).transform, x, y, width, 24);
         }
 
+        private float PreviewHeight => focus < 0 ? 0 : requestedHeight ??
+            (models[focus].Entry.spanMm > 0 ? 0 : MechGameplayVisuals.HeightMm(null, 0, models[focus].Entry.assetId));
+
+        private void ApplyPreviewScale()
+        {
+            if (focus < 0) return;
+            var selected = SelectedModel;
+            float height = PreviewHeight;
+            if (height > 0)
+            {
+                float boundsHeight = MechGameplayVisuals.ModelBounds(selected).size.y * Mathf.Abs(models[focus].OriginalScale.y);
+                selected.transform.localScale = models[focus].OriginalScale *
+                    MechGameplayVisuals.ClassScale(boundsHeight, height, MetresPerMm, PreviewBaseHeight);
+            }
+            else selected.transform.localScale = models[focus].OriginalScale;
+        }
+
         private void PositionPreviewBase()
         {
-            const float thickness = .001875f;
+            if (focus < 0) return;
             if (alignmentBase == null)
-                alignmentBase = MiniatureBase.Attach(transform, "Stationary alignment hex", .025f, thickness, previewTeam).gameObject;
+                alignmentBase = MiniatureBase.Attach(transform, "Stationary alignment hex", .025f, PreviewBaseHeight, previewTeam).gameObject;
             var selected = SelectedModel;
-            float foot = selected.GetLODs()[0].renderers[0].bounds.min.y;
-            alignmentBase.transform.position = new Vector3(selected.transform.position.x, foot - thickness - .0002f, selected.transform.position.z);
+            float foot = PreviewHeight > 0
+                ? selected.transform.TransformPoint(MechGameplayVisuals.ModelBounds(selected).min).y
+                : selected.GetLODs()[0].renderers[0].bounds.min.y;
+            alignmentBase.transform.position = new Vector3(selected.transform.position.x, foot - PreviewBaseHeight - (PreviewHeight > 0 ? 0 : .0002f), selected.transform.position.z);
         }
 
         private void SaveAlignment(int? value)

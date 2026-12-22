@@ -54,7 +54,7 @@ namespace AlphaStrike.Battlefield
         internal sealed class VisualSet
         {
             internal GameObject Prefab;
-            internal Bounds Bounds;
+            internal Bounds Bounds, Lod0Bounds;
             internal Material Material;
             internal Texture2D Paint, Regions, Palette;
             internal MechPatternBinding Patterns;
@@ -71,6 +71,7 @@ namespace AlphaStrike.Battlefield
 
         private static Dictionary<string, MechPaintCatalog.Entry> assets;
         private static Dictionary<string, Mapping> mappings, variantMappings;
+        private static Dictionary<string, string> assetWeightClasses;
         private static Dictionary<string, Override> overrides;
         private static Dictionary<string, MechPaintCatalog.Entry> exactStems;
         private static Dictionary<string, MechPaintCatalog.Entry> vehicleVariants;
@@ -83,6 +84,7 @@ namespace AlphaStrike.Battlefield
             assets = null;
             mappings = null;
             variantMappings = null;
+            assetWeightClasses = null;
             overrides = null;
             exactStems = null;
             vehicleVariants = null;
@@ -95,6 +97,30 @@ namespace AlphaStrike.Battlefield
             LoadMappings();
             return variantId != null && variantMappings.TryGetValue(variantId, out var entry) ? entry : null;
         }
+
+        internal static float HeightMm(string variantId, int size, string assetId = null)
+        {
+            LoadMappings();
+            string weight = MappingFor(variantId)?.weightClass;
+            if (size == 0 && assetId != null) weight ??= assetWeightClasses.GetValueOrDefault(assetId);
+            return weight switch
+            {
+                "Light" or "Ultra Light/PA(L)/Exoskeleton" => 38.10f,
+                "Medium" => 41.91f,
+                "Heavy" => 45.72f,
+                "Assault" or "Colossal/Super-Heavy" => 50.80f,
+                _ => size switch { 1 => 38.10f, 3 => 45.72f, >= 4 => 50.80f, _ => 41.91f }
+            };
+        }
+
+        internal static bool IsVehicleAsset(string assetId)
+        {
+            LoadMappings();
+            return assetId != null && assets.TryGetValue(assetId, out var asset) && asset.spanMm > 0;
+        }
+
+        internal static float ClassScale(float boundsHeight, float totalMm, float unitsPerMm, float baseHeight) =>
+            (totalMm * unitsPerMm - baseHeight) / boundsHeight;
 
         internal static bool TryAttach(UnitDefinition definition, Transform parent, Material ghost, out Instance visual)
         {
@@ -141,15 +167,18 @@ namespace AlphaStrike.Battlefield
             float height = mapping?.totalMm ?? DefaultHeight(size);
             if (custom != null && Positive(custom.heightMm)) height = custom.heightMm;
             if (!Positive(height)) height = DefaultHeight(size);
-            float scale = asset.spanMm > 0 ? asset.FitVehicleScale(set.Bounds.size) :
-                ClampScale(set.Bounds.size.y, Positive(custom?.uniformScale ?? 0)
-                    ? custom.uniformScale : ScaleFor(set.Bounds.size.y, height));
+            bool classHeight = automatic && (size > 0 || asset.spanMm <= 0);
+            var bounds = classHeight ? set.Lod0Bounds : set.Bounds;
+            float scale = classHeight ? ClassScale(bounds.size.y, HeightMm(variant, size, assetId), UnityPerMm, UnitPiece.BaseHeight) :
+                asset.spanMm > 0 ? asset.FitVehicleScale(bounds.size) :
+                ClampScale(bounds.size.y, Positive(custom?.uniformScale ?? 0)
+                    ? custom.uniformScale : ScaleFor(bounds.size.y, height));
             var assembly = Object.Instantiate(set.Prefab, parent);
             assembly.name = asset.spanMm > 0 ? "Prepared miniature" : "Prepared BattleMech";
             float trim = custom != null && !DatabaseOverrides.HasYaw(asset.assetId) && float.IsFinite(custom.yaw) ? custom.yaw : 0;
             assembly.transform.localRotation = Quaternion.Euler(0, asset.VisualYaw + trim, 0);
             assembly.transform.localScale = Vector3.one * scale;
-            assembly.transform.localPosition = Vector3.up * (UnitPiece.BaseHeight - set.Bounds.min.y * scale);
+            assembly.transform.localPosition = Vector3.up * (UnitPiece.BaseHeight - bounds.min.y * scale);
             foreach (var collider in assembly.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
             var group = assembly.GetComponent<LODGroup>();
             var levels = group.GetLODs();
@@ -163,8 +192,7 @@ namespace AlphaStrike.Battlefield
             if (ghost == null && set.Patterns?.Active == true) MechPatternBinding.SetSpace(group);
             group.RecalculateBounds();
             set.References++;
-            var bounds = TransformBounds(assembly.transform, set.Bounds, parent);
-            visual = new Instance(set, bounds);
+            visual = new Instance(set, TransformBounds(assembly.transform, bounds, parent));
             return true;
         }
 
@@ -256,6 +284,7 @@ namespace AlphaStrike.Battlefield
                         vehicleVariants.TryAdd(row.id, model);
             mappings = new Dictionary<string, Mapping>(StringComparer.Ordinal);
             variantMappings = new Dictionary<string, Mapping>(StringComparer.Ordinal);
+            assetWeightClasses = new Dictionary<string, string>(StringComparer.Ordinal);
             overrides = new Dictionary<string, Override>(StringComparer.Ordinal);
             var database = Read<Database>(Option("-mech-visual-map", "GameplayMappings.json"));
             if (database?.version == 1)
@@ -265,6 +294,9 @@ namespace AlphaStrike.Battlefield
                     foreach (string variant in entry.variants ?? Array.Empty<string>())
                         if (!string.IsNullOrWhiteSpace(variant)) variantMappings.TryAdd(variant, entry);
                     if (Normalize(entry.chassis) == "atlas") variantMappings.TryAdd("atlas", entry);
+                    foreach (string assetId in entry.exactAssetIds ?? Array.Empty<string>())
+                        if (assetId != null) assetWeightClasses.TryAdd(assetId, entry.weightClass);
+                    if (entry.exact && entry.assetId != null) assetWeightClasses.TryAdd(entry.assetId, entry.weightClass);
                 }
             var manual = Read<Overrides>(Option("-mech-visual-overrides", "GameplayOverrides.json"));
             foreach (var entry in manual?.entries ?? Array.Empty<Override>())
@@ -309,18 +341,18 @@ namespace AlphaStrike.Battlefield
             if (prefab == null || shader == null || !prefab.TryGetComponent<LODGroup>(out var group) || group.lodCount != 3)
                 return null;
             var levels = group.GetLODs();
-            var first = levels[0].renderers[0];
-            Bounds bounds = TransformBounds(first.transform, first.localBounds, prefab.transform);
+            Bounds lod0Bounds = ModelBounds(group);
+            Bounds bounds = lod0Bounds;
             foreach (var level in levels)
                 foreach (var renderer in level.renderers)
                     bounds.Encapsulate(TransformBounds(renderer.transform, renderer.localBounds, prefab.transform));
-            if (!Positive(bounds.size.y)) return null;
+            if (!Positive(lod0Bounds.size.y)) return null;
 
             var material = new Material(shader) { name = asset.chassis + " tactical cel", renderQueue = 2010 };
             material.SetColor("_BaseColor", new Color(.49f, .56f, .57f));
             material.SetTexture("_AOMap", Resources.Load<Texture2D>($"{asset.AssetFolder}/AO"));
             material.SetShaderPassEnabled("SRPDefaultUnlit", false);
-            var set = new VisualSet { Prefab = prefab, Bounds = bounds, Material = material, Key = key };
+            var set = new VisualSet { Prefab = prefab, Bounds = bounds, Lod0Bounds = lod0Bounds, Material = material, Key = key };
             var schemes = new MechPaintSchemes(paintRoot, asset.chassisId, asset.assetId, asset.Resolution);
             var templates = new MechRegionTemplates(schemes.Folder, asset.chassisId, asset.assetId, asset.Resolution);
             Color32[] colors = null;
@@ -377,6 +409,16 @@ namespace AlphaStrike.Battlefield
             texture.SetPixels32(pixels);
             texture.Apply(false, true);
             return texture;
+        }
+
+        internal static Bounds ModelBounds(LODGroup model)
+        {
+            var renderers = model.GetLODs()[0].renderers;
+            var first = renderers[0];
+            var bounds = TransformBounds(first.transform, first.localBounds, model.transform);
+            for (int i = 1; i < renderers.Length; i++)
+                bounds.Encapsulate(TransformBounds(renderers[i].transform, renderers[i].localBounds, model.transform));
+            return bounds;
         }
 
         internal static Bounds TransformBounds(Transform source, Bounds local, Transform target)

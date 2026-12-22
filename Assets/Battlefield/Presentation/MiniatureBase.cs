@@ -7,7 +7,7 @@ namespace AlphaStrike.Battlefield
     internal static class MiniatureBase
     {
         private static Mesh mesh;
-        private static Material dark, ghostDark;
+        private static readonly Material[] shells = new Material[6];
         private static readonly Material[] faces = new Material[6];
         private static readonly Color32 Allied = new(0x30, 0x5B, 0x91, 255), Enemy = new(0x80, 0x2E, 0x35, 255);
 
@@ -27,17 +27,25 @@ namespace AlphaStrike.Battlefield
         internal static void SetTeam(MeshRenderer renderer, Team? team, bool ghost = false)
         {
             const int opaqueQueue = (int)RenderQueue.Geometry + 10;
-            var shell = ghost ? ghostDark : dark;
+            int index = (team is Team.Allied ? 0 : team is Team.Enemy ? 1 : 2) + (ghost ? 3 : 0);
+            var shell = shells[index];
             if (shell == null)
             {
                 shell = new Material(Resources.Load<Material>("UnitBodyHeat").shader)
                 {
-                    name = ghost ? "Miniature ghost base" : "Miniature base graphite",
+                    name = $"Miniature base shell · {team?.ToString() ?? "Neutral"}",
                     hideFlags = HideFlags.HideAndDontSave,
                     renderQueue = opaqueQueue,
                     enableInstancing = true
                 };
-                shell.SetColor("_BaseColor", new Color32(39, 42, 45, ghost ? (byte)128 : (byte)255));
+                Color color = team switch
+                {
+                    Team.Allied => new Color32(0x14, 0x28, 0x3D, 255),
+                    Team.Enemy => new Color32(0x3D, 0x14, 0x18, 255),
+                    _ => new Color32(39, 42, 45, 255)
+                };
+                color.a = ghost ? .5f : 1f;
+                shell.SetColor("_BaseColor", color);
                 shell.SetFloat("_Smoothness", .15f);
                 if (ghost)
                 {
@@ -48,12 +56,10 @@ namespace AlphaStrike.Battlefield
                     shell.SetFloat("_ZWrite", 0);
                     shell.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
                     shell.renderQueue = (int)RenderQueue.Transparent + 2;
-                    ghostDark = shell;
                 }
-                else dark = shell;
+                shells[index] = shell;
             }
 
-            int index = (team is Team.Allied ? 0 : team is Team.Enemy ? 1 : 2) + (ghost ? 3 : 0);
             var face = faces[index];
             if (face == null)
             {

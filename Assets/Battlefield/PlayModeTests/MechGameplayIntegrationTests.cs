@@ -15,15 +15,57 @@ namespace AlphaStrike.Battlefield
 {
     public sealed class MechGameplayIntegrationTests
     {
-        [TestCase(26f)]
-        [TestCase(39f)]
-        [TestCase(50.8f)]
-        public void BeveledBasePreservesExistingMiniatureScale(float target)
+        [TestCase(1, 38.10f)]
+        [TestCase(2, 41.91f)]
+        [TestCase(3, 45.72f)]
+        [TestCase(4, 50.80f)]
+        public void ClassHeightIncludesFullBaseInBothPreviewUnits(int size, float expected)
         {
-            const float shapeHeight = .0624f;
-            float scale = MechGameplayVisuals.ScaleFor(shapeHeight, target);
-            Assert.That((UnitPiece.PreviousBaseHeight + shapeHeight * scale) / MechGameplayVisuals.UnityPerMm,
-                Is.EqualTo(target).Within(.0001f));
+            const float meshHeight = .0624f;
+            float target = MechGameplayVisuals.HeightMm(null, size);
+            Assert.That(target, Is.EqualTo(expected));
+            foreach (var (mm, baseHeight) in new[] { (MechGameplayVisuals.UnityPerMm, UnitPiece.BaseHeight), (.001f, .001875f) })
+            {
+                float scale = MechGameplayVisuals.ClassScale(meshHeight, target, mm, baseHeight);
+                Assert.That((baseHeight + meshHeight * scale) / mm, Is.EqualTo(expected).Within(.0001f));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ScaleShowcaseUsesBothSideColorsAndRetainsFacingAndPicking()
+        {
+            var root = new GameObject("Scale showcase fixture");
+            var hex = HexGeometry.CreateMesh();
+            var board = BattlefieldMap.CreateGroundFixture();
+            var pieces = new BattlefieldUnits(hex, Shader.Find("Universal Render Pipeline/Lit"));
+            try
+            {
+                pieces.Reset(root.transform, board, BattlefieldView.ElevationStep, 0, 0, 0, fixture: BattlefieldFixture.MechScaleShowcase);
+                Assert.That(pieces.Visuals, Has.Count.EqualTo(8));
+                for (int i = 0; i < pieces.Visuals.Count; i++)
+                {
+                    var piece = pieces.Visuals[i];
+                    bool allied = i % 2 == 0;
+                    Assert.That(piece.State.Team, Is.EqualTo(allied ? Team.Allied : Team.Enemy));
+                    Assert.That(piece.State.Facing, Is.EqualTo(HexDirection.South));
+                    Assert.That(piece.transform.Find("Front indicator"), Is.Null);
+                    var renderer = piece.transform.Find("Team base").GetComponent<MeshRenderer>();
+                    Assert.That((Color32)renderer.sharedMaterials[0].GetColor("_BaseColor"),
+                        Is.EqualTo(allied ? new Color32(0x14, 0x28, 0x3D, 255) : new Color32(0x3D, 0x14, 0x18, 255)));
+                    Assert.That(renderer.sharedMaterials[1].GetFloat("_Opacity"), Is.EqualTo(1));
+                    Assert.That(piece.ModelBounds.min.y, Is.EqualTo(UnitPiece.BaseHeight).Within(.0001f));
+                    float height = piece.ModelBounds.max.y / MechGameplayVisuals.UnityPerMm;
+                    Assert.That(height, Is.EqualTo(MechGameplayVisuals.HeightMm(null, i / 2 + 1)).Within(.001f));
+                    Assert.That(piece.GetComponent<BoxCollider>().size.y,
+                        Is.EqualTo(UnitPiece.PreviousBaseHeight + 2 * BattlefieldView.ElevationStep).Within(.0001f));
+                }
+                yield return null;
+            }
+            finally
+            {
+                Object.Destroy(root);
+                Object.Destroy(hex);
+            }
         }
 
         [Test]
@@ -73,14 +115,11 @@ namespace AlphaStrike.Battlefield
                     UnitPiece unit = pieces.Visuals[i];
                     Assert.That(unit.State.Definition, Is.SameAs(lineup[i]));
                     Assert.That(pieces.Roster.TryGet(unit.State.Position, out var occupant), Is.True);
-                Assert.That(occupant, Is.SameAs(unit.State));
+                    Assert.That(occupant, Is.SameAs(unit.State));
                     Assert.That(unit.HasPreparedModel, Is.True, lineup[i].DisplayName);
-                    var indicator = unit.transform.Find("Front indicator");
-                    var forwardOffset = indicator.position - unit.transform.position;
-                    forwardOffset.y = 0;
-                    Assert.That(Vector3.Dot(forwardOffset.normalized, unit.transform.forward), Is.GreaterThan(.999f));
-                    float height = (unit.ModelBounds.size.y + UnitPiece.PreviousBaseHeight) / MechGameplayVisuals.UnityPerMm;
-                    Assert.That(height, Is.EqualTo(MechGameplayVisuals.MappingFor(lineup[i].Id).totalMm).Within(.01f));
+                    Assert.That(unit.transform.Find("Front indicator"), Is.Null);
+                    float height = unit.ModelBounds.max.y / MechGameplayVisuals.UnityPerMm;
+                    Assert.That(height, Is.EqualTo(MechGameplayVisuals.HeightMm(lineup[i].Id, lineup[i].Profile.Size)).Within(.01f));
                     Assert.That(unit.ModelBounds.min.y, Is.EqualTo(UnitPiece.BaseHeight).Within(.0001f));
                     Assert.That(unit.GetComponent<BoxCollider>().size.y,
                         Is.EqualTo(UnitPiece.PreviousBaseHeight + 2 * BattlefieldView.ElevationStep).Within(.0001f));
@@ -103,7 +142,7 @@ namespace AlphaStrike.Battlefield
                 var sample = new GameObject("Heat test BattleMech").AddComponent<UnitPiece>();
                 sample.transform.SetParent(root.transform, false);
                 var body = Resources.Load<Material>("UnitBodyHeat");
-                sample.Initialize(warm, null, hex, body, body, body);
+                sample.Initialize(warm, null, hex, body, body);
                 sample.HeatPlayback = PlaybackSpeed.Instant;
                 sample.SetSelected(true);
                 yield return null;

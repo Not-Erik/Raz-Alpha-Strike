@@ -117,7 +117,7 @@ namespace AlphaStrike.Battlefield
             material.EnableKeyword("_EMISSION");
             material.SetColor("_BaseColor", Color.blue);
             var piece = new GameObject("Shutdown fixture").AddComponent<UnitPiece>();
-            piece.Initialize(state, null, mesh, material, material, material);
+            piece.Initialize(state, null, mesh, material, material);
             piece.HeatPlayback = PlaybackSpeed.Instant;
             piece.ReactToRolls(0, 1, 1);
             yield return null;

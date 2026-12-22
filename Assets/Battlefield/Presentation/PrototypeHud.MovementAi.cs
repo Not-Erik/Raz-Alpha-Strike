@@ -5,10 +5,11 @@ namespace AlphaStrike.Battlefield
     internal sealed partial class PrototypeHud
     {
         private Action aiOpen, aiUrban, aiMixed, aiBridges;
-        private Action mechShowcase;
+        private Action mechShowcase, mechScaleShowcase;
         private Action vehicleShowcase;
 
         internal void ConfigureMechShowcase(Action show) => mechShowcase = show;
+        internal void ConfigureMechScaleShowcase(Action show) => mechScaleShowcase = show;
         internal void ConfigureVehicleShowcase(Action show) => vehicleShowcase = show;
         private (Func<string> Label, Action Change) aiControl, aiPersonality, aiLog;
         private (Func<string> Label, Action Change) aiCombatControl;
@@ -36,6 +37,7 @@ namespace AlphaStrike.Battlefield
 
         private void RegisterAiScenarios()
         {
+            RegisterScenario("BattleMech scale showcase", mechScaleShowcase, ScenarioCategory.Miniatures);
             RegisterScenario("BattleMech model showcase", mechShowcase, ScenarioCategory.Miniatures);
             RegisterScenario("Vehicle and infantry model showcase", vehicleShowcase, ScenarioCategory.Miniatures);
             Ai("AI movement · Open", aiOpen, AiScenarioKind.Movement);

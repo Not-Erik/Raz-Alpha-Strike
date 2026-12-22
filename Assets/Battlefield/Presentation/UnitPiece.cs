@@ -4,9 +4,7 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed class UnitPiece : MonoBehaviour
     {
-        private MeshRenderer front;
         private MeshRenderer ring;
-        private Material normalFront;
         private Material selection;
         private Material targetOutline;
         private bool outlinesVisible = true;
@@ -37,11 +35,10 @@ namespace AlphaStrike.Battlefield
         internal bool IsMovementGhost { get; private set; }
 
         public void Initialize(UnitState state, Mesh[] models, Mesh hex, Material body,
-            Material indicator, Material amber, bool ghost = false, Mesh proxyBox = null)
+            Material amber, bool ghost = false, Mesh proxyBox = null)
         {
             State = state;
             IsMovementGhost = ghost;
-            normalFront = indicator;
             selection = amber;
             Face(state.Facing);
 
@@ -51,10 +48,13 @@ namespace AlphaStrike.Battlefield
                 ring = AddMesh("Selection rim", hex, amber, new Vector3(0, 0.035f, 0), new Vector3(SelectionRadius, 0.03f, SelectionRadius));
                 ring.enabled = false;
             }
-            if (state.Definition.Profile?.HasFacing != false) front = AddMesh("Front indicator", hex, indicator, new Vector3(0, BaseHeight + .03f, 0.56f), new Vector3(0.13f, 0.03f, 0.13f));
 
             model = new GameObject("Model pivot").transform;
             model.SetParent(transform, false);
+            float legacyHeight = models == null ? 2 * BattlefieldView.ElevationStep : models[0].bounds.size.y;
+            float pickHeight = legacyHeight;
+            float? classHeight = state.Definition.Profile?.Kind == UnitKind.BattleMech
+                ? MechGameplayVisuals.HeightMm(state.Definition.Id, state.Definition.Profile.Size) : null;
             if (MechGameplayVisuals.TryAttach(state.Definition, model, ghost ? body : null, out var miniature))
             {
                 prepared = miniature.Source;
@@ -62,22 +62,39 @@ namespace AlphaStrike.Battlefield
             }
             else if (proxyBox != null && (state.Definition.Profile?.IsInfantry == true || state.Definition.Profile?.Kind is
                 UnitKind.IndustrialMech or UnitKind.CombatVehicle or UnitKind.SupportVehicle or UnitKind.Vtol))
+            {
                 BuildGroundProxy(proxyBox, body);
+                pickHeight = modelBounds.size.y;
+            }
             else if (models == null)
             {
                 float height = 2 * BattlefieldView.ElevationStep;
-                AddMesh("Private model unavailable", hex, body, new Vector3(0, BaseHeight + height, 0), new Vector3(0.32f, height, 0.32f)).transform.SetParent(model, false);
-                modelBounds = new Bounds(new Vector3(0, BaseHeight + height * 0.5f, 0), new Vector3(0.64f, height, 0.64f));
+                var proxy = AddMesh("Private model unavailable", hex, body, new Vector3(0, BaseHeight + height, 0),
+                    new Vector3(.32f, height, .32f)).transform;
+                proxy.SetParent(model, false);
+                modelBounds = new Bounds(new Vector3(0, BaseHeight + height * .5f, 0), new Vector3(.64f, height, .64f));
+                if (classHeight.HasValue)
+                {
+                    var bounds = MechGameplayVisuals.TransformBounds(proxy, hex.bounds, model);
+                    float fit = MechGameplayVisuals.ClassScale(bounds.size.y, classHeight.Value, MechGameplayVisuals.UnityPerMm, BaseHeight);
+                    proxy.localScale *= fit;
+                    proxy.localPosition = proxy.localPosition * fit + Vector3.up * (BaseHeight - bounds.min.y * fit);
+                    modelBounds = new Bounds(new Vector3(bounds.center.x * fit, BaseHeight + bounds.extents.y * fit,
+                        bounds.center.z * fit), bounds.size * fit);
+                }
             }
             else
             {
                 modelBounds = models[0].bounds;
-                modelBounds.center += Vector3.up * BaseHeight;
+                float scale = classHeight.HasValue ? MechGameplayVisuals.ClassScale(legacyHeight, classHeight.Value,
+                    MechGameplayVisuals.UnityPerMm, BaseHeight) : 1f;
+                Vector3 offset = Vector3.up * (BaseHeight - (classHeight.HasValue ? modelBounds.min.y * scale : 0));
+                modelBounds = new Bounds(modelBounds.center * scale + offset, modelBounds.size * scale);
                 var lod = new LOD[models.Length];
                 float[] thresholds = { 0.22f, 0.10f, 0.045f, 0.001f };
                 for (int i = 0; i < models.Length; i++)
                 {
-                    var renderer = AddMesh($"Model LOD{i}", models[i], body, Vector3.up * BaseHeight, Vector3.one);
+                    var renderer = AddMesh($"Model LOD{i}", models[i], body, offset, Vector3.one * scale);
                     renderer.transform.SetParent(model, false);
                     lod[i] = new LOD(thresholds[i], new Renderer[] { renderer });
                 }
@@ -90,8 +107,7 @@ namespace AlphaStrike.Battlefield
             if (state.TracksHeat) SetupHeat(body);
             var collider = gameObject.AddComponent<BoxCollider>();
             // Preserve the established selection volume and gameplay dimensions when art changes.
-            float pickHeight = PreviousBaseHeight + (prepared == null ? modelBounds.size.y :
-                models == null ? 2 * BattlefieldView.ElevationStep : models[0].bounds.size.y);
+            pickHeight += PreviousBaseHeight;
             collider.center = Vector3.up * (pickHeight * 0.5f);
             collider.size = new Vector3(1.15f, pickHeight, 1.15f);
             if (state.Definition.Profile?.IsVtol == true)
@@ -288,7 +304,6 @@ namespace AlphaStrike.Battlefield
         public void SetSelected(bool value)
         {
             selected = value;
-            if (front != null) front.sharedMaterial = value ? selection : normalFront;
             UpdateOutline();
         }
 
