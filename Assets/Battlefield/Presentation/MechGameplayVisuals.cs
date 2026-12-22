@@ -100,16 +100,18 @@ namespace AlphaStrike.Battlefield
 
         internal static float HeightMm(string variantId, int size, string assetId = null)
         {
+            const float lightMm = 40.64f;
+            const float mediumMm = 43.18f;
             LoadMappings();
             string weight = MappingFor(variantId)?.weightClass;
             if (size == 0 && assetId != null) weight ??= assetWeightClasses.GetValueOrDefault(assetId);
             return weight switch
             {
-                "Light" or "Ultra Light/PA(L)/Exoskeleton" => 38.10f,
-                "Medium" => 41.91f,
+                "Light" or "Ultra Light/PA(L)/Exoskeleton" => lightMm,
+                "Medium" => mediumMm,
                 "Heavy" => 45.72f,
                 "Assault" or "Colossal/Super-Heavy" => 50.80f,
-                _ => size switch { 1 => 38.10f, 3 => 45.72f, >= 4 => 50.80f, _ => 41.91f }
+                _ => size switch { 1 => lightMm, 3 => 45.72f, >= 4 => 50.80f, _ => mediumMm }
             };
         }
 

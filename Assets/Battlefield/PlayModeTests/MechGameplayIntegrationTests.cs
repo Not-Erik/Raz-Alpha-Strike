@@ -15,8 +15,8 @@ namespace AlphaStrike.Battlefield
 {
     public sealed class MechGameplayIntegrationTests
     {
-        [TestCase(1, 38.10f)]
-        [TestCase(2, 41.91f)]
+        [TestCase(1, 40.64f)]
+        [TestCase(2, 43.18f)]
         [TestCase(3, 45.72f)]
         [TestCase(4, 50.80f)]
         public void ClassHeightIncludesFullBaseInBothPreviewUnits(int size, float expected)
@@ -38,6 +38,7 @@ namespace AlphaStrike.Battlefield
             var hex = HexGeometry.CreateMesh();
             var board = BattlefieldMap.CreateGroundFixture();
             var pieces = new BattlefieldUnits(hex, Shader.Find("Universal Render Pipeline/Lit"));
+            var expectedHeights = new[] { 40.64f, 43.18f, 45.72f, 50.80f };
             try
             {
                 pieces.Reset(root.transform, board, BattlefieldView.ElevationStep, 0, 0, 0, fixture: BattlefieldFixture.MechScaleShowcase);
@@ -54,8 +55,22 @@ namespace AlphaStrike.Battlefield
                         Is.EqualTo(allied ? new Color32(0x14, 0x28, 0x3D, 255) : new Color32(0x3D, 0x14, 0x18, 255)));
                     Assert.That(renderer.sharedMaterials[1].GetFloat("_Opacity"), Is.EqualTo(1));
                     Assert.That(piece.ModelBounds.min.y, Is.EqualTo(UnitPiece.BaseHeight).Within(.0001f));
-                    float height = piece.ModelBounds.max.y / MechGameplayVisuals.UnityPerMm;
-                    Assert.That(height, Is.EqualTo(MechGameplayVisuals.HeightMm(null, i / 2 + 1)).Within(.001f));
+                    // Only the solid shell defines the base height. The emissive halo extends beyond it.
+                    var baseMesh = renderer.GetComponent<MeshFilter>().sharedMesh;
+                    var baseVertices = baseMesh.vertices;
+                    var shellHeights = baseMesh.GetTriangles(0)
+                        .Select(vertex => renderer.transform.TransformPoint(baseVertices[vertex]).y).ToArray();
+                    float baseBottom = shellHeights.Min();
+                    float top = piece.transform.position.y + piece.ModelBounds.max.y;
+                    if (piece.HasPreparedModel)
+                    {
+                        var lod0 = piece.GetComponentInChildren<LODGroup>().GetLODs()[0].renderers;
+                        top = lod0.Max(modelRenderer => modelRenderer.bounds.max.y);
+                        Assert.That(lod0.Min(modelRenderer => modelRenderer.bounds.min.y),
+                            Is.EqualTo(shellHeights.Max()).Within(.0001f));
+                    }
+                    Assert.That((top - baseBottom) / MechGameplayVisuals.UnityPerMm,
+                        Is.EqualTo(expectedHeights[i / 2]).Within(.001f));
                     Assert.That(piece.GetComponent<BoxCollider>().size.y,
                         Is.EqualTo(UnitPiece.PreviousBaseHeight + 2 * BattlefieldView.ElevationStep).Within(.0001f));
                 }
