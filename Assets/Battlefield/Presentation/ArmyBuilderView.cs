@@ -55,7 +55,7 @@ namespace AlphaStrike.Battlefield
         internal ArmyBuilderView(RectTransform parent, LocalUnitDatabase catalog, Func<ArmySetupRules> rules,
             Func<ArmyBattleSetup, bool> start, Action back, ArmyLibrary armyLibrary = null,
             Func<IEnumerable<(string Label, Action Toggle)>> battleRules = null, Func<OptionalBattleRules> mapRules = null,
-            TacticalMode battleMode = TacticalMode.Legacy, MapLibrary battleMaps = null, Action<ScenarioFile, ProceduralBoard> editCustomScenario = null,
+            TacticalMode battleMode = TacticalMode.Legacy, MapLibrary battleMaps = null,
             string draftDirectory = null, Func<ArmyDraft, string> foundCampaign = null)
         {
             this.catalog = catalog;
@@ -66,7 +66,6 @@ namespace AlphaStrike.Battlefield
             this.battleRules = battleRules;
             this.battleMode = battleMode;
             this.battleMaps = battleMaps;
-            this.editCustomScenario = editCustomScenario;
             if (battleMode != TacticalMode.Legacy)
                 draftPath = Path.Combine(draftDirectory ?? Path.Combine(Application.persistentDataPath, "BattleSetups"), battleMode + ".json");
             generationRules = mapRules ?? (() => OptionalBattleRules.All);
@@ -87,11 +86,16 @@ namespace AlphaStrike.Battlefield
             dragSurface.End = EndDrag;
 
             header = Panel(root, "Army Builder title bar", HudWidgets.Title);
-            title = HudWidgets.Label(header, "Title", battleMode == TacticalMode.Legacy ? "Army Builder" : battleMode.ToString(), 23);
+            title = HudWidgets.Label(header, "Title", battleMode == TacticalMode.Legacy ? "Army Builder" : "Custom Battle", 23);
             if (IsCampaignRoster) title.text = "Campaign starting force";
             close = HudWidgets.Button(header, "Close Army Builder", "Return", Close);
             launch = HudWidgets.Button(header, IsCampaignRoster ? "Found campaign" : "Start army battle",
                 IsCampaignRoster ? "Found company" : "Start battle", Launch, HudWidgets.Amber);
+            if (!IsCampaignRoster)
+                catalogDetails = HudWidgets.Button(header, "Catalog details", "Catalog", OpenCatalogDetails);
+            if (battleMode != TacticalMode.Legacy)
+                presetButton = HudWidgets.Button(header, "Battle setup preset",
+                    battleMode == TacticalMode.Skirmish ? "Setup · Standard" : "Setup · Custom", PickBattlePreset);
 
             left = Panel(root, "Battle configuration and Unit Browser", HudWidgets.Graphite);
             year = Field("Battle year", "Year", ReadYear);
@@ -219,9 +223,12 @@ namespace AlphaStrike.Battlefield
             float usable = w - 2 * Gutter;
             float bar = touch + 8;
             HudWidgets.Place(header, Gutter, Gutter, usable, bar);
-            HudWidgets.Place(title.rectTransform, 8, 0, usable - 220, bar);
+            HudWidgets.Place(title.rectTransform, 8, 0, usable - (presetButton != null ? 415 : 279), bar);
             Put(close, usable - 79, 4, 74, touch);
             Put(launch, usable - (IsCampaignRoster ? 220 : 189), 4, IsCampaignRoster ? 136 : 105, touch);
+            if (catalogDetails != null) Put(catalogDetails, usable - 269, 4, 75, touch);
+            if (presetButton != null) Put(presetButton, usable - 403, 4, 129, touch);
+            if (catalogView?.IsOpen == true) catalogView.Layout(w, h, touch);
             float top = Gutter + bar + Gap;
             float body = h - top - Gutter;
             float leftWidth = (usable - 2 * Gap) * .30f;
@@ -267,6 +274,12 @@ namespace AlphaStrike.Battlefield
 
         internal void Tick(bool escape)
         {
+            if (catalogView?.IsOpen == true)
+            {
+                catalogView.Tick();
+                if (escape && !catalogView.DismissPopup()) catalogView.Close();
+                return;
+            }
             if (Dragging)
             {
                 if (escape || Mouse.current?.rightButton.wasPressedThisFrame == true) CancelDrag(waitForRelease: true);
@@ -314,16 +327,19 @@ namespace AlphaStrike.Battlefield
             generationButton.interactable = document == null || battleMode != TacticalMode.Legacy;
         }
 
-        private void Close()
+        private void Close() => CloseSetup(returnToOrigin: true);
+
+        private void CloseSetup(bool returnToOrigin)
         {
             SaveTacticalDraft();
+            catalogView?.Close();
             ClosePopup();
             browser.DismissPopup();
             CancelDrag();
             ShowHint(null);
             SetNoFocus();
             root.gameObject.SetActive(false);
-            back();
+            if (returnToOrigin) back();
         }
 
         private void ReadYear(string input)

@@ -23,6 +23,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(Caption("Special pilot abilities"), Does.Contain("off").And.Contain("Current: on"));
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Pilot ability test scenario");
             Click("Pilot ability test scenario");
             yield return null;
             Assert.That(Fixture("spa-40").State.HasSpa(PilotAbility.HumanTro), Is.False);
@@ -34,6 +35,7 @@ namespace AlphaStrike.Battlefield
             Click("Special pilot abilities");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Pilot ability test scenario");
             Click("Pilot ability test scenario");
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();

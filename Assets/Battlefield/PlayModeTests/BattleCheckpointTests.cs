@@ -98,7 +98,8 @@ namespace AlphaStrike.Battlefield
                 Assert.That(continued.Remaining, Is.EqualTo(restored.Remaining));
                 Assert.That(File.ReadAllText(damaged), Is.EqualTo("corrupt"));
                 MainMenuTestNavigation.Open();
-                Click("Battle saves");
+                Click("Load Game");
+                Click("Battle Saves");
                 Assert.That(GameObject.Find("Save battle slot"), Is.Null);
                 Click("Delete battle Latest");
                 Click("Confirm battle save change");

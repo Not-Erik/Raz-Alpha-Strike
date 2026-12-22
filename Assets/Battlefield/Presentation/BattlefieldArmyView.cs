@@ -96,6 +96,9 @@ namespace AlphaStrike.Battlefield
         private Action<TacticalMode> openTacticalBuilder;
         private Func<bool> hasTacticalResults;
         private Action editTacticalResult, returnTacticalMenu;
+        private TacticalMode customBattlePreset = TacticalMode.Skirmish;
+
+        private void OpenCustomBattle() => openTacticalBuilder?.Invoke(customBattlePreset);
 
         internal void ConfigureTacticalBattles(Action<TacticalMode> open, Func<bool> hasResults, Action edit, Action menu) =>
             (openTacticalBuilder, hasTacticalResults, editTacticalResult, returnTacticalMenu) = (open, hasResults, edit, menu);
@@ -105,16 +108,19 @@ namespace AlphaStrike.Battlefield
         internal void OpenTacticalBuilder(TacticalMode mode, MapLibrary maps, Action<ScenarioFile, ProceduralBoard> edit,
             string draftDirectory = null, ArmyLibrary library = null)
         {
+            customBattlePreset = mode;
             SetDrawer(Drawer.None);
             ShowHint(null);
             if (!tacticalBuilders.TryGetValue(mode, out var builder))
             {
                 builder = new ArmyBuilderView(canvasRect, browserCatalog, armyRules, playArmy, OpenTacticalReturnMenu, library,
                     battleRules: ArmyBattleRuleOptions, mapRules: nextOptionalRules, battleMode: mode, battleMaps: maps,
-                    editCustomScenario: edit, draftDirectory: draftDirectory);
+                    draftDirectory: draftDirectory);
                 tacticalBuilders.Add(mode, builder);
             }
             armyBuilder = builder;
+            builder.EditCustomScenario = edit;
+            builder.SwitchTacticalPreset = next => OpenTacticalBuilder(next, maps, edit, draftDirectory, library);
             armyBuilder.CaptureRules = SaveArmyRules;
             armyBuilder.RestoreRules = ApplyArmyRules;
             armyBuilder.RosterPainter = OpenRosterPainter;

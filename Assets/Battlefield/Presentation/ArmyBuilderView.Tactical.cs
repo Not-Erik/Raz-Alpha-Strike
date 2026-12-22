@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
@@ -14,11 +15,33 @@ namespace AlphaStrike.Battlefield
         private readonly TacticalMode battleMode;
         private readonly string draftPath;
         private readonly MapLibrary battleMaps;
-        private readonly Action<ScenarioFile, ProceduralBoard> editCustomScenario;
         private readonly Guid[] draftIds = { Guid.NewGuid(), Guid.NewGuid() };
         private (bool Faction, bool Pv, bool Capacity) sandboxRestrictions = (false, true, false);
         private bool loadedDraft, draftUnreadable;
         private RuleState? storedTacticalRules;
+        private Button presetButton, catalogDetails;
+        private UnitBrowser catalogView;
+        internal Action<TacticalMode> SwitchTacticalPreset;
+        internal Action<ScenarioFile, ProceduralBoard> EditCustomScenario;
+
+        internal void OpenCatalogDetails()
+        {
+            ClosePopup();
+            catalogView ??= new UnitBrowser(root, catalog, () => catalogView.Close());
+            catalogView.Open(width, height, touch);
+        }
+
+        private void PickBattlePreset() => Pick("Battle setup preset", new[]
+        {
+            ("standard", "Standard · Historical and scale limits"),
+            ("custom", "Custom · Configurable restrictions and limits")
+        }, battleMode == TacticalMode.Skirmish ? "standard" : "custom", key =>
+        {
+            var target = key == "standard" ? TacticalMode.Skirmish : TacticalMode.Sandbox;
+            if (target == battleMode || SwitchTacticalPreset == null) return;
+            CloseSetup(returnToOrigin: false);
+            SwitchTacticalPreset(target);
+        });
 
         private bool IsSandboxSetup => battleMode == TacticalMode.Sandbox || scenarioSource?.TacticalMode == TacticalMode.Sandbox;
 
@@ -204,7 +227,7 @@ namespace AlphaStrike.Battlefield
 
         private void OpenCustomScenario()
         {
-            if (editCustomScenario == null || !CanGenerateForce()) return;
+            if (EditCustomScenario == null || !CanGenerateForce()) return;
             if (MatchBlock() is string blocked) { Notify(blocked); return; }
             try
             {
@@ -232,7 +255,7 @@ namespace AlphaStrike.Battlefield
                 ClosePopup();
                 SetNoFocus();
                 root.gameObject.SetActive(false);
-                editCustomScenario(scenario, board);
+                EditCustomScenario(scenario, board);
             }
             catch (Exception issue) when (ArmyLibrary.FileError(issue)) { Notify(issue.Message); }
         }

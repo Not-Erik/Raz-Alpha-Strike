@@ -222,8 +222,9 @@ namespace AlphaStrike.Battlefield
         private static void OpenScenario(string name)
         {
             MainMenuTestNavigation.Open();
-            foreach (string button in new[] { "Scenarios", name })
-                GameObject.Find(button).GetComponent<Button>().onClick.Invoke();
+            GameObject.Find("Scenarios").GetComponent<Button>().onClick.Invoke();
+            MainMenuTestNavigation.FilterScenario(name);
+            GameObject.Find(name).GetComponent<Button>().onClick.Invoke();
         }
     }
 }

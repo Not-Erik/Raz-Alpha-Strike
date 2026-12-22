@@ -26,6 +26,7 @@ namespace AlphaStrike.Battlefield
             Click("Alternate ammunition");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Ammunition test scenario");
             Click("Ammunition test scenario");
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -68,6 +69,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Mixed ground scenario");
             Click("Mixed ground scenario");
             yield return null;
             Physics.SyncTransforms();
@@ -94,6 +96,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Mixed ground scenario");
             Click("Mixed ground scenario");
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -152,6 +155,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Mixed air support scenario");
             Click("Mixed air support scenario");
             yield return null;
             var pieces = Object.FindObjectsByType<UnitPiece>();
@@ -172,6 +176,7 @@ namespace AlphaStrike.Battlefield
 
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Mixed ground scenario");
             Click("Mixed ground scenario");
             yield return null;
             Assert.That(Object.FindObjectsByType<UnitPiece>().Any(piece => piece.State.Definition.Id == "vtol-support-test"), Is.True);

@@ -13,13 +13,11 @@ namespace AlphaStrike.Battlefield
         private readonly RectTransform root, panel;
         private readonly HudText status, era;
         private readonly TMP_InputField company, month, treasury;
-        private readonly Button career, faction, system, survival, scope, next, presets, load;
+        private readonly Button career, faction, system, survival, scope, next, presets;
         private readonly Task<StrategicAtlas> atlas;
         private readonly LocalUnitDatabase catalog;
         private readonly StrategicHistoryPolicy history;
-        private readonly CampaignFileStore store;
         private readonly Action<CampaignStart> editRoster;
-        private readonly Action<CampaignState, Task<StrategicAtlas>> resume;
         private readonly Action back;
         private CampaignCreation service;
         private RectTransform popup;
@@ -33,15 +31,13 @@ namespace AlphaStrike.Battlefield
         internal CampaignCreation Service => service;
         internal Task<StrategicAtlas> Atlas => atlas;
 
-        internal CampaignCreationView(RectTransform parent, LocalUnitDatabase catalog, CampaignFileStore store,
-            Task<StrategicAtlas> atlas, Action<CampaignStart> editRoster, Action<CampaignState, Task<StrategicAtlas>> resume,
+        internal CampaignCreationView(RectTransform parent, LocalUnitDatabase catalog,
+            Task<StrategicAtlas> atlas, Action<CampaignStart> editRoster,
             Action back)
         {
             this.catalog = catalog;
-            this.store = store;
             this.atlas = atlas;
             this.editRoster = editRoster;
-            this.resume = resume;
             this.back = back;
             history = new() { LatestCampaignStart = StrategicLocalSettings.Load().LatestCampaignStart };
             root = HudWidgets.Rect(parent, "Campaign creation");
@@ -58,9 +54,6 @@ namespace AlphaStrike.Battlefield
             var close = HudWidgets.Button(header, "Exit campaign setup", "Return", back);
             HudWidgets.Anchor((RectTransform)close.transform, 1, 1);
             Put(close, -9, 5, 92, 33);
-            load = HudWidgets.Button(header, "Open saved campaigns", "Load campaign", LoadCampaign);
-            HudWidgets.Anchor((RectTransform)load.transform, 1, 1);
-            Put(load, -106, 5, 133, 33);
 
             panel = HudWidgets.Rect(root, "Create a company");
             HudWidgets.Anchor(panel, .5f, .5f);
@@ -172,7 +165,6 @@ namespace AlphaStrike.Battlefield
             faction.interactable = options?.Length > 0;
             system.interactable = worlds?.Count > 0;
             presets.interactable = service != null;
-            load.interactable = atlas.IsCompletedSuccessfully;
             string issue = service?.Block(Settings);
             next.interactable = service != null && issue == null;
             status.text = message ?? (service == null ?
@@ -203,23 +195,6 @@ namespace AlphaStrike.Battlefield
                 var label = string.Join(" / ", aliases.Prepend(name));
                 return (world.Id, label);
             }), systemId, key => systemId = key);
-        }
-
-        private void LoadCampaign()
-        {
-            try
-            {
-                var entries = store.Entries().ToArray();
-                if (entries.Length == 0) { message = "No local campaigns saved."; Refresh(); return; }
-                Pick("Saved campaign", entries.Select(entry => (entry.Id.ToString(), entry.Label)), null, key =>
-                {
-                    var state = store.Load(Guid.Parse(key));
-                    if (!atlas.Result.Systems.TryGetValue(state.LocationSystemId, out var world) || world.Connector)
-                        throw new System.IO.InvalidDataException("The saved campaign’s current system is unavailable in the local atlas.");
-                    resume(state, atlas);
-                });
-            }
-            catch (Exception error) when (ArmyLibrary.FileError(error)) { message = error.Message; Refresh(); }
         }
 
         private void Pick(string title, System.Collections.Generic.IEnumerable<(string Key, string Label)> entries,

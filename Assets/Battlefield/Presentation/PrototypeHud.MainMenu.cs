@@ -12,7 +12,8 @@ namespace AlphaStrike.Battlefield
         private RectTransform mainMenu, mainPanel;
         private HudText mainMenuStatus;
         private Button continueButton;
-        private CanvasGroup mainCommands;
+        private RectTransform mainHome;
+        private const float MainWidth = 304, MainHeight = 533;
         private Action leaveBattleForMain;
         internal bool HasMainMenu => mainMenu != null && mainMenu.gameObject.activeSelf;
 
@@ -27,7 +28,7 @@ namespace AlphaStrike.Battlefield
                 StrategicAtlasCache.Preload();
             if (mainMenu == null) CreateMainMenu();
             mainMenu.gameObject.SetActive(true);
-            mainCommands.interactable = mainCommands.blocksRaycasts = true;
+            mainHome.gameObject.SetActive(true);
             mainMenuStatus.text = "";
             continueButton.interactable = RecentSaves().Length != 0;
             LayoutMainMenu();
@@ -53,61 +54,107 @@ namespace AlphaStrike.Battlefield
 
             mainPanel = HudWidgets.Rect(mainMenu, "Main menu commands");
             HudWidgets.Anchor(mainPanel, 1, .5f);
-            HudWidgets.Surface(mainPanel, new Color32(29, 30, 33, 236));
-            mainCommands = mainPanel.gameObject.AddComponent<CanvasGroup>();
-            var title = HudWidgets.Rect(mainPanel, "Main menu title bar");
-            HudWidgets.Place(title, 0, 0, 354, 72);
-            HudWidgets.Surface(title, HudWidgets.Title);
-            var name = HudWidgets.Label(title, "Game title", "ALPHA STRIKE", 42);
-            HudWidgets.Place(name.rectTransform, 16, 0, 322, 72);
-            name.characterSpacing = 4;
+            HudWidgets.Surface(mainPanel, new Color32(25, 26, 29, 222));
+            mainHome = HudWidgets.Rect(mainPanel, "Main menu home");
+            HudWidgets.Fill(mainHome);
+            var name = HudWidgets.Label(mainHome, "Game title", "ALPHA STRIKE", 29);
+            HudWidgets.Place(name.rectTransform, 12, 5, MainWidth - 24, 42);
+            name.characterSpacing = 3;
 
-            Section("OPERATIONS", 84);
-            continueButton = Command("Continue", "Continue", ContinueLatest, 16, 108, 322);
+            int row = 0;
+            continueButton = Command("Continue", "Continue", ContinueLatest);
             continueButton.GetComponentInChildren<HudText>().color = HudWidgets.Amber;
-            Command("Open campaign setup", "Campaign", OpenCampaignSetup, 16, 148);
-            Command("Battle saves", "Battle saves", () => SetDrawer(Drawer.BattleSaves), 181, 148);
-            Command("Skirmish", "Skirmish", () => openTacticalBuilder(TacticalMode.Skirmish), 16, 188);
-            Command("Sandbox", "Sandbox", () => openTacticalBuilder(TacticalMode.Sandbox), 181, 188);
-            Command("Scenarios", "Scenarios", () => SetDrawer(Drawer.Scenarios), 16, 228);
-            Command("Strategic Map", "Strategic Map", () => OpenStrategicMap(), 181, 228);
+            Command("Open campaign setup", "Campaign", OpenCampaignSetup);
+            Command("Custom Battle", "Custom Battle", OpenCustomBattle);
+            Command("Scenarios", "Scenarios", () => SetDrawer(Drawer.Scenarios));
+            Command("Load Game", "Load Game", () => SetDrawer(Drawer.LoadGame));
+            Command("Army Builder", "Army Builder", OpenArmyBuilder);
+            Command("Strategic Map", "Strategic Map", () => OpenStrategicMap());
+            Command("Editors", "Editors", () => SetDrawer(Drawer.Editors));
+            Command("Settings", "Settings", () => SetDrawer(Drawer.Settings));
+            Command("Credits", "Credits", () => SetDrawer(Drawer.Credits));
+            Command("Exit game", "Exit", () => SetDrawer(Drawer.ExitConfirm));
+            mainMenuStatus = HudWidgets.Label(mainHome, "Main menu status", "", 14, HudWidgets.Secondary);
+            HudWidgets.Place(mainMenuStatus.rectTransform, 12, 481, MainWidth - 24, 44);
 
-            Section("TOOLS", 278);
-            Command("Army Builder", "Army Builder", OpenArmyBuilder, 16, 302);
-            Command("Unit Browser", "Unit Browser", OpenUnitBrowser, 181, 302);
-            Command("Editors", "Editors", () => SetDrawer(Drawer.Editors), 16, 342);
-            Command("Settings", "Settings", () => SetDrawer(Drawer.Settings), 181, 342);
-            Command("Credits", "Credits", () => SetDrawer(Drawer.Credits), 16, 382);
-            Command("Exit game", "Exit", () => SetDrawer(Drawer.ExitConfirm), 181, 382);
-            mainMenuStatus = HudWidgets.Label(mainPanel, "Main menu status", "", 14, HudWidgets.Secondary);
-            HudWidgets.Place(mainMenuStatus.rectTransform, 16, 423, 322, 41);
-
-            void Section(string label, int y)
+            Button Command(string id, string label, Action action)
             {
-                var section = HudWidgets.Label(mainPanel, label, label, 12, HudWidgets.Secondary);
-                section.characterSpacing = 4;
-                HudWidgets.Place(section.rectTransform, 16, y, 322, 20);
-            }
-
-            Button Command(string id, string label, Action action, int x, int y, int w = 157)
-            {
-                var button = HudWidgets.Button(mainPanel, id, label, action);
-                HudWidgets.Place((RectTransform)button.transform, x, y, w, 35);
-                var caption = button.GetComponentInChildren<HudText>();
-                caption.alignment = TextAlignmentOptions.MidlineLeft;
-                HudWidgets.Fill(caption.rectTransform, 9);
+                var button = HudWidgets.Button(mainHome, id, label, action);
+                HudWidgets.Place((RectTransform)button.transform, 12, 51 + row++ * 38, MainWidth - 24, 34);
+                FormatMainCaption(button);
                 return button;
             }
+        }
+
+        private static void FormatMainCaption(Button button)
+        {
+            var caption = button.GetComponentInChildren<HudText>();
+            caption.fontSize = 16;
+            caption.alignment = TextAlignmentOptions.MidlineLeft;
+            caption.textWrappingMode = TextWrappingModes.NoWrap;
+            caption.overflowMode = TextOverflowModes.Ellipsis;
+            caption.rectTransform.offsetMin = new Vector2(8, 2);
+            caption.rectTransform.offsetMax = new Vector2(-8, -2);
         }
 
         private void LayoutMainMenu()
         {
             if (!HasMainMenu) return;
-            float scale = Mathf.Min(1, (height - 28) / 478, (width - 28) / 354);
+            float scale = Mathf.Clamp(Mathf.Min((height - 24) / MainHeight, (width - 24) / MainWidth), .2f, 1f);
             mainPanel.localScale = new Vector3(scale, scale, 1);
-            mainPanel.sizeDelta = new Vector2(354, 478);
-            float inset = Mathf.Min(Mathf.Clamp(width * .045f, 12, 64), width - 354 * scale - 12);
+            mainPanel.sizeDelta = new Vector2(MainWidth, MainHeight);
+            float inset = Mathf.Min(Mathf.Clamp(width * .045f, 12, 64), Mathf.Max(4, width - MainWidth * scale - 8));
             mainPanel.anchoredPosition = new Vector2(-inset, 0);
+        }
+
+        private string campaignLoadIssue;
+        private Guid? pendingCampaignSlot;
+        private System.Threading.Tasks.Task<StrategicAtlas> pendingCampaignAtlas;
+        internal Func<System.Threading.Tasks.Task<StrategicAtlas>> CampaignAtlasForSave { get; set; } = StrategicMapView.StartAtlasLoad;
+
+        private void DrawCampaignSaves()
+        {
+            drawerTitle.text = "Campaign Saves";
+            campaignStore ??= CampaignFileStore.ForPlayer();
+            if (campaignLoadIssue != null) Paragraph(campaignLoadIssue);
+            if (pendingCampaignSlot.HasValue)
+            {
+                Paragraph("Checking the saved campaign against the local atlas…");
+                return;
+            }
+            try
+            {
+                var saves = campaignStore.Entries().ToArray();
+                if (saves.Length == 0) Paragraph("No saved campaigns.");
+                foreach (var entry in saves)
+                    SettingsRow("Load campaign " + entry.Id, entry.Label, () =>
+                    {
+                        campaignLoadIssue = null;
+                        pendingCampaignSlot = entry.Id;
+                        pendingCampaignAtlas = CampaignAtlasForSave();
+                        DrawDrawer();
+                    });
+            }
+            catch (Exception error) when (ArmyLibrary.FileError(error)) { Paragraph(error.Message); }
+        }
+
+        internal void TickMainMenu()
+        {
+            if (open != Drawer.CampaignSaves || pendingCampaignSlot is not Guid id ||
+                pendingCampaignAtlas?.IsCompleted != true) return;
+            pendingCampaignSlot = null;
+            try
+            {
+                if (!pendingCampaignAtlas.IsCompletedSuccessfully)
+                    throw new System.IO.InvalidDataException("Local strategic data unavailable.",
+                        pendingCampaignAtlas.Exception?.GetBaseException());
+                var state = campaignStore.Load(id);
+                if (!pendingCampaignAtlas.Result.Systems.TryGetValue(state.LocationSystemId, out var world) || world.Connector)
+                    throw new System.IO.InvalidDataException("The campaign’s current system is unavailable in the local atlas.");
+                ResumeCampaign(state, pendingCampaignAtlas);
+            }
+            catch (Exception error) when (ArmyLibrary.FileError(error)) { campaignLoadIssue = error.Message; DrawDrawer(); }
+            finally { pendingCampaignAtlas = null; }
         }
 
         private (DateTime Time, Func<string> Open)[] RecentSaves()
@@ -143,7 +190,7 @@ namespace AlphaStrike.Battlefield
                 }
                 catch (Exception error) when (ArmyLibrary.FileError(error)) { }
             }
-            mainMenuStatus.text = "No compatible save could be opened. Check Battle saves or Campaign.";
+            mainMenuStatus.text = "No compatible save could be opened. Check Load Game.";
         }
     }
 }

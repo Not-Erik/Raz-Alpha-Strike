@@ -16,6 +16,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Urban combat scenario");
             Click("Urban combat scenario");
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -43,6 +44,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Urban combat scenario");
             Click("Urban combat scenario");
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();

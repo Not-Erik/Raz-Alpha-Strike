@@ -18,6 +18,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(Object.FindObjectsByType<UnitPiece>().Count(piece => piece.GetComponent<BoxCollider>() != null), Is.EqualTo(4));
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Mixed ground scenario");
             Click("Mixed ground scenario");
             yield return null;
 
@@ -48,6 +49,7 @@ namespace AlphaStrike.Battlefield
 
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Small");
             Click("Small");
             yield return null;
             Assert.That(Object.FindObjectsByType<UnitPiece>().Count(piece => piece.GetComponent<BoxCollider>() != null), Is.EqualTo(4));
@@ -59,6 +61,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Mixed ground scenario");
             Click("Mixed ground scenario");
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -96,6 +99,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Mixed ground scenario");
             Click("Mixed ground scenario");
             yield return null;
 
@@ -143,6 +147,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Mixed ground scenario");
             Click("Mixed ground scenario");
             yield return null;
 

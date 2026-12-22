@@ -109,12 +109,12 @@ namespace AlphaStrike.Battlefield
         private Action<int> openGeneratedShowcase;
         internal void ConfigureGeneratedShowcases(Action<int> open) => openGeneratedShowcase = open;
 
-        private void DrawGeneratedShowcases()
+        private void RegisterGeneratedShowcases()
         {
             if (openGeneratedShowcase == null) return;
-            AddScenario("Generated · River valley", () => openGeneratedShowcase(0));
-            AddScenario("Generated · Industrial district", () => openGeneratedShowcase(1));
-            AddScenario("Generated · Alpine frontier", () => openGeneratedShowcase(2));
+            RegisterScenario("Generated · River valley", () => openGeneratedShowcase(0), ScenarioCategory.Terrain);
+            RegisterScenario("Generated · Industrial district", () => openGeneratedShowcase(1), ScenarioCategory.Terrain);
+            RegisterScenario("Generated · Alpine frontier", () => openGeneratedShowcase(2), ScenarioCategory.Terrain);
         }
     }
 }

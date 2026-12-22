@@ -12,6 +12,8 @@ namespace AlphaStrike.Battlefield
     internal static class MainMenuTestNavigation
     {
         internal static void Open() => Object.FindAnyObjectByType<BattlefieldView>().Hud.OpenMainMenu();
+        internal static void FilterScenario(string name) =>
+            GameObject.Find("Search scenarios").GetComponent<TMPro.TMP_InputField>().text = name;
     }
 
     public sealed class TacticalSettingsTests
@@ -110,6 +112,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             MainMenuTestNavigation.Open();
             Click("Editors");
+            Assert.That(GameObject.Find("Tactical drawer").transform.parent.name, Is.EqualTo("Main menu commands"));
             Assert.That(GameObject.Find("Map Editor"), Is.Not.Null);
             Assert.That(GameObject.Find("Scenario Editor"), Is.Not.Null);
             Assert.That(GameObject.Find("Database Editor"), Is.Not.Null);
@@ -123,6 +126,14 @@ namespace AlphaStrike.Battlefield
             Click("Close drawer");
             Click("Close drawer");
             Click("Scenarios");
+            Click("AI Tests");
+            Click("Support");
+            Assert.That(GameObject.Find("AI combat · Combined arms"), Is.Not.Null);
+            Assert.That(GameObject.Find("AI combat · Target priority"), Is.Null);
+            Click("Close drawer");
+            Click("Close drawer");
+            Click("Gameplay Tests");
+            MainMenuTestNavigation.FilterScenario("Small");
             Click("Small");
             Assert.That(GameObject.Find("Main Menu"), Is.Null);
             Click("Menu");
@@ -140,6 +151,45 @@ namespace AlphaStrike.Battlefield
                 var control = GameObject.Find(name);
                 Assert.That(control, Is.Not.Null, name);
                 control.GetComponent<Button>().onClick.Invoke();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ScenarioDrawerFitsTheMainPanelAtBothUiScaleLimits()
+        {
+            const string preference = "AlphaStrike.HudScale";
+            bool hadPreference = PlayerPrefs.HasKey(preference);
+            float previous = PlayerPrefs.GetFloat(preference);
+            try
+            {
+                foreach (float scale in new[] { 1f, 1.625f })
+                {
+                    PlayerPrefs.SetFloat(preference, scale);
+                    yield return SceneManager.LoadSceneAsync("Battlefield");
+                    MainMenuTestNavigation.Open();
+                    Canvas.ForceUpdateCanvases();
+                    var menu = (RectTransform)GameObject.Find("Main menu commands").transform;
+                    var caption = GameObject.Find("Custom Battle").GetComponentInChildren<HudText>();
+                    Assert.That(caption.rectTransform.rect.height, Is.GreaterThan(caption.preferredHeight));
+                    GameObject.Find("Scenarios").GetComponent<Button>().onClick.Invoke();
+                    Canvas.ForceUpdateCanvases();
+                    var drawer = (RectTransform)GameObject.Find("Tactical drawer").transform;
+                    Assert.That(drawer.parent, Is.SameAs(menu));
+                    Assert.That(drawer.rect.size, Is.EqualTo(menu.rect.size));
+                    var last = (RectTransform)GameObject.Find("Custom Scenarios").transform;
+                    var viewport = last.parent.parent as RectTransform;
+                    var corners = new Vector3[4];
+                    last.GetWorldCorners(corners);
+                    Assert.That(viewport.InverseTransformPoint(corners[0]).y,
+                        Is.GreaterThanOrEqualTo(viewport.rect.yMin - .01f));
+                    GameObject.Find("Close drawer").GetComponent<Button>().onClick.Invoke();
+                    Assert.That(GameObject.Find("Custom Battle"), Is.Not.Null);
+                }
+            }
+            finally
+            {
+                if (hadPreference) PlayerPrefs.SetFloat(preference, previous);
+                else PlayerPrefs.DeleteKey(preference);
             }
         }
 
@@ -169,6 +219,9 @@ namespace AlphaStrike.Battlefield
                 Save("Main_Menu");
                 Click("Settings");
                 Save("Settings_Menu");
+                Click("Audio");
+                Save("Settings_Audio");
+                Click("Close drawer");
                 Click("Close drawer");
                 Click("Editors");
                 Save("Editors_Menu");
@@ -183,14 +236,37 @@ namespace AlphaStrike.Battlefield
                 Save("Scenario_Editor_Menu");
                 Click("Map editor Return");
                 Click("Close drawer");
-                Click("Battle saves");
+                Click("Load Game");
+                Save("Load_Game");
+                Click("Battle Saves");
                 Save("Battle_Saves");
+                Click("Close drawer");
                 Click("Close drawer");
                 Click("Scenarios");
                 Save("Scenarios_Menu");
+                Click("AI Tests");
+                Click("Support");
+                Save("AI_Support_Menu");
+                Click("Close drawer");
+                Click("Close drawer");
+                MainMenuTestNavigation.FilterScenario("Small");
                 Click("Small");
                 Click("Menu");
                 Save("Tactical_Menu");
+                MainMenuTestNavigation.Open();
+                Click("Scenarios");
+                MainMenuTestNavigation.FilterScenario("BSP and pilot test scenario");
+                Click("BSP and pilot test scenario");
+                yield return null;
+                Object.FindAnyObjectByType<BattlefieldView>().Hud.Inspect("Urban terrain · Elevation 2\nCover available", null);
+                Save("BSP_Setup");
+                MainMenuTestNavigation.Open();
+                Click("Scenarios");
+                Click("Missions");
+                Click("Mission · Breakthrough");
+                yield return null;
+                Click("Objective summary");
+                Save("Objectives");
             }
             finally
             {
@@ -202,7 +278,7 @@ namespace AlphaStrike.Battlefield
             void Save(string name)
             {
                 canvas.scaleFactor = scaler.scaleFactor = 1.2f;
-                capture.Save(System.IO.Path.Combine(folder, "AlphaStrike_UI_" + name + ".png"));
+                capture.Save(System.IO.Path.Combine(folder, "AlphaStrike_MenuConsolidation_" + name + ".png"));
             }
 
             static void Click(string name)

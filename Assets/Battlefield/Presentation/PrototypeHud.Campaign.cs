@@ -20,8 +20,8 @@ namespace AlphaStrike.Battlefield
             SetDrawer(Drawer.None);
             ShowHint(null);
             campaignStore = store;
-            campaignCreation = new CampaignCreationView(canvasRect, browserCatalog, campaignStore, atlas,
-                EditCampaignRoster, ResumeCampaign, () => CloseCampaignSetup(returnToMenu: true));
+            campaignCreation = new CampaignCreationView(canvasRect, browserCatalog, atlas,
+                EditCampaignRoster, () => CloseCampaignSetup(returnToMenu: true));
             campaignCreation.Layout(width, height, touch);
         }
 

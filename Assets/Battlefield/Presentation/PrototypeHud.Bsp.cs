@@ -37,6 +37,7 @@ namespace AlphaStrike.Battlefield
             bspTierLabel = tier;
             changeBspTier = changeTier;
             bspPanel = Panel("Battlefield support controls");
+            bspPanel.SetParent(leftContext, false);
             bspText = IconText(bspPanel, "Battlefield support preview", "", 14);
             string[] labels = { "Previous", "Next", "Buy", "Refund", "Aim", "Confirm", "Back", "Ready", "Light cover", "Heavy cover", "Decline" };
             string[] hints =
@@ -79,8 +80,8 @@ namespace AlphaStrike.Battlefield
             if (bspPanel == null) return;
             bool visible = !string.IsNullOrEmpty(bspText.text);
             bspPanel.gameObject.SetActive(visible);
-            if (!visible) return;
-            float panelWidth = Mathf.Min(310, width - 20);
+            if (!visible) { LayoutContextRail(); return; }
+            float panelWidth = ContextWidth;
             float lineWidth = panelWidth - 12;
             HudWidgets.Place(bspText.rectTransform, 6, 4, lineWidth, 0);
             float height = Mathf.Max(24, bspText.preferredHeight + 5);
@@ -89,7 +90,7 @@ namespace AlphaStrike.Battlefield
             foreach (var button in bspButtons)
             {
                 if (!button.gameObject.activeSelf) continue;
-                float buttonWidth = Mathf.Max(touch, 10 + 7 * (button.name.Length - 4));
+                float buttonWidth = Mathf.Min(panelWidth - 12, Mathf.Max(touch, 12 + button.GetComponentInChildren<HudText>().preferredWidth));
                 if (x + buttonWidth > panelWidth - 6)
                 {
                     x = 6;
@@ -98,8 +99,8 @@ namespace AlphaStrike.Battlefield
                 HudWidgets.Place((RectTransform)button.transform, x, y, buttonWidth, touch);
                 x += buttonWidth + 4;
             }
-            float top = support != null && support.gameObject.activeSelf ? 48 + support.rect.height : 43;
-            HudWidgets.Place(bspPanel, 10, top, panelWidth, y + touch + 5);
+            bspPanel.sizeDelta = new Vector2(panelWidth, y + touch + 5);
+            LayoutContextRail();
         }
     }
 }

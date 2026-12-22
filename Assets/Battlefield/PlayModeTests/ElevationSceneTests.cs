@@ -38,6 +38,7 @@ namespace AlphaStrike.Battlefield
             {
                 MainMenuTestNavigation.Open();
                 GameObject.Find("Scenarios").GetComponent<Button>().onClick.Invoke();
+                MainMenuTestNavigation.FilterScenario($"Elevation level {level}");
                 GameObject.Find($"Elevation level {level}").GetComponent<Button>().onClick.Invoke();
                 yield return null;
 
@@ -68,6 +69,7 @@ namespace AlphaStrike.Battlefield
             view.Animation.Speed = PlaybackSpeed.Instant;
             MainMenuTestNavigation.Open();
             GameObject.Find("Scenarios").GetComponent<Button>().onClick.Invoke();
+            MainMenuTestNavigation.FilterScenario("Standard");
             GameObject.Find("Standard").GetComponent<Button>().onClick.Invoke();
             yield return null;
             var unit = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();
@@ -91,6 +93,7 @@ namespace AlphaStrike.Battlefield
             view.Animation.Speed = PlaybackSpeed.Instant;
             MainMenuTestNavigation.Open();
             GameObject.Find("Scenarios").GetComponent<Button>().onClick.Invoke();
+            MainMenuTestNavigation.FilterScenario("Elevation level 2");
             GameObject.Find("Elevation level 2").GetComponent<Button>().onClick.Invoke();
             yield return null;
             var unit = GameObject.Find("Allied Atlas").GetComponent<UnitPiece>();

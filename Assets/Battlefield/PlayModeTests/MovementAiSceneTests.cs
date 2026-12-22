@@ -19,6 +19,7 @@ namespace AlphaStrike.Battlefield
                 yield return SceneManager.LoadSceneAsync("Battlefield");
                 MainMenuTestNavigation.Open();
                 Click("Scenarios");
+                MainMenuTestNavigation.FilterScenario($"AI movement · {scenario}");
                 Click($"AI movement · {scenario}");
                 var view = Object.FindAnyObjectByType<BattlefieldView>();
                 view.Animation.Speed = PlaybackSpeed.Instant;

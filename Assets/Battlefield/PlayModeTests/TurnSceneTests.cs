@@ -48,6 +48,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Pavement, heat, stealth and UMU");
             Click("Pavement, heat, stealth and UMU");
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -101,6 +102,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Terrain, retreat and command");
             Click("Terrain, retreat and command");
             yield return null;
 

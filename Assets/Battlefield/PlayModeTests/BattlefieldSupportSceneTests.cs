@@ -22,11 +22,30 @@ namespace AlphaStrike.Battlefield
             Assert.That(Caption("BSP test budget"), Does.Contain("12 per side"));
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("BSP and pilot test scenario");
             Click("BSP and pilot test scenario");
             yield return null;
             Assert.That(Caption("Battlefield support preview"), Does.Contain("Allied").And.Contain("12 remaining"));
+            var view = Object.FindAnyObjectByType<BattlefieldView>();
+            view.Hud.Inspect("Urban terrain · Elevation 2\nCover available", null);
+            var terrain = (RectTransform)GameObject.Find("Terrain inspector").transform;
+            var support = (RectTransform)GameObject.Find("Battlefield support controls").transform;
+            Assert.That(support.parent, Is.SameAs(terrain.parent));
+            Assert.That(-support.anchoredPosition.y, Is.GreaterThanOrEqualTo(terrain.rect.height + 4));
+            foreach (string name in new[] { "Previous", "Next", "Buy", "Refund", "Ready" })
+            {
+                var button = GameObject.Find("BSP " + name).GetComponent<Button>();
+                var buttonRect = (RectTransform)button.transform;
+                Assert.That(buttonRect.anchoredPosition.x + buttonRect.rect.width, Is.LessThanOrEqualTo(support.rect.width));
+                Assert.That(-buttonRect.anchoredPosition.y + buttonRect.rect.height, Is.LessThanOrEqualTo(support.rect.height));
+            }
+            Click("BSP Next");
+            Click("BSP Previous");
             Click("BSP Buy");
             Assert.That(Caption("Battlefield support preview"), Does.Contain("10 remaining"));
+            Click("BSP Refund");
+            Assert.That(Caption("Battlefield support preview"), Does.Contain("12 remaining"));
+            Click("BSP Buy");
             Click("BSP Ready");
             Assert.That(Caption("Battlefield support preview"), Does.Contain("Enemy").And.Contain("12 remaining"));
             for (int i = 0; i < (int)BattlefieldSupport.LightAirCover; i++) Click("BSP Next");
@@ -34,7 +53,6 @@ namespace AlphaStrike.Battlefield
             Click("BSP Ready");
             yield return null;
 
-            var view = Object.FindAnyObjectByType<BattlefieldView>();
             var pieces = Object.FindObjectsByType<UnitPiece>();
             var attacker = pieces.Single(piece => piece.State.Definition.Id == "spa-40");
             var target = pieces.Single(piece => piece.State.Definition.Id == "spa-55");

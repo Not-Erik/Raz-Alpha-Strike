@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21 - Main menu consolidation and tactical layout
+
+Grouped Custom Battle, saved games, editors and searchable scenarios in the main menu. Moved mission details to Objectives and stacked terrain and Battlefield Support controls on the left.
+
 ## 2026-12-21 - Strategic Map readability and loading
 
 Moved map options into the sidebar and added a galactic overview, larger system markers, measured label spacing and a dark loading state. Reopen the atlas with cached data, routing and dated political geometry.

@@ -51,6 +51,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Street tiles scenario");
             Click("Street tiles scenario");
             yield return null;
             Assert.That(Object.FindObjectsByType<MeshRenderer>().Count(renderer => renderer.name.StartsWith("Street (")), Is.EqualTo(55));
@@ -66,6 +67,7 @@ namespace AlphaStrike.Battlefield
 
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("River crossing scenario");
             Click("River crossing scenario");
             yield return null;
             var deck = GameObject.Find("River crossing (12, 8)");

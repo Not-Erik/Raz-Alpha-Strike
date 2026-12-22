@@ -19,6 +19,7 @@ namespace AlphaStrike.Battlefield
                 yield return SceneManager.LoadSceneAsync("Battlefield");
                 MainMenuTestNavigation.Open();
                 Click("Scenarios");
+                MainMenuTestNavigation.FilterScenario("Mission · Breakthrough");
                 Click("Mission · Breakthrough");
                 yield return null;
                 var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -57,12 +58,16 @@ namespace AlphaStrike.Battlefield
             {
                 MainMenuTestNavigation.Open();
                 Click("Scenarios");
+                MainMenuTestNavigation.FilterScenario("Mission · " + MissionTemplates.Title(kind));
                 Click("Mission · " + MissionTemplates.Title(kind));
                 yield return null;
                 var view = Object.FindAnyObjectByType<BattlefieldView>();
                 view.Animation.Speed = PlaybackSpeed.Instant;
-                var label = GameObject.Find("Objective summary").GetComponentInChildren<TMP_Text>();
-                Assert.That(label.text, Does.Contain(MissionTemplates.Title(kind)).And.Contain("VP"), kind.ToString());
+                Click("Objective summary");
+                var entries = GameObject.Find("Tactical drawer").GetComponentsInChildren<TMP_Text>();
+                Assert.That(entries.Any(label => label.text.Contains(MissionTemplates.Title(kind))), Is.True, kind.ToString());
+                Assert.That(entries.Any(label => label.text.Contains(" VP")), Is.True, kind.ToString());
+                Click("Close drawer");
                 var phase = GameObject.Find("Turn and phase").GetComponent<TMP_Text>();
                 for (int step = 0; step < 12 && phase.text.Contains("Movement"); step++)
                 {

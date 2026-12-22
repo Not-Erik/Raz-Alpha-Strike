@@ -17,6 +17,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("River crossing scenario");
             Click("River crossing scenario");
             yield return null;
             var exterior = Surface(0).GetComponent<MeshFilter>().sharedMesh;
@@ -54,6 +55,7 @@ namespace AlphaStrike.Battlefield
 
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Urban overpass scenario");
             Click("Urban overpass scenario");
             yield return null;
             Assert.That(GameObject.Find("Urban overpass (8, 6)").transform.position.y, Is.EqualTo(2 * BattlefieldView.ElevationStep));
@@ -66,6 +68,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Urban overpass scenario");
             Click("Urban overpass scenario");
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -126,6 +129,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Urban bridge showcase");
             Click("Urban bridge showcase");
             yield return null;
             Assert.That(GameObject.Find("Urban overpass (8, 6)").transform.position.y, Is.EqualTo(2 * BattlefieldView.ElevationStep));

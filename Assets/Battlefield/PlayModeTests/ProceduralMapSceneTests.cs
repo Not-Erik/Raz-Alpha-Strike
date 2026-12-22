@@ -18,6 +18,7 @@ namespace AlphaStrike.Battlefield
             {
                 MainMenuTestNavigation.Open();
                 Click("Scenarios");
+                MainMenuTestNavigation.FilterScenario("Generated · " + label);
                 Click("Generated · " + label);
                 yield return null;
                 var terrain = GameObject.Find("Terrain");

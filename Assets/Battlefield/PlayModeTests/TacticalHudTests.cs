@@ -287,6 +287,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Toggle special actions").GetComponent<Button>().interactable, Is.False);
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Small");
             Click("Small");
             Assert.That(GameObject.Find("Recent combat log"), Is.Null);
         }
@@ -302,6 +303,7 @@ namespace AlphaStrike.Battlefield
             Click("Digging in");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Optional rules scenario");
             Click("Optional rules scenario");
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();

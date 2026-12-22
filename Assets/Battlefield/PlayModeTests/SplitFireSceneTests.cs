@@ -17,6 +17,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("MAR split-fire scenario");
             Click("MAR split-fire scenario");
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -78,6 +79,7 @@ namespace AlphaStrike.Battlefield
                 Assert.That(GameObject.Find(option)?.GetComponent<HudHint>()?.Explanation, Is.Not.Empty, option);
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Mixed HUD review scenario");
             Click("Mixed HUD review scenario");
             yield return null;
             Assert.That(GameObject.Find("BSP Buy"), Is.Not.Null);
@@ -108,6 +110,7 @@ namespace AlphaStrike.Battlefield
             yield return SceneManager.LoadSceneAsync("Battlefield");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Combat reactions");
             Click("Combat reactions");
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();

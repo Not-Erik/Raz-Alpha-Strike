@@ -34,24 +34,22 @@ namespace AlphaStrike.Battlefield
             aiLog = (log, changeLog);
         }
 
-        private void AddMovementAiScenarios()
+        private void RegisterAiScenarios()
         {
-            if (mechShowcase != null) AddScenario("BattleMech model showcase", mechShowcase);
-            if (vehicleShowcase != null) AddScenario("Vehicle and infantry model showcase", vehicleShowcase);
-            if (aiOpen == null) return;
-            AddScenario("AI movement · Open", aiOpen);
-            AddScenario("AI movement · Urban", aiUrban);
-            AddScenario("AI movement · Mixed units", aiMixed);
-            AddScenario("AI movement · Bridges", aiBridges);
-            if (aiCombatPriority != null)
-            {
-                AddScenario("AI combat · Target priority", aiCombatPriority);
-                AddScenario("AI combat · Mixed and melee", aiCombatMixed);
-                AddScenario("AI heat · Cooling and withdrawal", aiHeatCooling);
-                AddScenario("AI heat · Finishing and risk", aiHeatFinishing);
-                AddScenario("AI combat · Combined arms", aiCombinedArms);
-                AddScenario("AI movement · Airlift and bridges", aiAirlift);
-            }
+            RegisterScenario("BattleMech model showcase", mechShowcase, ScenarioCategory.Miniatures);
+            RegisterScenario("Vehicle and infantry model showcase", vehicleShowcase, ScenarioCategory.Miniatures);
+            Ai("AI movement · Open", aiOpen, AiScenarioKind.Movement);
+            Ai("AI movement · Urban", aiUrban, AiScenarioKind.Movement);
+            Ai("AI movement · Mixed units", aiMixed, AiScenarioKind.Movement);
+            Ai("AI movement · Bridges", aiBridges, AiScenarioKind.Movement);
+            Ai("AI combat · Target priority", aiCombatPriority, AiScenarioKind.Combat);
+            Ai("AI combat · Mixed and melee", aiCombatMixed, AiScenarioKind.Combat);
+            Ai("AI heat · Cooling and withdrawal", aiHeatCooling, AiScenarioKind.Heat);
+            Ai("AI heat · Finishing and risk", aiHeatFinishing, AiScenarioKind.Heat);
+            Ai("AI combat · Combined arms", aiCombinedArms, AiScenarioKind.Support);
+            Ai("AI movement · Airlift and bridges", aiAirlift, AiScenarioKind.Support);
+
+            void Ai(string name, Action launch, AiScenarioKind kind) => RegisterScenario(name, launch, ScenarioCategory.Ai, kind);
         }
 
         private void AddMovementAiSettings()
@@ -66,7 +64,7 @@ namespace AlphaStrike.Battlefield
             void AddSetting((Func<string> Label, Action Change) setting)
             {
                 AddButton(setting.Label(), setting.Label(), () => { setting.Change(); DrawDrawer(); });
-                drawerCursor += touch + 4;
+                drawerCursor += DrawerButtonHeight + 4;
             }
         }
     }

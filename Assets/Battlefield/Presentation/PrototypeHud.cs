@@ -13,7 +13,8 @@ namespace AlphaStrike.Battlefield
     internal sealed partial class PrototypeHud
     {
         internal static Color Amber => HudWidgets.Amber;
-        private enum Drawer { None, Main, Roster, Log, Objectives, Menu, LeaveBattle, Scenarios, Information, Explanation, BattleSaves, Editors, Settings, Display, Visual, Audio, Camera, Gameplay, Controls, SettingsReset, Credits, ExitConfirm }
+        private enum Drawer { None, Main, Roster, Log, Objectives, Menu, LeaveBattle, Scenarios, ScenarioCategory, AiScenarioCategory,
+            Information, Explanation, LoadGame, CampaignSaves, BattleSaves, Editors, Settings, Display, Visual, Audio, Camera, Gameplay, Controls, SettingsReset, Credits, ExitConfirm }
 
         private readonly List<RectTransform> blocking = new();
         private readonly List<CombatHistoryEntry> events = new();
@@ -33,7 +34,7 @@ namespace AlphaStrike.Battlefield
         private const float DockMargin = 10;
         private const float DockGap = 4;
         private readonly List<RectTransform> drawerRows = new();
-        private readonly RectTransform canvasRect, turnPanel, terrain, drawer, drawerHeader, drawerScroll, drawerContent, hint;
+        private readonly RectTransform canvasRect, turnPanel, leftContext, terrain, drawer, drawerHeader, drawerScroll, drawerContent, hint;
         private readonly HudIconGraphic phaseIcon;
         private readonly HudHint passHint;
         private readonly HudText turnText, inspection, drawerTitle, hintText;
@@ -73,7 +74,6 @@ namespace AlphaStrike.Battlefield
         private Action showGroundFixture, showAirSupportFixture, showOptionalFixture, showRulesFollowup, showComplianceFixture;
         private Action showHistoricalCatalog, showUnrestrictedCatalog;
         private LocalUnitDatabase browserCatalog;
-        private UnitBrowser unitBrowser;
         private Func<OptionalBattleRules> nextOptionalRules;
         private Action<OptionalBattleRules> toggleOptionalRule;
         private static readonly (OptionalBattleRules Flag, string Name)[] optionalRules =
@@ -166,7 +166,10 @@ namespace AlphaStrike.Battlefield
             var menuHint = menuButton.gameObject.AddComponent<HudHint>();
             menuHint.Show = ShowHint;
             menuHint.Explanation = "Menu";
+            leftContext = HudWidgets.Rect(canvasRect, "Left tactical context");
+            HudWidgets.Place(leftContext, 10, 8, 1, 1);
             terrain = Panel("Terrain inspector");
+            terrain.SetParent(leftContext, false);
             inspection = HudWidgets.Label(terrain, "Terrain readout", "", 14);
             HudWidgets.Fill(inspection.rectTransform, 6);
             terrain.gameObject.SetActive(false);
@@ -224,58 +227,37 @@ namespace AlphaStrike.Battlefield
             float target = 48 * ButtonScale;
             touch = Mathf.Max(target, target * Mathf.Max(1, screenDpi / 160f) / scale);
             mapEditorView?.Layout(width, height, touch);
-            HudWidgets.Place(terrain, 10, 8, Mathf.Min(300, width * 0.42f), 30);
             HudWidgets.Place((RectTransform)menuButton.transform, -10, 8, touch, touch);
+            LayoutObjectiveButton();
             HudWidgets.Place(hint, 0, 8, Mathf.Min(440, width * 0.54f), 54);
             LayoutCard();
 
-            drawerWidth = Mathf.Min(390, width * 0.57f);
-            LayoutDrawer();
-            HudWidgets.Place(drawerHeader, 0, 0, drawerWidth, touch + 8);
-            HudWidgets.Place(drawerTitle.rectTransform, 10, 0, drawerWidth - touch - 30, touch + 8);
-            HudWidgets.Place((RectTransform)closeDrawer.transform, drawerWidth - touch - 16, 4, touch + 9.6f, touch);
+            LayoutDrawerFrame();
             actions?.Layout(touch);
             PositionActions();
             if (support != null) LayoutSupport();
             LayoutSplitDraft();
             LayoutBsp();
+            LayoutContextRail();
             LayoutReaction();
             LayoutEnvironment();
             LayoutShot();
             if (HasOpenDrawer) DrawDrawer(keepLogScroll: true);
-            if (HasOpenUnitBrowser) unitBrowser.Layout(width, height, touch);
             if (HasOpenArmyBuilder) armyBuilder.Layout(width, height, touch);
         }
 
         internal bool HasOpenDrawer => open is not (Drawer.None or Drawer.Main);
-        internal bool HasOpenUnitBrowser => unitBrowser?.IsOpen == true;
         internal void ConfigureUnitBrowser(LocalUnitDatabase database) => browserCatalog = database;
 
         internal void OpenUnitBrowser()
         {
-            SetDrawer(Drawer.None);
-            ShowHint(null);
-            unitBrowser ??= new UnitBrowser(canvasRect, browserCatalog, () =>
-            {
-                unitBrowser.Close();
-                OpenMainMenu();
-            });
-            unitBrowser.Open(width, height, touch);
-        }
-
-        internal void UpdateUnitBrowser(bool escape)
-        {
-            unitBrowser.Tick();
-            if (escape && !unitBrowser.DismissPopup())
-            {
-                unitBrowser.Close();
-                OpenMainMenu();
-            }
+            OpenArmyBuilder();
+            armyBuilder.OpenCatalogDetails();
         }
 
         internal bool Contains(Vector2 position)
         {
-            if (HasMainMenu || HasOpenDatabaseEditor || HasOpenUnitBrowser || HasOpenArmyBuilder) return true;
+            if (HasMainMenu || HasOpenDatabaseEditor || HasOpenArmyBuilder) return true;
             foreach (var rect in blocking)
                 if (rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(rect, position))
                     return true;
@@ -525,8 +507,33 @@ namespace AlphaStrike.Battlefield
         private void UpdateTerrain()
         {
             string label = lastHover ?? lastSelection;
+            if (inspection.text == (label ?? "") && terrain.gameObject.activeSelf == (label != null)) return;
             terrain.gameObject.SetActive(label != null);
             inspection.text = label ?? "";
+            LayoutContextRail();
+        }
+
+        private float ContextWidth => Mathf.Min(352, width * .44f);
+
+        private void LayoutContextRail()
+        {
+            float top = 0;
+            if (terrain.gameObject.activeSelf)
+            {
+                float terrainWidth = Mathf.Min(300, ContextWidth);
+                float h = Mathf.Max(30, inspection.GetPreferredValues(inspection.text, terrainWidth - 12, 0).y + 12);
+                HudWidgets.Place(terrain, 0, top, terrainWidth, h);
+                top += h + 5;
+            }
+            Stack(support);
+            Stack(bspPanel);
+
+            void Stack(RectTransform panel)
+            {
+                if (panel == null || !panel.gameObject.activeSelf) return;
+                panel.anchoredPosition = new Vector2(0, -top);
+                top += panel.rect.height + 5;
+            }
         }
 
         internal static bool UsesTouchSlots => Application.isMobilePlatform || UnityEngine.InputSystem.Touchscreen.current != null;
@@ -676,6 +683,7 @@ namespace AlphaStrike.Battlefield
             Action<ElectronicMode> mode, Action cycleArtilleryAmmo, Action toggleSplitFire, Action toggleLinkedFire, Action deliberateHeat, Action toggleStealth, Action woodsClearance)
         {
             support = Panel("Electronic and artillery controls");
+            support.SetParent(leftContext, false);
             supportText = IconText(support, "Electronic readout", "", 14, "Electronic and support action preview");
             specialRow = Panel("Special combat actions");
             HudWidgets.Anchor(specialRow, 0.5f, 0);
@@ -766,7 +774,7 @@ namespace AlphaStrike.Battlefield
 
         private void LayoutSupport()
         {
-            const float panelWidth = 282;
+            float panelWidth = Mathf.Min(300, ContextWidth);
             float rowY = 0;
             supportText.gameObject.SetActive(!string.IsNullOrEmpty(supportText.text));
             if (supportText.gameObject.activeSelf)
@@ -785,13 +793,14 @@ namespace AlphaStrike.Battlefield
             }
             if (artilleryAmmoChoice.gameObject.activeSelf)
             {
-                float buttonWidth = Mathf.Max(92, artilleryAmmoChoice.GetComponentInChildren<HudText>().preferredWidth + 14);
+                float buttonWidth = Mathf.Min(panelWidth - 8, Mathf.Max(92, artilleryAmmoChoice.GetComponentInChildren<HudText>().preferredWidth + 14));
                 if (x > panelWidth - buttonWidth - 5) { x = 4; rowY += touch + 3; }
                 HudWidgets.Place((RectTransform)artilleryAmmoChoice.transform, x, rowY + 3, buttonWidth, touch);
                 x += buttonWidth + 3;
             }
             support.gameObject.SetActive(rowY > 0 || x > 4);
-            HudWidgets.Place(support, 10, 43, panelWidth, rowY + (x > 4 ? touch + 6 : 3));
+            support.sizeDelta = new Vector2(panelWidth, rowY + (x > 4 ? touch + 6 : 3));
+            LayoutContextRail();
         }
 
         private void ToggleSpecialActions()
@@ -1003,6 +1012,12 @@ namespace AlphaStrike.Battlefield
         internal bool CloseOpenDrawer()
         {
             if (!HasOpenDrawer) return false;
+            if (pendingScenario != null)
+            {
+                pendingScenario = null;
+                DrawDrawer();
+                return true;
+            }
             if (open == Drawer.Display && displayPending?.Invoke() == true) confirmDisplay(false);
             SetDrawer(ParentMenu(open));
             return true;
@@ -1010,6 +1025,8 @@ namespace AlphaStrike.Battlefield
 
         private void SetDrawer(Drawer target)
         {
+            if (open != target) ResetScenarioSearch();
+            if (target != Drawer.CampaignSaves) { pendingCampaignSlot = null; pendingCampaignAtlas = null; }
             if (target != Drawer.BattleSaves) saveConfirmation = null;
             open = target;
             if (target == Drawer.Main)
@@ -1020,13 +1037,15 @@ namespace AlphaStrike.Battlefield
             else if (HasMainMenu)
             {
                 if (target == Drawer.None || target == Drawer.Menu) mainMenu.gameObject.SetActive(false);
-                else mainCommands.interactable = mainCommands.blocksRaycasts = false;
+                else mainHome.gameObject.SetActive(false);
             }
-            closeDrawer.GetComponentInChildren<HudText>().text = ParentMenu(target) == Drawer.None ? "Close" : "Back";
+            drawer.SetParent(HasMainMenu ? mainPanel : canvasRect, false);
+            closeDrawer.GetComponentInChildren<HudText>().text = HasMainMenu ? "Return" : ParentMenu(target) == Drawer.None ? "Close" : "Back";
             drawer.gameObject.SetActive(HasOpenDrawer);
             ShowHint(null);
             if (!HasOpenDrawer) return;
             drawer.SetAsLastSibling();
+            LayoutDrawerFrame();
             DrawDrawer();
         }
 
@@ -1073,6 +1092,11 @@ namespace AlphaStrike.Battlefield
             };
             switch (open)
             {
+                case Drawer.LoadGame:
+                    SettingsRow("Campaign Saves", "Campaign Saves", () => { campaignLoadIssue = null; SetDrawer(Drawer.CampaignSaves); });
+                    SettingsRow("Battle Saves", "Battle Saves", () => SetDrawer(Drawer.BattleSaves));
+                    break;
+                case Drawer.CampaignSaves: DrawCampaignSaves(); break;
                 case Drawer.BattleSaves:
                     DrawBattleSaves();
                     break;
@@ -1124,17 +1148,17 @@ namespace AlphaStrike.Battlefield
                     AddMovementAiSettings();
                     AddButton("Decrease UI scale", "UI −", () => ChangeScale(-HudScaleStep), 0, 0.48f);
                     AddButton("Increase UI scale", $"UI +   {userScale * 100:0.#}%", () => ChangeScale(HudScaleStep), 0.5f, 0.5f);
-                    drawerCursor += touch + 4;
+                    drawerCursor += DrawerButtonHeight + 4;
                     if (changeSpeed != null)
                     {
                         AddButton("Animation speed", $"Animation {speedLabel()}", () => { changeSpeed(); DrawDrawer(); });
-                        drawerCursor += touch + 4;
+                        drawerCursor += DrawerButtonHeight + 4;
                     }
                     if (nextAttackMethod != null)
                     {
                         AddButton("Resolution method", $"New battle: {MethodLabel(nextAttackMethod())}",
                             () => { cycleAttackMethod(); DrawDrawer(); });
-                        drawerCursor += touch + 4;
+                        drawerCursor += DrawerButtonHeight + 4;
                         Paragraph($"Current battle: {MethodLabel(turn.Method)}");
                     }
                     if (nextAlternateAmmunition != null)
@@ -1143,7 +1167,7 @@ namespace AlphaStrike.Battlefield
                         string current = turn.AlternateAmmunitionEnabled ? "on" : "off";
                         AddButton("Alternate ammunition", $"Next battle ammo: {next} · Current: {current}",
                             () => { toggleAlternateAmmunition(); DrawDrawer(); });
-                        drawerCursor += touch + 4;
+                        drawerCursor += DrawerButtonHeight + 4;
                     }
                     if (nextPilotAbilities != null)
                     {
@@ -1151,111 +1175,38 @@ namespace AlphaStrike.Battlefield
                         string current = turn.PilotAbilitiesEnabled ? "on" : "off";
                         AddButton("Special pilot abilities", $"Next battle SPA: {next} · Current: {current}",
                             () => { togglePilotAbilities(); DrawDrawer(); });
-                        drawerCursor += touch + 4;
+                        drawerCursor += DrawerButtonHeight + 4;
                     }
                     if (nextBsp != null)
                     {
                         AddButton("Battlefield support", $"Next battle BSP: {(nextBsp() ? "on" : "off")} · Current: {(turn.BattlefieldSupportEnabled ? "on" : "off")}",
                             () => { toggleBsp(); DrawDrawer(); });
-                        drawerCursor += touch + 4;
+                        drawerCursor += DrawerButtonHeight + 4;
                         AddButton("BSP test budget", bspTierLabel(), () => { changeBspTier(); DrawDrawer(); });
-                        drawerCursor += touch + 4;
+                        drawerCursor += DrawerButtonHeight + 4;
                     }
                     foreach (var (flag, name) in optionalRules)
                     {
                         bool enabled = (nextOptionalRules() & flag) != 0;
                         AddButton(name, $"{name}: {(enabled ? "on" : "off")}", () => { toggleOptionalRule(flag); DrawDrawer(); });
-                        drawerCursor += touch + 4;
+                        drawerCursor += DrawerButtonHeight + 4;
                     }
                     AddButton("Detailed combat log", $"Detailed combat log: {(detailedCombatLog ? "on" : "off")}", ToggleDetailedLog);
-                    drawerCursor += touch + 4;
+                    drawerCursor += DrawerButtonHeight + 4;
                     if (nextEnvironment != null)
                     {
                         AddButton("Environmental rules", $"Next battle environment: {(nextEnvironment() ? "on" : "off")} · Current: {(turn.Environment?.Enabled == true ? "on" : "off")}",
                             () => { toggleEnvironment(); DrawDrawer(); });
-                        drawerCursor += touch + 4;
+                        drawerCursor += DrawerButtonHeight + 4;
                         AddButton("Fire and smoke", $"Fire scenario effects: {(nextFire() ? "on" : "off")}",
                             () => { toggleFire(); DrawDrawer(); });
-                        drawerCursor += touch + 4;
+                        drawerCursor += DrawerButtonHeight + 4;
                     }
                     break;
                 case Drawer.Scenarios:
-                    AddMovementAiScenarios();
-                    if (openMissionFixture != null) DrawMissionFixtures();
-                    DrawGeneratedShowcases();
-                    if (showStaticTerrain != null) AddScenario("Static terrain showcase", showStaticTerrain);
-                    if (showStreetShowcase != null)
-                    {
-                        AddScenario("Street showcase", showStreetShowcase);
-                        AddScenario("Water bridge showcase", showWaterShowcase);
-                        AddScenario("Urban bridge showcase", showUrbanShowcase);
-                    }
-                    AddScenario("MAR split-fire scenario", showSplitFixture);
-                    AddScenario("Mixed HUD review scenario", showUiFixture);
-                    AddScenario("Optional rules scenario", showOptionalFixture);
-                    AddScenario("Combat reactions", showReactionFixture);
-                    AddScenario("Pavement, heat, stealth and UMU", showRulesFollowup);
-                    AddScenario("Terrain, retreat and command", showComplianceFixture);
-                    AddScenario("Catalog · 3061 faction lists", showHistoricalCatalog);
-                    AddScenario("Catalog · Unrestricted", showUnrestrictedCatalog);
-                    if (showStreets != null) AddScenario("Street tiles scenario", showStreets);
-                    if (showRiver != null)
-                    {
-                        AddScenario("River crossing scenario", showRiver);
-                        AddScenario("Urban overpass scenario", showOverpass);
-                    }
-                    if (showUrban != null)
-                    {
-                        AddButton("Urban combat scenario", "Urban combat scenario", () => { showUrban(); SetDrawer(Drawer.None); });
-                        drawerCursor += touch + 4;
-                        AddButton("Urban fire scenario", "Urban fire scenario", () => { showUrbanFire(); SetDrawer(Drawer.None); });
-                        drawerCursor += touch + 4;
-                    }
-                    if (showStormFixture != null)
-                    {
-                        AddButton("Storm and corrosion scenario", "Storm and corrosion scenario", () => { showStormFixture(); SetDrawer(Drawer.None); });
-                        drawerCursor += touch + 4;
-                        AddButton("Low gravity and fire scenario", "Low gravity and fire scenario", () => { showLowGravityFixture(); SetDrawer(Drawer.None); });
-                        drawerCursor += touch + 4;
-                    }
-                    if (showBspFixture != null)
-                    {
-                        AddButton("BSP and pilot test scenario", "BSP and pilot test scenario", () => { showBspFixture(); SetDrawer(Drawer.None); });
-                        drawerCursor += touch + 4;
-                    }
-                    foreach (MapSize size in new[] { MapSize.Small, MapSize.Standard, MapSize.Large })
-                    {
-                        AddButton(size.ToString(), $"{(int)size} × 17", () => { showMap(size); SetDrawer(Drawer.None); });
-                        drawerCursor += touch + 4;
-                    }
-                    if (showGroundFixture != null)
-                    {
-                        AddButton("Mixed ground scenario", "Mixed ground scenario", () => { showGroundFixture(); SetDrawer(Drawer.None); });
-                        drawerCursor += touch + 4;
-                    }
-                    if (showAirSupportFixture != null)
-                    {
-                        AddButton("Mixed air support scenario", "Mixed air support scenario", () => { showAirSupportFixture(); SetDrawer(Drawer.None); });
-                        drawerCursor += touch + 4;
-                    }
-                    if (showAmmunitionFixture != null)
-                    {
-                        AddButton("Ammunition test scenario", "Ammunition test scenario", () => { showAmmunitionFixture(); SetDrawer(Drawer.None); });
-                        drawerCursor += touch + 4;
-                    }
-                    if (showPilotFixture != null)
-                    {
-                        AddButton("Pilot ability test scenario", "Pilot ability test scenario", () => { showPilotFixture(); SetDrawer(Drawer.None); });
-                        drawerCursor += touch + 4;
-                    }
-                    Paragraph("Rough elevation test starts");
-                    for (int level = 1; level <= 2; level++)
-                    {
-                        int startLevel = level;
-                        AddButton($"Elevation level {level}", $"Start on level {level}",
-                            () => { showElevationTest(startLevel); SetDrawer(Drawer.None); }, (level - 1) * 0.51f, 0.49f);
-                    }
-                    drawerCursor += touch + 4;
+                case Drawer.ScenarioCategory:
+                case Drawer.AiScenarioCategory:
+                    DrawScenarioMenu();
                     break;
                 case Drawer.Information:
                     DrawPilotDetails(card.State);
@@ -1270,18 +1221,34 @@ namespace AlphaStrike.Battlefield
             scroll.StopMovement();
             float bottom = Mathf.Max(0, drawerContent.rect.height - scroll.viewport.rect.height);
             var position = drawerContent.anchoredPosition;
-            position.y = followLog ? bottom : open == Drawer.Log && keepLogScroll ? Mathf.Clamp(offset, 0, bottom) : 0;
+            position.y = followLog ? bottom : open is Drawer.Log or Drawer.Objectives && keepLogScroll ? Mathf.Clamp(offset, 0, bottom) : 0;
             drawerContent.anchoredPosition = position;
+        }
+
+        private float DrawerButtonHeight => HasMainMenu ? 34 : touch;
+
+        private void LayoutDrawerFrame()
+        {
+            drawerWidth = HasMainMenu ? MainWidth : Mathf.Min(390, width * 0.57f);
+            LayoutDrawer();
+            float header = DrawerButtonHeight + 8;
+            HudWidgets.Place(drawerHeader, 0, 0, drawerWidth, header);
+            HudWidgets.Place(drawerTitle.rectTransform, 10, 0, drawerWidth - DrawerButtonHeight - 42, header);
+            HudWidgets.Place((RectTransform)closeDrawer.transform, drawerWidth - DrawerButtonHeight - 30, 4, DrawerButtonHeight + 23, DrawerButtonHeight);
+            drawerTitle.textWrappingMode = TextWrappingModes.NoWrap;
+            drawerTitle.overflowMode = TextOverflowModes.Ellipsis;
+            drawerHeader.GetComponent<Image>().color = HasMainMenu ? HudWidgets.Background : HudWidgets.Title;
         }
 
         private void LayoutDrawer()
         {
-            float header = touch + 8;
-            float maxHeight = HasMainMenu ? Mathf.Max(header + 55, height - touch - 35) :
-                Mathf.Clamp(height - recentLogHeight - 2 * touch - 36, header + 55, 415);
-            float drawerHeight = Mathf.Min(maxHeight, header + Mathf.Max(42, drawerCursor) + 8);
+            float header = DrawerButtonHeight + 8;
+            bool searchVisible = LayoutScenarioSearch(header);
+            if (searchVisible) header += 37;
+            float maxHeight = Mathf.Clamp(height - recentLogHeight - 2 * touch - 36, header + 55, 415);
+            float drawerHeight = HasMainMenu ? MainHeight : Mathf.Min(maxHeight, header + Mathf.Max(42, drawerCursor) + 8);
             HudWidgets.Anchor(drawer, HasMainMenu ? 0 : 1, 1);
-            HudWidgets.Place(drawer, HasMainMenu ? 14 : -10, touch + 15, drawerWidth, drawerHeight);
+            HudWidgets.Place(drawer, HasMainMenu ? 0 : -10, HasMainMenu ? 0 : touch + 15, drawerWidth, drawerHeight);
             HudWidgets.Place(drawerScroll, 8, header, drawerWidth - 16, drawerHeight - header - 8);
         }
 
@@ -1298,23 +1265,24 @@ namespace AlphaStrike.Battlefield
             text.color = unit == card.State ? Amber : HudWidgets.Ink;
             if (unit.Carrier != null) button.interactable = false;
             else AddButton("Focus " + key, "Focus", () => { select(piece); focus(piece); }, 0.72f, 0.28f);
-            drawerCursor += touch + 4;
+            drawerCursor += DrawerButtonHeight + 4;
         }
 
         private void AddScenario(string name, Action openScenario)
         {
             AddButton(name, name, () => { openScenario(); SetDrawer(Drawer.None); });
-            drawerCursor += touch + 4;
+            drawerCursor += DrawerButtonHeight + 4;
         }
 
         private Button AddButton(string name, string caption, Action activate, float x = 0, float proportion = 1)
         {
             float inner = drawerWidth - 16;
-            float buttonWidth = Mathf.Max(touch, inner * proportion - (proportion < 1 ? 3 : 0));
+            float buttonWidth = Mathf.Max(DrawerButtonHeight, inner * proportion - (proportion < 1 ? 3 : 0));
             var button = HudWidgets.Button(drawerContent, name, caption, activate);
+            if (HasMainMenu && proportion == 1) FormatMainCaption(button);
             HintControl(button, caption);
             var rect = (RectTransform)button.transform;
-            HudWidgets.Place(rect, Mathf.Min(inner - buttonWidth, inner * x), drawerCursor, buttonWidth, touch);
+            HudWidgets.Place(rect, Mathf.Min(inner - buttonWidth, inner * x), drawerCursor, buttonWidth, DrawerButtonHeight);
             drawerRows.Add(rect);
             return button;
         }

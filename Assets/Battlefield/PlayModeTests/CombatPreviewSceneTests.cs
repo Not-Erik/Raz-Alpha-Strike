@@ -161,6 +161,7 @@ namespace AlphaStrike.Battlefield
                 label => label.text == "Current battle: Standard"), Is.True);
             MainMenuTestNavigation.Open();
             GameObject.Find("Scenarios").GetComponent<Button>().onClick.Invoke();
+            MainMenuTestNavigation.FilterScenario("Small");
             GameObject.Find("Small").GetComponent<Button>().onClick.Invoke();
             yield return null;
             GameObject.Find("Menu").GetComponent<Button>().onClick.Invoke();

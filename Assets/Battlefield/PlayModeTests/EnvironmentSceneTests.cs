@@ -22,6 +22,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Environmental conditions"), Is.Null);
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Storm and corrosion scenario");
             Click("Storm and corrosion scenario");
             yield return null;
             Assert.That(Caption("Environmental conditions"), Does.Contain("Night").And.Contain("Rain").And.Contain("Wind 4"));
@@ -35,6 +36,7 @@ namespace AlphaStrike.Battlefield
             Click("Environmental rules");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Storm and corrosion scenario");
             Click("Storm and corrosion scenario");
             yield return null;
             Assert.That(GameObject.Find("Environmental conditions"), Is.Null);
@@ -47,6 +49,7 @@ namespace AlphaStrike.Battlefield
             Click("Fire and smoke");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Low gravity and fire scenario");
             Click("Low gravity and fire scenario");
             yield return null;
             Assert.That(Caption("Environmental conditions"), Does.Contain(0.7m.ToString("0.##")).And.Contain("Hot"));
@@ -58,6 +61,7 @@ namespace AlphaStrike.Battlefield
             Click("Fire and smoke");
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Low gravity and fire scenario");
             Click("Low gravity and fire scenario");
             yield return null;
             Assert.That(overlay.sharedMesh.vertexCount, Is.GreaterThan(24));

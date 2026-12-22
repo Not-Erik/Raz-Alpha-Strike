@@ -94,7 +94,7 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Fill(root);
             header = Panel(root, "Browser title bar", HudWidgets.Title);
             title = HudWidgets.Label(header, "Title", "Unit Browser", 23);
-            close = HudWidgets.Button(header, "Close Unit Browser", "Back", back);
+            close = HudWidgets.Button(header, "Close Unit Browser", "Return", back);
             search = Input(root, "Catalog search", "Search chassis, designation or SUA");
             search.targetGraphic.color = HudWidgets.Graphite;
             locked = HudWidgets.Button(root, "Show Locked", "Show Locked: off", ToggleLocked);

@@ -13,7 +13,7 @@ namespace AlphaStrike.Battlefield
         private Action resetSettings;
         private Func<bool> displayPending;
         internal bool UsesMenuSoundtrack => HasMainMenu || HasOpenArmyBuilder || HasOpenDatabaseEditor ||
-            HasOpenUnitBrowser || HasOpenStrategicMap || HasOpenCampaignSetup;
+            HasOpenStrategicMap || HasOpenCampaignSetup;
 
         internal void ConfigureTacticalSettings(Func<TacticalSettings> state, Action<Action<TacticalSettings>> change,
             Action<int, int, FullScreenMode> preview, Action<bool> confirm, Action reset, Func<bool> pending) =>
@@ -144,12 +144,12 @@ namespace AlphaStrike.Battlefield
             var readout = HudWidgets.Label(drawerContent, label, format?.Invoke(value) ?? $"{label} · {value * 100:0}%", 15);
             readout.alignment = TMPro.TextAlignmentOptions.Midline;
             float inner = drawerWidth - 16;
-            HudWidgets.Place(readout.rectTransform, inner * .19f, drawerCursor, inner * .62f, touch);
+            HudWidgets.Place(readout.rectTransform, inner * .19f, drawerCursor, inner * .62f, DrawerButtonHeight);
             drawerRows.Add(readout.rectTransform);
             var increment = AddButton(label + " increase", "+", () => Change(state => apply(state,
                 Mathf.Clamp(value + step, min, max))), .81f, .18f);
             increment.interactable = value < max - .0001f;
-            drawerCursor += touch + 4;
+            drawerCursor += DrawerButtonHeight + 4;
         }
 
         private void Switch(string label, bool value, Action<TacticalSettings> apply) =>
@@ -164,13 +164,17 @@ namespace AlphaStrike.Battlefield
         private void SettingsRow(string name, string title, Action action)
         {
             AddButton(name, title, action);
-            drawerCursor += touch + 4;
+            drawerCursor += DrawerButtonHeight + 4;
         }
 
         private Drawer ParentMenu(Drawer page) => page switch
         {
-            Drawer.Editors or Drawer.Settings or Drawer.Credits or Drawer.ExitConfirm or Drawer.Scenarios or Drawer.BattleSaves =>
+            Drawer.Editors or Drawer.Settings or Drawer.Credits or Drawer.ExitConfirm or Drawer.Scenarios or Drawer.LoadGame =>
                 HasMainMenu ? Drawer.Main : Drawer.Menu,
+            Drawer.BattleSaves => HasMainMenu ? Drawer.LoadGame : Drawer.Menu,
+            Drawer.CampaignSaves => Drawer.LoadGame,
+            Drawer.ScenarioCategory => Drawer.Scenarios,
+            Drawer.AiScenarioCategory => Drawer.ScenarioCategory,
             Drawer.LeaveBattle => Drawer.Menu,
             Drawer.Display or Drawer.Visual or Drawer.Audio or Drawer.Camera or Drawer.Gameplay or Drawer.Controls or Drawer.SettingsReset => Drawer.Settings,
             _ => Drawer.None

@@ -19,6 +19,7 @@ namespace AlphaStrike.Battlefield
                 yield return SceneManager.LoadSceneAsync("Battlefield");
                 MainMenuTestNavigation.Open();
                 Click("Scenarios");
+                MainMenuTestNavigation.FilterScenario($"AI combat · {name}");
                 Click($"AI combat · {name}");
                 yield return null;
                 var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -49,6 +50,7 @@ namespace AlphaStrike.Battlefield
                 yield return SceneManager.LoadSceneAsync("Battlefield");
                 MainMenuTestNavigation.Open();
                 Click("Scenarios");
+                MainMenuTestNavigation.FilterScenario(name);
                 Click(name);
                 yield return null;
                 var view = Object.FindAnyObjectByType<BattlefieldView>();
@@ -79,6 +81,7 @@ namespace AlphaStrike.Battlefield
                 yield return SceneManager.LoadSceneAsync("Battlefield");
                 MainMenuTestNavigation.Open();
                 Click("Scenarios");
+                MainMenuTestNavigation.FilterScenario(cooling ? "AI heat · Cooling and withdrawal" : "AI heat · Finishing and risk");
                 Click(cooling ? "AI heat · Cooling and withdrawal" : "AI heat · Finishing and risk");
                 yield return null;
                 var view = Object.FindAnyObjectByType<BattlefieldView>();

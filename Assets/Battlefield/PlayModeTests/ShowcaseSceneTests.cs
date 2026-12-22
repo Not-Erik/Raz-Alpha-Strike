@@ -20,9 +20,11 @@ namespace AlphaStrike.Battlefield
             Click("Close drawer");
             Assert.That(GameObject.Find("Scenarios"), Is.Not.Null);
             Click("Scenarios");
+            Click("Terrain Showcases");
             Canvas.ForceUpdateCanvases();
             AssertDistinctRows("Street showcase", "Water bridge showcase", "Urban bridge showcase");
-            AssertDistinctRows("Street tiles scenario", "River crossing scenario", "Urban overpass scenario", "Urban combat scenario");
+            AssertDistinctRows("Street tiles scenario", "River crossing scenario", "Urban overpass scenario");
+            Assert.That(GameObject.Find("Urban combat scenario"), Is.Null);
             Click("Street showcase");
             yield return null;
             var streets = Object.FindObjectsByType<MeshRenderer>().Where(r => r.name.StartsWith("Street (")).ToArray();
@@ -35,6 +37,7 @@ namespace AlphaStrike.Battlefield
 
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Water bridge showcase");
             Click("Water bridge showcase");
             yield return null;
             var branch = GameObject.Find("Branching water deck (14, 8)");
@@ -78,6 +81,7 @@ namespace AlphaStrike.Battlefield
 
             MainMenuTestNavigation.Open();
             Click("Scenarios");
+            MainMenuTestNavigation.FilterScenario("Urban bridge showcase");
             Click("Urban bridge showcase");
             yield return null;
             AssertImportedStreet(GameObject.Find("North elevated road (18, 5)"));
@@ -93,7 +97,7 @@ namespace AlphaStrike.Battlefield
 
         private static void AssertDistinctRows(params string[] names)
         {
-            var rows = names.Select(name => (RectTransform)GameObject.Find(name).transform).ToArray();
+            var rows = names.Select(name => (RectTransform)GameObject.Find(name).transform).OrderByDescending(row => row.anchoredPosition.y).ToArray();
             for (int i = 1; i < rows.Length; i++)
                 Assert.That(rows[i - 1].anchoredPosition.y - rows[i].anchoredPosition.y, Is.GreaterThanOrEqualTo(rows[i - 1].rect.height));
         }

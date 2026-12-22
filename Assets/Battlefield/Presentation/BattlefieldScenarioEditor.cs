@@ -10,6 +10,20 @@ namespace AlphaStrike.Battlefield
     {
         private ScenarioFile scenarioFile;
         private ScenarioLibrary scenarioLibrary;
+
+        private ScenarioLibrary SavedScenarioLibrary()
+        {
+            mapLibrary ??= new MapLibrary(Path.Combine(Application.persistentDataPath, "Maps"), terrains.Keys);
+            return scenarioLibrary ??= new ScenarioLibrary(Path.Combine(Application.persistentDataPath, "Scenarios"), mapLibrary);
+        }
+
+        private void ConfigureScenarioBrowser() => hud.ConfigureSavedScenarios(
+            () => SavedScenarioLibrary().List(), name =>
+            {
+                var file = SavedScenarioLibrary().Load(name);
+                var setup = PrepareScenario(file, hud.ScenarioCatalog, mapLibrary, out var warnings);
+                return (setup, warnings);
+            });
         private MapEditorView terrainEditorView, scenarioEditorView;
         private MapEditorAssets scenarioAssets;
         private readonly List<(ScenarioFile File, MapEditHistory Map)> scenarioUndo = new(), scenarioRedo = new();
@@ -35,7 +49,7 @@ namespace AlphaStrike.Battlefield
             if (animation.Busy) return;
             if (editorHistory == null) OpenTerrainEditor();
             if (editorHistory == null) return;
-            scenarioLibrary ??= new ScenarioLibrary(Path.Combine(Application.persistentDataPath, "Scenarios"), mapLibrary);
+            SavedScenarioLibrary();
             if (scenarioFile == null)
             {
                 originalScenarioMap = editorHistory.Document.Copy();

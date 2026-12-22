@@ -86,9 +86,9 @@ namespace AlphaStrike.Battlefield
             var catalog = Catalog();
             hud.ConfigureUnitBrowser(catalog);
             MainMenuTestNavigation.Open();
-            var skirmishButton = Button("Skirmish").GetComponent<RectTransform>();
-            var sandboxButton = Button("Sandbox").GetComponent<RectTransform>();
-            Assert.That(skirmishButton.anchoredPosition, Is.Not.EqualTo(sandboxButton.anchoredPosition));
+            Assert.That(Button("Custom Battle"), Is.Not.Null);
+            Assert.That(GameObject.Find("Skirmish"), Is.Null);
+            Assert.That(GameObject.Find("Sandbox"), Is.Null);
 
             var maps = new MapLibrary(Path.Combine(root, "Maps"), new[] { "clear", "water", "rough", "woods" });
             var library = new ArmyLibrary(Path.Combine(root, "Armies"));
@@ -98,6 +98,14 @@ namespace AlphaStrike.Battlefield
             library.Save(red);
 
             hud.OpenTacticalBuilder(TacticalMode.Skirmish, maps, null, root, library);
+            Click("Catalog details");
+            Assert.That(GameObject.Find("Close Unit Browser"), Is.Not.Null);
+            Click("Close Unit Browser");
+            Click("Battle setup preset");
+            Pick("Custom · Configurable restrictions and limits");
+            Assert.That(Button("Battle setup preset").GetComponentInChildren<HudText>().text, Is.EqualTo("Setup · Custom"));
+            Click("Battle setup preset");
+            Pick("Standard · Historical and scale limits");
             Click("Sandbox PV limit"); // The reused action opens Quick Battle in Skirmish.
             var deploy = Button("Deploy mission");
             Assert.That(deploy.interactable, Is.True);
@@ -181,7 +189,23 @@ namespace AlphaStrike.Battlefield
             Assert.That(battle.Conclusion, Is.Not.EqualTo(BattleConclusion.Ongoing));
             hud.ShowBattleEnd(battle.Conclusion);
             Click("Close mission results");
-            Assert.That(GameObject.Find("Skirmish"), Is.Not.Null);
+            Assert.That(GameObject.Find("Custom Battle"), Is.Not.Null);
+
+            var scenarios = new ScenarioLibrary(Path.Combine(root, "Scenarios"), maps);
+            var saved = scenarios.Save(authored, "Local two-turn mission", expected: null, fork: true);
+            hud.ConfigureSavedScenarios(scenarios.List, name =>
+            {
+                var setup = BattlefieldView.PrepareScenario(scenarios.Load(name), catalog, maps, out var warnings);
+                return (setup, warnings);
+            });
+            Click("Scenarios");
+            Click("Custom Scenarios");
+            MainMenuTestNavigation.FilterScenario("two-turn");
+            Click("Saved scenario Local two-turn mission");
+            Assert.That(GameObject.Find("Main Menu"), Is.Not.Null);
+            Click("Start saved scenario");
+            Assert.That(GameObject.Find("Main Menu"), Is.Null);
+            Assert.That(Field<ArmyBattleSetup>(view, "constructedBattle").Scenario.Id, Is.EqualTo(saved.Id));
         }
 
         private static ArmyDraft Force(LocalUnitDatabase catalog, int count)
@@ -351,10 +375,11 @@ namespace AlphaStrike.Battlefield
             Click("Campaign menu");
             Click("Return to main menu");
 
-            hud.OpenCampaignSetup(store, atlas);
-            hud.TickCampaignSetup(true);
-            Click("Open saved campaigns");
-            Pick("Calendar Company · 3061-02 · Mercenary");
+            hud.CampaignAtlasForSave = () => atlas;
+            Click("Load Game");
+            Click("Campaign Saves");
+            Click("Load campaign " + state.Id);
+            hud.TickMainMenu();
             Assert.That(hud.HasOpenStrategicMap, Is.True);
             Assert.That(Field<StrategicMapView>(hud, "strategicMap").PlayerSystemId, Is.EqualTo("terra"));
             Click("Campaign menu");

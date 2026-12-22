@@ -184,14 +184,14 @@ namespace AlphaStrike.Battlefield
     {
         private Action<MissionKind> openMissionFixture;
         private RectTransform missionPanel;
-        private TMP_Text missionText;
 
         internal void ConfigureMissions(Action<MissionKind> open) => openMissionFixture = open;
 
-        private void DrawMissionFixtures()
+        private void RegisterMissionFixtures()
         {
             foreach (var mission in MissionTemplates.All)
-                AddScenario("Mission · " + MissionTemplates.Title(mission), () => openMissionFixture(mission));
+                RegisterScenario("Mission · " + MissionTemplates.Title(mission), () => openMissionFixture(mission), ScenarioCategory.Missions,
+                    label: MissionTemplates.Title(mission));
         }
 
         private void UpdateMissionPanel()
@@ -204,20 +204,21 @@ namespace AlphaStrike.Battlefield
             }
             if (missionPanel == null)
             {
-                var button = HudWidgets.Button(canvasRect, "Objective summary", "", () => SetDrawer(Drawer.Objectives));
+                var button = HudWidgets.Button(canvasRect, "Objective summary", "Objectives", () => Toggle(Drawer.Objectives));
                 missionPanel = (RectTransform)button.transform;
+                HudWidgets.Anchor(missionPanel, 1, 1);
                 blocking.Add(missionPanel);
                 button.targetGraphic.color = HudWidgets.Title;
-                missionText = button.GetComponentInChildren<TMP_Text>();
-                missionText.fontSize = 14;
             }
             missionPanel.gameObject.SetActive(true);
-            var objectives = mission.VisibleObjectives(missionViewer).ToArray();
-            var active = objectives.FirstOrDefault(objective => objective.Status == ObjectiveStatus.Pending);
-            missionText.text = $"{mission.Definition.Title}  ·  {turn.Number}/{mission.Definition.TurnLimit}  ·  {mission.Score(Team.Allied)}–{mission.Score(Team.Enemy)} VP" +
-                (active.Label == null ? $"\n{objectives.Count(objective => objective.Status == ObjectiveStatus.Complete)} completed" :
-                    $"\n{active.Progress}/{active.Required} · {active.Label}");
-            HudWidgets.Place(missionPanel, 10, 66, Mathf.Min(340, width * .30f), Mathf.Max(44, touch));
+            LayoutObjectiveButton();
+            if (open == Drawer.Objectives) DrawDrawer(keepLogScroll: true);
+        }
+
+        private void LayoutObjectiveButton()
+        {
+            if (missionPanel != null)
+                HudWidgets.Place(missionPanel, -16 - touch, 8, Mathf.Max(98, touch * 1.55f), touch);
         }
 
         private void DrawMissionObjectives()

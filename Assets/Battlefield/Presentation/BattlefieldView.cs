@@ -153,6 +153,7 @@ namespace AlphaStrike.Battlefield
             hud.ConfigureMapEditor(OpenMapEditor);
             hud.ConfigureDatabaseEditor(OpenDatabaseEditor, OpenPaintEditor);
             hud.ConfigureScenarioEditor(OpenScenarioEditor, () => scenarioPlaytest);
+            ConfigureScenarioBrowser();
             Application.wantsToQuit += ConfirmMapQuit;
             hud.CreateActions(ActionReason, ExecuteAction, IsActionSelected, () => SpeedLabel(animation.Speed), CycleSpeed);
             hud.ConfigureAttackMethod(() => nextAttackMethod, () =>
@@ -447,6 +448,7 @@ namespace AlphaStrike.Battlefield
             TickTacticalSettings();
             if (hud.HasMainMenu)
             {
+                hud.TickMainMenu();
                 if (AcceptsPlayerInput && !EditorHistoryInput.Typing && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
                     hud.CloseOpenDrawer();
                 return;
@@ -468,14 +470,13 @@ namespace AlphaStrike.Battlefield
                 if (AcceptsPlayerInput && Keyboard.current?.escapeKey.wasPressedThisFrame == true) hud.DatabaseBack();
                 return;
             }
-            if (hud.HasOpenUnitBrowser || hud.HasOpenArmyBuilder)
+            if (hud.HasOpenArmyBuilder)
             {
                 rightCaptured = false;
                 if (facingPointer != null) AbortFacingGesture();
                 if (!AcceptsPlayerInput) return;
                 bool back = Keyboard.current?.escapeKey.wasPressedThisFrame == true;
-                if (hud.HasOpenArmyBuilder) hud.UpdateArmyBuilder(back);
-                else hud.UpdateUnitBrowser(back);
+                hud.UpdateArmyBuilder(back);
                 return;
             }
             if (editingPreview && editorHistory != null && !mapEditorSuspended)
