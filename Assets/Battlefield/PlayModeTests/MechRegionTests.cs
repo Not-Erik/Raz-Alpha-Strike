@@ -619,7 +619,7 @@ namespace AlphaStrike.Battlefield
                 capture = new Texture2D(width, height, TextureFormat.RGB24, false);
             }
 
-            internal Color32[] Pixels()
+            internal Color32[] Pixels(Action beforeRender = null)
             {
                 if (!Available) return Array.Empty<Color32>();
                 var oldTarget = RenderTexture.active;
@@ -629,6 +629,7 @@ namespace AlphaStrike.Battlefield
                 try
                 {
                     Canvas.ForceUpdateCanvases();
+                    beforeRender?.Invoke();
                     camera.Render();
                     RenderTexture.active = target;
                     capture.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0, false);
@@ -642,9 +643,9 @@ namespace AlphaStrike.Battlefield
                 }
             }
 
-            internal void Save(string path)
+            internal void Save(string path, Action beforeRender = null)
             {
-                Pixels();
+                Pixels(beforeRender);
                 File.WriteAllBytes(path, capture.EncodeToPNG());
             }
 

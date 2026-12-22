@@ -15,9 +15,10 @@ namespace AlphaStrike.Battlefield
         private bool tutorialWeapon, tutorialMelee;
         private Vector3 tutorialCamera;
         private Quaternion tutorialRotation;
+        private LineRenderer tutorialMarker;
 
         internal void ConfigureTutorials(string directory = null) => hud.ConfigureTutorials(StartTutorialFixture, TutorialAchieved,
-            TutorialWorldPoint, () => !animation.Busy, StopTutorialFixture, directory);
+            () => !animation.Busy, StopTutorialFixture, directory);
 
         private string TutorialContextReference()
         {
@@ -89,6 +90,7 @@ namespace AlphaStrike.Battlefield
         private void StopTutorialFixture()
         {
             if (tutorialSettings is not { } prior) return;
+            if (tutorialMarker != null) tutorialMarker.enabled = false;
             tutorialSettings = null;
             nextAttackMethod = prior.Method;
             nextAlternateAmmunition = prior.Ammo;
@@ -150,27 +152,57 @@ namespace AlphaStrike.Battlefield
             if (tutorialSettings.HasValue && piece?.State.Team == Team.Allied) tutorialSelected = true;
         }
 
-        private Vector2? TutorialWorldPoint(string key)
+        private void RefreshTutorialMarker()
         {
-            Vector3 world;
+            if (!hud.IsPracticeLesson || hud.TutorialReferenceScreen || hud.ActiveTutorialStep?.focus is not { } key ||
+                TutorialHighlightPosition(key) is not { } center)
+            {
+                if (tutorialMarker != null) tutorialMarker.enabled = false;
+                return;
+            }
+            if (tutorialMarker == null)
+            {
+                var marker = new GameObject("Tutorial board highlight") { layer = UnitPickingLayer };
+                marker.transform.SetParent(transform, false);
+                tutorialMarker = marker.AddComponent<LineRenderer>();
+                tutorialMarker.sharedMaterial = sightInk;
+                var ink = new MaterialPropertyBlock();
+                ink.SetFloat("_DashRepeat", 0);
+                tutorialMarker.SetPropertyBlock(ink);
+                tutorialMarker.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                tutorialMarker.useWorldSpace = false;
+                tutorialMarker.alignment = LineAlignment.View;
+                tutorialMarker.loop = true;
+                tutorialMarker.startWidth = tutorialMarker.endWidth = .072f;
+                tutorialMarker.positionCount = 6;
+                for (int i = 0; i < 6; i++)
+                {
+                    float angle = i * Mathf.PI / 3;
+                    tutorialMarker.SetPosition(i, new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * .9f);
+                }
+            }
+            tutorialMarker.transform.position = center;
+            tutorialMarker.startColor = tutorialMarker.endColor =
+                Color.Lerp(HudWidgets.Amber, new Color(1, .94f, .71f), .60f + .25f * Mathf.Sin(Time.unscaledTime * 4));
+            tutorialMarker.enabled = true;
+        }
+
+        private Vector3? TutorialHighlightPosition(string key)
+        {
             if (key is "ally" or "enemy")
             {
                 var side = key == "ally" ? Team.Allied : Team.Enemy;
                 var piece = units.Visuals.FirstOrDefault(unit => unit != null && unit.State.Team == side && !unit.State.IsDestroyed);
                 if (piece == null) return null;
-                world = piece.FocusPoint + Vector3.up * .6f;
+                return piece.FocusPoint + Vector3.up * .12f;
             }
-            else
-            {
-                var parts = key.Split(':');
-                if (parts.Length != 3 || parts[0] != "hex" ||
-                    !int.TryParse(parts[1], out int col) || !int.TryParse(parts[2], out int row)) return null;
-                var hex = Hex.FromOffset(col, row);
-                if (!map.Contains(hex)) return null;
-                world = transform.TransformPoint(MovementOverlay.Position(map, hex, ElevationStep));
-            }
-            Vector3 screen = viewCamera.WorldToScreenPoint(world);
-            return screen.z > 0 ? (Vector2?)screen : null;
+            if (!key.StartsWith("hex:", StringComparison.Ordinal)) return null;
+            int separator = key.IndexOf(':', 4);
+            if (separator < 0 || !int.TryParse(key.AsSpan(4, separator - 4), out int col) ||
+                !int.TryParse(key.AsSpan(separator + 1), out int row)) return null;
+            var hex = Hex.FromOffset(col, row);
+            if (!map.Contains(hex)) return null;
+            return transform.TransformPoint(MovementOverlay.Position(map, hex, ElevationStep) + Vector3.up * .08f);
         }
     }
 }

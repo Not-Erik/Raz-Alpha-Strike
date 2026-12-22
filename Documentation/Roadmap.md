@@ -196,3 +196,9 @@ start locks and external dataset requirements remain in effect.
 The [Phase 8.1 audit](Strategic_Simulation.md#phase-81--historical-audit) expands the historical timeline,
 corrects the FedCom Civil War front model and tunes defensive replacement for Border Disputes. Local reports
 record preset coverage, seeded comparisons, and remaining source limitations.
+
+## Pre-Phase 9 tutorial gate
+
+[Tutorials](Tutorials.md) covers the supported game through the current campaign and strategic phases. The library
+combines seeded tactical and Army Builder exercises, every registered mission template, contextual help and
+reference lessons for workflows tied to player saves or assets. Completion lives in its own player data file.

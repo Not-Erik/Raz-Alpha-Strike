@@ -453,6 +453,7 @@ namespace AlphaStrike.Battlefield
                 Keyboard.current?.f1Key.wasPressedThisFrame == true)
                 hud.ShowContextTutorial(TutorialContextReference());
             hud.TickTutorial();
+            RefreshTutorialMarker();
             if (hud.TutorialReferenceScreen) return;
             if (hud.HasMainMenu)
             {

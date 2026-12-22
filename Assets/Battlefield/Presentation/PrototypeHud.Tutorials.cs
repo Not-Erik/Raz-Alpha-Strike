@@ -22,7 +22,6 @@ namespace AlphaStrike.Battlefield
         private TutorialStep tutorialStep;
         private Func<string, bool> loadTutorialFixture;
         private Func<TutorialStep, bool> achievedTutorialGoal;
-        private Func<string, Vector2?> tutorialWorldPoint;
         private Func<bool> canChangeTutorial;
         private Action stopTutorial;
         private bool tutorialEvidence, tutorialHintOpen, tutorialContext, tutorialHasBoard, tutorialStorageReadOnly;
@@ -42,10 +41,10 @@ namespace AlphaStrike.Battlefield
             _ => false
         };
         internal void ConfigureTutorials(Func<string, bool> load, Func<TutorialStep, bool> achieved,
-            Func<string, Vector2?> worldPoint, Func<bool> canChange, Action stop, string directory = null)
+            Func<bool> canChange, Action stop, string directory = null)
         {
-            (loadTutorialFixture, achievedTutorialGoal, tutorialWorldPoint, canChangeTutorial, stopTutorial) =
-                (load, achieved, worldPoint, canChange, stop);
+            (loadTutorialFixture, achievedTutorialGoal, canChangeTutorial, stopTutorial) =
+                (load, achieved, canChange, stop);
             tutorialStore = new TutorialStore(directory ?? Path.Combine(Application.persistentDataPath, "Tutorials"));
         }
 
@@ -208,7 +207,7 @@ namespace AlphaStrike.Battlefield
                 tutorialEvidence = true;
                 UpdateTutorialText();
             }
-            tutorialRetry.interactable = canChangeTutorial?.Invoke() == true && tutorialStep.fixture != null;
+            SetTutorialControl(tutorialRetry, canChangeTutorial?.Invoke() == true && tutorialStep.fixture != null);
             LayoutTutorial();
         }
 
@@ -315,9 +314,9 @@ namespace AlphaStrike.Battlefield
                 ? tutorialStep.hint ?? "Use Retry to restore the exercise, or Skip to continue without credit."
                 : tutorialEvidence && tutorialStep.Goal != TutorialGoal.Read ? "Action complete." : "";
             tutorialHint.gameObject.SetActive(tutorialStep.hint != null);
-            tutorialPrevious.interactable = index > 0;
-            tutorialNext.interactable = tutorialEvidence;
-            tutorialSkip.interactable = !tutorialContext;
+            SetTutorialControl(tutorialPrevious, index > 0);
+            SetTutorialControl(tutorialNext, tutorialEvidence);
+            SetTutorialControl(tutorialSkip, !tutorialContext);
             var parts = tutorialStep.diagram?.Split('|') ?? Array.Empty<string>();
             for (int i = 0; i < tutorialDiagram.Length; i++)
             {
@@ -327,6 +326,14 @@ namespace AlphaStrike.Battlefield
                 tutorialDiagram[i].GetComponentInChildren<HudText>().text = part;
                 tutorialDiagramIcons[i].Icon = DiagramIcon(part, i);
             }
+        }
+
+        private static void SetTutorialControl(Button button, bool active)
+        {
+            if (button.interactable != active) button.interactable = active;
+            var caption = button.GetComponentInChildren<HudText>();
+            var color = active ? HudWidgets.Ink : HudWidgets.Secondary;
+            if (caption.color != color) caption.color = color;
         }
 
         private static HudIcon DiagramIcon(string label, int position)
@@ -402,11 +409,7 @@ namespace AlphaStrike.Battlefield
                 return new Rect(min.x - canvasRect.rect.xMin - 2, canvasRect.rect.yMax - max.y - 2,
                     max.x - min.x + 4, max.y - min.y + 4);
             }
-            if (tutorialWorldPoint(key) is not { } screen || !new Rect(0, 0, Screen.width, Screen.height).Contains(screen)) return null;
-            var canvas = canvasRect.GetComponent<Canvas>();
-            var camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screen, camera, out var point);
-            return new Rect(point.x - canvasRect.rect.xMin - 22, canvasRect.rect.yMax - point.y - 22, 44, 44);
+            return null;
         }
 
         private readonly Vector3[] tutorialCorners = new Vector3[4];

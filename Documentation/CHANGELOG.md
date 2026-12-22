@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-22 - Tutorials
+
+Added the tutorial library, isolated lesson progress, real tactical and Army Builder practice, guided sessions for every registered mission, and contextual help. Campaign, strategic and editor workflows have illustrated reference lessons.
+
 ## 2026-12-21 - Battlefield Support cards and miniature bases
 
 Added scrollable support cards with per-option purchases, refunds, quantities and effect tooltips. Tactical miniatures and previews share a slightly thicker beveled base with one forward-facing team-color glow.
