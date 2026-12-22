@@ -1,0 +1,136 @@
+{
+  "lessons": [
+    {
+      "id": "army-setup",
+      "category": "Army Builder",
+      "title": "Set up a battle",
+      "covers": [
+        "Era and year",
+        "Faction",
+        "Scale",
+        "PV and BSP",
+        "Standard and Custom setup",
+        "Battle seed",
+        "Map source",
+        "Optional rules"
+      ],
+      "steps": [
+        {
+          "instruction": "Custom Battle opens Standard or Custom setup. Set the year and map source, and assign a faction to each force. Standard enforces historical and Scale limits. Custom can relax its individual limits.",
+          "diagram": "Year and faction|Scale and budget|Map and mission"
+        },
+        {
+          "goal": "ArmyScale",
+          "fixture": "army",
+          "focus": "ui:Battle scale",
+          "instruction": "In the isolated training Army Builder, choose Scale 1. Compare the Track PV, capacity and BSP that the preset supplies.",
+          "hint": "Open the Battle scale control and select the Scale 1 row."
+        },
+        {
+          "instruction": "Scale 1/2/3 Track limits are 100/200/300 PV, with 4/8/12 weighted slots. Infantry and battle armor use half a slot. The setup shows available support and validation."
+        }
+      ]
+    },
+    {
+      "id": "army-browser",
+      "category": "Army Builder",
+      "title": "Find legal units",
+      "covers": [
+        "Unit Browser",
+        "Search and filters",
+        "Availability and implementation locks",
+        "Adding, transferring and reordering"
+      ],
+      "steps": [
+        {
+          "instruction": "Search the Army Builder catalog by name or ability. Expand the chassis for its variants. Grey rows show eligibility problems on hover. Drop an eligible variant into the chosen force.",
+          "diagram": "Search|Variant|Destination force"
+        },
+        {
+          "goal": "ArmyAdd",
+          "fixture": "army",
+          "focus": "ui:Unit list row 1",
+          "instruction": "Expand Training Mech, then drag TRN-1 into BLUFOR. These practice files are separate from your normal roster.",
+          "hint": "Expand the first chassis row before dragging its variant into the blue force column."
+        },
+        {
+          "instruction": "Drop a roster card at a new position to reorder it or in the opposite force to transfer it. Destination eligibility still applies. An implementation lock cannot be bypassed in Custom."
+        }
+      ]
+    },
+    {
+      "id": "army-random",
+      "category": "Army Builder",
+      "title": "Generate a coherent force",
+      "covers": [
+        "Manual assembly",
+        "Random force generation",
+        "Force purpose",
+        "Composition",
+        "Experience",
+        "Grouping",
+        "Undo"
+      ],
+      "steps": [
+        {
+          "instruction": "Use the force shuffle button to set budget, composition and purpose. The generator weighs roles, speed, range and ability combinations. Review its preview before replacing a force.",
+          "diagram": "Constraints|Preview|Confirm"
+        },
+        {
+          "instruction": "The dice button reuses the last settings for that force. Use Undo to recover the previous roster. Group units when useful; groups provide organization and AI context."
+        }
+      ]
+    },
+    {
+      "id": "army-pilots",
+      "category": "Army Builder",
+      "title": "Assign pilots and AI",
+      "covers": [
+        "Pilot identity",
+        "Skill adjusted PV",
+        "Pilot SPA",
+        "Command abilities",
+        "AI presets",
+        "Independent control and reproducible seeds"
+      ],
+      "steps": [
+        {
+          "instruction": "Open a pilot card to edit identity, appearance, skill and supported abilities. Check the resulting Combat PV after skill and training changes.",
+          "diagram": "Pilot|Adjusted PV|Force validation"
+        },
+        {
+          "goal": "ArmyPilot",
+          "fixture": "army-pilot",
+          "focus": "ui:Edit card pilot",
+          "instruction": "A Training Mech is assigned to BLUFOR. Open Edit Pilot, give the pilot a new name, and apply the change.",
+          "hint": "Use the pencil beside the name. Confirm with the editor?s apply control, then select Next."
+        },
+        {
+          "instruction": "Set manual or AI control and difficulty for each side in battle setup. Difficulty changes decision effort, while the battle seed controls random resolution."
+        }
+      ]
+    },
+    {
+      "id": "army-library",
+      "category": "Army Builder",
+      "title": "Validate and save your force",
+      "covers": [
+        "Force validation",
+        "Independent BLUFOR/REDFOR save/load",
+        "Overwrite safeguards",
+        "Model assignment",
+        "Painting",
+        "Quick Battle and rematch"
+      ],
+      "steps": [
+        {
+          "instruction": "Review each force validation icon. Resolve all blockers before deploying. Force saves are independent. Name the save and confirm any overwrite.",
+          "diagram": "Validate|Name the force|Save"
+        },
+        {
+          "instruction": "From a unit card, model assignment and paint change how a miniature looks. Use the battle briefing to review deployment and preserve the setup for a rematch."
+        }
+      ]
+    }
+  ]
+}

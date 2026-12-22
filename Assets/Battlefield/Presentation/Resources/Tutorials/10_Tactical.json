@@ -1,0 +1,673 @@
+{
+  "lessons": [
+    {
+      "id": "camera",
+      "category": "Getting Started",
+      "title": "Camera and selection",
+      "covers": [
+        "Pan and zoom",
+        "Orbit",
+        "F focus",
+        "Selection",
+        "Tab and Ctrl+Tab",
+        "Cancel and confirm"
+      ],
+      "steps": [
+        {
+          "goal": "Camera",
+          "fixture": "move",
+          "focus": "ally",
+          "instruction": "Pan with WASD or middle drag. Use the wheel to zoom and Q/E or right drag to rotate. Move the camera now.",
+          "hint": "Press W briefly. F returns to the map overview."
+        },
+        {
+          "goal": "Select",
+          "fixture": "move",
+          "focus": "ally",
+          "instruction": "Click the highlighted allied miniature. Clicks on the acting unit and its movement path are handled by the real battlefield.",
+          "hint": "Click the blue-front miniature. Tab cycles the current selection context. Ctrl+Tab cycles targets."
+        }
+      ]
+    },
+    {
+      "id": "unit-card",
+      "category": "Getting Started",
+      "title": "Read a unit card",
+      "covers": [
+        "Skill",
+        "TMM",
+        "movement",
+        "S/M/L damage",
+        "OV",
+        "armor, structure and heat",
+        "critical counters",
+        "SUA/SPA tooltips"
+      ],
+      "steps": [
+        {
+          "goal": "UnitDetails",
+          "fixture": "move",
+          "focus": "ui:Unit identity",
+          "instruction": "Click the unit identity in the lower-left card to open the full profile. Hover symbols for their meanings.",
+          "hint": "The name above the skill and movement statistics opens the details."
+        },
+        {
+          "instruction": "Skill is the base attack number. TMM modifies shots against the unit. Damage reads short, medium, long. Positive OV is extra weapon damage you can buy with heat.",
+          "diagram": "Skill and TMM|S/M/L and OV|Armor and structure"
+        }
+      ]
+    },
+    {
+      "id": "turn",
+      "category": "Getting Started",
+      "title": "Phases and the battle log",
+      "covers": [
+        "Initiative",
+        "Movement",
+        "Combat",
+        "End",
+        "Pass side",
+        "Chronological and detailed log",
+        "Victory conditions",
+        "Individual Hold and Skip",
+        "Initiative modifiers",
+        "Action order"
+      ],
+      "steps": [
+        {
+          "goal": "Round",
+          "fixture": "move",
+          "focus": "ui:Phase action",
+          "instruction": "Use the bottom-right phase button to pass through a round. Watch initiative, movement, combat and End in the turn label.",
+          "hint": "Pass each side when prompted. The phase button passes the active side; an individual Skip affects just its unit."
+        },
+        {
+          "goal": "Log",
+          "fixture": "move",
+          "focus": "ui:Toggle combat log",
+          "instruction": "Click the turn/log header to expand the combat log. Scroll down for the latest entries.",
+          "hint": "The header is beside the phase button."
+        }
+      ]
+    },
+    {
+      "id": "ground",
+      "category": "Basic Combat",
+      "title": "Move and face",
+      "covers": [
+        "Ground movement",
+        "Legal path",
+        "Facing",
+        "Confirm and cancel",
+        "Movement allowance"
+      ],
+      "steps": [
+        {
+          "goal": "Ground",
+          "fixture": "move",
+          "focus": "hex:4:7",
+          "instruction": "Click an outlined reachable hex and press Space to commit. The highlighted woods hex is one legal destination.",
+          "hint": "Ground is the default. The movement preview spends terrain costs; the facing marker shows the planned direction."
+        }
+      ]
+    },
+    {
+      "id": "jump",
+      "category": "Basic Combat",
+      "title": "Jump movement",
+      "covers": [
+        "Jump",
+        "Landing restrictions",
+        "Jump TMM"
+      ],
+      "steps": [
+        {
+          "goal": "Jump",
+          "fixture": "move",
+          "focus": "ui:Action Jump",
+          "instruction": "Choose Jump, pick a reachable empty hex, then press Space. A jump must end in a legal landing hex.",
+          "hint": "Use the jumping action in the movement bar. The highlighted reachable region changes when the mode changes."
+        }
+      ]
+    },
+    {
+      "id": "sprint",
+      "category": "Basic Combat",
+      "title": "Sprint",
+      "covers": [
+        "Sprint",
+        "Sprint attack restriction"
+      ],
+      "steps": [
+        {
+          "goal": "Sprint",
+          "fixture": "move",
+          "focus": "ui:Action Sprint",
+          "instruction": "Choose Sprint, pick a reachable hex, and confirm. Sprint lets you move farther at the cost of attacking this turn.",
+          "hint": "Choose the double-chevron action before selecting the destination."
+        }
+      ]
+    },
+    {
+      "id": "shot",
+      "category": "Basic Combat",
+      "title": "Read a shot",
+      "covers": [
+        "LOS",
+        "Range brackets",
+        "Cover",
+        "Target number",
+        "Hit probability",
+        "Target cycling"
+      ],
+      "steps": [
+        {
+          "goal": "Target",
+          "fixture": "combat",
+          "focus": "enemy",
+          "instruction": "Select the opposing miniature. Read the range bracket, target number and hit probability in the attack preview.",
+          "hint": "Click the red-front miniature or use Tab while Attack is selected. A blocked shot cannot be declared."
+        },
+        {
+          "instruction": "Intervening elevation and terrain can block sight. Cover and range can change the target number. Use the preview before declaring the attack.",
+          "diagram": "Line of sight|Modifiers|Hit probability"
+        }
+      ]
+    },
+    {
+      "id": "weapon",
+      "category": "Basic Combat",
+      "title": "Declare a weapon attack",
+      "covers": [
+        "Weapon attacks",
+        "Simultaneous combat",
+        "Attack declaration",
+        "Critical check logs"
+      ],
+      "steps": [
+        {
+          "goal": "Weapon",
+          "fixture": "combat",
+          "focus": "enemy",
+          "instruction": "Select the red target and declare the attack with Space or the check button. A successful declaration counts whether the dice later hit or miss.",
+          "hint": "If the shot preview is open, Space commits it. Confirming an attack does not require a successful hit."
+        },
+        {
+          "instruction": "Other units may still be waiting to act. Attack resolution and damage follow the phase timing; the detailed log records the dice and effects.",
+          "diagram": "Declaration|Resolve dice|Apply damage"
+        }
+      ]
+    },
+    {
+      "id": "melee",
+      "category": "Basic Combat",
+      "title": "Declare a physical attack",
+      "covers": [
+        "Physical attacks",
+        "Melee range and arc",
+        "MEL",
+        "Single physical roll"
+      ],
+      "steps": [
+        {
+          "goal": "Melee",
+          "fixture": "melee",
+          "focus": "ui:Action Physical",
+          "instruction": "Choose Melee or press V. Target the adjacent enemy in the forward arc and press Space to commit.",
+          "hint": "An unavailable Melee control means no eligible target is currently in contact and arc."
+        }
+      ]
+    },
+    {
+      "id": "damage",
+      "category": "Basic Combat",
+      "title": "Read damage and criticals",
+      "covers": [
+        "Armor overflow",
+        "Structure",
+        "Criticals",
+        "Destruction",
+        "Minimal damage",
+        "Natural 12",
+        "CASE and CASE II",
+        "ENE ammo interactions",
+        "Critical effects by unit type"
+      ],
+      "steps": [
+        {
+          "instruction": "Armor absorbs damage first. Remaining damage reduces structure. Structure damage and qualifying rolls can trigger critical checks. Inspect the unit and detailed log for the result.",
+          "diagram": "Armor|Structure|Critical check"
+        },
+        {
+          "instruction": "An attack may show 0*. A qualifying minimal-damage attack needs its extra check. A destroyed unit drops out when the simulation applies destruction.",
+          "diagram": "Hit|Minimal damage check|Battle log"
+        }
+      ]
+    },
+    {
+      "id": "heat",
+      "category": "Basic Combat",
+      "title": "Overheat and cool",
+      "covers": [
+        "Overheat",
+        "Heat penalties",
+        "Shutdown and recovery",
+        "Water cooling",
+        "Deliberate overheating"
+      ],
+      "steps": [
+        {
+          "goal": "Overheat",
+          "fixture": "heat",
+          "focus": "enemy",
+          "instruction": "Select the opposing miniature and raise Overheat by one in the attack preview. Check the change in predicted damage.",
+          "hint": "The flame row shows the selected and maximum extra damage. Click + beside it."
+        },
+        {
+          "instruction": "Overheat generates heat even on a miss. Heat can reduce movement and accuracy and can cause shutdown. Check heat, cooling and applicable End Phase options in the unit card and log.",
+          "diagram": "OV choice|Heat at resolution|Cooling"
+        }
+      ]
+    },
+    {
+      "id": "resolution",
+      "category": "Basic Combat",
+      "title": "Compare attack methods",
+      "covers": [
+        "Standard",
+        "Multiple Attack Rolls",
+        "Dual-Factor",
+        "Shared pilot die",
+        "Physical attacks use 2D6"
+      ],
+      "steps": [
+        {
+          "instruction": "Standard groups a weapon attack into one 2D6 roll. MAR rolls separately for each damage point. Dual-Factor keeps one shared pilot die and adds a point die to it for each point.",
+          "diagram": "Standard 2D6|MAR per point|Dual-Factor shared die"
+        },
+        {
+          "goal": "Target",
+          "fixture": "mar",
+          "focus": "enemy",
+          "instruction": "Select the enemy in this MAR drill. Observe the probability and damage range for the complete attack.",
+          "hint": "The attack preview summarizes the chance of at least one damage and the possible range."
+        },
+        {
+          "goal": "Target",
+          "fixture": "dual",
+          "focus": "enemy",
+          "instruction": "Select the same enemy under Dual-Factor. Compare the prediction against MAR.",
+          "hint": "The shared pilot die correlates the individual damage points."
+        },
+        {
+          "instruction": "Physical attacks use one 2D6 roll in all three methods. Tactical Settings selects the method for a new battle. The detailed log shows the actual dice used."
+        }
+      ]
+    },
+    {
+      "id": "charge-dfa",
+      "category": "Advanced Combat",
+      "title": "Charge and DFA",
+      "covers": [
+        "Charge",
+        "Death From Above",
+        "Destination-first physical declaration",
+        "Self-damage"
+      ],
+      "steps": [
+        {
+          "goal": "Charge",
+          "fixture": "approach",
+          "focus": "ui:Action Charge",
+          "instruction": "Choose Charge. Click a highlighted contact hex, then click the enemy to declare. The target has already finished moving.",
+          "hint": "Use the ground charge arrow. Click an amber destination before selecting the enemy."
+        },
+        {
+          "goal": "Dfa",
+          "fixture": "approach",
+          "focus": "ui:Action Dfa",
+          "instruction": "Choose Death From Above, click a reachable landing hex in contact, and click the enemy.",
+          "hint": "Use the downward charge arrow. Preview legal destinations before choosing where to land."
+        },
+        {
+          "instruction": "The attack resolves in Combat. Read the preview for possible target and self-damage. A locked special declaration restricts other attacks."
+        }
+      ]
+    },
+    {
+      "id": "ability-actions",
+      "category": "Advanced Combat",
+      "title": "SUA, SPA and command abilities",
+      "covers": [
+        "Special Unit Abilities",
+        "Special Pilot Abilities",
+        "Special Command Abilities",
+        "Passive and contextual actions",
+        "Point defense and reaction abilities"
+      ],
+      "steps": [
+        {
+          "instruction": "Hover ability tags for conditions. Passive effects apply through the simulation. Active choices appear in the contextual action row or a reaction prompt only when legal.",
+          "diagram": "Unit tags|Contextual actions|Reaction prompt"
+        },
+        {
+          "instruction": "Point defense and pilot reactions may offer a choice during resolution. The detailed log records choices and actual rerolls."
+        }
+      ]
+    },
+    {
+      "id": "electronics",
+      "category": "Advanced Combat",
+      "title": "Electronic warfare and spotting",
+      "covers": [
+        "ECM",
+        "ECCM",
+        "TAG/LTAG",
+        "Active probes",
+        "C3",
+        "Stealth",
+        "Spotting",
+        "C3i",
+        "NARC and indirect effects"
+      ],
+      "steps": [
+        {
+          "instruction": "Inspect an emitter to see its coverage. ECM interferes with applicable systems; countermeasures and probes offer contextual actions. Check the outcome and any exclusions in the preview.",
+          "diagram": "Emitter|Coverage|Affected target"
+        },
+        {
+          "instruction": "TAG and eligible spotters can enable support options in the right timing window. C3 and active stealth affect only their applicable rules; the preview shows the resulting modifiers."
+        }
+      ]
+    },
+    {
+      "id": "artillery",
+      "category": "Advanced Combat",
+      "title": "Indirect fire and artillery",
+      "covers": [
+        "Indirect fire",
+        "Spotter",
+        "Artillery scatter and area damage",
+        "Arrow IV homing",
+        "Friendly fire"
+      ],
+      "steps": [
+        {
+          "instruction": "Indirect fire needs a legal spotter. Artillery can target a hex and may scatter or arrive later. Check the blast preview for nearby friendly units.",
+          "diagram": "Spotter|Aim point|Blast area"
+        },
+        {
+          "instruction": "Homing Arrow IV depends on an eligible designation and timing. Tagging a target does not make every mode homing."
+        }
+      ]
+    },
+    {
+      "id": "ammunition",
+      "category": "Advanced Combat",
+      "title": "Ammunition and firing modes",
+      "covers": [
+        "AC/LRM/SRM ammunition",
+        "Artillery ammunition",
+        "Firing modes",
+        "FLK and HT designations",
+        "Targets and restrictions"
+      ],
+      "steps": [
+        {
+          "instruction": "Enable alternate ammunition in battle setup and equip a compatible load. On the attack panel, cycle legal modes and compare the new values before confirming.",
+          "diagram": "Equip in setup|Cycle legal mode|Check prediction"
+        },
+        {
+          "instruction": "Some effects reserve damage points. Review the allocation and logs rather than adding FLK, HT and alternate ammunition bonuses together."
+        }
+      ]
+    },
+    {
+      "id": "split-fire",
+      "category": "Advanced Combat",
+      "title": "Allocate split fire",
+      "covers": [
+        "Multiple targets",
+        "MAR split fire",
+        "Damage allocation",
+        "Secondary target restrictions"
+      ],
+      "steps": [
+        {
+          "instruction": "In a qualifying MAR attack, open the special action row and enable Multi-target. Add legal targets and allocate damage without exceeding the available points.",
+          "diagram": "Multi-target|Targets and allocation|Confirm together"
+        },
+        {
+          "instruction": "Read each target preview and its legal modes. Confirm the complete declaration with Space or Attack. Remove a target to reclaim its allocation."
+        }
+      ]
+    },
+    {
+      "id": "edge",
+      "category": "Advanced Combat",
+      "title": "Spend campaign Edge",
+      "covers": [
+        "Edge",
+        "Manual and automatic policy",
+        "Movement Edge",
+        "Spotting Edge",
+        "Patient split-fire and qualifying reactions"
+      ],
+      "steps": [
+        {
+          "instruction": "In campaign battles, a pilot may spend Edge only on choices offered by the current reaction or declaration. Manual mode asks first. Automatic mode follows the configured policy.",
+          "diagram": "Eligible pilot|Reaction or declaration|Spend or decline"
+        },
+        {
+          "instruction": "Check who owns the reaction and which roll or condition it affects. Some situations lack an eligible Edge action."
+        }
+      ]
+    },
+    {
+      "id": "bsp",
+      "category": "Advanced Combat",
+      "title": "Buy battlefield support",
+      "covers": [
+        "Battlefield Support Points",
+        "Support cards and hover effects",
+        "Purchase and refund",
+        "Ready",
+        "Minefield placement",
+        "Defensive responses"
+      ],
+      "steps": [
+        {
+          "goal": "BspPurchase",
+          "fixture": "bsp",
+          "focus": "ui:BSP Buy Light Strike",
+          "instruction": "Buy one Light Strike with +. Check the purchased count and remaining BSP. Use − to refund an unused setup purchase.",
+          "hint": "The top card is Light Strike. Scroll the cards for mines, artillery, and air cover."
+        },
+        {
+          "goal": "BspReady",
+          "fixture": "bsp-ready",
+          "focus": "ui:BSP Ready",
+          "instruction": "One Light Strike is already purchased for you. Press Ready to finish Allied setup. Any purchased minefield must be placed or refunded first.",
+          "hint": "Ready stays below the scrolling list."
+        },
+        {
+          "instruction": "Purchased offensive support has an Aim button in Combat. Eligible air cover presents a defensive reaction when an enemy calls support.",
+          "diagram": "Buy or refund|Aim or place|Resolve or react"
+        }
+      ]
+    },
+    {
+      "id": "transport",
+      "category": "Advanced Combat",
+      "title": "Transports and infantry",
+      "covers": [
+        "Loading and unloading",
+        "Capacity and passenger timing",
+        "IT/CT/MT",
+        "MEC/XMEC",
+        "Infantry",
+        "Battle armor"
+      ],
+      "steps": [
+        {
+          "instruction": "Select a legal passenger and use Load when a compatible carrier, movement and capacity are available. Internal space and external mechanized mounting are different options.",
+          "diagram": "Passenger|Carrier capacity|Load"
+        },
+        {
+          "instruction": "Select the carrier to unload where the destination and timing permit it. Grounded VTOL transports can carry eligible internal passengers. Check the unit card for current passengers."
+        }
+      ]
+    },
+    {
+      "id": "vehicles",
+      "category": "Advanced Combat",
+      "title": "Vehicles and VTOLs",
+      "covers": [
+        "Tracked, wheeled and hover",
+        "VTOL altitude",
+        "Flight clearance",
+        "Landing",
+        "Restricted vehicle attacks",
+        "Vehicle criticals",
+        "FLK"
+      ],
+      "steps": [
+        {
+          "instruction": "Tracked, wheeled and hover movement have different terrain restrictions. VTOLs use altitude and clearance. In Hold, legal altitude changes can allow vertical takeoff or landing.",
+          "diagram": "Motive type|Reachable route|Altitude control"
+        },
+        {
+          "instruction": "Check the attack preview for flight restrictions and FLK eligibility. Vehicle criticals can affect mobility or flight. Naval units are outside playable scope."
+        }
+      ]
+    },
+    {
+      "id": "optional-combat",
+      "category": "Advanced Combat",
+      "title": "Morale, withdrawal and optional movement",
+      "covers": [
+        "Forced withdrawal",
+        "Morale states",
+        "Retreat routes",
+        "Advanced skidding",
+        "Dig in",
+        "Hit the Deck",
+        "Hull Down",
+        "Fieldworks",
+        "Minimum move",
+        "UMU",
+        "Searchlights"
+      ],
+      "steps": [
+        {
+          "instruction": "When enabled, morale and withdrawal change which actions are legal. Follow the route highlights toward your home edge if forced to withdraw.",
+          "diagram": "Damage and effects|Morale state|Legal actions"
+        },
+        {
+          "instruction": "Weather, terrain and movement mode can make advanced movement risky. Use the preview and log for the actual result."
+        },
+        {
+          "instruction": "Eligible units can use Hull Down, Hit the Deck, Dig In or Swim. UMU uses separate shore and submerged activations. Check terrain and unit eligibility first.",
+          "diagram": "Terrain and unit|Stance or mode|Commit"
+        },
+        {
+          "instruction": "Eligible searchlight users can illuminate a target hex in the End phase. Deliberate overheating can bring a unit to automatic shutdown. The heat readout and log show its cooling and recovery.",
+          "diagram": "Eligible unit|End phase action|Visibility and heat"
+        }
+      ]
+    },
+    {
+      "id": "inspect-terrain",
+      "category": "Terrain and Environment",
+      "title": "Inspect terrain",
+      "covers": [
+        "Elevation",
+        "Woods",
+        "Jungle",
+        "Rough",
+        "Water depth and surface",
+        "Movement costs",
+        "LOS and cover"
+      ],
+      "steps": [
+        {
+          "goal": "Inspect",
+          "fixture": "move",
+          "focus": "hex:4:7",
+          "instruction": "Hover the highlighted woods hex and read the upper-left terrain information. Terrain may affect movement and attacks differently.",
+          "hint": "Move the pointer onto a battlefield hex without clicking a control."
+        },
+        {
+          "instruction": "Woods, jungle and rough terrain change the rules for travel and sight. Check the depth of water separately from the surface elevation.",
+          "diagram": "Terrain|Elevation|Water depth"
+        }
+      ]
+    },
+    {
+      "id": "roads-buildings",
+      "category": "Terrain and Environment",
+      "title": "Roads, roofs and interiors",
+      "covers": [
+        "Paved-route bonus",
+        "Buildings",
+        "Rooftops",
+        "Interior load/unload",
+        "Building occupancy and LOS",
+        "Matching floor elevation for adjoining interiors"
+      ],
+      "steps": [
+        {
+          "instruction": "A qualifying paved route can extend a move. Roofs are elevated destinations. Eligible infantry and battle armor use Load or Unload for interiors.",
+          "diagram": "Paved path|Roof elevation|Interior entry"
+        },
+        {
+          "instruction": "An interior is subject to occupancy, cover and LOS rules. Select a roof height as a normal elevation when several legal levels share a hex."
+        }
+      ]
+    },
+    {
+      "id": "bridges",
+      "category": "Terrain and Environment",
+      "title": "Bridges and stacked destinations",
+      "covers": [
+        "Bridges",
+        "Ramps",
+        "Overpasses",
+        "Underpasses",
+        "Clearance",
+        "Elevation cycle"
+      ],
+      "steps": [
+        {
+          "instruction": "A bridge may provide deck and below-deck options on one hex. Use the elevation action or the physical key left of 1 to cycle legal heights.",
+          "diagram": "Below|Ramp|Deck"
+        },
+        {
+          "instruction": "An underpass needs unit-height clearance along the route. A highlight represents a legal destination at the selected height. Existing bridge and terrain showcase scenarios provide practice."
+        }
+      ]
+    },
+    {
+      "id": "structures",
+      "category": "Terrain and Environment",
+      "title": "Attack structures and account for hazards",
+      "covers": [
+        "Construction Factor",
+        "Collapse and rubble",
+        "Environmental conditions",
+        "Fire and smoke",
+        "Minefields",
+        "Hazardous terrain"
+      ],
+      "steps": [
+        {
+          "instruction": "Construction Factor tracks structure integrity. Collapses can harm occupants and change reachable routes. Inspect the structure and preview before attacking.",
+          "diagram": "CF|Structural damage|Rubble"
+        },
+        {
+          "instruction": "When enabled, weather, gravity, fire, smoke and mines affect movement, sight or damage. Check visible overlays and terrain tooltips before committing."
+        }
+      ]
+    }
+  ]
+}
