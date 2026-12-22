@@ -1,0 +1,332 @@
+{
+  "lessons": [
+    {
+      "id": "atlas",
+      "category": "Strategic Warfare",
+      "title": "Read the political atlas",
+      "covers": [
+        "Historical dates",
+        "Political and other map modes",
+        "Filters",
+        "Search",
+        "Capitals",
+        "System information",
+        "Connectors"
+      ],
+      "steps": [
+        {
+          "instruction": "Search by system name, then select a marker to inspect ownership, history and available data. Change the date to browse historical snapshots. Filters control the active geographic and economic layers.",
+          "diagram": "Date and map mode|System search|System details"
+        },
+        {
+          "instruction": "Visible territory is drawn on 10-LY hexes. Connectors are routing nodes. Source, inferred and generated values have different provenance."
+        }
+      ]
+    },
+    {
+      "id": "garrisons",
+      "category": "Strategic Warfare",
+      "title": "Compare garrisons and force scales",
+      "covers": [
+        "Strategic PV",
+        "Garrison capacity and readiness",
+        "Militia and regular reserves",
+        "Force commitments"
+      ],
+      "steps": [
+        {
+          "instruction": "Strategic military strength is abstract PV. Garrison and reserve values describe different pools. A threatened garrison may receive reinforcements when supply and PV allow.",
+          "diagram": "Garrison|Committed PV|Mobile reserves"
+        },
+        {
+          "instruction": "Read capacity separately from current PV before comparing two systems. A damaged or mobilized garrison may be well below its normal strength."
+        }
+      ]
+    },
+    {
+      "id": "production",
+      "category": "Strategic Warfare",
+      "title": "Follow faction production",
+      "covers": [
+        "Economic tiers",
+        "Production",
+        "Maintenance",
+        "Net replacements",
+        "Reserve allocation",
+        "Faction overview"
+      ],
+      "steps": [
+        {
+          "instruction": "Use the economy layer or the faction view to compare gross and net production. Maintenance reduces gross PV before the remaining production is allocated.",
+          "diagram": "Gross production|Maintenance|Net replacements"
+        },
+        {
+          "instruction": "Reinforcements and war commitments can draw on existing reserves. Economic class and garrison tier are independent."
+        }
+      ]
+    },
+    {
+      "id": "logistics",
+      "category": "Strategic Warfare",
+      "title": "Trace reinforcement supply",
+      "covers": [
+        "Logistics hub types",
+        "Transit and arrivals",
+        "Supply Cut",
+        "Route invalidation and refunds"
+      ],
+      "steps": [
+        {
+          "instruction": "Look for filled hub circles. Select an invasion or system to inspect the incoming PV, arrival date and current supply connection.",
+          "diagram": "Hub|Permitted route|Arrival"
+        },
+        {
+          "instruction": "A route uses astronomical jumps. If it is cut, an in-transit dispatch can be cancelled and refunded to its source. Attrition can continue."
+        }
+      ]
+    },
+    {
+      "id": "war",
+      "category": "Strategic Warfare",
+      "title": "Read disputes, invasions and War Pools",
+      "covers": [
+        "Border Disputes",
+        "Scripted War",
+        "Independent War Pools",
+        "Strategic damage",
+        "Conquest versus elimination"
+      ],
+      "steps": [
+        {
+          "instruction": "A Border Dispute is a local one-system operation. Scripted wars draw from separate War Pools and can support multiple fronts. Inspect the arrows and committed PV on the military layer.",
+          "diagram": "Source force|Invasion|Target garrison"
+        },
+        {
+          "instruction": "Both combatants roll monthly against the same damage table. Losses apply simultaneously. Progress and attacker survival determine conquest."
+        }
+      ]
+    },
+    {
+      "id": "history",
+      "category": "Strategic Warfare",
+      "title": "Follow history and diplomacy",
+      "covers": [
+        "Historical events",
+        "Formal war and peace",
+        "Civil wars",
+        "Historical claims",
+        "Divergent territory",
+        "Strategic news"
+      ],
+      "steps": [
+        {
+          "instruction": "Use Diplomacy and strategic news to follow declarations, peace and civil wars. Historical events can adapt or skip as ownership diverges.",
+          "diagram": "Dated event|Current participants|Recorded outcome"
+        },
+        {
+          "instruction": "Separate documented claims from current political ownership. Peace ends the relevant conflict while preserving its territorial outcome."
+        }
+      ]
+    },
+    {
+      "id": "player-war",
+      "category": "Strategic Warfare",
+      "title": "Affect a front through campaign play",
+      "covers": [
+        "Contract support for conflicts",
+        "Matching strategic invasion",
+        "Player battle contributions",
+        "Permanent losses"
+      ],
+      "steps": [
+        {
+          "instruction": "Eligible contracts near a conflict can feed tracks into a matching strategic invasion. Check the contract and review the strategic news after settlement.",
+          "diagram": "Contract|Tactical track|Monthly front"
+        },
+        {
+          "instruction": "A matching victory can modify the monthly roll within the campaign limit. A single track does not generally capture a system."
+        }
+      ]
+    },
+    {
+      "id": "map-tools",
+      "category": "Editors and Customization",
+      "title": "Edit and validate a map",
+      "covers": [
+        "Map Editor",
+        "Brushes and fill",
+        "Sampling",
+        "Elevation",
+        "Asset variants",
+        "Placement ghosts",
+        "Undo/redo",
+        "Map save and playtest"
+      ],
+      "steps": [
+        {
+          "instruction": "Pick a tool and asset in the left sidebar. Preview the affected hexes before drawing. Rotate and choose a legal elevation before placing structures.",
+          "diagram": "Tool and family|Placement preview|Validate"
+        },
+        {
+          "instruction": "Use Ctrl+Z/Ctrl+Y to undo or redo. Validate and save through the editor menu. Playtest with Army Builder."
+        }
+      ]
+    },
+    {
+      "id": "scenario-tools",
+      "category": "Editors and Customization",
+      "title": "Author a scenario",
+      "covers": [
+        "Scenario Editor",
+        "Maps",
+        "Missions",
+        "Custom objectives",
+        "Placement",
+        "Reinforcements",
+        "Validation",
+        "Import/export"
+      ],
+      "steps": [
+        {
+          "instruction": "Choose a battlefield and mission, then define forces, placement, deployment zones and any custom objectives. Check victory and deadlines for both sides.",
+          "diagram": "Map and mission|Forces and zones|Objectives"
+        },
+        {
+          "instruction": "Validation catches illegal positions and unreachable requirements. Save the scenario or use playtest with the desired control per side."
+        }
+      ]
+    },
+    {
+      "id": "database-tools",
+      "category": "Editors and Customization",
+      "title": "Override database entries and assign models",
+      "covers": [
+        "Baseline and overrides",
+        "Database Editor forms",
+        "Chassis/variant/unit assignments",
+        "Restore",
+        "Stable IDs"
+      ],
+      "steps": [
+        {
+          "instruction": "Search Units, Unit Models, Pilots or Objects. Edits are local overrides over the original database. Validate before saving.",
+          "diagram": "Find entry|Edit override|Restore or save"
+        },
+        {
+          "instruction": "Assign the model at chassis, variant or unit scope. A model override changes appearance while gameplay statistics come from the profile."
+        }
+      ]
+    },
+    {
+      "id": "model-editor",
+      "category": "Editors and Customization",
+      "title": "Set model orientation and regions",
+      "covers": [
+        "Developer Painter",
+        "Dev Regions",
+        "Selection tools",
+        "Yaw alignment",
+        "Region IDs",
+        "Region save compatibility"
+      ],
+      "steps": [
+        {
+          "instruction": "In Unit Models, open Model Editor. Use the fixed hex and forward indicator to align the model. Region editing applies to the shared model; review compatibility before changing its masks.",
+          "diagram": "Fixed hex reference|Adjust yaw|Save alignment"
+        },
+        {
+          "instruction": "Select faces with the existing brush or selection tools, then assign their developer region. Ctrl+Z/Ctrl+Y and Mouse 4/5 undo and redo applicable edits."
+        }
+      ]
+    },
+    {
+      "id": "army-painter",
+      "category": "Editors and Customization",
+      "title": "Customize a miniature’s colors",
+      "covers": [
+        "Army Painter",
+        "Campaign customization",
+        "Primary/Secondary/Tertiary",
+        "Machinery/Cockpit/Weapons",
+        "Paint schemes",
+        "RGB and HEX"
+      ],
+      "steps": [
+        {
+          "instruction": "Open Paint from an Army Builder or campaign unit. Recolor the existing Primary, Secondary and Tertiary regions independently. RGB, HEX and palette choices update the preview.",
+          "diagram": "Base paint|Recolor regions|Apply to Unit"
+        },
+        {
+          "instruction": "Apply to commit the unit’s look. Reusable paint schemes, palette colors and region definitions have separate scopes."
+        }
+      ]
+    },
+    {
+      "id": "patterns",
+      "category": "Editors and Customization",
+      "title": "Align and link paint patterns",
+      "covers": [
+        "Pattern grid",
+        "Search",
+        "Scale/rotation/offset",
+        "Region synchronization",
+        "Preview and persistence"
+      ],
+      "steps": [
+        {
+          "instruction": "Select a pattern for Primary, Secondary or Tertiary. Change scale, rotation and offset while inspecting the preview from different angles.",
+          "diagram": "Select pattern|Transform|Inspect"
+        },
+        {
+          "instruction": "Link regions to share the pattern and placement while keeping their colors independent. Choose Solid/None for a plain region."
+        }
+      ]
+    },
+    {
+      "id": "pilot-editor",
+      "category": "Editors and Customization",
+      "title": "Edit the pilot portrait",
+      "covers": [
+        "Pilot editor",
+        "Compatible layer accessories",
+        "Faction Born",
+        "Heterochromia",
+        "Region colors",
+        "Randomization",
+        "Apply and cancel"
+      ],
+      "steps": [
+        {
+          "instruction": "Use Pilot, Face, Hair, Gear and Colors. The portrait updates as you edit. You can shuffle a field or the full pilot, and the two eye colors are independent.",
+          "diagram": "Choose features|Live portrait|Confirm"
+        },
+        {
+          "instruction": "Birth faction is distinct from employer and can affect accessory eligibility. Headgear can hide an accessory without clearing its saved selection."
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "category": "Editors and Customization",
+      "title": "Set display, sound and controls",
+      "covers": [
+        "Settings display confirmation",
+        "Quality",
+        "Runtime HUD scale",
+        "Audio channels",
+        "Animation speed",
+        "Shortcuts",
+        "Detailed log"
+      ],
+      "steps": [
+        {
+          "instruction": "Change display mode, resolution or quality through Settings. Confirm display changes after checking readability. Use the Audio page to set independent levels.",
+          "diagram": "Display and quality|Audio|Camera and controls"
+        },
+        {
+          "instruction": "Use the tactical animation speed and detailed log controls for playback and diagnosis. Learn the current shortcut bindings on the Controls page."
+        }
+      ]
+    }
+  ]
+}

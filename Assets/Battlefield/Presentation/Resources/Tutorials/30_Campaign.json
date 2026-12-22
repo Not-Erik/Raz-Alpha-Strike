@@ -1,0 +1,269 @@
+{
+  "lessons": [
+    {
+      "id": "career",
+      "category": "Campaign: Getting Started",
+      "title": "Choose a career",
+      "covers": [
+        "Mercenary",
+        "Military officer",
+        "Commander protection",
+        "Permadeath"
+      ],
+      "steps": [
+        {
+          "instruction": "Mercenaries negotiate contracts and manage a private company. Officers answer to their parent command and use military purchasing and assignments.",
+          "diagram": "Career|Commander|Starting force"
+        },
+        {
+          "instruction": "A protected commander who would die becomes injured. With permadeath, commander death ends the campaign."
+        }
+      ]
+    },
+    {
+      "id": "campaign-start",
+      "category": "Campaign: Getting Started",
+      "title": "Create a company",
+      "covers": [
+        "Historical campaign locks",
+        "Commander customization",
+        "Faction Born",
+        "Starting system",
+        "Cohesive starting force",
+        "Separate force budget"
+      ],
+      "steps": [
+        {
+          "instruction": "Choose an eligible date, faction and starting system. Customize your commander and choose a starting force with the separate 100 Combat PV budget. Unused PV does not become cash.",
+          "diagram": "Date and faction|Starting system|100 PV force"
+        },
+        {
+          "instruction": "Era-wide availability relaxes starting faction equipment restrictions only. Year and implementation restrictions still apply. The usual treasury starts at 30 million C-Bills."
+        }
+      ]
+    },
+    {
+      "id": "campaign-calendar",
+      "category": "Campaign: Getting Started",
+      "title": "Use headquarters and advance time",
+      "covers": [
+        "Campaign HQ",
+        "Save and load",
+        "Monthly preview",
+        "Pending actions",
+        "Independent campaign clock"
+      ],
+      "steps": [
+        {
+          "instruction": "Headquarters combines the strategic map and company services. Review the projected incomes, expenses and ending balance in Advance Month before confirming.",
+          "diagram": "Company status|Advance Month preview|Confirm"
+        },
+        {
+          "instruction": "Finish unresolved tracks or decisions first. Travel, recovery and ongoing contracts can span the same month. Campaign Saves is under Load Game."
+        }
+      ]
+    },
+    {
+      "id": "campaign-travel",
+      "category": "Campaign: Getting Started",
+      "title": "Plan travel and read standing",
+      "covers": [
+        "Jump routing",
+        "Original coordinates",
+        "Travel cost and time",
+        "Employer coverage",
+        "General and faction reputation"
+      ],
+      "steps": [
+        {
+          "instruction": "Select a destination and inspect the route before committing to travel. Astronomical distance determines jumps. For nonzero trips, cost is (50 + 50 × jumps) SP per Contract Scale before employer coverage.",
+          "diagram": "Origin|30-LY jump route|Destination"
+        },
+        {
+          "instruction": "Four jumps add one month, with partial groups rounded down. General reputation affects professional opportunities. Faction standing is separate and affects available trade and contracts."
+        }
+      ]
+    },
+    {
+      "id": "contracts",
+      "category": "Campaign: Management",
+      "title": "Accept and manage a contract",
+      "covers": [
+        "Contracts",
+        "Negotiation",
+        "Command rights",
+        "Payments",
+        "Employer support",
+        "Track scheduling",
+        "Complications"
+      ],
+      "steps": [
+        {
+          "instruction": "Review the employer, enemy, location, duration and roster limits. Negotiate terms within the available steps, then confirm which units are assigned to the contract.",
+          "diagram": "Offer|Terms and roster|Scheduled tracks"
+        },
+        {
+          "instruction": "Command rights affect mission choices and added orders. Check any repair or transportation coverage before counting on reimbursement."
+        }
+      ]
+    },
+    {
+      "id": "campaign-battles",
+      "category": "Campaign: Management",
+      "title": "Fight and settle a track",
+      "covers": [
+        "Manual battle",
+        "Auto-resolve",
+        "Shared rules",
+        "Battle checkpoint",
+        "Briefing and deployment",
+        "Exactly-once settlement"
+      ],
+      "steps": [
+        {
+          "instruction": "Prepare a track from Contracts. Assign eligible units and crew, review BSP and conditions, then deploy or auto-resolve.",
+          "diagram": "Briefing|Deploy or auto-resolve|Results"
+        },
+        {
+          "instruction": "Both paths use the tactical rules. Apply the result through the campaign flow. Record the battlefield state through its campaign checkpoint if you need to resume."
+        }
+      ]
+    },
+    {
+      "id": "salvage",
+      "category": "Campaign: Management",
+      "title": "Recover equipment and people",
+      "covers": [
+        "Salvage rights",
+        "Equipment recovery",
+        "EPV valuation",
+        "Exchange and ransom",
+        "Casualties",
+        "Infantry barracks"
+      ],
+      "steps": [
+        {
+          "instruction": "Review the salvage screen after battle. Rights and recovery status determine which items are available to acquire, exchange, sell or ransom.",
+          "diagram": "Eligible lot|Share and price|Settlement"
+        },
+        {
+          "instruction": "Equipment and surviving personnel are handled separately. Check damage and repair estimates before accepting a recovered unit. Infantry barracks and emergency deployment have their own rules."
+        }
+      ]
+    },
+    {
+      "id": "market",
+      "category": "Campaign: Management",
+      "title": "Buy and recruit",
+      "covers": [
+        "Seeded market refresh",
+        "Historical market eligibility",
+        "Recruitment",
+        "Requisitions",
+        "Voluntary loans",
+        "Warchest Debt"
+      ],
+      "steps": [
+        {
+          "instruction": "Browse the current planetary market. Stock changes monthly and depends on history, local development, standing and known supply. Military careers use their requisition terms.",
+          "diagram": "Available stock|Price and eligibility|Purchase"
+        },
+        {
+          "instruction": "Finances distinguishes voluntary loans from Warchest Debt. Check installment, interest and standing effects before taking a loan."
+        }
+      ]
+    },
+    {
+      "id": "personnel",
+      "category": "Campaign: Management",
+      "title": "Train and recover personnel",
+      "covers": [
+        "Pilot roster",
+        "Assignments and reserves",
+        "Crew specialties",
+        "Training",
+        "MVP",
+        "Edge",
+        "Injuries and recovery"
+      ],
+      "steps": [
+        {
+          "instruction": "Assign compatible pilots to units or keep them in reserve. Combat pay and MVP contribute to advancement. Training costs and crew specialties appear on the personnel screen.",
+          "diagram": "Inspect pilot|Check training cost|Assign"
+        },
+        {
+          "instruction": "A wounded pilot may need recovery between tracks or through the calendar. Check the actual readiness status before confirming a roster."
+        }
+      ]
+    },
+    {
+      "id": "workshop",
+      "category": "Campaign: Management",
+      "title": "Repair, rearm and refit",
+      "covers": [
+        "Repair timing",
+        "Damage categories",
+        "Tech modifiers",
+        "Reloads",
+        "Alternate loads",
+        "Omni configuration",
+        "Conventional refits"
+      ],
+      "steps": [
+        {
+          "instruction": "Workshop quotes the highest applicable damage category and modifiers. Review the completion time before approving repairs.",
+          "diagram": "Damage class|Quote and availability|Authorize"
+        },
+        {
+          "instruction": "Rearm before returning an eligible unit to combat. Choose Omni configurations or compatible same-chassis refits from Workshop. Some work needs a qualified facility and a month."
+        }
+      ]
+    },
+    {
+      "id": "finances",
+      "category": "Campaign: Management",
+      "title": "Read your monthly finances",
+      "covers": [
+        "EPV",
+        "Maintenance",
+        "Treasury projections",
+        "Recurring costs",
+        "Contract base pay",
+        "Temporary hires"
+      ],
+      "steps": [
+        {
+          "instruction": "Owned equipment and permanent pilots, including reserves, contribute to upkeep. Forecast cash flow and compare contract income to maintenance before advancing.",
+          "diagram": "Income|Upkeep and debt|Projected balance"
+        },
+        {
+          "instruction": "Temporary hires use explicit contract quotes. Read their equipment loss or treatment obligations before taking one."
+        }
+      ]
+    },
+    {
+      "id": "military",
+      "category": "Campaign: Management",
+      "title": "Serve, enlist or discharge",
+      "covers": [
+        "Rank and demotion",
+        "Parent commands",
+        "Military support and training",
+        "Assigned tracks",
+        "Enlistment",
+        "Discharge",
+        "Rogue departure",
+        "Repurchase"
+      ],
+      "steps": [
+        {
+          "instruction": "Military rank and standing affect procurement and privileges. Parent command and military terms govern assignments and support.",
+          "diagram": "Standing and rank|Assigned tracks|Requisitions"
+        },
+        {
+          "instruction": "Review commitment and debt consequences before switching careers. Lawful discharge, rogue departure and repurchase have different conditions."
+        }
+      ]
+    }
+  ]
+}
