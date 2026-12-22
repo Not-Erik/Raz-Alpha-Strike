@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 3,
+  "chassis": [
+    { "id": "practice", "name": "Training Mech", "unitClass": "BattleMech", "modelReferenceId": "training-placeholder" }
+  ],
+  "modelReferences": [{ "id": "training-placeholder" }],
+  "variants": [
+    {
+      "id": "practice-mech",
+      "chassisId": "practice",
+      "unitClass": "BattleMech",
+      "introductionYear": 3000,
+      "metadata": { "chassis": "Training Mech", "model": "TRN-1", "displayName": "Training Mech TRN-1" },
+      "card": { "TP": "BM", "PV": 18, "SZ": 2, "TMM": 1, "OV": 1, "Arm": 5, "Str": 3, "dmg": { "dmgS": "3", "dmgM": "2", "dmgL": "1" } },
+      "movement": [{ "mode": "", "inches": 12, "primary": true }],
+      "simulationAbilities": []
+    }
+  ],
+  "nativeAvailability": { "factions": [{ "id": 34, "name": "Mercenary" }] },
+  "availability": [{ "variantId": "practice-mech", "nativeKnown": true, "eraRows": [{ "era": "CLAN", "factionIds": [34] }] }]
+}

@@ -111,6 +111,7 @@ namespace AlphaStrike.Battlefield
             hud.ConfigureArmyBuilder(CurrentArmyRules, StartArmyBattle);
             ConfigureTacticalBattles();
             ConfigureBattleSaves();
+            ConfigureTutorials();
             ConfigureTacticalSettings();
             hud.ConfigureMissions(ShowMissionFixture);
             ConfigureSupport();
@@ -260,6 +261,8 @@ namespace AlphaStrike.Battlefield
                 generatedBoard != null ? generatedBoard.Create(army.Mission, normal, out missionSites,
                 scenario == BattlefieldFixture.ConstructedArmy ? constructedRules.Item5 : nextOptionalRules) : boardFixture switch
             {
+                BattlefieldFixture.Tutorial => BattlefieldMap.Create(size, hex => hex.ToOffset() == (4, 7)
+                    ? new Tile("woods", 0) : new Tile("clear", 0), normal),
                 BattlefieldFixture.AiOpen => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.AiCombatPriority => BattlefieldMap.Create(size, _ => new Tile("clear", 0), normal),
                 BattlefieldFixture.AiCombinedArms => BattlefieldMap.Create(size, hex => hex.ToOffset() switch
@@ -446,6 +449,11 @@ namespace AlphaStrike.Battlefield
             if (visualAutomation?.Status != AutomatedBattleStatus.Paused) animation.Tick(Time.unscaledDeltaTime);
             hud.UpdateLayout();
             TickTacticalSettings();
+            if (AcceptsPlayerInput && !EditorHistoryInput.Typing && !hud.HasMainMenu &&
+                Keyboard.current?.f1Key.wasPressedThisFrame == true)
+                hud.ShowContextTutorial(TutorialContextReference());
+            hud.TickTutorial();
+            if (hud.TutorialReferenceScreen) return;
             if (hud.HasMainMenu)
             {
                 hud.TickMainMenu();
@@ -608,6 +616,7 @@ namespace AlphaStrike.Battlefield
             if (AutomatedInput || animation.Busy || EnemyMovementPending || EnemyCombatPending || hud.Contains(position) || units.Turn.PendingCombatReaction != null) return false;
             var piece = PickUnit(position);
             var hex = Pick(position, out var renderer);
+            RecordTutorialSelection(piece);
             if (missionScanAim)
             {
                 PickMissionScan(piece?.State, piece?.State.Position ?? hex);
@@ -1082,6 +1091,7 @@ namespace AlphaStrike.Battlefield
                 ? turn.DeclareAttack(selected.State, shotTarget.State, overheat, flakRolls, weaponMode, heatRolls, humanTro: humanTroSelected)
                 : shotBuilding.HasValue && turn.DeclareBuildingAttack(selected.State, shotBuilding.Value, overheat);
             if (!accepted) return false;
+            if (!skip) RecordTutorialAttack(physicalSelected);
             ClearShot();
             hud.ShowTurn(turn);
             EnsureActingSelection();

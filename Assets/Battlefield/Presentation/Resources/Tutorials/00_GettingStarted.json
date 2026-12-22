@@ -1,0 +1,29 @@
+{
+  "lessons": [
+    {
+      "id": "navigation",
+      "category": "Getting Started",
+      "title": "Find your way around",
+      "covers": [
+        "Main Menu",
+        "Continue",
+        "Load Game",
+        "Scenarios",
+        "Custom Battle",
+        "Editors",
+        "Settings",
+        "Return navigation"
+      ],
+      "steps": [
+        {
+          "instruction": "Continue opens your latest valid save. Load Game lets you choose a campaign or battle. Scenarios includes ready-made exercises, and Custom Battle opens force and battle setup.",
+          "diagram": "Continue|Load Game|Custom Battle"
+        },
+        {
+          "instruction": "Use Return to go back one menu. The battlefield menu keeps the current battle’s objectives and logs. Change display, audio, and controls in Settings.",
+          "diagram": "Main Menu|Battle menu|Settings"
+        }
+      ]
+    }
+  ]
+}

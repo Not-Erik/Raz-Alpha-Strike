@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlphaStrike.Battlefield
 {
-    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted, ConstructedArmy, RazgrizShowcase, StaticTerrainShowcase, AiOpen, AiUrban, AiMixed, AiBridges, AiCombatPriority, AiCombatMixed, AiHeatCooling, AiHeatFinishing, AiCombinedArms, AiAirlift, Mission, VehicleShowcase }
+    internal enum BattlefieldFixture { Regular, MixedGround, AirSupport, Ammunition, PilotAbilities, BattlefieldSupport, Storm, LowGravity, Urban, UrbanFire, RiverBridges, UrbanOverpass, Streets, StreetShowcase, WaterBridgeShowcase, UrbanBridgeShowcase, OptionalRules, SplitFire, UiReview, RulesFollowup, Reactions, Compliance, CatalogHistorical, CatalogUnrestricted, ConstructedArmy, RazgrizShowcase, StaticTerrainShowcase, AiOpen, AiUrban, AiMixed, AiBridges, AiCombatPriority, AiCombatMixed, AiHeatCooling, AiHeatFinishing, AiCombinedArms, AiAirlift, Mission, VehicleShowcase, Tutorial }
 
     internal sealed class BattlefieldUnits
     {
@@ -69,7 +69,9 @@ namespace AlphaStrike.Battlefield
             pickingLayerForUnits = pickingLayer;
             roster = resumed?.CheckpointRoster ?? new UnitRoster(map);
             int bsp = fixture is BattlefieldFixture.BattlefieldSupport or BattlefieldFixture.UiReview ? bspBudget : 0;
-            Turn = resumed ?? new BattleTurn(roster, army?.Automation.BattleSeed ?? 1u, sprintingEnabled: true, method: method,
+            // The drills use an initiative seed that gives the target the first movement activation.
+            uint seed = army?.Automation.BattleSeed ?? (fixture == BattlefieldFixture.Tutorial ? 2u : 1u);
+            Turn = resumed ?? new BattleTurn(roster, seed, sprintingEnabled: true, method: method,
                 alternateAmmunition: alternateAmmunition, pilotAbilities: pilotAbilities,
                 battlefieldSupport: battlefieldSupport, alliedBsp: army?.Force(Team.Allied).SupportBudget ?? bsp,
                 enemyBsp: army?.Force(Team.Enemy).SupportBudget ?? bsp, optionalRules: optionalRules);
@@ -97,6 +99,16 @@ namespace AlphaStrike.Battlefield
                 for (int slot = 0; slot < catalogLineup.Count; slot++)
                     Place(5 + slot / 2, slot % 2 == 0 ? 7 : 10, 100 + slot, map, elevationStep,
                         slot % 2 == 0 ? HexDirection.North : HexDirection.South, catalogLineup[slot]);
+                return;
+            }
+
+            if (fixture == BattlefieldFixture.Tutorial)
+            {
+                var drillProfile = new UnitProfile("TRN-1", UnitKind.BattleMech, true, 0, 4, 2, 1,
+                    "3", "2", "1", 2, 6, 4);
+                var drill = new UnitDefinition("training-mech", "Training Mech", 12, drillProfile, jumpMove: 8);
+                Place(5, 7, 0, map, elevationStep, HexDirection.North, drill);
+                Place(5, 8, 3, map, elevationStep, HexDirection.South, drill);
                 return;
             }
 

@@ -67,6 +67,7 @@ namespace AlphaStrike.Battlefield
             Command("Open campaign setup", "Campaign", OpenCampaignSetup);
             Command("Custom Battle", "Custom Battle", OpenCustomBattle);
             Command("Scenarios", "Scenarios", () => SetDrawer(Drawer.Scenarios));
+            Command("Tutorials", "Tutorials", OpenTutorials);
             Command("Load Game", "Load Game", () => SetDrawer(Drawer.LoadGame));
             Command("Army Builder", "Army Builder", OpenArmyBuilder);
             Command("Strategic Map", "Strategic Map", () => OpenStrategicMap());
@@ -75,12 +76,12 @@ namespace AlphaStrike.Battlefield
             Command("Credits", "Credits", () => SetDrawer(Drawer.Credits));
             Command("Exit game", "Exit", () => SetDrawer(Drawer.ExitConfirm));
             mainMenuStatus = HudWidgets.Label(mainHome, "Main menu status", "", 14, HudWidgets.Secondary);
-            HudWidgets.Place(mainMenuStatus.rectTransform, 12, 481, MainWidth - 24, 44);
+            HudWidgets.Place(mainMenuStatus.rectTransform, 12, 485, MainWidth - 24, 44);
 
             Button Command(string id, string label, Action action)
             {
                 var button = HudWidgets.Button(mainHome, id, label, action);
-                HudWidgets.Place((RectTransform)button.transform, 12, 51 + row++ * 38, MainWidth - 24, 34);
+                HudWidgets.Place((RectTransform)button.transform, 12, 51 + row++ * 36, MainWidth - 24, 32);
                 FormatMainCaption(button);
                 return button;
             }

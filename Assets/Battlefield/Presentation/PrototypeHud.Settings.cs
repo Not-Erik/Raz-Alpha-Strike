@@ -23,6 +23,14 @@ namespace AlphaStrike.Battlefield
         private void DrawBattleMenu()
         {
             drawerTitle.text = "Battle menu";
+            if (HasTutorial)
+            {
+                SettingsRow("Objectives", "Objectives", () => SetDrawer(Drawer.Objectives));
+                SettingsRow("Roster", "Roster", () => SetDrawer(Drawer.Roster));
+                SettingsRow("Log", "Log", () => SetDrawer(Drawer.Log));
+                SettingsRow("Exit lesson", "Exit lesson", ExitTutorial);
+                return;
+            }
             bool inCampaign = campaignBattleActive?.Invoke() == true;
             if (inCampaign) drawCampaignCheckpoint?.Invoke();
             else if (battleSaves != null)
@@ -30,6 +38,7 @@ namespace AlphaStrike.Battlefield
             SettingsRow("Objectives", "Objectives", () => SetDrawer(Drawer.Objectives));
             SettingsRow("Roster", "Roster", () => SetDrawer(Drawer.Roster));
             SettingsRow("Log", "Log", () => SetDrawer(Drawer.Log));
+            SettingsRow("Battlefield help", "Tutorial help", ShowContextTutorial);
             SettingsRow("Settings", "Battle settings", () => SetDrawer(Drawer.Settings));
             if (!inCampaign)
             {
@@ -169,8 +178,9 @@ namespace AlphaStrike.Battlefield
 
         private Drawer ParentMenu(Drawer page) => page switch
         {
-            Drawer.Editors or Drawer.Settings or Drawer.Credits or Drawer.ExitConfirm or Drawer.Scenarios or Drawer.LoadGame =>
+            Drawer.Editors or Drawer.Settings or Drawer.Credits or Drawer.ExitConfirm or Drawer.Scenarios or Drawer.LoadGame or Drawer.Tutorials =>
                 HasMainMenu ? Drawer.Main : Drawer.Menu,
+            Drawer.TutorialCategory => Drawer.Tutorials,
             Drawer.BattleSaves => HasMainMenu ? Drawer.LoadGame : Drawer.Menu,
             Drawer.CampaignSaves => Drawer.LoadGame,
             Drawer.ScenarioCategory => Drawer.Scenarios,

@@ -14,7 +14,8 @@ namespace AlphaStrike.Battlefield
     {
         internal static Color Amber => HudWidgets.Amber;
         private enum Drawer { None, Main, Roster, Log, Objectives, Menu, LeaveBattle, Scenarios, ScenarioCategory, AiScenarioCategory,
-            Information, Explanation, LoadGame, CampaignSaves, BattleSaves, Editors, Settings, Display, Visual, Audio, Camera, Gameplay, Controls, SettingsReset, Credits, ExitConfirm }
+            Information, Explanation, LoadGame, CampaignSaves, BattleSaves, Editors, Settings, Display, Visual, Audio, Camera, Gameplay, Controls, SettingsReset, Credits, ExitConfirm,
+            Tutorials, TutorialCategory }
 
         private readonly List<RectTransform> blocking = new();
         private readonly List<CombatHistoryEntry> events = new();
@@ -257,7 +258,7 @@ namespace AlphaStrike.Battlefield
 
         internal bool Contains(Vector2 position)
         {
-            if (HasMainMenu || HasOpenDatabaseEditor || HasOpenArmyBuilder) return true;
+            if (HasMainMenu || HasOpenDatabaseEditor || HasOpenArmyBuilder || TutorialReferenceScreen) return true;
             foreach (var rect in blocking)
                 if (rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(rect, position))
                     return true;
@@ -873,6 +874,7 @@ namespace AlphaStrike.Battlefield
 
         internal void ShowBattleEnd(BattleConclusion conclusion)
         {
+            if (IsPracticeLesson) return;
             battleEndLabel.text = conclusion == BattleConclusion.Draw ? "Draw" :
                 conclusion == BattleConclusion.AlliedVictory ? "Victory" : "Defeat";
             if (turn?.Mission is { } mission)
@@ -1203,6 +1205,11 @@ namespace AlphaStrike.Battlefield
                             () => { toggleFire(); DrawDrawer(); });
                         drawerCursor += DrawerButtonHeight + 4;
                     }
+                    break;
+                case Drawer.Tutorials:
+                case Drawer.TutorialCategory:
+                    if (open == Drawer.Tutorials) tutorialGroup = null;
+                    DrawTutorials();
                     break;
                 case Drawer.Scenarios:
                 case Drawer.ScenarioCategory:

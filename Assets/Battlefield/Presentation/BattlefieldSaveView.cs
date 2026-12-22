@@ -46,6 +46,7 @@ namespace AlphaStrike.Battlefield
 
         private string CheckpointIssue()
         {
+            if (hud.IsPracticeLesson) return "Tutorial progress is saved separately.";
             if (fixture is not (BattlefieldFixture.ConstructedArmy or BattlefieldFixture.Mission) || editingPreview || headlessTask != null ||
                 (fixture == BattlefieldFixture.ConstructedArmy ? constructedBattle : missionFixture) == null)
                 return "Start a Skirmish, Sandbox or mission battle to save.";
@@ -98,6 +99,7 @@ namespace AlphaStrike.Battlefield
 
         private string LoadBattle(string name)
         {
+            if (hud.IsPracticeLesson) return "Exit the lesson before loading a normal battle.";
             if (animation.Busy || editingPreview || headlessTask is { IsCompleted: false })
                 return "Wait for the current activity to finish before loading a battle.";
             BattleResume saved;
