@@ -129,7 +129,7 @@ namespace AlphaStrike.Battlefield
                 if (eligible < needed)
                     warnings.Add($"{rule.Side} · {rule.Name}: only {eligible}/{needed} eligible {(pv ? "PV" : "units or components")} by turn {Math.Max(0, by)} in the unopposed route forecast.");
 
-                long Weight(Transit unit) => pv ? CombatPointValue.Adjust(unit.Position.Unit.Profile.Pv, unit.Position.Unit.Profile.Skill) : 1;
+                long Weight(Transit unit) => pv ? CombatPointValue.MissionValue(unit.Position.Unit.Profile) : 1;
 
                 bool Within(Hex hex)
                 {

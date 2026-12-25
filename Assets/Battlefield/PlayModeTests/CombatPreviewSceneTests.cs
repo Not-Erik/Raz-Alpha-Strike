@@ -138,7 +138,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.Hud.Contains(floatingCenter), Is.EqualTo(blockedWhileVisible));
             GameObject.Find("Menu").GetComponent<Button>().onClick.Invoke();
             GameObject.Find("Log").GetComponent<Button>().onClick.Invoke();
-            Assert.That(System.Array.Exists(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None),
+            Assert.That(System.Array.Exists(Object.FindObjectsByType<TMP_Text>(),
                 label => label.text.Contains("(Standard, TN") && label.text.Contains("damage") && label.text.Contains("checks") &&
                     label.text.Contains("woods") && label.text.Contains("spotting")), Is.True);
             Assert.That(enemy.State.Readout.Armor, Is.LessThanOrEqualTo(enemy.State.Definition.Profile.Armor));
@@ -157,7 +157,7 @@ namespace AlphaStrike.Battlefield
             yield return null;
             setting = GameObject.Find("Resolution method").GetComponent<Button>();
             Assert.That(setting.GetComponentInChildren<TMP_Text>().text, Does.Contain("MAR"));
-            Assert.That(System.Array.Exists(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None),
+            Assert.That(System.Array.Exists(Object.FindObjectsByType<TMP_Text>(),
                 label => label.text == "Current battle: Standard"), Is.True);
             MainMenuTestNavigation.Open();
             GameObject.Find("Scenarios").GetComponent<Button>().onClick.Invoke();
@@ -167,7 +167,7 @@ namespace AlphaStrike.Battlefield
             GameObject.Find("Menu").GetComponent<Button>().onClick.Invoke();
             GameObject.Find("Settings").GetComponent<Button>().onClick.Invoke();
             GameObject.Find("Gameplay").GetComponent<Button>().onClick.Invoke();
-            Assert.That(System.Array.Exists(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None),
+            Assert.That(System.Array.Exists(Object.FindObjectsByType<TMP_Text>(),
                 label => label.text == "Current battle: MAR"), Is.True);
             GameObject.Find("Resolution method").GetComponent<Button>().onClick.Invoke();
             yield return null;

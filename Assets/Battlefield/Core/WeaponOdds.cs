@@ -52,7 +52,8 @@ namespace AlphaStrike.Battlefield
             int minimum = int.MaxValue, maximum = 0;
             foreach (var entry in distribution)
             {
-                var (damage, heat) = preview.Defense.Resolve(entry.Key.Damage, entry.Key.Flak, entry.Key.Heat);
+                var (damage, heat) = preview.Defense.Resolve(entry.Key.Damage, entry.Key.Flak,
+                    preview.LimitInfernoHeat(entry.Key.Heat));
                 if (!damageBins.IsEmpty) damageBins[Math.Min(damageBins.Length - 1, damage)] += entry.Value;
                 if (!heatBins.IsEmpty) heatBins[Math.Min(heatBins.Length - 1, heat)] += entry.Value;
                 if (damage > 0) chance += entry.Value;

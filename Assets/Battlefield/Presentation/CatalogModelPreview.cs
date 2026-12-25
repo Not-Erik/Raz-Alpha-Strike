@@ -17,7 +17,6 @@ namespace AlphaStrike.Battlefield
         private Transform stage;
         private Transform orbitPivot;
         private Transform model;
-        private Mesh cube;
         private MeshRenderer pedestal;
         private Team? team;
         private Material material;
@@ -34,12 +33,9 @@ namespace AlphaStrike.Battlefield
         internal bool Show(CatalogUnit unit, string assetKey)
         {
             string label = string.IsNullOrEmpty(unit.Variant) ? unit.Chassis : $"{unit.Chassis} {unit.Variant}";
-            string assigned = DatabaseOverrides.AssignedModel(unit.Id, unit.ChassisId);
+            string assigned = MechGameplayVisuals.CatalogAsset(unit);
             int size = unit.Size ?? 2;
-            string paint = null;
-            if (DatabaseOverrides.Current?.Data.VariantPaint.ContainsKey(unit.Id) == true)
-                paint = DatabaseOverrides.PaintFor(unit.Id, MechGameplayVisuals.AssetIdFor(unit.Id, label, size, assigned,
-                    unit.UnitClass == "BattleMech"));
+            string paint = DatabaseOverrides.PaintFor(unit.Id, assigned);
             return Show(unit.UnitClass, AssetKey(assetKey, unit.GroupName == "Atlas"), unit.Id, label, size, assigned, paint);
         }
 
@@ -59,7 +55,7 @@ namespace AlphaStrike.Battlefield
             MechGameplayVisuals.Release(prepared);
             prepared = null;
             orbitPivot.localRotation = Quaternion.Euler(0, -20, 0);
-            bool classHeight = unitClass == "BattleMech";
+            bool classHeight = unitClass is "BattleMech" or "IndustrialMech";
             float heightMm = MechGameplayVisuals.HeightMm(variantId, size, assigned);
             const float legacyThickness = .125f;
             void SetThickness(float thickness)
@@ -70,7 +66,7 @@ namespace AlphaStrike.Battlefield
             }
             if ((assigned != null || variantId != null) &&
                 MechGameplayVisuals.TryAttach(variantId, chassis, size, model, null, out var mini,
-                    assigned, paint, unitClass == "BattleMech"))
+                    assigned, paint, classHeight))
             {
                 prepared = mini.Source;
                 var child = model.GetChild(model.childCount - 1);
@@ -94,22 +90,7 @@ namespace AlphaStrike.Battlefield
                     MechGameplayVisuals.UnityPerMm, UnitPiece.BaseHeight) : 1.45f / Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
                 Part(mesh, -(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z)) * scale, Vector3.one * scale);
             }
-            else
-            {
-                mesh = null;
-                BuildProxy(unitClass);
-                if (classHeight)
-                {
-                    const float proxyHeight = 1.47f;
-                    float fit = MechGameplayVisuals.ClassScale(proxyHeight, heightMm, MechGameplayVisuals.UnityPerMm, UnitPiece.BaseHeight);
-                    foreach (Transform part in model)
-                    {
-                        if (!part.gameObject.activeSelf) continue;
-                        part.localScale *= fit;
-                        part.localPosition *= fit;
-                    }
-                }
-            }
+            else mesh = null;
             Reveal();
             return mesh != null;
         }
@@ -183,10 +164,6 @@ namespace AlphaStrike.Battlefield
             orbitPivot.SetParent(stage, false);
             model = new GameObject("Catalog model").transform;
             model.SetParent(orbitPivot, false);
-            var primitive = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            primitive.SetActive(false);
-            cube = primitive.GetComponent<MeshFilter>().sharedMesh;
-            Destroy(primitive);
             var shader = Shader.Find("Universal Render Pipeline/Lit");
             material = new Material(shader) { color = HudWidgets.Secondary };
             const float thickness = .125f;
@@ -227,45 +204,6 @@ namespace AlphaStrike.Battlefield
                 light.intensity = 4.5f;
             }
             RenderPipelineManager.endCameraRendering += Rendered;
-        }
-
-        private void BuildProxy(string unitClass)
-        {
-            void Box(float x, float y, float z, float width, float height, float length) =>
-                Part(cube, new Vector3(x, y, z), new Vector3(width, height, length));
-            switch (unitClass)
-            {
-                case "BattleMech":
-                case "IndustrialMech":
-                case "ProtoMech":
-                    Box(0, .96f, 0, .7f, .60f, .45f);
-                    Box(0, 1.34f, .08f, .28f, .26f, .28f);
-                    foreach (float side in new[] { -.24f, .24f })
-                    {
-                        Box(side, .34f, 0, .21f, .68f, .32f);
-                        Box(side * 2, .86f, .03f, .18f, .56f, .24f);
-                    }
-                    break;
-                case "BattleArmor":
-                case "ConventionalInfantry":
-                    foreach (float side in new[] { -.32f, .32f })
-                    {
-                        Box(side, .33f, 0, .27f, .65f, .24f);
-                        Box(side, .76f, 0, .22f, .21f, .24f);
-                    }
-                    break;
-                case "Vtol":
-                case "AerospaceFighter":
-                case "ConventionalFighter":
-                case "SupportAircraft":
-                    Box(0, .49f, .04f, .46f, .35f, 1.14f);
-                    Box(0, .43f, -.03f, 1.48f, .1f, .37f);
-                    break;
-                default:
-                    Box(0, .29f, 0, 1.15f, .53f, 1.02f);
-                    Box(0, .64f, 0, .68f, .24f, .61f);
-                    break;
-            }
         }
 
         private void Part(Mesh mesh, Vector3 position, Vector3 scale)

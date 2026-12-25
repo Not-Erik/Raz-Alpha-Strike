@@ -45,7 +45,7 @@ namespace AlphaStrike.Battlefield
         {
             (loadTutorialFixture, achievedTutorialGoal, canChangeTutorial, stopTutorial) =
                 (load, achieved, canChange, stop);
-            tutorialStore = new TutorialStore(directory ?? Path.Combine(Application.persistentDataPath, "Tutorials"));
+            tutorialStore = new TutorialStore(directory ?? Path.Combine(PlayerData.Root, "Tutorials"));
         }
 
         private void OpenTutorials()

@@ -87,11 +87,11 @@ namespace AlphaStrike.Battlefield
         public IEnumerator DetailedLogDefaultsOnAndRetainsTheMenuPreferenceAcrossBattles()
         {
             const string key = "AlphaStrike.DetailedCombatLog";
-            bool hadValue = PlayerPrefs.HasKey(key);
-            int saved = PlayerPrefs.GetInt(key);
+            bool hadValue = PlayerData.HasKey(key);
+            int saved = PlayerData.GetInt(key);
             try
             {
-                PlayerPrefs.DeleteKey(key);
+                PlayerData.DeleteKey(key);
                 yield return SceneManager.LoadSceneAsync("Battlefield");
                 var view = Object.FindAnyObjectByType<BattlefieldView>();
                 view.Hud.RecordBattleEvent("Recorded attack", null, "Intermediate calculation");
@@ -109,7 +109,7 @@ namespace AlphaStrike.Battlefield
                 Assert.That(Caption("Detailed combat log"), Does.Contain("on"));
                 Click("Detailed combat log");
                 Assert.That(Caption("Detailed combat log"), Does.Contain("off"));
-                Assert.That(PlayerPrefs.GetInt(key), Is.Zero);
+                Assert.That(PlayerData.GetInt(key), Is.Zero);
                 Assert.That(rect.sizeDelta, Is.EqualTo(size));
                 Assert.That(recent.fontSize, Is.EqualTo(12.75f));
                 Assert.That(recent.text, Does.Contain("Recorded attack").And.Not.Contain("Detailed-only result"));
@@ -125,13 +125,13 @@ namespace AlphaStrike.Battlefield
                 Click("Gameplay");
                 Assert.That(Caption("Detailed combat log"), Does.Contain("off"));
                 Click("Detailed combat log");
-                Assert.That(PlayerPrefs.GetInt(key), Is.EqualTo(1));
+                Assert.That(PlayerData.GetInt(key), Is.EqualTo(1));
             }
             finally
             {
-                if (hadValue) PlayerPrefs.SetInt(key, saved);
-                else PlayerPrefs.DeleteKey(key);
-                PlayerPrefs.Save();
+                if (hadValue) PlayerData.SetInt(key, saved);
+                else PlayerData.DeleteKey(key);
+                PlayerData.Save();
             }
         }
 

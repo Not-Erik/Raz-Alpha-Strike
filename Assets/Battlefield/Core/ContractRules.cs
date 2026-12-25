@@ -31,12 +31,19 @@ namespace AlphaStrike.Battlefield
             return step;
         }
 
-        public static string NegotiationBlock(int[] initial, int[] desired, int scale, int reputation)
+        public static int NegotiationAllowance(int scale, int reputation) => Math.Clamp(reputation, 0, scale * 2);
+
+        public static string NegotiationBlock(int[] initial, int[] desired, int scale, int reputation) =>
+            NegotiationBlock(initial, desired, scale, reputation, out _, out _);
+
+        public static string NegotiationBlock(int[] initial, int[] desired, int scale, int reputation,
+            out int remaining, out int total)
         {
+            remaining = total = 0;
             if (initial?.Length != 5 || desired?.Length != 5 || scale is < 1 or > 3)
                 return "Five valid contract terms and a supported Scale are required.";
             int increases = 0, exchanges = 0;
-            int available = Math.Clamp(reputation, 0, scale * 2);
+            total = NegotiationAllowance(scale, reputation);
             for (int i = 0; i < desired.Length; i++)
             {
                 if (!Available((ContractTerm)i, desired[i])) return "A proposed term lands on an unavailable step.";
@@ -45,7 +52,9 @@ namespace AlphaStrike.Battlefield
                 if (delta > 0) increases += delta;
                 else exchanges += -delta / 2;
             }
-            return increases > available + Math.Min(exchanges, 2)
+            total += Math.Min(exchanges, 2);
+            remaining = total - increases;
+            return remaining < 0
                 ? "Insufficient reputation and two-for-one exchanges for those terms." : null;
         }
 

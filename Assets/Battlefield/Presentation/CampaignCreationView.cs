@@ -13,7 +13,7 @@ namespace AlphaStrike.Battlefield
         private readonly RectTransform root, panel;
         private readonly HudText status, era;
         private readonly TMP_InputField company, month, treasury;
-        private readonly Button career, faction, system, survival, scope, next, presets;
+        private readonly Button career, faction, location, survival, scope, next, presets;
         private readonly Task<StrategicAtlas> atlas;
         private readonly LocalUnitDatabase catalog;
         private readonly StrategicHistoryPolicy history;
@@ -21,7 +21,9 @@ namespace AlphaStrike.Battlefield
         private readonly Action back;
         private CampaignCreation service;
         private RectTransform popup;
-        private string factionId, systemId, message;
+        private readonly System.Random random = PilotRandomizer.CreateRandom();
+        private string factionId = CampaignCreation.MercenaryFaction, territoryId, message;
+        private CampaignStart resolved;
         private CampaignCareer careerValue;
         private CommanderSurvival survivalValue;
         private bool eraWide, settled;
@@ -64,6 +66,15 @@ namespace AlphaStrike.Battlefield
             Put(title, 0, 0, 540, 38);
             Put(HudWidgets.Label(title, "New campaign title", "Create a company", 20).rectTransform, 9, 0, 510, 38);
             company = Field("Company name", "Name your company", 48, "", 60);
+            company.textViewport.offsetMax = new Vector2(-36, -2);
+            var dice = HudWidgets.Button(company.transform, "Random company name", "", RandomizeName, label: false);
+            Put(dice, 344, 0, 32, 32);
+            HudIconGraphic.Create((RectTransform)dice.transform, HudIcon.Initiative, 17).raycastTarget = false;
+            HudIcons.Hint(dice.targetGraphic, "Generate a company name", hint =>
+            {
+                if (hint == null) Refresh();
+                else status.text = hint;
+            });
             month = Field("Starting month", "YYYY-MM", 86, "3061-01", 7, 160);
             presets = HudWidgets.Button(panel, "Campaign era presets", "Era presets", PickEra);
             Put(presets, 317, 86, 215, 32);
@@ -71,10 +82,34 @@ namespace AlphaStrike.Battlefield
             Put(era.rectTransform, 156, 120, 376, 22);
 
             career = Choice("Career", 145, () => Pick("Career", Enum.GetNames(typeof(CampaignCareer))
-                .Select(value => (value, value)), careerValue.ToString(), key => careerValue = Enum.Parse<CampaignCareer>(key)));
-            faction = Choice("Starting faction", 183, () => Pick("Starting faction", service.Factions(Month, careerValue),
-                factionId, key => { factionId = key; systemId = null; }));
-            system = Choice("Starting system", 221, PickSystem);
+                .Select(value => (value, value)), careerValue.ToString(), key =>
+                {
+                    var choice = Enum.Parse<CampaignCareer>(key);
+                    if (choice == careerValue) return;
+                    careerValue = choice;
+                    factionId = choice == CampaignCareer.Mercenary ? CampaignCreation.MercenaryFaction : null;
+                    territoryId = null;
+                    resolved = default;
+                }));
+            faction = Choice("Starting faction", 183, () => Pick("Starting faction",
+                service.Territories(Month, CampaignCareer.Military), factionId, key =>
+                {
+                    if (key != factionId) resolved = default;
+                    factionId = key;
+                }));
+            location = Choice("Starting location", 221, () => Pick("Starting location",
+                service.Territories(Month, CampaignCareer.Mercenary).Prepend(((string)null, "Random")), territoryId, key =>
+                {
+                    if (key != territoryId) resolved = default;
+                    territoryId = key;
+                }));
+            HudIcons.Hint(location.targetGraphic,
+                "Mercenaries need a verified medium or larger hiring hall. Random draws from all eligible worlds.",
+                hint =>
+                {
+                    if (hint == null) Refresh();
+                    else if (careerValue == CampaignCareer.Mercenary && location.interactable) status.text = hint;
+                });
             treasury = Field("Treasury (C-Bills)", "Whole C-Bills", 259, CampaignCreation.DefaultTreasury.ToString(CultureInfo.InvariantCulture), 19);
             survival = Choice("Commander survival", 297, () => Pick("Commander survival",
                 new[] { ("Protected", "Protected · death becomes injury"), ("Permadeath", "Permadeath · death ends campaign") },
@@ -87,10 +122,12 @@ namespace AlphaStrike.Battlefield
             Put(status.rectTransform, 9, 374, 364, 43);
             next = HudWidgets.Button(panel, "Choose campaign force", "Starting force", () =>
             {
-                if (service.Block(Settings) == null) editRoster(Settings);
+                if (service == null || service.SetupBlock(Settings) != null) return;
+                resolved = service.Resolve(Settings, random);
+                editRoster(resolved);
             }, HudWidgets.Amber);
             Put(next, 385, 382, 147, 33);
-            Refresh();
+            RandomizeName();
         }
 
         internal void Layout(float w, float h, float t)
@@ -140,37 +177,47 @@ namespace AlphaStrike.Battlefield
         private int Month => DateTime.TryParseExact(month.text.Trim(), "yyyy-MM", CultureInfo.InvariantCulture,
             DateTimeStyles.None, out var date) ? date.Year * 100 + date.Month : 0;
 
-        private CampaignStart Settings => new(company.text, Month, careerValue, factionId, systemId,
+        private void RandomizeName()
+        {
+            string[] names = { "Ash", "Black", "Copper", "Crimson", "Dawn", "Frost", "Iron", "Jade",
+                "Night", "Obsidian", "Red", "Silver", "Storm", "Thunder", "Violet", "Winter" };
+            string[] units = { "Blades", "Dragoons", "Falcons", "Guard", "Hawks", "Hounds", "Lancers", "Lions",
+                "Rangers", "Ravens", "Reavers", "Sabers", "Scouts", "Sentinels", "Spearheads", "Wardens" };
+            string name;
+            do name = names[random.Next(names.Length)] + " " + units[random.Next(units.Length)];
+            while (name == company.text);
+            company.text = name;
+        }
+
+        private CampaignStart Settings => new(company.text, Month, careerValue, factionId,
+            resolved.Territory ?? (careerValue == CampaignCareer.Military ? factionId : territoryId), resolved.System,
             long.TryParse(treasury.text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out long amount) ? amount : -1,
             survivalValue, eraWide);
 
         private void Refresh()
         {
-            var options = service?.Factions(Month, careerValue).ToArray();
-            if (options != null && !options.Any(row => row.Key == factionId))
-            {
-                factionId = careerValue == CampaignCareer.Mercenary && options.Any(row => row.Key == CampaignCreation.MercenaryFaction)
-                    ? CampaignCreation.MercenaryFaction : null;
-                systemId = null;
-            }
-            var worlds = service?.Systems(Month, careerValue, factionId);
-            var selected = worlds?.FirstOrDefault(world => world.Id == systemId);
-            if (selected == null) systemId = null;
+            if (resolved.Month != Month) resolved = default;
+            bool military = careerValue == CampaignCareer.Military;
+            var options = service?.Territories(Month, careerValue).ToArray();
+            if (military && options != null && !options.Any(row => row.Key == factionId)) factionId = null;
             era.text = catalog?.EraForYear(Month / 100) is string eraId ? "Era · " + eraId : "No verified era";
             Caption(career, careerValue.ToString());
-            Caption(faction, options?.FirstOrDefault(row => row.Key == factionId).Label ?? "Choose faction");
-            Caption(system, selected?.NameAt(CampaignCalendar.FirstDay(Month)) ?? "Choose system");
+            Caption(faction, military ? options?.FirstOrDefault(row => row.Key == factionId).Label ?? "Choose faction" : "Mercenary");
+            Caption(location, military ? "Automatic · faction territory" : territoryId == null ? "Random" :
+                options?.FirstOrDefault(row => row.Key == territoryId).Label ?? "Unavailable · choose another territory");
             Caption(survival, survivalValue == CommanderSurvival.Protected ? "Protected · death becomes injury" : "Permadeath · death ends campaign");
             Caption(scope, eraWide ? "Era-wide availability" : "Historical faction availability");
-            faction.interactable = options?.Length > 0;
-            system.interactable = worlds?.Count > 0;
+            faction.interactable = military && options?.Length > 0;
+            location.interactable = !military && options?.Length > 0;
             presets.interactable = service != null;
-            string issue = service?.Block(Settings);
+            string issue = service?.SetupBlock(Settings);
             next.interactable = service != null && issue == null;
             status.text = message ?? (service == null ?
                 !settled ? "Loading local strategic data…" : "The private unit catalog is required to create a campaign." :
-                options?.Length == 0 && service.DateBlock(Month) == null ? "No verified starting factions for this date and career." :
-                issue ?? "Scale 1 · 100 Combat PV · 4 capacity · Reputation +1");
+                issue ?? (resolved.System == null ? "Scale 1 · 100 Combat PV · 4 capacity · Reputation +1" :
+                    atlas.Result.Systems[resolved.System].NameAt(CampaignCalendar.FirstDay(Month)) + " · " +
+                    catalog.NativeFactionLabel(resolved.Territory) +
+                    (service.AdaptedHalls(Month).Contains(resolved.System) ? "\nC hall · gameplay adaptation" : "")));
         }
 
         private void PickEra()
@@ -183,18 +230,6 @@ namespace AlphaStrike.Battlefield
                 {
                     month.SetTextWithoutNotify(StrategicDate.Label(int.Parse(key, CultureInfo.InvariantCulture))[..7]);
                 });
-        }
-
-        private void PickSystem()
-        {
-            int date = CampaignCalendar.FirstDay(Month);
-            Pick("Starting system", service.Systems(Month, careerValue, factionId).Select(world =>
-            {
-                var name = world.NameAt(date);
-                var aliases = world.Names.Where(alias => !alias.Equals(name, StringComparison.OrdinalIgnoreCase));
-                var label = string.Join(" / ", aliases.Prepend(name));
-                return (world.Id, label);
-            }), systemId, key => systemId = key);
         }
 
         private void Pick(string title, System.Collections.Generic.IEnumerable<(string Key, string Label)> entries,

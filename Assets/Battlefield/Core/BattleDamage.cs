@@ -8,6 +8,7 @@ namespace AlphaStrike.Battlefield
     internal sealed class BattleDamage
     {
         private enum Effect { None, Ammo, Engine, FireControl, Movement, Weapon, CrewStunned, CrewKilled, MotiveLoss, MotiveHalf, MotiveStop, Destroy }
+        private static readonly string[] RatedWeapons = { "AC", "FLK", "HT", "IF", "LRM", "REAR", "SRM", "TOR", "TUR" };
         private readonly List<(UnitState Unit, Effect Effect)> pending = new();
         internal event Action<UnitState, int, int> Allocated;
         internal bool HasPending => pending.Count != 0;
@@ -399,11 +400,15 @@ namespace AlphaStrike.Battlefield
 
         private static bool HasWeapon(UnitState unit)
         {
-            foreach (var range in new[] { WeaponRange.Short, WeaponRange.Medium, WeaponRange.Long })
+            for (var range = WeaponRange.Short; range <= WeaponRange.Long; range++)
             {
-                var damage = unit.WeaponDamage(range);
-                if (damage.Points > 0 || damage.Minimal) return true;
+                if (unit.WeaponDamage(range).Present) return true;
+                foreach (var code in RatedWeapons)
+                    if (unit.AbilityDamage(code, range).Present) return true;
             }
+            foreach (var artillery in unit.Definition.Artillery)
+                if (unit.EffectiveWeaponDamage(new DamagePotential(artillery.Damage, artillery.Minimal)).Present ||
+                    unit.EffectiveWeaponDamage(new DamagePotential(artillery.OuterDamage)).Present) return true;
             return false;
         }
 

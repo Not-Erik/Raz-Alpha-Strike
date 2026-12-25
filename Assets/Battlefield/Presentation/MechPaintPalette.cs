@@ -48,7 +48,7 @@ namespace AlphaStrike.Battlefield
 
         internal MechPaintPalette(RectTransform panel, CanvasGroup sidebar, Transform canvas, Action onOpen, Action<Action, Action> recordEdit)
         {
-            string[] saved = PlayerPrefs.GetString(CustomColorsKey, "").Split(',');
+            string[] saved = PlayerData.GetString(CustomColorsKey, "").Split(',');
             for (int i = 0; i < slots.Length && i < saved.Length; i++)
                 if (TryHex(saved[i], out var color)) slots[i] = color;
 
@@ -113,9 +113,9 @@ namespace AlphaStrike.Battlefield
         private void ApplySlot(int index, Color32? color)
         {
             slots[index] = color;
-            PlayerPrefs.SetString(CustomColorsKey, string.Join(",", Array.ConvertAll(slots,
+            PlayerData.SetString(CustomColorsKey, string.Join(",", Array.ConvertAll(slots,
                 value => value.HasValue ? ColorUtility.ToHtmlStringRGB(value.Value) : "")));
-            PlayerPrefs.Save();
+            PlayerData.Save();
             compact.CancelSlotEdit();
             expanded.CancelSlotEdit();
             Select(Selected);

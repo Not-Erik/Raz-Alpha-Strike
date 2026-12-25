@@ -68,7 +68,7 @@ namespace AlphaStrike.Battlefield
             else
                 editorCatalog.Replace(Enum.GetValues(typeof(EditorAssetTab)).Cast<EditorAssetTab>().SelectMany(palette.For));
             mapEditor = terrainEditorView;
-            mapLibrary ??= new MapLibrary(Path.Combine(Application.persistentDataPath, "Maps"), terrains.Keys);
+            mapLibrary ??= new MapLibrary(Path.Combine(PlayerData.Root, "Maps"), terrains.Keys);
             mapEditorSuspended = false;
             hud.SetMapEditor(mapEditor, true);
             RebuildMapEditor(false);

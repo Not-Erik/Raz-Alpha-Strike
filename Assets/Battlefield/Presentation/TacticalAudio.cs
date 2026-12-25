@@ -27,7 +27,7 @@ namespace AlphaStrike.Battlefield
         internal Func<TacticalSettings> Settings { get; set; }
         internal Func<bool> Accelerating { get; set; }
         internal GameAudioCatalog Catalog { get; private set; }
-        internal bool IsRunning => focused && Catalog != null && !AutomatedBattleCommandLine.Active;
+        internal bool IsRunning => isActiveAndEnabled && focused && Catalog != null && !AutomatedBattleCommandLine.Active;
 
         internal static TacticalAudio Create(Transform owner)
         {

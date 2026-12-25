@@ -12,7 +12,7 @@ namespace AlphaStrike.Battlefield
         internal const float MinimumMm = 26;
         internal const float MaximumMm = 50.8f;
         internal const float UnityPerMm = BattlefieldView.ElevationStep / 25.4f;
-        internal static string PaintRoot => Path.Combine(Application.persistentDataPath, "MiniaturePaint");
+        internal static string PaintRoot => Path.Combine(PlayerData.Root, "MiniaturePaint");
 
         [Serializable]
         internal sealed class Mapping
@@ -21,6 +21,13 @@ namespace AlphaStrike.Battlefield
             public float totalMm;
             public bool exact;
             public string[] variants, aliases, exactAssetIds;
+            public VariantAsset[] variantAssets;
+        }
+
+        [Serializable]
+        internal sealed class VariantAsset
+        {
+            public string id, assetId;
         }
 
         [Serializable]
@@ -72,9 +79,10 @@ namespace AlphaStrike.Battlefield
         private static Dictionary<string, MechPaintCatalog.Entry> assets;
         private static Dictionary<string, Mapping> mappings, variantMappings;
         private static Dictionary<string, string> assetWeightClasses;
+        private static Dictionary<string, string> variantSculpts;
         private static Dictionary<string, Override> overrides;
         private static Dictionary<string, MechPaintCatalog.Entry> exactStems;
-        private static Dictionary<string, MechPaintCatalog.Entry> vehicleVariants;
+        private static Dictionary<string, MechPaintCatalog.Entry> vehicleVariants, vehicleModels;
         private static readonly Dictionary<(string, string), VisualSet> sets = new();
         private static int unloadedOnFrame = -1;
 
@@ -85,9 +93,11 @@ namespace AlphaStrike.Battlefield
             mappings = null;
             variantMappings = null;
             assetWeightClasses = null;
+            variantSculpts = null;
             overrides = null;
             exactStems = null;
             vehicleVariants = null;
+            vehicleModels = null;
             sets.Clear();
             unloadedOnFrame = -1;
         }
@@ -121,6 +131,29 @@ namespace AlphaStrike.Battlefield
             return assetId != null && assets.TryGetValue(assetId, out var asset) && asset.spanMm > 0;
         }
 
+        internal static bool Installed(string assetId)
+        {
+            LoadMappings();
+            return assetId != null && assets.ContainsKey(assetId);
+        }
+
+        // Existing schemes are UV-bound. Keep their sculpt when an automatic assignment changes.
+        internal static string RosterAsset(UnitDefinition definition, string individual, string painted, string scheme)
+        {
+            if (individual != null) return individual;
+            if (!string.IsNullOrWhiteSpace(scheme) && Installed(painted)) return painted;
+            return definition?.VisualAsset;
+        }
+
+        internal static string CatalogAsset(CatalogUnit unit)
+        {
+            string assigned = DatabaseOverrides.AssignedModel(unit.Id, unit.ChassisId);
+            if (assigned == null && DatabaseOverrides.Current?.Data.VariantPaint.TryGetValue(unit.Id, out var binding) == true &&
+                Installed(binding.Model)) assigned = binding.Model;
+            return AssetIdFor(unit.VisualSource ?? unit.Id, unit.Chassis, unit.Size ?? 2, assigned,
+                unit.UnitClass is "BattleMech" or "IndustrialMech") ?? Formation(unit.UnitClass, unit.Movement, unit.Size ?? 2);
+        }
+
         internal static float ClassScale(float boundsHeight, float totalMm, float unitsPerMm, float baseHeight) =>
             (totalMm * unitsPerMm - baseHeight) / boundsHeight;
 
@@ -129,12 +162,49 @@ namespace AlphaStrike.Battlefield
             visual = default;
             return definition.Profile != null &&
                 TryAttach(definition.Id, definition.DisplayName, definition.Profile.Size, parent, ghost, out visual,
-                    definition.VisualAsset, definition.VisualPaint, automatic: definition.Profile.Kind == UnitKind.BattleMech);
+                    AssetIdFor(definition), definition.VisualPaint, automatic: definition.Profile.IsMech);
         }
 
-        internal static string AssetIdFor(UnitDefinition definition, string individual = null) => definition == null ? null :
-            AssetIdFor(definition.Id, definition.DisplayName, definition.Profile?.Size ?? 2, individual ?? definition.VisualAsset,
-                definition.Profile?.Kind == UnitKind.BattleMech);
+        internal static string AssetIdFor(UnitDefinition definition, string individual = null)
+        {
+            if (definition == null) return null;
+            var profile = definition.Profile;
+            var id = AssetIdFor(definition.Id, definition.DisplayName, profile?.Size ?? 2, individual ?? definition.VisualAsset,
+                profile?.IsMech == true);
+            if (id != null || profile == null) return id;
+            string movement = profile.Motive switch
+            {
+                GroundMotive.Tracked => "t", GroundMotive.Wheeled => "w", GroundMotive.Hover => "h",
+                GroundMotive.Vtol => "v", GroundMotive.Motorized => "m",
+                GroundMotive.Foot when definition.JumpMove > 0 => "j", GroundMotive.Foot => "f", _ => null
+            };
+            return Formation(profile.Kind.ToString(), movement, profile.Size);
+        }
+
+        // Handcrafted units and custom records may have no database crosswalk.
+        private static string Formation(string type, string movement, int size)
+        {
+            var key = (type, movement) switch
+            {
+                ("BattleArmor", _) or ("ConventionalInfantry", "j") => "jump-infantry",
+                ("ConventionalInfantry", "m") => "motorized-infantry",
+                ("ConventionalInfantry", "v") => "vtol-infantry",
+                ("ConventionalInfantry", "t") => "mechanized-infantry-tracked-field-gun",
+                ("ConventionalInfantry", "h") => "mechanized-infantry-hover-field-gun",
+                ("ConventionalInfantry", "w") => "mechanized-infantry-wheeled-field-gun",
+                ("ConventionalInfantry", _) => "foot-infantry",
+                ("Vtol", _) => size == 1 ? "warrior" : "yellow-jacket",
+                ("CombatVehicle" or "SupportVehicle", "v") => "warrior",
+                ("CombatVehicle" or "SupportVehicle", "h") => size == 1 ? "pegasus" : "drillson",
+                ("CombatVehicle" or "SupportVehicle", "w") => size == 1 ? "striker" : "hetzer",
+                ("CombatVehicle" or "SupportVehicle", "t") => size switch
+                {
+                    1 => "scorpion", 2 => "vedette-ac-turret-proxy", 3 => "manticore", _ => "demolisher"
+                },
+                _ => null
+            };
+            return key == null ? null : vehicleModels.GetValueOrDefault("vehicle-pack-" + key)?.assetId;
+        }
 
         internal static string AssetIdFor(string variant, string name, int size, string assigned, bool automatic)
         {
@@ -144,7 +214,9 @@ namespace AlphaStrike.Battlefield
             if (!automatic) return null;
             var mapping = MappingFor(variant);
             var custom = mapping != null && overrides.TryGetValue(mapping.chassisId, out var found) ? found : null;
-            return ResolveAsset(name, size, mapping, custom)?.assetId;
+            if (custom?.assetId is string forced && assets.ContainsKey(forced)) return forced;
+            if (variant != null && variantSculpts.TryGetValue(variant, out var sculpt) && assets.ContainsKey(sculpt)) return sculpt;
+            return ResolveAsset(variant, name, size, mapping)?.assetId;
         }
 
         internal static bool TryAttach(string variant, string name, int size, Transform parent, Material ghost, out Instance visual,
@@ -157,7 +229,9 @@ namespace AlphaStrike.Battlefield
             var assetId = AssetIdFor(variant, name, size, assigned, automatic);
             var asset = assetId == null ? null : assets.GetValueOrDefault(assetId);
             if (asset == null) return false;
-            string scheme = paint ?? (assigned == null ? custom?.paintScheme?.Trim() : null) ?? "";
+            // A preview can supply the resolved asset explicitly, even for a painted chassis override.
+            bool useChassisPaint = assigned == null || custom?.assetId == assetId;
+            string scheme = paint ?? (useChassisPaint ? custom?.paintScheme?.Trim() : null) ?? "";
             var key = (asset.assetId, scheme);
             if (!sets.TryGetValue(key, out var set))
             {
@@ -230,19 +304,21 @@ namespace AlphaStrike.Battlefield
             Resources.UnloadUnusedAssets();
         }
 
-        private static MechPaintCatalog.Entry ResolveAsset(string name, int size, Mapping mapping, Override custom)
+        private static MechPaintCatalog.Entry ResolveAsset(string variant, string name, int size, Mapping mapping)
         {
-            if (custom != null && !string.IsNullOrWhiteSpace(custom.assetId) &&
-                assets.TryGetValue(custom.assetId, out var forced)) return forced;
             if (mapping != null)
             {
+                if (mapping.assetId != null && assets.TryGetValue(mapping.assetId, out var preferred)) return preferred;
                 foreach (string id in mapping.exactAssetIds ?? Array.Empty<string>())
                     if (assets.TryGetValue(id, out var exact)) return exact;
-                foreach (string alias in mapping.aliases ?? Array.Empty<string>())
-                    if (exactStems.TryGetValue(Normalize(alias), out var exact)) return exact;
-                if (mapping.assetId != null && assets.TryGetValue(mapping.assetId, out var saved)) return saved;
+                return DefaultMech(size);
             }
             if (exactStems.TryGetValue(Normalize(name), out var named)) return named;
+            return DefaultMech(size);
+        }
+
+        private static MechPaintCatalog.Entry DefaultMech(int size)
+        {
             string fallback = size switch
             {
                 1 => "Locust", 2 => "Hunchback", 3 => "Timber Wolf", _ => "Atlas"
@@ -257,14 +333,14 @@ namespace AlphaStrike.Battlefield
             assets = new Dictionary<string, MechPaintCatalog.Entry>(StringComparer.Ordinal);
             exactStems = new Dictionary<string, MechPaintCatalog.Entry>(StringComparer.Ordinal);
             vehicleVariants = new Dictionary<string, MechPaintCatalog.Entry>(StringComparer.Ordinal);
-            var newModels = new Dictionary<string, MechPaintCatalog.Entry>(StringComparer.Ordinal);
+            vehicleModels = new Dictionary<string, MechPaintCatalog.Entry>(StringComparer.Ordinal);
             var aliases = new HashSet<string>(StringComparer.Ordinal);
             foreach (var asset in MechPaintCatalog.Load().OrderBy(a => a.modelPath, StringComparer.Ordinal))
             {
                 if (string.IsNullOrEmpty(asset.assetId) || !assets.TryAdd(asset.assetId, asset)) continue;
                 if (asset.spanMm > 0)
                 {
-                    newModels.TryAdd(asset.chassisId, asset);
+                    vehicleModels.TryAdd(asset.chassisId, asset);
                     continue;
                 }
                 Index(Normalize(asset.chassis), asset);
@@ -282,19 +358,26 @@ namespace AlphaStrike.Battlefield
             var crosswalk = packaged != null ? JsonUtility.FromJson<VehicleCrosswalk>(packaged.text) : null;
             if (crosswalk?.version == 1)
                 foreach (var row in crosswalk.entries ?? Array.Empty<VehicleCrosswalk.Row>())
-                    if (!string.IsNullOrWhiteSpace(row?.id) && row.key != null && newModels.TryGetValue(row.key, out var model))
+                    if (!string.IsNullOrWhiteSpace(row?.id) && row.key != null && vehicleModels.TryGetValue(row.key, out var model))
                         vehicleVariants.TryAdd(row.id, model);
             mappings = new Dictionary<string, Mapping>(StringComparer.Ordinal);
             variantMappings = new Dictionary<string, Mapping>(StringComparer.Ordinal);
             assetWeightClasses = new Dictionary<string, string>(StringComparer.Ordinal);
+            variantSculpts = new Dictionary<string, string>(StringComparer.Ordinal);
             overrides = new Dictionary<string, Override>(StringComparer.Ordinal);
-            var database = Read<Database>(Option("-mech-visual-map", "GameplayMappings.json"));
+            var reviewed = Resources.Load<TextAsset>($"{MechCelPreview.ResourceRoot}/GameplayMappings");
+            bool external = PlayerData.TestRoot == null && Array.IndexOf(Environment.GetCommandLineArgs(), "-mech-visual-map") >= 0;
+            var database = reviewed == null || external ? Read<Database>(Option("-mech-visual-map", "GameplayMappings.json")) :
+                JsonUtility.FromJson<Database>(reviewed.text);
             if (database?.version == 1)
                 foreach (var entry in database.entries ?? Array.Empty<Mapping>())
                 {
                     if (string.IsNullOrEmpty(entry?.chassisId) || !mappings.TryAdd(entry.chassisId, entry)) continue;
                     foreach (string variant in entry.variants ?? Array.Empty<string>())
                         if (!string.IsNullOrWhiteSpace(variant)) variantMappings.TryAdd(variant, entry);
+                    foreach (var choice in entry.variantAssets ?? Array.Empty<VariantAsset>())
+                        if (choice?.id != null && choice.assetId != null && variantMappings.GetValueOrDefault(choice.id) == entry)
+                            variantSculpts.TryAdd(choice.id, choice.assetId);
                     if (Normalize(entry.chassis) == "atlas") variantMappings.TryAdd("atlas", entry);
                     foreach (string assetId in entry.exactAssetIds ?? Array.Empty<string>())
                         if (assetId != null) assetWeightClasses.TryAdd(assetId, entry.weightClass);
@@ -323,7 +406,7 @@ namespace AlphaStrike.Battlefield
         {
             string[] args = Environment.GetCommandLineArgs();
             int index = Array.IndexOf(args, argument);
-            return index >= 0 && index + 1 < args.Length ? args[index + 1] : Path.Combine(PaintRoot, fallback);
+            return PlayerData.TestRoot == null && index >= 0 && index + 1 < args.Length ? args[index + 1] : Path.Combine(PaintRoot, fallback);
         }
 
         private static T Read<T>(string path) where T : class

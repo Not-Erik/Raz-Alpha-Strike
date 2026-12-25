@@ -18,7 +18,7 @@ namespace AlphaStrike.Battlefield
         internal MissionUnitResult(UnitState unit, bool starting)
         {
             Unit = unit;
-            StartingPv = unit.Definition.Profile is { Pv: > 0 } profile ? CombatPointValue.Adjust(profile.Pv, profile.Skill) : 0;
+            StartingPv = CombatPointValue.MissionValue(unit.Definition.Profile);
             StartingDeployment = starting;
         }
     }

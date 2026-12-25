@@ -45,6 +45,104 @@ namespace AlphaStrike.Battlefield.Tests
         }
 
         [Test]
+        public void HistoricalSitesUseTheSameHubRulesAsCampaignOpening()
+        {
+            var formerSeat = World("capital", "A", 0);
+            formerSeat.Facts = formerSeat.Facts.Append(new StrategicFact
+                { Key = "faction", Date = 30610201, Values = new[] { "B" } }).ToArray();
+            var catalog = Fixture(formerSeat, World("region", "A", 15, Fact("regionalCapital", "true")),
+                World("industry", "A", 30, Fact("socioIndustrial", "B-A-D-A-C")),
+                World("disabled", "A", 45, Fact("socioIndustrial", "A-A-A-A-A"), Fact("logisticsHub", "None")),
+                World("empty", "ABN", 60, Fact("population", "0")),
+                World("unverified", "NONE", 75),
+                World("wealthy", "A", 90, Fact("economicTier", "6"), Fact("garrisonTier", "6")),
+                World("large", "A", 105, Fact("socioIndustrial", "A-C-A-A-A")),
+                World("weak", "A", 120, Fact("socioIndustrial", "A-A-A-C-A")),
+                World("hall", "A", 135, Fact("hiringHall", "GREAT")),
+                World("military", "A", 150, Fact("militaryFacility", "Base"), Fact("garrisonTier", "4")));
+            catalog.Factions[0].CapitalSystemId = formerSeat.Id;
+            var atlas = new StrategicAtlas(catalog);
+            var graph = new StrategicJumpGraph(catalog.Systems);
+            foreach (var date in new[] { 30610101, 30610201 })
+            {
+                var map = StrategicCalibration.HistoricalSites(catalog, atlas.Snapshot(date));
+                var calibration = new StrategicCalibration(catalog, date, new StrategicParameters(), graph);
+                foreach (var world in calibration.Systems)
+                    Assert.That((map[world.Id].Hub, map[world.Id].Inhabited), Is.EqualTo((world.Hub, world.Inhabited)), world.Id);
+                Assert.That(map["capital"].Hub, Is.EqualTo(date == 30610101 ? StrategicHub.Primary : StrategicHub.None));
+                Assert.That(map["region"].Hub, Is.EqualTo(StrategicHub.Regional));
+                Assert.That(map["industry"].Hub, Is.EqualTo(StrategicHub.Industrial));
+                Assert.That(map["disabled"].Hub, Is.EqualTo(StrategicHub.None));
+                foreach (string id in new[] { "wealthy", "large", "weak", "hall", "military" })
+                    Assert.That(map[id].Hub, Is.EqualTo(StrategicHub.None), id);
+                Assert.That(map["empty"].KnownEmpty, Is.True);
+                Assert.That(map["unverified"].KnownEmpty, Is.False);
+            }
+        }
+
+        [Test]
+        public void CoverageHubsUseDatedEvidenceAndFriendlyLinksWithoutOverridingExplicitSites()
+        {
+            var center = World("center", "A", 120, Fact("population", "600000000"));
+            var late = Fact("socioIndustrial", "B-B-C-B-C");
+            late.Date = 30610201;
+            center.Facts = center.Facts.Append(late).ToArray();
+            var catalog = Fixture(World("seat", "A", 0, Fact("logisticsHub", "Primary")),
+                World("near", "A", 20, Fact("population", "1000000000")),
+                World("west", "A", 100), center, World("east", "A", 140),
+                World("disabled", "A", 145, Fact("logisticsHub", "None"), Fact("socioIndustrial", "A-A-A-A-A")),
+                World("isolated", "A", 500, Fact("population", "2000000000")), World("outer", "A", 520));
+            var graph = new StrategicJumpGraph(catalog.Systems);
+            var atlas = new StrategicAtlas(catalog);
+            var first = StrategicCalibration.HistoricalSites(catalog, atlas.Snapshot(30610101), graph);
+            Assert.That(first["seat"].Origin, Is.EqualTo(StrategicHubOrigin.Documented));
+            Assert.That(first["center"].Origin, Is.EqualTo(StrategicHubOrigin.Coverage));
+            Assert.That(first["center"].Hub, Is.EqualTo(StrategicHub.Regional));
+            Assert.That(first["disabled"].Hub, Is.EqualTo(StrategicHub.None));
+            Assert.That(first["isolated"].Hub, Is.EqualTo(StrategicHub.None));
+            var second = StrategicCalibration.HistoricalSites(catalog, atlas.Snapshot(30610201), graph);
+            Assert.That(second["center"].Hub, Is.EqualTo(StrategicHub.Industrial));
+            var state = StrategicSimulation.Open(catalog, graph, Opening, 17);
+            state.HubRevision = 1;
+            var saved = state.Worlds.Single(w => w.Id == center.Id);
+            saved.Hub = StrategicHub.None;
+            var sim = new StrategicSimulation(state, graph);
+            long pv = sim.TotalPv();
+            sim.BindHistory(catalog);
+            Assert.That(saved.HubOrigin, Is.EqualTo(StrategicHubOrigin.Coverage));
+            Assert.That(sim.SupplyRoute("A", "west").Nodes[0].Id, Is.EqualTo(center.Id));
+            Assert.That(sim.SupplyRoute("A", "isolated"), Is.Null);
+            Assert.That(sim.TotalPv(), Is.EqualTo(pv));
+            int revision = state.TerritorialRevision;
+            sim.BindHistory(catalog);
+            Assert.That(state.TerritorialRevision, Is.EqualTo(revision));
+        }
+
+        [Test]
+        public void LegacyHubUpgradeUsesCurrentOwnershipOnceWithoutChangingBalances()
+        {
+            var catalog = Fixture(World("home", "A", 0, Fact("economicTier", "6")), World("industry", "B", 20,
+                Fact("socioIndustrial", "A-A-A-A-B")));
+            catalog.Factions[0].CapitalSystemId = "home";
+            var graph = new StrategicJumpGraph(catalog.Systems);
+            var state = StrategicSimulation.Open(catalog, graph, Opening, 17);
+            state.HubRevision = 0;
+            var home = state.Worlds.Single(world => world.Id == "home");
+            home.Owner = "B";
+            home.Claimants = new[] { "B" };
+            var sim = new StrategicSimulation(state, graph);
+            long pv = sim.TotalPv();
+            sim.BindHistory(catalog);
+            Assert.That(home.Hub, Is.EqualTo(StrategicHub.None));
+            Assert.That(sim.SupplyRoute("B", home.Id).Nodes[0].Id, Is.EqualTo("industry"));
+            int revision = state.TerritorialRevision;
+            sim.BindHistory(catalog);
+            Assert.That(state.TerritorialRevision, Is.EqualTo(revision));
+            Assert.That(sim.TotalPv(), Is.EqualTo(pv));
+            sim.CheckConservation();
+        }
+
+        [Test]
         public void PeacefulProductionAccumulatesWithoutGarrisonCopiesOrRepeatSettlement()
         {
             var catalog = Fixture(World("home", "A", 0, Fact("economicTier", "4")), World("opponent", "B", 20));

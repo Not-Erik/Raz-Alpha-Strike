@@ -29,7 +29,15 @@ namespace AlphaStrike.Battlefield
                 .OrderByDescending(entry => entry.Utc).ToArray()
             : Array.Empty<Entry>();
 
-        internal string Revision(string name) => File.Exists(PathFor(name)) ? Digest(ReadBytes(PathFor(name))) : null;
+        // Invalid slots still need revision protection for confirmed replacement and deletion.
+        internal string Revision(string name)
+        {
+            var path = PathFor(name);
+            if (!File.Exists(path)) return null;
+            using var stream = File.OpenRead(path);
+            using var hash = SHA256.Create();
+            return Convert.ToBase64String(hash.ComputeHash(stream));
+        }
 
         internal void Save(string name, JObject payload, string expected)
         {

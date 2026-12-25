@@ -58,10 +58,15 @@ namespace AlphaStrike.Battlefield
                     () => showExplanation(explanation), inactiveReason == null ? color ?? HudWidgets.Amber : HudWidgets.Secondary);
                 var caption = button.GetComponentInChildren<HudText>();
                 caption.fontSize = 12;
+                caption.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
                 var hint = button.gameObject.AddComponent<HudHint>();
                 hint.Explanation = explanation;
                 hint.Show = showHint;
-                tags.Add(((RectTransform)button.transform, Mathf.Max(30, scroll.verticalScrollbar != null ? Mathf.Ceil(caption.GetPreferredValues().x) + 10 : tag.Code.Length * 8 + 10), true));
+                // A freshly bound or pooled card can have no usable TMP width until its first layout pass.
+                float textWidth = tag.Code.Length * 8;
+                if (scroll.verticalScrollbar != null)
+                    textWidth = Mathf.Max(textWidth, Mathf.Ceil(caption.preferredWidth));
+                tags.Add(((RectTransform)button.transform, Mathf.Max(30, textWidth + 10), true));
             }
         }
 

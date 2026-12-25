@@ -10,24 +10,36 @@ namespace AlphaStrike.Battlefield
         private readonly HashSet<Guid> dischargeRoster = new();
         private bool autonomy;
 
-        private void Military(RectTransform content, CampaignState state)
+        private void Military(RectTransform list, RectTransform content, CampaignState state, ContractLedger ledger)
         {
             var service = CampaignMilitary.Read(state);
             int rank = CampaignMilitary.Rank(state);
-            Line(content, $"{CampaignMilitary.RankName(rank)} · {Faction(state.AllegianceFactionId)} · Serving since {CampaignWorkshop.MonthText(service.Since)}");
+            Line(list, $"{CampaignMilitary.RankName(rank)} · {Faction(state.AllegianceFactionId)} · Serving since {CampaignWorkshop.MonthText(service.Since)}");
+            Line(list, "Assignments use fixed service terms. Choose a parent command and a deployment roster.");
             if (service.Parent == null)
             {
+                Line(content, "Select a parent command to receive orders.");
                 foreach (var parent in CampaignMilitary.Parents(state))
                     Button(content, parent.Name, () => Review(rules.SetParentCommand(parent.Id)));
                 return;
             }
-            Line(content, CampaignMilitary.Parents(state).FirstOrDefault(row => row.Id == service.Parent).Name ?? "Assigned parent command");
+            Line(list, CampaignMilitary.Parents(state).FirstOrDefault(row => row.Id == service.Parent).Name ?? "Assigned parent command");
             var terms = CampaignMilitary.Terms(rank, autonomy);
-            Line(content, string.Join(" · ", terms.Select((step, index) => Term((ContractTerm)index, step))));
+            Line(list, $"Scale {state.Scale} · {ContractRules.MonthlyPay(state.Scale, terms[0]):N0} C-Bills/month");
+            foreach (var (step, index) in terms.Select((step, index) => (step, index)))
+                if (index != 0) Line(list, Term((ContractTerm)index, step));
+            if (rules.AssignmentBlock(state, ledger, out _, out _, out _) is string issue)
+            {
+                Line(content, issue);
+                return;
+            }
             Button(content, autonomy ? "Switch to salvage terms" : "Switch to greater autonomy", () => { autonomy = !autonomy; Draw(); });
             ResetSelection("military-orders", state.Scale);
-            Roster(content, state, null, state.Scale);
-            Button(content, "Review orders", () => Review(rules.RequestOrders(roster.ToArray(), autonomy), conceal: true));
+            bool ready = Roster(content, state, null, state.Scale);
+            Button(content, "Review orders", () =>
+            {
+                if (ready) Review(rules.RequestOrders(roster.ToArray(), autonomy));
+            }).interactable = ready;
         }
 
         private void CareerActions(RectTransform content, CampaignState state)
@@ -35,8 +47,6 @@ namespace AlphaStrike.Battlefield
             var service = CampaignMilitary.Read(state);
             if (state.Career == CampaignCareer.Mercenary)
             {
-                if (rules.LocalEnlistmentFaction(state) is string faction && !CampaignMilitary.Banned(state, faction))
-                    Button(content, $"Review enlistment · {Faction(faction)}", () => Review(rules.Enlist()));
                 foreach (var unit in service.FormerUnits)
                     Button(content, "Review former equipment · " + economy.UnitName(unit.VariantId), () => Review(rules.RepurchaseFormer(unit.Id, false)));
                 foreach (var pilot in service.FormerPilots)

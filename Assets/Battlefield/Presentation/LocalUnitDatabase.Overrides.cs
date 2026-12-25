@@ -54,7 +54,17 @@ namespace AlphaStrike.Battlefield
 
         internal string EditorChassis(string id) => id != null && variants.TryGetValue(id, out var row) ? row.chassisId : null;
 
-        internal string EditorRepresentative(string owner) => variants.Values.FirstOrDefault(row => row.chassisId == owner)?.id;
+        internal string EditorChassisModel(string owner)
+        {
+            foreach (var row in variants.Values)
+            {
+                if (row.chassisId != owner) continue;
+                var asset = MechGameplayVisuals.AssetIdFor(row.visualSource ?? row.id, row.metadata.chassis,
+                    row.card?.SZ ?? 2, null, row.unitClass is "BattleMech" or "IndustrialMech");
+                if (asset != null) return asset;
+            }
+            return null;
+        }
 
         internal string[] EditorAbilities(string id) => id != null && variants.TryGetValue(id, out var row)
             ? row.card?.specials ?? Array.Empty<string>() : Array.Empty<string>();
@@ -179,6 +189,9 @@ namespace AlphaStrike.Battlefield
                 row.card.specials = Array.Empty<string>();
             }
             row.supportReason = inherited?.supportReason ?? row.implementationBlock ?? ValidateSimulationProfile(row);
+            if (entry.SourceId != null && row.chassisId == inherited.chassisId && inherited.movement != null &&
+                row.movement?.Select(move => move.mode).SequenceEqual(inherited.movement.Select(move => move.mode)) == true)
+                row.visualSource = entry.SourceId;
             if (row.supportReason != null && inherited?.supportReason == null)
                 throw new InvalidDataException(row.supportReason);
             if (row.card != null && row.movement != null && (original == null || patch["movement"] != null))

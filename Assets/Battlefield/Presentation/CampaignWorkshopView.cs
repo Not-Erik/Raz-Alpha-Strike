@@ -8,51 +8,47 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed class CampaignWorkshopView
     {
-        private readonly RectTransform root, panel, roster, detail;
+        private readonly RectTransform root, panel, detail;
         private readonly HudText summary;
         private readonly CampaignSession session;
         private readonly CampaignWorkshop workshop;
         private readonly Action<CampaignState> committed;
-        private readonly CatalogModelPreview miniature;
+        private readonly CampaignEquipmentList cards;
+        private readonly CampaignPersonnel personnel;
+        private readonly LocalUnitDatabase catalog;
+        private readonly Action<string, string, string, Action<string>, Team, float> painter;
         private RectTransform modal;
         private Guid selected;
-        private string previewKey;
+
         private SpecialMunitions weapon;
         private ArtilleryAmmo artillery;
 
         internal bool IsOpen => root != null && root.gameObject.activeSelf;
 
-        internal CampaignWorkshopView(RectTransform parent, CampaignSession session, CampaignWorkshop workshop, Action<CampaignState> committed)
+        internal CampaignWorkshopView(RectTransform parent, CampaignSession session, CampaignWorkshop workshop, Action<CampaignState> committed,
+            LocalUnitDatabase catalog, CampaignPersonnel personnel, Action<string, string, string, Action<string>, Team, float> painter)
         {
             (this.session, this.workshop, this.committed) = (session, workshop, committed);
-            root = HudWidgets.Rect(parent, "Campaign Workshop");
+            (this.catalog, this.personnel, this.painter) = (catalog, personnel, painter);
+            root = HudWidgets.Rect(parent, "Campaign Units");
             HudWidgets.Fill(root);
             HudWidgets.Surface(root, new Color(.09f, .10f, .12f, .88f));
             panel = HudWidgets.Rect(root, "Workshop panel");
-            panel.anchorMin = new Vector2(.14f, .10f);
-            panel.anchorMax = new Vector2(.86f, .90f);
+            panel.anchorMin = new Vector2(.08f, .08f);
+            panel.anchorMax = new Vector2(.92f, .92f);
             panel.offsetMin = panel.offsetMax = Vector2.zero;
             HudWidgets.Surface(panel, HudWidgets.Graphite);
             var header = Strip(panel, "Workshop title", 0, 38);
             HudWidgets.Surface(header, HudWidgets.Title);
-            Label(header, "Workshop", 0, 38, 20);
-            var close = (RectTransform)HudWidgets.Button(header, "Close Workshop", "Return", Back).transform;
+            Label(header, "Units", 0, 38, 20);
+            var close = (RectTransform)HudWidgets.Button(header, "Close campaign units", "Return", Back).transform;
             HudWidgets.Anchor(close, 1, 1);
             HudWidgets.Place(close, -5, 3, 94, 32);
-            summary = Label(panel, "", 40, 28);
-            roster = Scroll("Workshop roster", 0, .28f);
-            detail = Scroll("Workshop unit and orders", .58f, 1);
-            var frame = HudWidgets.Rect(panel, "Miniature frame");
-            frame.anchorMin = new Vector2(.28f, .30f);
-            frame.anchorMax = new Vector2(.58f, .85f);
-            frame.offsetMin = new Vector2(4, 0);
-            frame.offsetMax = new Vector2(-4, 0);
-            var visual = new GameObject("Workshop miniature", typeof(RectTransform), typeof(RawImage), typeof(CatalogModelPreview));
-            visual.transform.SetParent(frame, false);
-            HudWidgets.Fill((RectTransform)visual.transform);
-            miniature = visual.GetComponent<CatalogModelPreview>();
-            miniature.Initialize(visual.GetComponent<RawImage>(), orbit: true);
-            miniature.SetTeam(Team.Allied);
+            summary = Label(header, "", 0, 38);
+            summary.rectTransform.offsetMin = new Vector2(115, 0);
+            summary.rectTransform.offsetMax = new Vector2(-110, 0);
+            detail = Scroll("Unit details and orders", .65f, 1);
+            cards = new CampaignEquipmentList(panel, catalog, ShowUnit, Paint);
             Draw();
         }
 
@@ -65,40 +61,60 @@ namespace AlphaStrike.Battlefield
 
         private void Draw()
         {
-            Clear(roster);
-            Clear(detail);
             try
             {
                 var state = session.Snapshot();
                 var ledger = CampaignWorkshop.Read(state);
-                var units = state.Units.OrderBy(row => row.VariantId, StringComparer.Ordinal).ThenBy(row => row.Id).ToArray();
-                if (!units.Any(unit => unit.Id == selected))
-                {
-                    selected = units.FirstOrDefault().Id;
-                    SelectLoadout(state, ledger);
-                }
                 summary.text = $"{CampaignWorkshop.MonthText(state.Month)}   ·   {state.Treasury:N0} C-Bills";
-                float y = 0;
-                foreach (var unit in units)
-                {
-                    var item = ledger.Find(unit.Id);
-                    string name = workshop.Equipment(unit.VariantId, out var model) ? model.Name : unit.VariantId;
-                    Button(roster, name + (item?.Job == null ? "" : " · Busy"), () => { selected = unit.Id; SelectLoadout(state, ledger); Draw(); },
-                        ref y, unit.Id == selected);
-                }
-                roster.sizeDelta = new Vector2(0, y);
-                var entry = units.FirstOrDefault(unit => unit.Id == selected);
-                if (entry.Id != Guid.Empty && workshop.Equipment(entry.VariantId, out var equipment))
-                    Details(state, entry, CampaignWorkshop.Unit(state, ledger, entry), equipment);
-                else
-                {
-                    miniature.gameObject.SetActive(false);
-                    Label(detail, units.Length == 0 ? "No owned equipment." : "This profile is missing or incompatible.", 0, 30);
-                }
+                var entries = state.Units.OrderBy(row => row.VariantId, StringComparer.Ordinal).ThenBy(row => row.Id)
+                    .Select(unit => CampaignCard.Owned(state, unit, personnel, ledger, catalog)).ToArray();
+                cards.Bind(entries, selected);
             }
             catch (Exception error) when (ArmyLibrary.FileError(error)) { summary.text = error.Message; }
         }
 
+        private void ShowUnit(CampaignCard card)
+        {
+            Clear(detail);
+            var state = session.Snapshot();
+            if (card == null)
+            {
+                selected = Guid.Empty;
+                Label(detail, state.Units.Length == 0 ? "No owned equipment." : "No matching units.", 0, 30);
+                return;
+            }
+            var unit = state.Units.Single(row => row.Id == card.Slot.Id);
+            if (selected != unit.Id)
+            {
+                selected = unit.Id;
+                (weapon, artillery) = (card.Condition.WeaponAmmo, card.Condition.ArtilleryAmmo);
+            }
+            if (workshop.Equipment(unit.VariantId, out var equipment))
+                Details(state, unit, card.Condition, equipment, card.Block);
+            else Label(detail, "This profile is missing or incompatible.", 0, 30);
+        }
+
+        private void Paint(ArmySlot slot)
+        {
+            var asset = MechGameplayVisuals.AssetIdFor(slot.Definition, slot.DisplayAsset);
+            if (asset == null || painter == null) { summary.text = "No installed model is available for painting."; return; }
+            var state = session.Snapshot();
+            if (CampaignContracts.DeploymentLocked(state, slot.Id) || state.Travel.HasValue ||
+                CampaignWorkshop.TrackCondition(state, slot.Id)?.Job != null)
+            { summary.text = "The unit is unavailable for painting."; return; }
+            painter(asset, ArmyDraft.RosterPaintFor(slot), "Unit-" + Guid.NewGuid().ToString("N"), scheme =>
+            {
+                var proposal = session.PreviewAction(workshop.Paint(slot.Id, asset, scheme));
+                if (!proposal.CanConfirm) { summary.text = string.Join(" ", proposal.Blockers); return; }
+                bool saved = session.Confirm(proposal);
+                if (!saved) session.Reload();
+                committed(session.Snapshot());
+                MechGameplayVisuals.InvalidateSavedVisuals();
+                Draw();
+                if (!saved) summary.text = "The save changed. Review the unit before painting again.";
+            }, Team.Allied, slot.Definition.Profile.Kind == UnitKind.BattleMech
+                ? MechGameplayVisuals.HeightMm(slot.VariantId, slot.Definition.Profile.Size) : 0);
+        }
         private void SelectLoadout(CampaignState state, WorkshopLedger ledger)
         {
             var unit = state.Units.FirstOrDefault(row => row.Id == selected);
@@ -107,19 +123,26 @@ namespace AlphaStrike.Battlefield
             (weapon, artillery) = (condition.WeaponAmmo, condition.ArtilleryAmmo);
         }
 
-        private void Details(CampaignState state, CampaignUnit unit, WorkshopUnit condition, WorkshopEquipment equipment)
+        private void Details(CampaignState state, CampaignUnit unit, WorkshopUnit condition, WorkshopEquipment equipment, string block)
         {
             var definition = equipment.Definition;
             var profile = definition.Profile;
-            miniature.gameObject.SetActive(true);
-            if (previewKey != unit.Id + "/" + unit.VariantId)
-            {
-                previewKey = unit.Id + "/" + unit.VariantId;
-                miniature.Show(profile.Kind.ToString(), null, unit.VariantId, equipment.Name, profile.Size,
-                    unit.ModelId ?? definition.VisualAsset, unit.PaintSchemeId ?? definition.VisualPaint);
-            }
             float y = 0;
             Info(equipment.Name, 20);
+            Info(block ?? "Eligible to deploy");
+            if (unit.PilotId is Guid pilotId)
+                Button(detail, "Send crew to reserve", () => Review("Release crew", personnel.Assign(pilotId, null)), ref y);
+            else
+            {
+                var ledger = CampaignPersonnel.Read(state);
+                var reserves = state.Pilots.Where(p => !state.Units.Any(u => u.PilotId == p.Id))
+                    .Where(p => ledger.Find(p.Id) is not { Dead: true } and not { Departed: true } and not { Temporary: true })
+                    .Where(p => ledger.Find(p.Id)?.Specialty is not { } specialty || specialty == CampaignPersonnel.Specialty(profile.Kind))
+                    .Select(p => (p.Id.ToString(), $"{p.Name} · Skill {p.Skill}")).ToArray();
+                if (reserves.Length == 0) Info("No compatible reserve crew.");
+                else Button(detail, "Assign crew", () => Choose("Assign crew", reserves, key =>
+                    Review("Confirm assignment", personnel.Assign(Guid.Parse(key), unit.Id))), ref y);
+            }
             Info((equipment.Tons is decimal tons ? $"{tons:0.##} t" : "Tonnage unavailable") +
                 (equipment.ClanOrMixed ? " · Clan / Mixed" : "") + (equipment.Omni ? " · Omni" : ""));
             Info("Condition · " + ArmyBuilderView.Readable(condition.Damage.ToString()));
@@ -129,7 +152,7 @@ namespace AlphaStrike.Battlefield
             if (condition.Motive > 0) Info($"Motive damage · {condition.Motive}");
             if (condition.Job is { } job)
                 Info("Available " + CampaignWorkshop.MonthText(job.DueMonth) +
-                    (job.TargetVariant == null ? "" : " · Refit to " + job.TargetVariant));
+                    (job.TargetVariant == null ? "" : " · Refit to " + catalog.EconomyUnitName(job.TargetVariant)));
             else if (CampaignPersonnel.Read(state).Ended) Info("Campaign ended");
             else if (state.Travel.HasValue) Info("Workshop services are unavailable in transit.");
             else
@@ -166,18 +189,25 @@ namespace AlphaStrike.Battlefield
                     if (condition.Damage == CampaignRepairLevel.Fit)
                     {
                         var refits = workshop.Variants(equipment.Chassis)
-                            .Select(id => workshop.Equipment(id, out var target) && workshop.RefitQuote(equipment, target, state) is { } quote
+                            .Select(id => workshop.Equipment(id, out var target) && workshop.RefitQuote(equipment, target, state) is { } quote &&
+                                workshop.RefitBlock(state, unit, equipment, id, quote.Omni) == null
                                 ? (id, target.Name + $" · {quote.Price:N0} C-Bills · " + (quote.Omni ? "Immediate" : "1 month"))
                                 : default)
                             .Where(item => item.id != null).OrderBy(item => item.Item2, StringComparer.OrdinalIgnoreCase).ToArray();
                         if (refits.Length > 0)
                             Button(detail, "Change variant", () => Choose("Same-chassis variants", refits,
                                 key => Review("Change variant", workshop.Refit(unit.Id, key))), ref y);
+                        else Info("No compatible refit at this location.");
                     }
                 }
             }
             detail.sizeDelta = new Vector2(0, y);
-            void Info(string text, int size = 14) { Label(detail, text, y, 27, size); y += 27; }
+            void Info(string text, int size = 14)
+            {
+                var line = Label(detail, text, y, 27, size);
+                line.textWrappingMode = TextWrappingModes.Normal;
+                y += CampaignRowLayout.Fit((RectTransform)line.transform.parent, line, 27, 7);
+            }
         }
 
         private void Choose(string title, (string, string)[] options, Action<string> apply) =>
@@ -244,7 +274,7 @@ namespace AlphaStrike.Battlefield
             scroll.anchorMin = new Vector2(left, 0);
             scroll.anchorMax = new Vector2(right, 1);
             scroll.offsetMin = new Vector2(5, 6);
-            scroll.offsetMax = new Vector2(-5, -70);
+            scroll.offsetMax = new Vector2(-5, -143);
             return content;
         }
 
@@ -259,7 +289,9 @@ namespace AlphaStrike.Battlefield
         private static HudText Label(RectTransform parent, string text, float y, float height, int size = 14)
         {
             var line = HudWidgets.Label(Strip(parent, "Workshop text", y, height), "Text", text, size);
-            HudWidgets.Fill(line.rectTransform, 5);
+            HudWidgets.Fill(line.rectTransform);
+            line.rectTransform.offsetMin = new Vector2(5, 0);
+            line.rectTransform.offsetMax = new Vector2(-5, 0);
             line.richText = false;
             line.alignment = TextAlignmentOptions.MidlineLeft;
             return line;
@@ -267,7 +299,7 @@ namespace AlphaStrike.Battlefield
 
         private static void Button(RectTransform parent, string text, Action click, ref float y, bool active = false)
         {
-            var row = Strip(parent, text, y, 30);
+            var row = Strip(parent, "Unit order row", y, 30);
             var button = HudWidgets.Button(row, text, text, click);
             HudWidgets.Fill((RectTransform)button.transform);
             var label = button.GetComponentInChildren<HudText>();
@@ -280,6 +312,7 @@ namespace AlphaStrike.Battlefield
 
         private static void Clear(RectTransform content)
         {
+            content.GetComponent<CampaignRowLayout>()?.Clear();
             foreach (Transform child in content) { child.gameObject.SetActive(false); UnityEngine.Object.Destroy(child.gameObject); }
         }
     }

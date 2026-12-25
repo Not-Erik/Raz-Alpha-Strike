@@ -136,6 +136,11 @@ namespace AlphaStrike.Battlefield
                 yield return new WaitForSecondsRealtime(.8f);
                 ScreenCapture.CaptureScreenshot(prefix + "_Invasion.png");
                 yield return end;
+                map.BenchmarkNews();
+                yield return new WaitForSecondsRealtime(.25f);
+                ScreenCapture.CaptureScreenshot(prefix + "_News.png");
+                yield return end;
+                map.CloseCompany();
             }
             foreach (int date in campaignMode ? Array.Empty<int>() : new[] { 30251231, 30520501, 31521231, 30611231, 30251231, 30611231 })
             {
@@ -234,7 +239,7 @@ namespace AlphaStrike.Battlefield
             if (invasion == null) return;
             mode = StrategicMapMode.Military;
             modeCaption.text = "Military";
-            ShowCompany(CompanyPage.News);
+            CloseCompany();
             detailedNews = true;
             RefreshHeadquarters();
             RefreshTerritory();
@@ -244,6 +249,7 @@ namespace AlphaStrike.Battlefield
             focus = goal = WorldPoint(target);
             zoom = desiredZoom = 9;
         }
+        internal void BenchmarkNews() => ShowCompany(CompanyPage.News);
         internal int BenchmarkSelectedDate => snapshot?.Date ?? 0;
         internal double BenchmarkCatalogMilliseconds => atlas == null ? 0 : StrategicAtlasCache.For(atlas).CatalogLoadMilliseconds;
         internal void BenchmarkDate(int value) => ApplyDate(value);

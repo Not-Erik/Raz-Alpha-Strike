@@ -338,8 +338,9 @@ namespace AlphaStrike.Battlefield
                 }
                 if (weapon.Mode == WeaponMode.Inferno)
                 {
-                    calculations.Add($"Inferno heat cap: {heat} → {Math.Min(2, heat)}.");
-                    heat = Math.Min(2, heat);
+                    int cappedHeat = weapon.LimitInfernoHeat(heat);
+                    calculations.Add($"Inferno heat cap: {heat} → {cappedHeat}.");
+                    heat = cappedHeat;
                 }
                 damageBeforeDefense = damage + flakDamage;
                 heatBeforeDefense = heat;

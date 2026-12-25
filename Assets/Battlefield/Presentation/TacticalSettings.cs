@@ -24,7 +24,7 @@ namespace AlphaStrike.Battlefield
 
         internal static TacticalSettings Read()
         {
-            try { return Decode(PlayerPrefs.GetString(Key, "")); }
+            try { return Decode(PlayerData.GetString(Key, "")); }
             catch (ArgumentException) { return new TacticalSettings(); }
         }
 
@@ -66,8 +66,8 @@ namespace AlphaStrike.Battlefield
         {
             Normalize();
             if (Application.isEditor) return;
-            PlayerPrefs.SetString(Key, JsonUtility.ToJson(this));
-            PlayerPrefs.Save();
+            PlayerData.SetString(Key, JsonUtility.ToJson(this));
+            PlayerData.Save();
         }
 
         internal TacticalSettings Copy() => (TacticalSettings)MemberwiseClone();
@@ -129,7 +129,7 @@ namespace AlphaStrike.Battlefield
             originalVolume = AudioListener.volume;
             ConfigureTacticalAudio();
             ApplyTacticalSettings(false);
-            if (PlayerPrefs.HasKey(TacticalSettings.Key)) ApplyDisplay();
+            if (PlayerData.HasKey(TacticalSettings.Key)) ApplyDisplay();
             hud.ConfigureTacticalSettings(() => settings, ChangeSettings, PreviewDisplay, ConfirmDisplay, RestoreSettings,
                 () => displayConfirmation.Pending);
         }

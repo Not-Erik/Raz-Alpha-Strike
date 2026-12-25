@@ -152,7 +152,13 @@ namespace AlphaStrike.Battlefield
             return 0;
         }
 
-        public static bool Valid(int date) => Parse(Label(date)) == date && date > 0;
+        public static bool Valid(int date)
+        {
+            // Catalog validation checks every dated fact. Avoid formatting and parsing each integer.
+            int year = date / 10000, month = date / 100 % 100, day = date % 100;
+            return year is >= 1 and <= 9999 && month is >= 1 and <= 12 &&
+                day >= 1 && day <= DateTime.DaysInMonth(year, month);
+        }
         public static string Label(int date) => FormattableString.Invariant($"{date / 10000:0000}-{date / 100 % 100:00}-{date % 100:00}");
     }
 

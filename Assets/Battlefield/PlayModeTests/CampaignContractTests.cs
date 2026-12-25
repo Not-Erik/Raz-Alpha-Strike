@@ -51,6 +51,15 @@ namespace AlphaStrike.Battlefield
             Assert.That(ContractRules.NegotiationBlock(opening, new[] { 8, 5, 9, 8, 8 }, 1, 1), Is.Null);
             Assert.That(ContractRules.NegotiationBlock(opening, new[] { 7, 7, 8, 8, 9 }, 3, 9), Is.Not.Null);
             Assert.That(ContractRules.NegotiationBlock(opening, new[] { 7, 7, 8, 8, 11 }, 3, 3), Is.Null);
+            Assert.That(ContractRules.NegotiationBlock(opening, new[] { 8, 5, 6, 6, 8 }, 1, 1,
+                out int remaining, out int total), Is.Null);
+            Assert.That((remaining, total), Is.EqualTo((2, 3)));
+            Assert.That(ContractRules.NegotiationBlock(opening, new[] { 7, 7, 8, 8, 11 }, 3, 2,
+                out remaining, out total), Is.Not.Null);
+            Assert.That((remaining, total), Is.EqualTo((-1, 2)));
+            Assert.That(ContractRules.NegotiationBlock(opening, opening, 2, 99,
+                out remaining, out total), Is.Null);
+            Assert.That((remaining, total), Is.EqualTo((4, 4)));
         }
 
         [Test]
@@ -88,6 +97,26 @@ namespace AlphaStrike.Battlefield
             Assert.That(session.Confirm(second), Is.False);
             Assert.That(CampaignContracts.Read(store.Load(state.Id)).Offers, Has.Length.EqualTo(expected));
             Assert.That(session.PreviewAction(action).CanConfirm, Is.False);
+        }
+
+        [Test]
+        public void EmptyBoardIsPersistedAndExpiredOffersCannotBeSigned()
+        {
+            catalog.NoSites = true;
+            Apply(rules.RefreshOffers());
+            var original = store.Load(state.Id);
+            Assert.That(CampaignContracts.Read(original).Boards.Single().EmptyReason, Does.Contain("four jumps"));
+            Assert.That(original.RandomState, Is.EqualTo(state.RandomState));
+            session.Reload();
+            Assert.That(session.PreviewAction(rules.RefreshOffers()).CanConfirm, Is.False);
+            catalog.NoSites = false;
+            Assert.That(session.Confirm(session.PreviewAdvance()), Is.True);
+            var prior = CampaignContracts.Read(session.Snapshot()).Offers.Single();
+            Assert.That(session.Confirm(session.PreviewAdvance()), Is.True);
+            var expired = session.PreviewAction(rules.Accept(prior.Id, 1, prior.Terms, state.Units.Select(unit => unit.Id).ToArray()));
+            Assert.That(expired.CanConfirm, Is.False);
+            Assert.That(expired.Blockers.Single(), Does.Contain("expired"));
+            Assert.That(CampaignContracts.Read(store.Load(state.Id)).Boards.Single().Month, Is.EqualTo(306103));
         }
 
         [Test]
@@ -143,7 +172,11 @@ namespace AlphaStrike.Battlefield
                 }
                 var advance = session.PreviewAdvance();
                 Assert.That(advance.CanConfirm, Is.True, string.Join("; ", advance.Blockers));
+                long guaranteed = current.PaidMonths < current.Schedule.Length ? ContractRules.MonthlyPay(current.Scale, current.Terms[0]) : 0;
+                Assert.That(advance.Income, Is.EqualTo(guaranteed));
+                Assert.That(advance.ProjectedBalance, Is.EqualTo(advance.StartingBalance + advance.Income - advance.Expenses));
                 Assert.That(session.Confirm(advance), Is.True);
+                Assert.That(store.Load(state.Id).Treasury, Is.EqualTo(advance.ProjectedBalance));
                 Assert.That(session.Confirm(advance), Is.False);
             }
             Assert.That(fought, Is.Positive);
@@ -312,6 +345,9 @@ namespace AlphaStrike.Battlefield
             {
                 var proposal = session.PreviewAdvance();
                 Assert.That(proposal.Expenses, Is.EqualTo(month < 6 ? normal / 5 : normal));
+                Assert.That(proposal.Maintenance.Value.Percent, Is.EqualTo(month < 6 ? 20 : 100));
+                Assert.That(proposal.Maintenance.Value.Cost, Is.EqualTo(proposal.Expenses));
+                Assert.That(session.Snapshot().Treasury, Is.EqualTo(proposal.StartingBalance));
                 Assert.That(session.Confirm(proposal), Is.True);
             }
             catalog.Grade = 0;
@@ -343,7 +379,13 @@ namespace AlphaStrike.Battlefield
         public void ContractFareIsCoveredAndArrivesBeforeTheFirstDutyMonth()
         {
             catalog.Destination = "s4";
-            var offer = Sign();
+            Apply(rules.RefreshOffers());
+            var offer = CampaignContracts.Read(session.Snapshot()).Offers.Single();
+            var terms = (int[])offer.Terms.Clone();
+            terms[0] = ContractRules.Adjacent(ContractTerm.Pay, terms[0], 1);
+            var roster = state.Units.Select(unit => unit.Id).ToArray();
+            Apply(rules.Accept(offer.Id, 1, terms, roster));
+            Assert.That(session.PreviewAction(rules.Accept(offer.Id, 1, terms, roster)).CanConfirm, Is.False);
             var graph = new StrategicJumpGraph(Enumerable.Range(0, 5).Select(i => new StrategicSystem
             { Id = i == 0 ? "home" : "s" + i, Name = "Site " + i, X = i * 25 }).ToArray());
             var funded = session.PreviewTravel(graph, offer.System, 1);
@@ -357,6 +399,43 @@ namespace AlphaStrike.Battlefield
             var saved = store.Load(state.Id);
             Assert.That(saved.LocationSystemId, Is.EqualTo("s4"));
             Assert.That(CampaignContracts.Current(saved).PaidMonths, Is.EqualTo(1));
+            Assert.That(CampaignContracts.Current(saved).Terms, Is.EqualTo(terms));
+            var contract = CampaignContracts.Current(saved);
+            int fought = 0;
+            int duration = contract.Schedule.Length;
+            for (int month = 0; month < duration; month++)
+            {
+                while (CampaignContracts.Next(contract) is { } track)
+                {
+                    Apply(rules.Prepare(track.Id, 1, roster));
+                    var outcome = new CampaignTrackResult
+                    {
+                        Track = track.Id, Objectives = 1, TotalObjectives = 1, Vp = 4,
+                        Equipment = roster.Select(id => new WorkshopBattleDamage { UnitId = id, Participated = true }).ToArray(),
+                        Personnel = new CampaignPersonnelResult
+                        {
+                            Pilots = state.Units.Select(unit => new CampaignTrackPilot { UnitId = unit.Id, PilotId = unit.PilotId.Value }).ToArray()
+                        }
+                    };
+                    Apply(rules.Settle(outcome));
+                    Assert.That(session.PreviewAction(rules.Settle(outcome)).CanConfirm, Is.False);
+                    contract = CampaignContracts.Current(session.Snapshot());
+                    fought++;
+                }
+                Assert.That(session.Confirm(session.PreviewAdvance()), Is.True);
+                session.Reload();
+                contract = CampaignContracts.Current(session.Snapshot());
+            }
+            var finished = store.Load(state.Id);
+            var archived = CampaignContracts.Read(finished).Archive.Single();
+            Assert.That(archived.Outcome, Is.EqualTo(ContractOutcome.Success));
+            Assert.That(archived.Tracks.Length, Is.EqualTo(fought));
+            Assert.That(finished.History.Where(entry => entry.Label == "Contract monthly base pay").Sum(entry => entry.Amount),
+                Is.EqualTo(ContractRules.MonthlyPay(1, terms[0]) * archived.Schedule.Length));
+            Assert.That(finished.GeneralReputation, Is.EqualTo(state.GeneralReputation + 1));
+            Assert.That(CampaignPricing.Standing(finished, offer.Employer), Is.EqualTo(1));
+            Assert.That(CampaignPricing.Standing(finished, offer.Enemy), Is.EqualTo(-1));
+            Assert.That(session.PreviewAction(rules.Accept(offer.Id, 1, terms, roster)).CanConfirm, Is.False);
         }
 
         [TestCase(4, 1)]
@@ -493,11 +572,12 @@ namespace AlphaStrike.Battlefield
             public int Grade;
             public string ProcurementVariant;
             public string Destination = "home";
-            public bool AddMilitaryEnemy;
+            public bool AddMilitaryEnemy, NoSites;
             public int HiringHall(CampaignState state) => Grade;
             public int HallTypeShift(CampaignState state) => 0;
             public IEnumerable<ContractSite> Sites(CampaignState state)
             {
+                if (NoSites) yield break;
                 yield return new ContractSite(Destination, "employer", 0);
                 if (AddMilitaryEnemy) yield return new ContractSite("frontier", "opposition", 1);
             }

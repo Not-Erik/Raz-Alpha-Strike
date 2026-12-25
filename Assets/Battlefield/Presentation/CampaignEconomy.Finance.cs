@@ -6,14 +6,21 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed partial class CampaignEconomy
     {
-        private const int RequiredLoanReputation = 1, LoanDefaultImpact = -1;
+        internal const int RequiredLoanReputation = 1, LoanDefaultImpact = -1, LoanMonths = 12;
+        internal static long LoanTotal(long principal) => checked(principal + principal / 5 + (principal % 5 == 0 ? 0 : 1));
+        internal static long LoanInstallment(long total) => (total + LoanMonths - 1) / LoanMonths;
+        // Save v1 stores the total. Invert the rounded 20% charge to recover the original principal.
+        internal static long LoanPrincipal(long total) => total - total / 6 - (total % 6 == 0 ? 0 : 1);
+        internal string LocalLender(CampaignState state) =>
+            !state.Travel.HasValue && data.MarketFaction(state) is string lender && lender.StartsWith("mul:", StringComparison.Ordinal)
+                ? lender : null;
 
         internal string LoanBlock(CampaignState state)
         {
             if (state.Career != CampaignCareer.Mercenary) return "Voluntary loans require a mercenary career.";
             var ledger = Read(state);
             if (ledger.Loan != null) return "Only one voluntary loan can remain outstanding.";
-            if (state.Travel.HasValue || data.MarketFaction(state) is not string lender || !lender.StartsWith("mul:", StringComparison.Ordinal))
+            if (LocalLender(state) is not string lender)
                 return "No verified lending faction is available at this system.";
             if (CampaignPricing.Standing(state, lender) < 0) return "Lending faction standing must be nonnegative.";
             if (state.GeneralReputation < RequiredLoanReputation)
@@ -30,11 +37,11 @@ namespace AlphaStrike.Battlefield
             if (amount <= 0 || amount > CampaignPricing.LoanLimit(state.Scale))
                 return "Enter a principal within the current Scale loan limit.";
             var lender = data.MarketFaction(state);
-            long total = checked(amount + amount / 5 + (amount % 5 == 0 ? 0 : 1));
+            long total = LoanTotal(amount);
             ledger.Loan = new CampaignLoan
             {
                 Lender = lender, Balance = total, Total = total, Opened = state.Month,
-                NextDue = CampaignCalendar.Add(state.Month, 1), LastDue = CampaignCalendar.Add(state.Month, 12)
+                NextDue = CampaignCalendar.Add(state.Month, 1), LastDue = CampaignCalendar.Add(state.Month, LoanMonths)
             };
             project.Post("loan-principal", "Voluntary loan principal", amount, lender);
             RepayDebtFromIncome(project, ledger, amount);
@@ -44,7 +51,7 @@ namespace AlphaStrike.Battlefield
 
         internal static long LoanDue(CampaignLoan loan) => loan == null ? 0 :
             loan.Defaulted || loan.NextDue >= loan.LastDue ? loan.Balance :
-            Math.Min(loan.Balance, Math.Max(0, (loan.Total + 11) / 12 - loan.PaidTowardDue));
+            Math.Min(loan.Balance, Math.Max(0, LoanInstallment(loan.Total) - loan.PaidTowardDue));
 
         private static string Repay(CampaignMonthContext project, CampaignAccounts ledger, long amount)
         {
@@ -75,6 +82,8 @@ namespace AlphaStrike.Battlefield
             long due = LoanDue(loan);
             long cash = Math.Max(0, project.ProjectedBalance);
             long payment = Math.Min(cash, due);
+            project.InstallmentDue = due;
+            project.InstallmentPaid = payment;
             if (payment != 0)
             {
                 project.Post("loan-installment", "Voluntary loan installment", -payment, loan.Lender);
@@ -92,7 +101,7 @@ namespace AlphaStrike.Battlefield
             loan.PaidTowardDue = 0;
         }
 
-        private static string RequisitionBlock(CampaignState state, CampaignAccounts ledger)
+        internal static string RequisitionBlock(CampaignState state, CampaignAccounts ledger)
         {
             if (state.Career != CampaignCareer.Military) return "Faction requisitions require a military career.";
             if (state.Travel.HasValue) return "Finish traveling before using a requisition.";

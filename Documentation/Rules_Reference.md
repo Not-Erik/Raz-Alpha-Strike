@@ -263,3 +263,8 @@ AS:CE p. 150 gives an LRM-equipped unit one random search among legal units with
 - AS:CE pp. 126–127 and v7.02 p. 22 use full legal movement toward a scenario home edge. Ground routing chooses an affordable prefix of a legal exit route. Under the approved adaptation, Hold is available only when no legal route is available, or to exit directly from an edge. Jump and flight use legal advancing landings. Exited units remain alive. Existing battle conclusion uses field presence.
 - AS:CE pp. 169–170 and the replacement p. 210 table separate first checks and nerve recovery. The approved check combines distinct Inferno and cruise modifiers and applies an infantry BattleMech-attacker modifier once. Recovery uses the stored initial TN and current recovery terms. Routed units can fire but cannot spot.
 - AS:CE pp. 29, 100, 102–108 and v7.02 pp. 20–21 govern the authored commander and implemented command options. The approved formation and hidden-unit exclusions remain in force. See the [compliance matrix](Action_Audit.md#phase-2h3-tactical-compliance) for supported mechanics, scenario data dependencies and limits.
+
+## Tactical regression audit
+
+- AS:CE p. 50 and v7.02 p. 10 include rated special weapon profiles in the Weapon Hit rule. On a unit with no standard damage, check its remaining effective special weapon and artillery damage before treating a Weapon Hit as inapplicable. An effective 0* still counts. A non-damaging ability such as TAG does not count.
+- AS:CE pp. 88 and 149, with v7.02 pp. 18 and 24, govern reflective armor and the two-point Inferno heat cap. The attack forecast caps converted Inferno heat at the same step as damage resolution, before applying the target’s armor. The HUD and AI use that result in Standard, MAR and Dual-Factor.

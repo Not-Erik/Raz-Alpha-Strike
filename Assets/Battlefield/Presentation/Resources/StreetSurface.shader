@@ -17,6 +17,9 @@ Shader "AlphaStrike/StreetSurface"
         _SelectionColor ("Selection color", Color) = (0.83, 0.64, 0.31, 1)
         _ZWrite ("Depth write", Float) = 0
         _Offset ("Depth bias", Float) = -3
+        [PerRendererData] _CatalogRoad ("Use catalog road", Float) = 0
+        [PerRendererData] _CatalogColor ("Catalog material color", Color) = (1,1,1,1)
+        [PerRendererData] _CatalogHexOrigin ("Catalog hex center", Vector) = (0,0,0,0)
     }
     SubShader
     {
@@ -44,6 +47,9 @@ Shader "AlphaStrike/StreetSurface"
                 half _Selected;
                 half _DeckReach;
                 half4 _SelectionColor;
+                half _CatalogRoad;
+                half4 _CatalogColor;
+                float4 _CatalogHexOrigin;
             CBUFFER_END
 
             struct Attributes
@@ -89,10 +95,11 @@ Shader "AlphaStrike/StreetSurface"
                 #else
                     half paint = SAMPLE_TEXTURE2D(_Brush, sampler_Brush, input.positionWS.xz * 0.43).r;
                 #endif
-                half border = SAMPLE_TEXTURE2D(_Border, sampler_Border, input.uv).r;
+                float2 catalogUV = (input.positionWS.xz - _CatalogHexOrigin.xz) * 0.48 + 0.5;
+                half border = SAMPLE_TEXTURE2D(_Border, sampler_Border, lerp(input.uv, catalogUV, _CatalogRoad)).r;
                 half face = lerp(0.62h, 1.0h, saturate(input.normalWS.y));
                 half tone = lerp(0.77h, 1.0h, _Condition);
-                half3 color = lerp(input.color, _SelectionColor.rgb, 0.6h * _Selected);
+                half3 color = lerp(lerp(input.color, _CatalogColor.rgb, _CatalogRoad), _SelectionColor.rgb, 0.6h * _Selected);
                 color *= paint * face * tone * lerp(1.0h, lerp(0.68h, 1.0h, border), _Street);
                 if (_DeckReach > .5h && input.normalWS.y > .2h)
                 {

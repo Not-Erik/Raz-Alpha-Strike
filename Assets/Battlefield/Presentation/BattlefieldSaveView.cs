@@ -33,14 +33,14 @@ namespace AlphaStrike.Battlefield
 
         private void ConfigureBattleSaves()
         {
-            battleSaves = new BattleSaveStore(Path.Combine(Application.persistentDataPath, "Battles"));
-            autosavesEnabled = PlayerPrefs.GetInt("AlphaStrike.BattleAutosave", 1) != 0;
+            battleSaves = new BattleSaveStore(Path.Combine(PlayerData.Root, "Battles"));
+            autosavesEnabled = PlayerData.GetInt("AlphaStrike.BattleAutosave", 1) != 0;
             hud.ConfigureBattleSaves(battleSaves, CheckpointIssue, SaveBattle, LoadBattle, () => autosavesEnabled,
                 () =>
                 {
                     autosavesEnabled = !autosavesEnabled;
-                    PlayerPrefs.SetInt("AlphaStrike.BattleAutosave", autosavesEnabled ? 1 : 0);
-                    PlayerPrefs.Save();
+                    PlayerData.SetInt("AlphaStrike.BattleAutosave", autosavesEnabled ? 1 : 0);
+                    PlayerData.Save();
                 });
         }
 
@@ -145,7 +145,7 @@ namespace AlphaStrike.Battlefield
                 turn.CheckpointMap.Count != turn.CheckpointMap.Width * turn.CheckpointMap.Height ||
                 turn.CheckpointUnits.Any(unit => unit.Definition.Profile?.SupportsGroundBattle != true))
                 throw new InvalidDataException("The checkpoint contains an incompatible map or unit.");
-            mapLibrary ??= new MapLibrary(Path.Combine(Application.persistentDataPath, "Maps"), terrains.Keys);
+            mapLibrary ??= new MapLibrary(Path.Combine(PlayerData.Root, "Maps"), terrains.Keys);
             mapLibrary.Check(board);
             for (int i = 0; i < board.cells.Length; i++)
                 if (!terrains.ContainsKey(turn.CheckpointMap[board.HexAt(i)].TerrainId))
@@ -269,21 +269,22 @@ namespace AlphaStrike.Battlefield
                 }, 0, .5f);
                 AddButton("Cancel battle save change", "Cancel", () =>
                 { saveConfirmation = null; battleSaveStatus = null; DrawDrawer(); }, .5f, .5f);
-                drawerCursor += touch + 4;
+                drawerCursor += DrawerButtonHeight + 4;
                 return;
             }
             if (!HasMainMenu) DrawSaveSlot();
             AddButton("Toggle battle autosave", autosaves() ? "Autosave · On" : "Autosave · Off",
                 () => { toggleAutosaves(); DrawDrawer(); });
-            drawerCursor += touch + 4;
+            drawerCursor += DrawerButtonHeight + 4;
             foreach (var entry in ReadSaves().Take(128))
             {
-                AddButton("Load battle " + entry.Name, entry.Name, () =>
+                var load = AddButton("Load battle " + entry.Name, entry.Name, () =>
                 {
                     var error = loadBattle(entry.Name);
                     if (error == null) { battleSaveStatus = null; SetDrawer(Drawer.None); }
                     else { battleSaveStatus = error; DrawDrawer(); }
                 }, 0, .75f);
+                FormatMainCaption(load);
                 AddButton("Delete battle " + entry.Name, "Delete", () => TryBattleSave(() =>
                 {
                     string revision = battleSaves.Revision(entry.Name);
@@ -294,7 +295,7 @@ namespace AlphaStrike.Battlefield
                         battleSaveStatus = $"Deleted {entry.Name}.";
                     };
                 }), .75f, .25f);
-                drawerCursor += touch + 4;
+                drawerCursor += DrawerButtonHeight + 4;
             }
         }
 

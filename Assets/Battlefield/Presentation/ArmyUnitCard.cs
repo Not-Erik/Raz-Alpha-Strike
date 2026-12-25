@@ -16,17 +16,20 @@ namespace AlphaStrike.Battlefield
         internal const float ExpandedHeight = HeaderHeight + BodyHeight;
 
         private readonly RectTransform body, abilityPanel;
-        private readonly Button header, edit, modelChoice, paintChoice;
+        private readonly Button header, edit, modelChoice, paintChoice, bodySelection;
+        private Button forceChoice;
         private string shownAsset, shownPaint;
         private int shownModelRevision;
         private readonly RawImage chevron, picture;
+        private HudIconGraphic condition, readiness;
+        private HudText offer;
         private readonly HudText designation, pv, pilot, type, movement, damage;
         private readonly UnitAbilityTags abilities;
         private readonly CatalogModelPreview preview;
         private readonly PilotPortraitView pilotPortrait;
         private readonly (RectTransform Icon, SegmentTrack Track, HudText Value) armor, structure;
         private readonly Action<string> hint;
-        private readonly Action<ArmySlot> choose, toggle, editPilot;
+        private readonly Action<ArmySlot> choose, toggle, editPilot, paint;
         private Guid previewId;
         private UnitDefinition shownDefinition, previewDefinition;
         private bool previouslyExpanded, previousTraining;
@@ -43,6 +46,7 @@ namespace AlphaStrike.Battlefield
             this.choose = choose;
             this.toggle = toggle;
             this.editPilot = editPilot;
+            this.paint = paint;
             this.hint = hint;
             Root = HudWidgets.Rect(parent, "Army unit card");
             header = HudWidgets.Button(Root, "Toggle unit card", "", () => this.toggle(Slot), label: false);
@@ -56,7 +60,7 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Anchor(chevron.rectTransform, 1, 0.5f);
             chevron.rectTransform.anchoredPosition = new Vector2(-13, 0);
 
-            var bodySelection = HudWidgets.Button(Root, "Unit card body", "", () => this.choose(Slot), label: false);
+            bodySelection = HudWidgets.Button(Root, "Unit card body", "", () => this.choose(Slot), label: false);
             body = (RectTransform)bodySelection.transform;
             bodySelection.transition = Selectable.Transition.None;
             bodySelection.targetGraphic.color = HudWidgets.Graphite;
@@ -68,8 +72,8 @@ namespace AlphaStrike.Battlefield
             Hints(picture, "Drag to rotate miniature. Click to select unit.");
             modelChoice = HudWidgets.Button(body, "Choose unit model", "Model", () => editModel?.Invoke(Slot));
             paintChoice = HudWidgets.Button(body, "Paint unit model", "Paint", () => paint?.Invoke(Slot));
-            edit = ArmyUiIcon.Button(body, "Edit card pilot", ArmyGlyph.Pencil, () => this.editPilot(Slot), HudWidgets.Amber);
-            Hints(edit.targetGraphic, "Edit pilot");
+            edit = ArmyUiIcon.Button(body, "Edit card pilot", ArmyGlyph.Pencil, () => this.editPilot?.Invoke(Slot), HudWidgets.Amber);
+            Hints(edit.targetGraphic, editPilot != null ? "Edit pilot" : "Assigned crew");
             var pencil = edit.transform.GetChild(0).GetComponent<RectTransform>();
             HudWidgets.Anchor(pencil, 1, .5f);
             pencil.anchoredPosition = new Vector2(-13, 0);
@@ -86,7 +90,7 @@ namespace AlphaStrike.Battlefield
         }
 
         internal void Bind(ArmySlot slot, bool selected, bool expanded, bool trained, string group, string blocked,
-            LocalUnitDatabase catalog, float width)
+            LocalUnitDatabase catalog, float width, CampaignCard campaign = null)
         {
             Root.gameObject.SetActive(true);
             bool newCard = Slot != slot;
@@ -96,10 +100,12 @@ namespace AlphaStrike.Battlefield
             Slot = slot;
             shownDefinition = definition;
             designation.text = slot.DisplayName;
-            designation.color = blocked == null ? HudWidgets.Ink : HudWidgets.Damage;
+            designation.color = (blocked ?? campaign?.SelectionBlock) == null ? HudWidgets.Ink : HudWidgets.Damage;
+            bodySelection.interactable = campaign?.SelectionBlock == null;
             header.targetGraphic.color = selected ? HudWidgets.Title : HudWidgets.Graphite;
             header.GetComponent<HudHint>().Explanation = blocked == null ? slot.DisplayName + "\nDrag to move this unit." : slot.DisplayName + "\n" + blocked;
             pv.text = slot.Pv is long value ? $"{value} PV" : "— PV";
+
             chevron.rectTransform.localRotation = Quaternion.Euler(0, 0, expanded ? 90 : -90);
             body.gameObject.SetActive(expanded);
             if (!expanded)
@@ -108,14 +114,19 @@ namespace AlphaStrike.Battlefield
             }
             else
             {
-                string pilotName = slot.Pilot.DisplayName;
-                pilot.text = string.IsNullOrEmpty(pilotName) ? "Unnamed pilot" : pilotName;
-                pilotPortrait.Bind(slot.Pilot.Portrait, pilotName, slot.Pilot.FactionBorn);
+                bool hasPilot = slot.Pilot != null;
+                edit.gameObject.SetActive(hasPilot || campaign?.InForce != null);
+                pilotPortrait.Root.gameObject.SetActive(hasPilot);
+                edit.interactable = editPilot != null;
+                edit.transform.GetChild(0).gameObject.SetActive(editPilot != null);
+                string pilotName = slot.Pilot?.DisplayName;
+                pilot.text = !hasPilot ? "Unassigned" : string.IsNullOrEmpty(pilotName) ? "Unnamed pilot" : pilotName;
+                if (hasPilot) pilotPortrait.Bind(slot.Pilot.Portrait, pilotName, slot.Pilot.FactionBorn);
                 var profile = definition?.Profile;
                 string officer = slot.Officer == ArmyOfficer.None ? null : slot.Officer.ToString();
                 type.text = string.Join(" · ", new[] { profile == null ? "Profile unavailable" : TacticalUnitCard.UnitType(profile), group, officer }
                     .Where(value => !string.IsNullOrEmpty(value)));
-                movement.text = $"{Mark(HudIcon.Skill)} {slot.Skill}";
+                movement.text = !hasPilot ? "" : $"{Mark(HudIcon.Skill)} {slot.Skill}";
                 damage.text = "";
                 if (profile != null)
                 {
@@ -132,9 +143,11 @@ namespace AlphaStrike.Battlefield
                     if (newCard) abilities.ResetScroll();
                 }
 
-                string asset = slot.ModelAsset ?? definition?.VisualAsset;
-                string resolved = MechGameplayVisuals.AssetIdFor(definition, slot.ModelAsset);
+                string asset = slot.DisplayAsset;
+                string resolved = MechGameplayVisuals.AssetIdFor(definition, asset);
                 string paint = ArmyDraft.RosterPaintFor(slot);
+                modelChoice.gameObject.SetActive(campaign == null);
+                paintChoice.gameObject.SetActive(campaign == null || this.paint != null);
                 modelChoice.interactable = definition != null;
                 paintChoice.interactable = resolved != null;
                 if (previewId != slot.Id || !ReferenceEquals(previewDefinition, definition) || shownAsset != asset ||
@@ -146,7 +159,7 @@ namespace AlphaStrike.Battlefield
                     string key = definition == null ? null : catalog?.ModelAssetKeyFor(slot.VariantId);
                     preview.Show(PreviewClass(profile), CatalogModelPreview.AssetKey(key,
                         definition != null && slot.DisplayName.StartsWith("Atlas", StringComparison.OrdinalIgnoreCase)),
-                        slot.VariantId, slot.DisplayName, profile?.Size ?? 2, asset, paint);
+                        slot.VariantId, slot.DisplayName, profile?.Size ?? 2, resolved, paint);
                 }
                 else if (!preview.IsShowing) preview.Reveal();
             }
@@ -157,13 +170,85 @@ namespace AlphaStrike.Battlefield
             }
             if (expanded)
             {
+                if (campaign != null)
+                {
+                    HudWidgets.Place((RectTransform)paintChoice.transform, CardPadding, 5, PictureWidth(width), 22);
+                    if (slot.Pilot == null && campaign.InForce == null) HudWidgets.Place(type.rectTransform, StatsX(width), 6, width - StatsX(width) - 8, 24);
+                    else HudWidgets.Place(type.rectTransform, StatsX(width), StatTop(0), StatsWidth(width), 19);
+                }
                 float healthWidth = HealthWidth(width);
-                LayoutHealth(armor, profileCapacity: definition?.Profile.Armor, healthWidth, HealthTop, HudWidgets.Secondary);
-                LayoutHealth(structure, profileCapacity: definition?.Profile.Structure, healthWidth, HealthTop + StatRowHeight, HudWidgets.Amber);
+                LayoutHealth(armor, definition?.Profile.Armor, healthWidth, HealthTop, HudWidgets.Secondary, campaign?.Condition?.Armor ?? 0);
+                LayoutHealth(structure, definition?.Profile.Structure, healthWidth, HealthTop + StatRowHeight, HudWidgets.Amber, campaign?.Condition?.Structure ?? 0);
                 if ((newProfile || trained != previousTraining) && !resized && previouslyExpanded) LayoutAbilities(width);
             }
+            if (campaign != null) BindCampaign(campaign, width);
             previouslyExpanded = expanded;
             previousTraining = trained;
+        }
+
+        private void BindCampaign(CampaignCard data, float width)
+        {
+            if (offer == null)
+            {
+                offer = Label(header.transform, "Equipment transaction", 14);
+                offer.alignment = TextAlignmentOptions.MidlineRight;
+                condition = HudIconGraphic.Create(HudWidgets.Rect(header.transform, "Unit condition"), HudIcon.Structure, 18);
+                readiness = HudIconGraphic.Create(HudWidgets.Rect(header.transform, "Deployment eligibility"), HudIcon.Confirm, 18);
+                HudWidgets.Anchor(condition.rectTransform, 0, 1);
+                HudWidgets.Anchor(readiness.rectTransform, 0, 1);
+                condition.name = "Unit condition icon";
+                readiness.name = "Deployment eligibility icon";
+                Hints(condition, "");
+                Hints(readiness, "");
+            }
+            bool owned = data.Condition != null;
+            condition.gameObject.SetActive(owned);
+            readiness.gameObject.SetActive(owned);
+            offer.gameObject.SetActive(data.Offer != null);
+            float right = width - 25;
+            if (data.InForce is bool selected)
+            {
+                if (forceChoice == null)
+                {
+                    forceChoice = HudWidgets.Button(header.transform, "Force selection", "", () => choose(Slot));
+                    Hints(forceChoice.targetGraphic, "");
+                }
+                forceChoice.name = "Select force unit " + Slot.Id;
+                forceChoice.interactable = data.SelectionBlock == null;
+                forceChoice.GetComponentInChildren<HudText>().text = selected ? "Remove" : "Add";
+                forceChoice.GetComponent<HudHint>().Explanation = data.SelectionBlock ??
+                    (selected ? "Remove from the selected force." : "Add to the selected force.");
+                right -= 88;
+                HudWidgets.Place((RectTransform)forceChoice.transform, right, 3, 84, 30);
+            }
+            if (data.Offer != null)
+            {
+                float priceWidth = Mathf.Min(258, width * .41f);
+                right -= priceWidth;
+                HudWidgets.Place(offer.rectTransform, right, 0, priceWidth, HeaderHeight);
+                offer.text = data.Offer;
+                offer.color = data.Affordable ? HudWidgets.Ink : HudWidgets.Damage;
+            }
+            if (owned)
+            {
+                right -= 51;
+                HudWidgets.Place(condition.rectTransform, right, 8, 20, 20);
+                HudWidgets.Place(readiness.rectTransform, right + 25, 8, 20, 20);
+                condition.color = data.Condition.Damage == CampaignRepairLevel.Fit ? Color.green : HudWidgets.Amber;
+                condition.GetComponent<HudHint>().Explanation = "Condition · " + ArmyBuilderView.Readable(data.Condition.Damage.ToString()) +
+                    (data.Condition.Job == null ? "" : " · Available " + CampaignWorkshop.MonthText(data.Condition.Job.DueMonth));
+                readiness.Icon = data.Block == null ? HudIcon.Confirm : HudIcon.Miss;
+                readiness.color = data.Block == null ? Color.green : HudWidgets.Damage;
+                readiness.GetComponent<HudHint>().Explanation = data.Block ?? "Eligible to deploy";
+            }
+            HudWidgets.Place(pv.rectTransform, right - 67, 0, 60, HeaderHeight);
+            HudWidgets.Place(designation.rectTransform, CardPadding, 0, right - 77, HeaderHeight);
+            header.GetComponent<HudHint>().Explanation = Slot.DisplayName + "\n" + (data.Block ?? data.Offer ?? "Click the card body for details.");
+            if (data.InForce.HasValue)
+                header.GetComponent<HudHint>().Explanation = Slot.DisplayName + "\n" + (data.SelectionBlock ??
+                    (data.InForce.Value ? "Selected for this force." : "Click the card or Add to select."));
+            if (data.Offer != null && !data.Affordable)
+                header.GetComponent<HudHint>().Explanation += "\nInsufficient funds.";
         }
 
         internal void Recycle()
@@ -217,7 +302,9 @@ namespace AlphaStrike.Battlefield
             float oldPortrait = PortraitSize(width);
             float previousStats = Mathf.Min(226, (detail - oldPortrait) * .57f);
             float expandedAbilities = (detail - previousStats - oldPortrait) * 1.23f;
-            return detail + ColumnGap - expandedAbilities;
+            // Wide single-force cards still need the full stats column beside the portrait.
+            float minimum = Mathf.Min(226, detail - oldPortrait - ColumnGap - 105) + oldPortrait + ColumnGap;
+            return Mathf.Max(minimum, detail + ColumnGap - expandedAbilities);
         }
 
         private (RectTransform Icon, SegmentTrack Track, HudText Value) Health(HudIcon icon, Color color)
@@ -236,15 +323,16 @@ namespace AlphaStrike.Battlefield
         }
 
         private void LayoutHealth((RectTransform Icon, SegmentTrack Track, HudText Value) row, int? profileCapacity,
-            float width, float y, Color color)
+            float width, float y, Color color, int damage)
         {
             int count = profileCapacity.GetValueOrDefault();
             float x = StatsX(Root.rect.width), trackWidth = Mathf.Max(1, width - 51);
             row.Icon.gameObject.SetActive(profileCapacity.HasValue);
             row.Value.gameObject.SetActive(profileCapacity.HasValue);
             row.Track.gameObject.SetActive(count > 0);
-            if (row.Track.Capacity != count) row.Track.Bind(count, count, color);
-            row.Value.text = count.ToString();
+            int remaining = Math.Max(0, count - damage);
+            if (row.Track.Capacity != count || row.Track.Current != remaining) row.Track.Bind(count, remaining, color);
+            row.Value.text = remaining.ToString();
             HudWidgets.Place(row.Icon, x, y, 18, StatRowHeight);
             HudWidgets.Place(row.Track.rectTransform, x + 19, y + (StatRowHeight - 10) * .5f, trackWidth, 10);
             HudWidgets.Place(row.Value.rectTransform, x + width - 30, y, 30, StatRowHeight);

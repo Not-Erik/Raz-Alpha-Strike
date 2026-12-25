@@ -12,6 +12,9 @@ namespace AlphaStrike.Battlefield
         private readonly HudText summary;
         private readonly CampaignSession session;
         private readonly CampaignPersonnel personnel;
+        private readonly CampaignEconomy economy;
+        private CampaignCrewSpecialty? specialty;
+        private bool recruiting;
         private readonly LocalUnitDatabase catalog;
         private readonly Action<CampaignState> committed;
         private readonly PilotEditorView editor;
@@ -21,9 +24,10 @@ namespace AlphaStrike.Battlefield
         internal bool IsOpen => root != null && root.gameObject.activeSelf;
 
         internal CampaignPersonnelView(RectTransform parent, CampaignSession session, CampaignPersonnel personnel,
-            LocalUnitDatabase catalog, Action<CampaignState> committed, Action recruit)
+            LocalUnitDatabase catalog, Action<CampaignState> committed, CampaignEconomy economy)
         {
             (this.session, this.personnel, this.catalog, this.committed) = (session, personnel, catalog, committed);
+            this.economy = economy;
             root = HudWidgets.Rect(parent, "Campaign personnel");
             HudWidgets.Fill(root);
             HudWidgets.Surface(root, new Color(.09f, .10f, .12f, .84f));
@@ -38,17 +42,22 @@ namespace AlphaStrike.Battlefield
             var close = HudWidgets.Button(title, "Close campaign personnel", "Return", Back);
             HudWidgets.Anchor((RectTransform)close.transform, 1, 1);
             HudWidgets.Place((RectTransform)close.transform, -5, 4, 92, 31);
-            var market = HudWidgets.Button(title, "Recruit from market", "Recruit", () => { Back(); recruit(); });
+            var market = HudWidgets.Button(title, "Recruit personnel", "Recruit", () =>
+            {
+                recruiting = !recruiting;
+                Draw();
+            });
             HudWidgets.Anchor((RectTransform)market.transform, 1, 1);
             HudWidgets.Place((RectTransform)market.transform, -102, 4, 92, 31);
             summary = Line(panel, "", 14, 8, 42, 0, 40);
             summary.rectTransform.anchorMax = Vector2.one;
             summary.rectTransform.offsetMax = new Vector2(-8, -42);
             summary.textWrappingMode = TextWrappingModes.Normal;
+            CampaignEquipmentList.CrewTabs(panel, 82, type => { specialty = type; recruiting = false; Draw(); });
             var list = HudWidgets.Scroll(panel, "Personnel roster", out listContent);
-            SetScroll(list, 0, .37f, 85);
+            SetScroll(list, 0, .37f, 118);
             var detail = HudWidgets.Scroll(panel, "Personnel service and actions", out detailContent);
-            SetScroll(detail, .37f, 1, 85);
+            SetScroll(detail, .37f, 1, 118);
             editor = new PilotEditorView(root, () => CampaignCreation.RosterRules, _ => Draw());
             Draw();
         }
@@ -80,10 +89,12 @@ namespace AlphaStrike.Battlefield
             {
                 var state = session.Snapshot();
                 var ledger = CampaignPersonnel.Read(state);
-                var roster = state.Pilots.OrderByDescending(pilot => pilot.Id == state.CommanderId)
+                if (recruiting) { DrawRecruits(state); return; }
+                var roster = state.Pilots.Where(pilot => !specialty.HasValue ||
+                    personnel.Record(state, ledger, pilot).Specialty == specialty).OrderByDescending(pilot => pilot.Id == state.CommanderId)
                     .ThenBy(pilot => ledger.Find(pilot.Id)?.Dead == true || ledger.Find(pilot.Id)?.Departed == true)
                     .ThenBy(pilot => pilot.Name, StringComparer.OrdinalIgnoreCase).ThenBy(pilot => pilot.Id).ToArray();
-                selected ??= roster.FirstOrDefault().Id;
+                if (!roster.Any(pilot => pilot.Id == selected)) selected = roster.FirstOrDefault().Id;
                 summary.text = ledger.Ended ? "Commander killed · Campaign ended" :
                     $"{state.CompanyName} · {roster.Count(p => ledger.Find(p.Id) is not { Dead: true } and not { Departed: true })} personnel";
                 float y = 0;
@@ -91,15 +102,37 @@ namespace AlphaStrike.Battlefield
                 {
                     var career = ledger.Find(pilot.Id);
                     string duty = career?.Dead == true ? "Killed" : career?.Departed == true ? "Released" :
-                        career?.Temporary == true ? "Temporary" : state.Units.Any(unit => unit.PilotId == pilot.Id) ? "Assigned" : "Reserve";
+                        state.Units.Any(unit => unit.PilotId == pilot.Id) ? "Assigned" : "Reserve";
+                    if (career?.Temporary == true) duty += " · Temporary";
                     var button = Row(listContent, pilot.Name + " · " + duty, () => { selected = pilot.Id; Draw(); }, ref y);
                     if (selected == pilot.Id) button.GetComponentInChildren<HudText>().color = HudWidgets.Amber;
                 }
                 listContent.sizeDelta = new Vector2(0, y);
                 var current = roster.FirstOrDefault(pilot => pilot.Id == selected);
                 if (current.Id != Guid.Empty) Details(state, ledger, current);
+                else summary.text = specialty.HasValue ? "No personnel in this specialty. Choose All to view the roster." : "No personnel on the roster.";
             }
             catch (Exception error) when (ArmyLibrary.FileError(error)) { summary.text = error.Message; }
+        }
+
+        private void DrawRecruits(CampaignState state)
+        {
+            var market = economy.Market(state);
+            summary.text = $"Recruitment · {state.Treasury:N0} C-Bills";
+            float y = 0;
+            foreach (var entry in market.Stock.Where(item => item.Source == CampaignStockSource.Recruitment && !item.Sold))
+            {
+                var pilot = economy.PreviewRecruit(state, market, entry);
+                long price = economy.OfferPrice(state, market, entry);
+                var button = Row(listContent, $"{pilot.Name} · Skill {entry.Skill} · {price:N0}", () =>
+                    Preview("Confirm recruitment", economy.Action(new(CampaignEconomyAction.Recruit, entry.Id))), ref y);
+                if (price > state.Treasury) button.GetComponentInChildren<HudText>().color = HudWidgets.Damage;
+            }
+            if (y == 0) summary.text = "No permanent recruits available this month.";
+            listContent.sizeDelta = new Vector2(0, y);
+            y = 0;
+            Row(detailContent, "Return to personnel", () => { recruiting = false; Draw(); }, ref y);
+            detailContent.sizeDelta = new Vector2(0, y);
         }
 
         private void Details(CampaignState state, CampaignPersonnelLedger ledger, CampaignPilot pilot)
@@ -143,9 +176,10 @@ namespace AlphaStrike.Battlefield
                         Button("Choose crew specialization", () => Choose("Crew specialization", Enum.GetNames(typeof(CampaignCrewSpecialty))
                             .Select(key => (key, ArmyBuilderView.Readable(key))), key => Preview("Confirm specialization",
                                 personnel.ChooseSpecialty(pilot.Id, Enum.Parse<CampaignCrewSpecialty>(key)))));
+                    Heading("Training and abilities");
                     foreach (var category in Enum.GetValues(typeof(CampaignTraining)).Cast<CampaignTraining>())
                         if (data.Specialty.HasValue && personnel.NextTrainingCost(pilot, data, category) is long cost && cost > 0)
-                            Button($"Train {category} · {cost:N0} C-Bills", () => Preview("Confirm training", personnel.Train(pilot.Id, category)));
+                            Button($"Train {ArmyBuilderView.Readable(category.ToString())} · {cost:N0} C-Bills", () => Preview("Confirm training", personnel.Train(pilot.Id, category)));
                     int slots = CampaignPersonnelRules.AbilitySlots(data.AbilityCredit, data.IsBattleArmor);
                     if (slots > data.EdgeAbilities.Length)
                         Button("Choose earned Edge ability", () => Choose("Edge ability", Enum.GetValues(typeof(CampaignEdgeUse))
@@ -187,18 +221,29 @@ namespace AlphaStrike.Battlefield
             if (data.EdgeAbilities.Length != 0) Info("Edge abilities · " + string.Join(", ", data.EdgeAbilities));
             Info($"Skill credit {data.SkillCredit + data.PrepCredit:N0} · Edge credit {data.EdgeCredit:N0} · Ability credit {data.AbilityCredit:N0}");
             Info($"Lifetime combat training {data.CombatEarnings:N0} C-Bills");
-            Info("Service history");
+            Heading("Service history");
             foreach (var entry in data.Service.Reverse())
                 Info($"{entry.Month / 100:0000}-{entry.Month % 100:00} · {entry.Event}");
             if (data.Service.Length == 0) Info("No dated service entries.");
             detailContent.sizeDelta = new Vector2(0, y + 4);
 
             void Button(string caption, Action click) => Row(detailContent, caption, click, ref y);
+            void Heading(string value)
+            {
+                var row = Strip(detailContent, y, 28);
+                HudWidgets.Surface(row, HudWidgets.Title);
+                TextRow(row, value, 15, 6, 0, 28);
+                y += 31;
+            }
             void Info(string value)
             {
                 var item = Strip(detailContent, y, 32);
                 TextRow(item, value, 14, 4, 0, 30);
-                y += 33;
+                var text = item.GetComponentInChildren<HudText>();
+                text.textWrappingMode = TextWrappingModes.Normal;
+                text.rectTransform.anchorMin = Vector2.zero;
+                text.rectTransform.offsetMin = new Vector2(4, 0);
+                y += CampaignRowLayout.Fit(item, text, 32, 6) + 1;
             }
         }
 
@@ -274,6 +319,7 @@ namespace AlphaStrike.Battlefield
 
         private static void Reset(RectTransform content)
         {
+            content.GetComponent<CampaignRowLayout>()?.Clear();
             foreach (Transform child in content) { child.gameObject.SetActive(false); UnityEngine.Object.Destroy(child.gameObject); }
         }
 

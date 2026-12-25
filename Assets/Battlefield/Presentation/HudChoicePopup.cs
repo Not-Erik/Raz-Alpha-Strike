@@ -12,8 +12,11 @@ namespace AlphaStrike.Battlefield
         {
             var overlay = HudWidgets.Rect(parent, "Choice overlay");
             HudWidgets.Fill(overlay);
-            var outside = overlay.gameObject.AddComponent<Button>();
-            outside.targetGraphic = HudWidgets.Surface(overlay, new Color(0, 0, 0, .57f));
+            // A scrollbar click must not bubble up to the outside-dismiss button.
+            var backdrop = HudWidgets.Rect(overlay, "Dismiss choice");
+            HudWidgets.Fill(backdrop);
+            var outside = backdrop.gameObject.AddComponent<Button>();
+            outside.targetGraphic = HudWidgets.Surface(backdrop, new Color(0, 0, 0, .57f));
             outside.transition = Selectable.Transition.None;
             outside.onClick.AddListener(() => close());
             var panel = HudWidgets.Rect(overlay, "Choose " + caption);

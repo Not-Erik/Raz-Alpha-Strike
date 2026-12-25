@@ -85,10 +85,12 @@ namespace AlphaStrike.Battlefield
         internal static long Upkeep(long epv) => checked(60_000 * epv);
         internal static long LoanLimit(int scale) => 20_000_000L * scale;
         internal static long ContractBasePay(int scale) => 5_000_000L * scale;
-        internal static long StandingPrice(long price, int standing) => checked(price * (standing switch
+        internal const int ClosedStanding = -10;
+        internal static long StandingPrice(long price, int standing) => checked(price * PricePercent(standing)) / 100;
+        internal static int PricePercent(int standing) => standing switch
         {
             <= -5 => 150, < 0 => 125, 0 => 100, <= 4 => 95, <= 9 => 90, _ => 85
-        }) / 100);
+        };
 
         internal static int Standing(CampaignState state, string faction) =>
             state.FactionReputation.FirstOrDefault(row => row.FactionId == faction).Reputation;
@@ -165,29 +167,36 @@ namespace AlphaStrike.Battlefield
         internal string UnitName(string variant) => data.UnitName(variant);
         internal CampaignPilot PreviewRecruit(CampaignState state, CampaignMarket market, CampaignStock stock) =>
             data.Recruit(state, stock, market.Faction);
-        internal long? Maintenance(CampaignState state)
+        internal long? Maintenance(CampaignState state) => MaintenanceBreakdown(state)?.Cost;
+
+        private CampaignMaintenance? MaintenanceBreakdown(CampaignState state)
         {
             var personnel = CampaignPersonnel.Read(state);
             var inactive = personnel.Records.Where(record => record.Dead || record.Temporary || record.Departed).ToArray();
             var excludedPilots = inactive.Select(record => record.PilotId).ToHashSet();
             var hiredUnits = inactive.Where(record => record.Temporary).Select(record => record.HireUnit).ToHashSet();
-            long total = state.Pilots.Where(pilot => !excludedPilots.Contains(pilot.Id))
-                .Sum(pilot => (long)CampaignPricing.PilotEpv(pilot.Skill));
+            var pilots = state.Pilots.Where(pilot => !excludedPilots.Contains(pilot.Id)).ToArray();
+            long pilotEpv = pilots.Sum(pilot => (long)CampaignPricing.PilotEpv(pilot.Skill));
+            int equipment = 0;
+            long equipmentEpv = 0;
             foreach (var unit in state.Units)
             {
                 if (hiredUnits.Contains(unit.Id)) continue;
                 if (EquipmentEpv(unit.VariantId) is not long epv) return null;
-                total = checked(total + epv);
+                equipment++;
+                equipmentEpv = checked(equipmentEpv + epv);
             }
-            return CampaignPricing.Upkeep(total) * CampaignContracts.MaintenancePercent(state) / 100;
+            return new CampaignMaintenance(equipment, pilots.Length, equipmentEpv, pilotEpv,
+                CampaignPricing.Upkeep(equipmentEpv), CampaignPricing.Upkeep(pilotEpv), CampaignContracts.MaintenancePercent(state));
         }
-
         public void Project(CampaignMonthContext month)
         {
             var state = month.Snapshot();
             var ledger = Read(state);
             RepayDebtFromIncome(month, ledger, month.ProjectedIncome);
-            if (Maintenance(state) is long upkeep) PayOperatingCost(month, ledger, upkeep, "Maintenance");
+            month.Maintenance = MaintenanceBreakdown(state);
+            if (month.Maintenance is { } upkeep)
+                month.MaintenancePaid = PayOperatingCost(month, ledger, upkeep.Cost, "Maintenance");
             else month.RequireResolution("A unit's verified printed PV is missing. Restore its database entry before advancing.");
             AgeDebt(month, ledger);
             Installment(month, ledger);
@@ -200,22 +209,33 @@ namespace AlphaStrike.Battlefield
             Save(month, ledger);
         }
 
+        internal static long EmployerFare(CampaignContract agreement, long gross) =>
+            agreement == null ? 0 : gross * ContractRules.Value(ContractTerm.Transport, agreement.Terms[1]) / 100;
+
+        internal static string TravelBlock(CampaignState state, CampaignContract agreement)
+        {
+            if (CampaignPersonnel.Read(state).Ended) return "The commander was killed. This campaign has ended.";
+            var active = CampaignContracts.Current(state);
+            if (active != null && (agreement == null || active.StartMonth != 0))
+                return "Travel is restricted to the active contract destination.";
+            if (state.Career == CampaignCareer.Military && agreement == null)
+                return "Military travel requires orders or an authorized return.";
+            return null;
+        }
+
         public void ProjectFare(CampaignMonthContext project, long amount, string destinationId)
         {
             var state = project.Snapshot();
-            if (CampaignPersonnel.Read(state).Ended)
+            var agreement = CampaignContracts.FareAgreement(state, destinationId);
+            if (TravelBlock(state, agreement) is string issue)
             {
-                project.RequireResolution("The commander was killed. This campaign has ended.");
+                project.RequireResolution(issue);
                 return;
             }
             var ledger = Read(state);
-            var agreement = CampaignContracts.FareAgreement(state, destinationId);
-            var active = CampaignContracts.Current(state);
-            if (active != null && (agreement == null || active.StartMonth != 0))
-            { project.RequireResolution("Travel is restricted to the active contract destination."); return; }
             if (agreement != null && amount > 0)
             {
-                long reimbursement = amount * ContractRules.Value(ContractTerm.Transport, agreement.Terms[1]) / 100;
+                long reimbursement = EmployerFare(agreement, amount);
                 if (reimbursement > 0) project.Record("covered-fare", $"Employer covers {reimbursement:N0} C-Bills of transportation", destinationId);
                 PayOperatingCost(project, ledger, amount - reimbursement, "Transportation", destinationId);
                 Save(project, ledger);
@@ -230,20 +250,21 @@ namespace AlphaStrike.Battlefield
 
         private static int Age(int from, int now) => (now / 100 - from / 100) * 12 + now % 100 - from % 100;
 
-        private static void PayOperatingCost(CampaignMonthContext project, CampaignAccounts ledger, long amount, string label, string related = null)
+        private static long PayOperatingCost(CampaignMonthContext project, CampaignAccounts ledger, long amount, string label, string related = null)
         {
             long cash = Math.Min(amount, Math.Max(0, project.ProjectedBalance));
             long shortfall = amount - cash;
             if (shortfall != 0 && ledger.Debt > 0 && Age(ledger.DebtSince, project.Month) >= 6)
             {
                 project.RequireResolution("Warchest Debt is at its six-month borrowing limit. Raise funds or clear the debt.");
-                return;
+                return 0;
             }
             if (cash > 0) project.Post("operating-cost", label, -cash, related);
-            if (shortfall == 0) return;
+            if (shortfall == 0) return cash;
             if (ledger.Debt == 0) { ledger.DebtSince = project.Month; ledger.DebtEpisode++; }
             ledger.Debt = checked(ledger.Debt + shortfall);
             project.Record("debt-draw", $"Warchest Debt covered {shortfall:N0} C-Bills of {label.ToLowerInvariant()}", related);
+            return cash;
         }
 
         private static void RepayDebtFromIncome(CampaignMonthContext project, CampaignAccounts ledger, long income, string key = "warchest-repayment")
@@ -349,7 +370,7 @@ namespace AlphaStrike.Battlefield
             if (CampaignContracts.DebtRepairOnly(state)) return "Only equipment repairs are permitted in this debt interval.";
             if (state.PendingActions.Length != 0) return "Finish pending campaign actions before buying or recruiting.";
             if (ledger.Debt > 0) return "Clear Warchest Debt before buying or recruiting.";
-            return CampaignPricing.Standing(state, host) <= -10 ? "Local faction standing closes purchases." : null;
+            return CampaignPricing.Standing(state, host) <= CampaignPricing.ClosedStanding ? "Local faction standing closes purchases." : null;
         }
 
         private string Buy(CampaignMonthContext project, CampaignState state, CampaignAccounts ledger, CampaignEconomyOrder order)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 
 namespace AlphaStrike.Battlefield
@@ -20,6 +21,7 @@ namespace AlphaStrike.Battlefield
         public int? MinimumMovement { get; set; }
         public CatalogDamageRange DamageRange { get; set; }
         public int? MinimumDamage { get; set; }
+        public (int? Min, int? Max) ShortDamage, MediumDamage, LongDamage;
         public string RequiredSua { get; set; }
         public int? MinimumPv { get; set; }
         public int? MaximumPv { get; set; }
@@ -43,9 +45,11 @@ namespace AlphaStrike.Battlefield
         public int? Size { get; }
         public int? Pv { get; }
         public int? IntroductionYear { get; }
+        internal string VisualSource { get; }
+        internal string Movement { get; }
 
         internal CatalogUnit(string id, string chassisId, string groupName, string chassis, string variant, string unitClass,
-            int? size, int? pv, int? year)
+            int? size, int? pv, int? year, string visualSource = null, string movement = null)
         {
             Id = id;
             ChassisId = chassisId;
@@ -56,6 +60,8 @@ namespace AlphaStrike.Battlefield
             Size = size;
             Pv = pv;
             IntroductionYear = year;
+            VisualSource = visualSource;
+            Movement = movement;
         }
     }
 
@@ -116,6 +122,8 @@ namespace AlphaStrike.Battlefield
         private readonly Dictionary<string, CatalogAvailability> history = new(StringComparer.Ordinal);
         private readonly Dictionary<int, string> nativeFactions = new();
         private readonly Dictionary<int, FactionHistory> exactNativeHistories = new();
+        private readonly HashSet<string> nativeFederatedEras = new(StringComparer.Ordinal);
+        private const string FederatedCommonwealth = "mul:84";
         private readonly Dictionary<string, FactionHistory> factionHistory = new(StringComparer.OrdinalIgnoreCase);
 
         private static Era[] LoadCalendar()
@@ -167,6 +175,8 @@ namespace AlphaStrike.Battlefield
                 if (!row.nativeKnown || introduced <= 0) continue;
                 foreach (var period in row.eraRows ?? Array.Empty<EraMembership>())
                 {
+                    if (period?.era != null && Array.IndexOf(period.factionIds ?? Array.Empty<int>(), 84) >= 0)
+                        nativeFederatedEras.Add(period.era);
                     if (period?.era == null || Array.IndexOf(period.factionIds ?? Array.Empty<int>(), MercenaryFactionId) < 0) continue;
                     if (!mercenaryEarliestListing.TryGetValue(period.era, out int earliest) || introduced < earliest)
                         mercenaryEarliestListing[period.era] = introduced;
@@ -199,6 +209,30 @@ namespace AlphaStrike.Battlefield
         }
 
         public string EraForYear(int year) => Array.Find(calendar, entry => year >= entry.start && year <= entry.end)?.id;
+
+        internal HashSet<string> PlayableFactionIds(int year)
+        {
+            var era = EraForYear(year);
+            var result = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var row in history.Values)
+            {
+                if (!row.nativeKnown || variants[row.variantId].Year > year || !GetEligibility(row.variantId).CanDeploy)
+                    continue;
+                var period = Array.Find(row.eraRows ?? Array.Empty<EraMembership>(), entry => entry.era == era);
+                foreach (int id in period?.factionIds ?? Array.Empty<int>()) result.Add($"mul:{id}");
+            }
+            if (FederatedFallback(era, year) && result.Any(key => FederatedParent(key, year)))
+                result.Add(FederatedCommonwealth);
+            return result;
+        }
+
+        // Only a missing faction-wide list permits the union. An individual omission in a
+        // populated FC list remains an omission, even if one of the parent lists contains it.
+        private bool FederatedFallback(string era, int year) =>
+            era != null && !nativeFederatedEras.Contains(era) && NativeFactionActivity(FederatedCommonwealth, year) == true;
+
+        private bool FederatedParent(string key, int year) =>
+            key is "mul:29" or "mul:60" && NativeFactionActivity(key, year) == true;
 
         public string NativeFactionName(int id) => nativeFactions.GetValueOrDefault(id);
 
@@ -254,7 +288,8 @@ namespace AlphaStrike.Battlefield
 
         private CatalogUnit Describe(Variant variant) => new(variant.id, variant.chassisId, chassis[variant.chassisId].name,
             variant.metadata.chassis, variant.metadata.model, variant.unitClass, variant.card?.SZ, variant.card?.PV,
-            variant.Year > 0 ? variant.Year : null);
+            variant.Year > 0 ? variant.Year : null, variant.visualSource,
+            variant.movement?.FirstOrDefault(mode => mode.primary)?.mode);
 
         public HistoricalAvailability GetHistoricalAvailability(string id, int? year = null, string era = null, string factionId = null)
         {
@@ -322,6 +357,8 @@ namespace AlphaStrike.Battlefield
             if (era.end < variant.Year)
                 return listed ? HistoricalAvailability.ConflictingEvidence : HistoricalAvailability.BeforeIntroduction;
             if (evidence?.nativeKnown != true) return HistoricalAvailability.Unknown;
+            if (!listed && faction == 84 && year is int date && FederatedFallback(era.id, date))
+                listed = ids.Any(id => id is 29 or 60 && FederatedParent($"mul:{id}", date));
             return listed ? HistoricalAvailability.ListedInEra : HistoricalAvailability.UnlistedInEra;
         }
 

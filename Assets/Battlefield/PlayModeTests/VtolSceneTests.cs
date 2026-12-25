@@ -21,8 +21,8 @@ namespace AlphaStrike.Battlefield
             Click("Mixed ground scenario");
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();
-            var scout = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None).Single(piece => piece.State.Definition.Id == "vtol-test");
-            var utility = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None).Single(piece => piece.State.Definition.Id == "vtol-support-test");
+            var scout = Object.FindObjectsByType<UnitPiece>().Single(piece => piece.State.Definition.Id == "vtol-test");
+            var utility = Object.FindObjectsByType<UnitPiece>().Single(piece => piece.State.Definition.Id == "vtol-support-test");
             Assert.That(utility.State.Altitude, Is.EqualTo(3));
             Assert.That(utility.transform.localPosition.y, Is.Zero);
             Assert.That(utility.transform.Find("Model pivot").position.y, Is.EqualTo(3 * BattlefieldView.ElevationStep).Within(0.001f));
@@ -78,7 +78,7 @@ namespace AlphaStrike.Battlefield
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             view.Animation.Speed = PlaybackSpeed.Instant;
             Assert.That(view.CombatShortcut(true), Is.True);
-            var utility = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None)
+            var utility = Object.FindObjectsByType<UnitPiece>()
                 .Single(piece => piece.State.Definition.Id == "vtol-support-test");
             view.SelectUnit(utility, 5);
             Assert.That(view.Hud.PressAction(4), Is.True);
@@ -112,7 +112,7 @@ namespace AlphaStrike.Battlefield
             yield return null;
 
             var view = Object.FindAnyObjectByType<BattlefieldView>();
-            var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
+            var pieces = Object.FindObjectsByType<UnitPiece>();
             var scout = pieces.Single(piece => piece.State.Definition.Id == "vtol-test");
             var utility = pieces.Single(piece => piece.State.Definition.Id == "vtol-support-test");
             var origin = scout.State.Position;
@@ -147,7 +147,7 @@ namespace AlphaStrike.Battlefield
 
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             view.Animation.Speed = PlaybackSpeed.Instant;
-            var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
+            var pieces = Object.FindObjectsByType<UnitPiece>();
             var carrier = pieces.Single(piece => piece.State.Definition.Id == "vtol-transport-test");
             var infantry = pieces.Single(piece => piece.State.Definition.Id == "vtol-infantry-test");
             var armor = pieces.Single(piece => piece.State.Definition.Id == "vtol-armor-test");
@@ -236,7 +236,7 @@ namespace AlphaStrike.Battlefield
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             view.Animation.Speed = PlaybackSpeed.Instant;
             for (int slot = 0; slot < 21; slot++) Assert.That(view.CombatShortcut(true), Is.True);
-            var utility = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None)
+            var utility = Object.FindObjectsByType<UnitPiece>()
                 .Single(piece => piece.State.Definition.Id == "vtol-support-test");
             var model = utility.transform.Find("Model pivot");
             var collider = model.GetComponent<BoxCollider>();
@@ -262,7 +262,7 @@ namespace AlphaStrike.Battlefield
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             view.Animation.Speed = PlaybackSpeed.Instant;
             for (int slot = 0; slot < 21; slot++) Assert.That(view.CombatShortcut(true), Is.True);
-            var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
+            var pieces = Object.FindObjectsByType<UnitPiece>();
             view.SelectUnit(pieces.Single(piece => piece.State.Definition.Id == "ground-tracked"), 5);
             var utility = pieces.Single(piece => piece.State.Definition.Id == "vtol-support-test");
             var collider = utility.transform.Find("Model pivot").GetComponent<BoxCollider>();

@@ -238,7 +238,7 @@ namespace AlphaStrike.Battlefield
         private void ExportSelected()
         {
             var entry = selected.Value;
-            var folder = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            var folder = PlayerData.TestRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             var path = string.IsNullOrEmpty(folder) ? "" : Path.Combine(folder, $"AlphaStrike-{entry.Id:N}.json");
             Ask("Export saved army to a new JSON file", "Absolute JSON path", path, value =>
             {

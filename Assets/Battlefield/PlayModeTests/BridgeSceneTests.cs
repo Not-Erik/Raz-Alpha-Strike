@@ -100,8 +100,8 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.Movement.Plan.LockedBridge[^1].Altitude, Is.EqualTo(expected));
 
             // Use a test input runtime so Editor focus cannot reroute or disable the synthetic keyboard.
-            var input = new InputTestFixture();
-            input.Setup();
+            var runtime = new SceneInputScope();
+            var input = runtime.Input;
             try
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
@@ -115,7 +115,7 @@ namespace AlphaStrike.Battlefield
                     "Holding the physical key must not cycle again.");
                 input.Release(keyboard.backquoteKey);
             }
-            finally { input.TearDown(); }
+            finally { runtime.Dispose(); }
 
             Assert.That(atlas.State.Position, Is.EqualTo(Hex.FromOffset(6, 7)));
             Assert.That(view.CombatShortcut(false), Is.True);

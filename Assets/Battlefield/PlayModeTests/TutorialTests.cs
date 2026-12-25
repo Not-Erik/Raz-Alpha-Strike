@@ -7,7 +7,6 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -136,15 +135,18 @@ namespace AlphaStrike.Battlefield
                             Press(view, Unit(Team.Allied));
                             break;
                         case TutorialGoal.Inspect:
-                            var mouse = InputSystem.AddDevice<Mouse>();
+                            var runtime = new SceneInputScope();
+                            var input = runtime.Input;
                             try
                             {
+                                var mouse = InputSystem.AddDevice<Mouse>();
                                 var world = GameObject.Find("Hex 4,7").transform.position;
-                                InputSystem.QueueStateEvent(mouse, new MouseState { position = Camera.main.WorldToScreenPoint(world) });
+                                input.Set(mouse.position, Camera.main.WorldToScreenPoint(world));
                                 yield return null;
                                 yield return null;
+                                Assert.That(Field<Hex?>(view, "previousHover"), Is.EqualTo(Hex.FromOffset(4, 7)));
                             }
-                            finally { InputSystem.RemoveDevice(mouse); }
+                            finally { runtime.Dispose(); }
                             break;
                         case TutorialGoal.UnitDetails: Click("Unit identity"); break;
                         case TutorialGoal.Ground: Move(view, BattleAction.Ground, 4, 7); break;
@@ -222,13 +224,13 @@ namespace AlphaStrike.Battlefield
         public IEnumerator TutorialOverlayAndHighlightsFitAtScaleLimits()
         {
             const string preference = "AlphaStrike.HudScale";
-            bool had = PlayerPrefs.HasKey(preference);
-            float original = PlayerPrefs.GetFloat(preference);
+            bool had = PlayerData.HasKey(preference);
+            float original = PlayerData.GetFloat(preference);
             try
             {
                 foreach (float scale in new[] { 1f, 1.625f })
                 {
-                    PlayerPrefs.SetFloat(preference, scale);
+                    PlayerData.SetFloat(preference, scale);
                     yield return SceneManager.LoadSceneAsync("Battlefield");
                     var view = Start();
                     Assert.That(view.Hud.StartTutorial("ground"), Is.True);
@@ -247,8 +249,8 @@ namespace AlphaStrike.Battlefield
             }
             finally
             {
-                if (had) PlayerPrefs.SetFloat(preference, original);
-                else PlayerPrefs.DeleteKey(preference);
+                if (had) PlayerData.SetFloat(preference, original);
+                else PlayerData.DeleteKey(preference);
             }
         }
 

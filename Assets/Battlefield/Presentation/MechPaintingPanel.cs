@@ -333,7 +333,7 @@ namespace AlphaStrike.Battlefield
                 if (!mesh.isReadable || string.IsNullOrEmpty(assetId))
                     throw new InvalidOperationException("Import an editable painting model through Tools.");
                 var paint = new MechPaintDocument(new MechPaintSurface(mesh, resolution));
-                var store = new MechPaintSchemes(Path.Combine(Application.persistentDataPath, "MiniaturePaint"),
+                var store = new MechPaintSchemes(Path.Combine(PlayerData.Root, "MiniaturePaint"),
                     chassisId, assetId, resolution);
                 var regionDocument = new MechRegionDocument(paint.Surface, sharedMaterial);
                 var regionStore = new MechRegionTemplates(store.Folder, chassisId, assetId, resolution);

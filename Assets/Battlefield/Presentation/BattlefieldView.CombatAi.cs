@@ -27,7 +27,7 @@ namespace AlphaStrike.Battlefield
             var asset = Resources.Load<TextAsset>("CombatAi");
             configuredCombatWeights = asset == null ? null : JsonUtility.FromJson<CombatAiWeights>(asset.text);
             combatAi = new CombatUtilityAi(configuredCombatWeights, heatRiskWeights, combinedArmsWeights);
-            enableEnemyCombat = PlayerPrefs.GetInt(EnemyCombatAiPref, 1) != 0;
+            enableEnemyCombat = PlayerData.GetInt(EnemyCombatAiPref, 1) != 0;
             hud.ConfigureAiCombat(
                 () => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.AiCombatPriority),
                 () => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.AiCombatMixed),
@@ -39,8 +39,8 @@ namespace AlphaStrike.Battlefield
                 () =>
                 {
                     enableEnemyCombat = !enableEnemyCombat;
-                    PlayerPrefs.SetInt(EnemyCombatAiPref, enableEnemyCombat ? 1 : 0);
-                    PlayerPrefs.Save();
+                    PlayerData.SetInt(EnemyCombatAiPref, enableEnemyCombat ? 1 : 0);
+                    PlayerData.Save();
                     EnsureActingSelection();
                 });
         }

@@ -26,7 +26,7 @@ Orthographic camera: 360-degree rotation, tilt, pan within bounds, zoom, focus s
 
 Separate chassis (identity, tonnage, description, shared miniature), variant (official stats, SUA, base PV, introduction and availability), and individual instance (pilot, skill, damage, experience, history). Eventually cover all applicable official variants. Filter by unit type, chassis/variant, year/era, faction, PV, size, movement, role, SUA and tech base.
 MekBay is the chosen primary data source (https://mekbay.com); verify access, provenance, licensing, historical granularity and redistribution before extraction. Local offline database; preserve source and version. Strict faction/year eligibility in Skirmish and Campaign, with official or explicitly custom acquisition exceptions; unrestricted Sandbox. Mods can add chassis, variants, overrides, factions, miniatures and availability lists; no custom eras. Custom unit editor enters AS stats/SUA/PV manually, not a full construction system.
-Army builder uses Combat PV, no formation bonuses or required formations. Manual, random and saved/preset forces; Battlefield Support allowance tracked separately. Pilots may be procedural or handcrafted. Modular 2D illustrated sci-fi portraits inspired by the MiniMech reference, not copied assets. Pilot editor: name, callsign, gender, faction, portrait/import, skill, SPA, personality, optional biography; save/edit/duplicate/import/export and recruitment eligibility.
+Army Builder uses Combat PV and supports manual, random and saved forces. See [Force Organization and Generation](Force_Organization.md) for shared scales, separate Battlefield Support allowances, optional groups and cohesive generation. Pilots may be procedural or handcrafted. Modular 2D illustrated sci-fi portraits inspired by the MiniMech reference, not copied assets. Pilot editor: name, callsign, gender, faction, portrait/import, skill, SPA, personality, optional biography; save/edit/duplicate/import/export and recruitment eligibility.
 
 ## 05 | Tactical AI
 
@@ -36,6 +36,8 @@ Easy, Normal, Hard and Expert alter decision quality, not unit statistics or dic
 ## 06 | Skirmish and Sandbox
 
 Skirmish: player versus AI or AI versus AI spectator; multiple allied forces permitted, exactly two opposing teams. No hotseat, free-for-all or online mode. Configure mission (selected/random), year/era, factions, map size/source/biome, PV and BSP per side, manual/auto/saved army, pilots, AI difficulty, optional rules, damage method, fog, seed and turn limit (mission default/custom/unlimited). Mid-battle saves, reusable presets and post-battle report.
+
+The normal battlefield population limit is 48 individual units total across both teams. Scenario exceptions are defined separately. This headcount is independent of each force’s weighted capacity.
 Shared data-driven mission definitions specify objectives, deployment, attacker/defender, victory/defeat, map requirements, turn limit, AI priorities and special rules. Official scenarios first; proposed additional families: annihilation, domination, breakthrough, assault, escort, recon, demolition and extraction.
 Sandbox removes historical/faction/PV/BSP restrictions as desired, permits custom units and optional victory conditions. Tools spawn/remove/reposition units, change ownership, armor, structure, heat, crits, pilot skill/personality, terrain, elevation, dice and environment. Switch control, disable individual AI, reset and run automated simulations. Player versus AI, control both sides, spectator and mixed individual control supported.
 

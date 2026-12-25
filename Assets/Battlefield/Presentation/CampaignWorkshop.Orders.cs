@@ -74,6 +74,18 @@ namespace AlphaStrike.Battlefield
             return ((current + 3) / 4 + Math.Max(0, next - current), false);
         }
 
+        internal string RefitBlock(CampaignState state, CampaignUnit unit, WorkshopEquipment equipment,
+            string targetId, bool omni, bool contractFacility = false, string contractFaction = null)
+        {
+            if (!catalog.RefitEligible(state, targetId, contractFaction))
+                return "The target variant is outside verified historical availability.";
+            if (!catalog.PilotCompatible(state, unit, targetId))
+                return "The assigned pilot or abilities are incompatible with that configuration.";
+            if (!omni && !contractFacility && !catalog.Facility(state, equipment))
+                return "Conventional refits require a verified suitable facility.";
+            return null;
+        }
+
         internal ICampaignMonthlyRule Refit(Guid id, string targetId, bool contractFacility = false, string contractFaction = null) =>
             UnitAction(id, (project, state, _, unit, condition, equipment) =>
             {
@@ -82,12 +94,8 @@ namespace AlphaStrike.Battlefield
                 if (CampaignContracts.DebtRepairOnly(state)) return "Only repairs are available during this Warchest Debt interval.";
                 if (!catalog.TryEquipment(targetId, out var target) || RefitQuote(equipment, target, state) is not { } quote)
                     return "A different, verified variant of the same chassis is required.";
-                if (!catalog.RefitEligible(state, targetId, contractFaction))
-                    return "The target variant is outside verified historical availability.";
-                if (!catalog.PilotCompatible(state, unit, targetId))
-                    return "The assigned pilot or abilities are incompatible with that configuration.";
-                if (!quote.Omni && !contractFacility && !catalog.Facility(state, equipment))
-                    return "Conventional refits require a verified suitable facility.";
+                if (RefitBlock(state, unit, equipment, targetId, quote.Omni, contractFacility, contractFaction) is string issue)
+                    return issue;
                 if (quote.Price > project.ProjectedBalance) return "The treasury cannot cover this refit.";
                 project.Post("refit", (quote.Omni ? "Omni configuration · " : "Conventional refit · ") + target.Name,
                     -quote.Price, id.ToString("N"));

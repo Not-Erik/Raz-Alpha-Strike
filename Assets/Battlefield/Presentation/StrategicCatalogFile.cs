@@ -28,11 +28,57 @@ namespace AlphaStrike.Battlefield
             using var zipped = new GZipStream(file, CompressionMode.Decompress);
             using var stream = new StreamReader(zipped);
             using var json = new JsonTextReader(stream);
-            var catalog = JsonSerializer.Create(Format).Deserialize<StrategicCatalog>(json)
+            var serializer = JsonSerializer.Create(Format);
+            serializer.Converters.Add(new FactReader());
+            var catalog = serializer.Deserialize<StrategicCatalog>(json)
                 ?? throw new InvalidDataException("Empty strategic catalog.");
             catalog.Validate();
             ShareSymbols(catalog);
             return catalog;
+        }
+
+        // Several hundred thousand facts dominate cold loading. Read this fixed record directly
+        // from the same JSON stream and leave all other records and validation on the standard path.
+        private sealed class FactReader : JsonConverter<StrategicFact>
+        {
+            public override bool CanWrite => false;
+            public override void WriteJson(JsonWriter writer, StrategicFact value, JsonSerializer serializer) =>
+                throw new NotSupportedException();
+
+            public override StrategicFact ReadJson(JsonReader reader, Type type, StrategicFact existing,
+                bool hasExistingValue, JsonSerializer serializer)
+            {
+                if (reader.TokenType != JsonToken.StartObject) throw new JsonSerializationException("Expected a strategic fact.");
+                var fact = new StrategicFact();
+                while (reader.Read())
+                {
+                    if (reader.TokenType == JsonToken.EndObject) return fact;
+                    if (reader.TokenType != JsonToken.PropertyName) throw new JsonSerializationException("Invalid strategic fact.");
+                    var field = (string)reader.Value;
+                    switch (field)
+                    {
+                        case "Date": fact.Date = reader.ReadAsInt32() ?? throw new JsonSerializationException("Missing date."); break;
+                        case "Body": fact.Body = reader.ReadAsInt32() ?? throw new JsonSerializationException("Missing body."); break;
+                        case "Key": fact.Key = reader.ReadAsString(); break;
+                        case "Citation": fact.Citation = reader.ReadAsString(); break;
+                        case "Evidence":
+                            if (!reader.Read()) throw new JsonSerializationException("Missing evidence.");
+                            fact.Evidence = reader.TokenType == JsonToken.Integer
+                                ? (StrategicEvidence)Convert.ToInt32(reader.Value)
+                                : serializer.Deserialize<StrategicEvidence>(reader);
+                            break;
+                        case "Values":
+                            if (!reader.Read()) throw new JsonSerializationException("Missing values.");
+                            fact.Values = serializer.Deserialize<string[]>(reader);
+                            break;
+                        default:
+                            if (!reader.Read()) throw new JsonSerializationException("Missing property value.");
+                            reader.Skip();
+                            break;
+                    }
+                }
+                throw new JsonSerializationException("Incomplete strategic fact.");
+            }
         }
 
         private static void ShareSymbols(StrategicCatalog catalog)

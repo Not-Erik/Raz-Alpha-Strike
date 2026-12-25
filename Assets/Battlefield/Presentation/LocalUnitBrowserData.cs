@@ -58,6 +58,9 @@ namespace AlphaStrike.Battlefield
                 if (!found) return false;
             }
 
+            if (!HasPrintedDamage(variant.card, CatalogDamageRange.Short, filter.ShortDamage.Min, filter.ShortDamage.Max) ||
+                !HasPrintedDamage(variant.card, CatalogDamageRange.Medium, filter.MediumDamage.Min, filter.MediumDamage.Max) ||
+                !HasPrintedDamage(variant.card, CatalogDamageRange.Long, filter.LongDamage.Min, filter.LongDamage.Max)) return false;
             if (filter.MinimumDamage is int minimumDamage &&
                 !HasPrintedDamage(variant.card, filter.DamageRange, minimumDamage)) return false;
             if (!string.IsNullOrEmpty(filter.Search) && !Contains(unit.GroupName, filter.Search) &&
@@ -69,9 +72,18 @@ namespace AlphaStrike.Battlefield
             return true;
         }
 
-        private static bool HasPrintedDamage(Card card, CatalogDamageRange range, int minimum)
+        internal bool MatchesEquipment(string id, UnitCatalogQuery filter, long? displayedPv)
+        {
+            if (!variants.TryGetValue(id, out var variant)) return false;
+            var unit = Describe(variant);
+            return (!filter.MinimumPv.HasValue || displayedPv >= filter.MinimumPv) &&
+                (!filter.MaximumPv.HasValue || displayedPv <= filter.MaximumPv) && MatchesCard(variant, unit, filter, null);
+        }
+
+        private static bool HasPrintedDamage(Card card, CatalogDamageRange range, int? minimum, int? maximum = null)
         {
             if (card == null) return false;
+            if (!minimum.HasValue && !maximum.HasValue) return true;
             bool Meets(Damage damage)
             {
                 string raw = range switch
@@ -81,8 +93,9 @@ namespace AlphaStrike.Battlefield
                     CatalogDamageRange.Long => damage?.dmgL,
                     _ => damage?.dmgE
                 };
-                return raw == "0*" && minimum == 0 || int.TryParse(raw, NumberStyles.None,
-                    CultureInfo.InvariantCulture, out int value) && value >= minimum;
+                if (raw == "0*") raw = "0";
+                return int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out int value) &&
+                    (!minimum.HasValue || value >= minimum) && (!maximum.HasValue || value <= maximum);
             }
             bool ArcMeets(AttackArc arc) => arc != null &&
                 (Meets(arc.STD) || Meets(arc.CAP) || Meets(arc.SCAP) || Meets(arc.MSL));

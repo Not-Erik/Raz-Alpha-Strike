@@ -40,7 +40,19 @@ Both modes share the embedded scene, materials, brush, LODs and existing files. 
 
 ## Tactical alpha visual coverage
 
-The local BattleMech collection provides 136 prepared miniatures with three LODs. The optional [vehicle and infantry collection](Vehicle_Miniatures.md) augments the same picker and paint storage. IndustrialMechs, Battle Armor and unsupported silhouettes still use the existing placeholders when no compatible art is installed. Objective markers and cargo use the existing generic props.
+The local BattleMech collection provides 136 prepared miniatures with three LODs. The optional [vehicle and infantry collection](Vehicle_Miniatures.md) augments the same picker and paint storage. IndustrialMechs share BattleMech sculpts and Battle Armor uses jump infantry. The tactical and preview renderers use installed models. A missing private collection leaves a bare base where no mesh is available. Objective markers and cargo use the existing generic props.
+
+### Reviewed model assignments
+
+The shared resolver reads the reviewed `GameplayMappings.json` alongside `PaintingChassis.json` in the private MechPaintingPilot resource folder. The original local mapping remains a fallback when the reviewed file is absent. The explicit `-mech-visual-map` option selects an external table. Individual choices, database overrides and installed models bound to saved paint take precedence over automatic selection. A saved scheme uses the UVs of its original sculpt even when the automatic choice changes. Choosing a different model suppresses incompatible paint while retaining the original scheme.
+
+Rebuild the reviewed table offline after a catalog refresh. Use the original geometry mapping from `Tools/Map-MechGameplay.cjs`, the matching v3 catalog and the installed painter index. Stage the result outside Unity before replacing the private resource.
+
+```powershell
+node Tools/Review-MechMappings.cjs $geometryMap $mekBayV3 "$privateResources/PaintingChassis.json" "$stage/GameplayMappings.json"
+```
+
+An exact match identifies the chassis. Variants share the chassis sculpt unless a compatible alternate is available, such as the Catapult's PPC arms or the Locust's ballistic arms. Keep reviewed substitutes first. For remaining chassis, select an installed BattleMech by size, technology base, stance, role and tonnage in that order, with stable ID breaking ties. Keep the mappings and their audit private.
 
 ## BattleMech display scale
 

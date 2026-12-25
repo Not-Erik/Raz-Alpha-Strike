@@ -84,17 +84,85 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
-        public void MissingVehicleAssignmentUsesItsVehicleProxyRatherThanAnAutomaticMech()
+        public void ReviewedCatalogResolvesConsistentlyAcrossViewsAndPreservesPaintedSculpts()
         {
+            string path = Environment.GetEnvironmentVariable("ALPHASTRIKE_PHASE8_TEST_CATALOG");
+            if (!File.Exists(path) || Resources.Load<TextAsset>($"{MechCelPreview.ResourceRoot}/GameplayMappings") == null)
+                Assert.Ignore("Requires the local catalog and reviewed miniature collection.");
+            var database = LocalUnitDatabase.Load(path);
+            var cards = database.Query(new UnitCatalogQuery());
+            var assets = MechPaintCatalog.Load().ToDictionary(entry => entry.assetId);
+            foreach (var card in cards)
+            {
+                string model = MechGameplayVisuals.CatalogAsset(card);
+                if (card.UnitClass is "BattleMech" or "IndustrialMech" or "BattleArmor" or "CombatVehicle"
+                    or "SupportVehicle" or "Vtol" or "ConventionalInfantry")
+                    Assert.That(model, Is.Not.Null, card.Chassis);
+                if (model != null)
+                {
+                    Assert.That(assets.ContainsKey(model), Is.True, card.Chassis);
+                    Assert.That(assets[model].spanMm == 0, Is.EqualTo(card.UnitClass is "BattleMech" or "IndustrialMech"), card.Chassis);
+                    if (card.UnitClass == "BattleArmor")
+                        Assert.That(assets[model].chassisId, Is.EqualTo("vehicle-pack-jump-infantry"));
+                    if (card.UnitClass == "Vtol")
+                        Assert.That(assets[model].motive, Is.EqualTo("v"));
+                }
+                if (!database.GetEligibility(card.Id).CanDeploy) continue;
+                Assert.That(database.TryCreateDefinition(card.Id, 4, out var unit, out var error), Is.True, error);
+                Assert.That(MechGameplayVisuals.AssetIdFor(unit), Is.EqualTo(model), card.Chassis);
+                var stock = CampaignCard.Stock(database, Guid.Empty, card.Id).Slot;
+                Assert.That(MechGameplayVisuals.AssetIdFor(stock.Definition, stock.DisplayAsset), Is.EqualTo(model), card.Chassis);
+            }
+
+            CatalogUnit Card(string chassis, string variant) =>
+                cards.Single(card => card.Chassis == chassis && card.Variant == variant);
+            string Model(string chassis, string variant) => MechGameplayVisuals.CatalogAsset(Card(chassis, variant));
+
+            string original = Model("Catapult", "CPLT-C1");
+            string alternate = Model("Catapult", "CPLT-K2");
+            Assert.That(original, Is.Not.Null);
+            Assert.That(alternate, Is.Not.Null.And.Not.EqualTo(original));
+            Assert.That(Model("Catapult", "CPLT-C4"), Is.EqualTo(original));
+            Assert.That(Model("Locust", "LCT-1V"), Is.Not.EqualTo(Model("Locust", "LCT-1E")));
+            Assert.That(Model("Hetzer Wheeled Assault Gun", "(LRM)"), Is.Not.Null);
+            Assert.That(assets[Model("Hetzer Wheeled Assault Gun", "(AC10)")].motive, Is.EqualTo("w"));
+            Assert.That(Model("Mackie", "MSK-6S"), Is.Not.Null);
+            var fox = Card("Arctic Fox", "AF1");
+            Assert.That(MechGameplayVisuals.MappingFor(fox.Id).exact, Is.False);
+            Assert.That(MechGameplayVisuals.HeightMm(fox.Id, 1), Is.EqualTo(40.64f));
+            Assert.That(cards.Where(c => c.Chassis == "Arctic Fox").Select(MechGameplayVisuals.CatalogAsset).Distinct().Count(), Is.EqualTo(1));
+            var kodiak = cards.First(card => card.Chassis == "Kodiak II");
+            Assert.That(MechGameplayVisuals.MappingFor(kodiak.Id).assetChassis, Is.EqualTo("Kodiak"));
+
+            var draft = new ArmyDraft(database) { Historical = false };
+            Assert.That(draft.TryAdd(Card("Catapult", "CPLT-K2").Id, out var slot), Is.Null);
+            slot.PaintAsset = original;
+            slot.PaintScheme = "Existing paint";
+            var deployed = draft.Snapshot().Units.Single();
+            Assert.That(MechGameplayVisuals.AssetIdFor(deployed), Is.EqualTo(original));
+            Assert.That(deployed.VisualPaint, Is.EqualTo(slot.PaintScheme));
+            slot.ModelAsset = alternate;
+            deployed = draft.Snapshot().Units.Single();
+            Assert.That(MechGameplayVisuals.AssetIdFor(deployed), Is.EqualTo(alternate));
+            Assert.That(deployed.VisualPaint, Is.Null);
+        }
+
+        [Test]
+        public void MissingVehicleAssignmentUsesAnImportedTrackedHullRatherThanAnAutomaticMech()
+        {
+            var models = MechPaintCatalog.Load();
+            if (!models.Any(m => m.motive == "t")) Assert.Ignore("Requires the local vehicle collection.");
             var profile = new UnitProfile("fixture", UnitKind.CombatVehicle, false, 0, 4, 2, 1, "2", "2", "0", 0, 4, 2,
                 motive: GroundMotive.Tracked);
             var definition = new UnitDefinition("visual-fixture", "Atlas", 12, profile).WithVisual("missing-fixture-model", null);
             var root = new GameObject("Vehicle preview fixture");
             try
             {
-                Assert.That(MechGameplayVisuals.AssetIdFor(definition), Is.Null);
-                Assert.That(MechGameplayVisuals.TryAttach(definition, root.transform, null, out _), Is.False);
-                Assert.That(root.transform.childCount, Is.Zero);
+                var asset = MechGameplayVisuals.AssetIdFor(definition);
+                Assert.That(models.Single(m => m.assetId == asset).motive, Is.EqualTo("t"));
+                Assert.That(MechGameplayVisuals.TryAttach(definition, root.transform, null, out var visual), Is.True);
+                Assert.That(root.GetComponentInChildren<LODGroup>().lodCount, Is.EqualTo(3));
+                MechGameplayVisuals.Release(visual.Source);
             }
             finally { Object.Destroy(root); }
         }
@@ -103,8 +171,8 @@ namespace AlphaStrike.Battlefield
         public IEnumerator ShowcasePreservesUnitsAndUsesPreparedLodsAndHeat()
         {
             string catalogPath = Environment.GetEnvironmentVariable("ALPHASTRIKE_PHASE8_TEST_CATALOG");
-            if (string.IsNullOrWhiteSpace(catalogPath) || !File.Exists(catalogPath))
-                Assert.Ignore("Local MekBay catalog was not supplied.");
+            if (!File.Exists(catalogPath) || !File.Exists(Path.Combine(MechGameplayVisuals.PaintRoot, "GameplayMappings.json")))
+                Assert.Ignore("Set ALPHASTRIKE_PHASE8_TEST_CATALOG and ALPHASTRIKE_TEST_MECH_MAPPINGS for this integration test.");
             var database = LocalUnitDatabase.Load(catalogPath);
             var lineup = BattlefieldView.BuildMechShowcase(database);
             Assert.That(lineup, Is.Not.Null);
@@ -184,8 +252,8 @@ namespace AlphaStrike.Battlefield
         public IEnumerator SubstituteReadsPaintAndTemplateFromItsPreparedAsset()
         {
             string catalogPath = Environment.GetEnvironmentVariable("ALPHASTRIKE_PHASE8_TEST_CATALOG");
-            if (string.IsNullOrWhiteSpace(catalogPath) || !File.Exists(catalogPath))
-                Assert.Ignore("Local MekBay catalog was not supplied.");
+            if (!File.Exists(catalogPath) || !File.Exists(Path.Combine(MechGameplayVisuals.PaintRoot, "GameplayMappings.json")))
+                Assert.Ignore("Set ALPHASTRIKE_PHASE8_TEST_CATALOG and ALPHASTRIKE_TEST_MECH_MAPPINGS for this integration test.");
             var database = LocalUnitDatabase.Load(catalogPath);
             var lineup = BattlefieldView.BuildMechShowcase(database);
             Assert.That(lineup, Is.Not.Null);

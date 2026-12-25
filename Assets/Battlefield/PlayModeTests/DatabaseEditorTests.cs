@@ -1,7 +1,13 @@
 using System;
+using System.Collections;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using TMPro;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
 using static AlphaStrike.Battlefield.DatabaseOverrides;
 
 namespace AlphaStrike.Battlefield
@@ -11,6 +17,41 @@ namespace AlphaStrike.Battlefield
         private const string Chassis = "custom:steel";
         private const string Unit = "custom:steel-a";
         private const string Asset = "painting-pilot/steel:asset";
+
+        [UnityTest]
+        public IEnumerator DatabaseCategoryCaptionsFitAtBothUiScaleLimits()
+        {
+            const string key = "AlphaStrike.HudScale";
+            float? previous = PlayerData.HasKey(key) ? PlayerData.GetFloat(key) : null;
+            try
+            {
+                foreach (float scale in new[] { 1f, 1.625f })
+                {
+                    PlayerData.SetFloat(key, scale);
+                    yield return SceneManager.LoadSceneAsync("Battlefield");
+                    MainMenuTestNavigation.Open();
+                    GameObject.Find("Editors").GetComponent<Button>().onClick.Invoke();
+                    GameObject.Find("Database Editor").GetComponent<Button>().onClick.Invoke();
+                    Canvas.ForceUpdateCanvases();
+
+                    var first = GameObject.Find("Database tabs").GetComponentsInChildren<TMP_Text>();
+                    var second = GameObject.Find("Strategic database tabs").GetComponentsInChildren<TMP_Text>();
+                    Assert.That(first.Select(label => label.text), Is.EqualTo(new[] { "Units", "Unit Models", "Pilots", "Objects" }));
+                    Assert.That(second.Select(label => label.text), Is.EqualTo(new[] { "Systems", "Factions", "Events" }));
+                    foreach (var label in first.Concat(second))
+                        Assert.That(label.rectTransform.rect.width, Is.GreaterThanOrEqualTo(label.GetPreferredValues(label.text).x),
+                            $"{label.text} at scale {scale}");
+                    var placeholder = (TMP_Text)GameObject.Find("Search entries").GetComponent<TMP_InputField>().placeholder;
+                    Assert.That(placeholder.rectTransform.rect.height, Is.GreaterThanOrEqualTo(placeholder.GetPreferredValues(placeholder.text).y),
+                        $"Search hint at scale {scale}");
+                }
+            }
+            finally
+            {
+                if (previous.HasValue) PlayerData.SetFloat(key, previous.Value);
+                else PlayerData.DeleteKey(key);
+            }
+        }
 
         [Test]
         public void ProjectsOverridesWithoutWritingOrMutatingTheBaseline()

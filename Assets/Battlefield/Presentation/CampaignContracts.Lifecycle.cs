@@ -10,14 +10,11 @@ namespace AlphaStrike.Battlefield
             Action((project, state, ledger) =>
             {
                 var offer = ledger.Offers.FirstOrDefault(row => row.Id == id);
-                if (offer == null || ledger.Active != null || state.Travel.HasValue || state.Career != CampaignCareer.Mercenary ||
-                    CampaignPersonnel.Read(state).Ended || ledger.OfferMonth != state.Month || ledger.OfferSystem != state.LocationSystemId ||
-                    CampaignPricing.Standing(state, offer.Employer) <= -10 || CampaignMilitary.Banned(state, offer.Employer))
-                    return "This contract offer is unavailable.";
+                if (BoardBlock(state, ledger) is string unavailable) return unavailable;
+                if (offer == null || !CurrentBoard(state, ledger)) return "This contract offer has expired or is no longer local.";
+                if (OfferBlock(state, offer) is string blockedOffer) return blockedOffer;
                 if (ContractRules.NegotiationBlock(offer.Terms, proposed, scale, state.GeneralReputation) is string issue) return issue;
-                if (!catalog.CanTravel(state, offer.System)) return "There is no current route to the contract system.";
-                if (RosterBlock(state, roster, scale, true, null, out int ownedPv, out _) is string blocked) return blocked;
-                if (scale > state.Scale && ownedPv < scale * 100) return "A higher contract Scale requires its full Track PV in the signing roster.";
+                if (SigningBlock(state, roster, scale, out _, out _) is string blocked) return blocked;
                 var total = ContractRules.TrackCount(offer.Kind, Two(project, "intensity"));
                 var schedule = ContractRules.Schedule(ContractRules.Duration(offer.Kind), total,
                     project.Roll("timing", "Contract intensity timing", 6));
@@ -32,13 +29,22 @@ namespace AlphaStrike.Battlefield
                 return null;
             });
 
+        internal string SigningBlock(CampaignState state, Guid[] roster, int scale, out int pv, out int capacity)
+        {
+            var issue = RosterBlock(state, roster, scale, true, null, out pv, out capacity);
+            if (issue != null) return issue;
+            if (state.Career == CampaignCareer.Military && pv * 3 < scale * 200)
+                return "Available equipment lacks the minimum Track Combat PV.";
+            return scale > state.Scale && pv < scale * 100
+                ? "A higher contract Scale requires its full Track PV in the signing roster." : null;
+        }
+
         internal string RosterBlock(CampaignState state, Guid[] roster, int scale, bool contract, CampaignContract agreement,
-            out int pv, out int capacity, IReadOnlyList<BarracksDetachment> detachments = null)
+            out int pv, out int capacity, IReadOnlyList<BarracksDetachment> detachments = null, string equipmentIssue = null)
         {
             pv = capacity = 0;
             if (scale is < 1 or > 3 || roster == null || roster.Length == 0 || roster.Distinct().Count() != roster.Length)
                 return "Select distinct equipment for a supported Scale.";
-            var limits = ForceScaleDefinition.For((ForceScale)scale).Value;
             var career = CampaignPersonnel.Read(state);
             var pilots = state.Pilots.ToDictionary(pilot => pilot.Id);
             foreach (var id in roster)
@@ -46,19 +52,28 @@ namespace AlphaStrike.Battlefield
                 var unit = state.Units.FirstOrDefault(u => u.Id == id);
                 var crew = unit.PilotId is Guid pilot ? career.Find(pilot) : null;
                 bool hired = crew?.Temporary == true;
-                if (unit.Id == Guid.Empty || hired && (contract || crew.HireContract != agreement?.Offer.Id) ||
-                    agreement != null && !agreement.Roster.Contains(id) && !hired &&
-                        detachments?.Any(group => group.Unit == id && agreement.Roster.Contains(group.Barracks)) != true ||
-                    !catalog.TryUnit(state, unit, !contract, out var definition))
-                    return "The selection contains unavailable or unassigned equipment.";
+                if (unit.Id == Guid.Empty) return "This equipment is no longer owned.";
+                if (hired && (contract || crew.HireContract != agreement?.Offer.Id))
+                    return "Temporary hires are reserved for their own contract.";
+                if (agreement != null && !agreement.Roster.Contains(id) && !hired &&
+                    detachments?.Any(group => group.Unit == id && agreement.Roster.Contains(group.Barracks)) != true)
+                    return "This unit is outside the signed contract roster.";
+                if (!catalog.TryUnit(state, unit, !contract, out var definition))
+                    return equipmentIssue ?? "The selection contains unavailable or unassigned equipment.";
                 int skill = unit.PilotId is Guid pilotId && pilots.TryGetValue(pilotId, out var person) ? person.Skill : 4;
                 if (definition.Profile.IsInfantry)
                     skill = CampaignWorkshop.BarracksSkill(state, detachments?.FirstOrDefault(group => group.Unit == id)?.Barracks ?? id, skill);
                 pv += checked((int)CombatPointValue.Adjust(definition.Profile.Pv, skill));
                 capacity += ForceScaleDefinition.UnitCapacity(definition.Profile);
             }
-            if (pv > (contract ? limits.ContractPv : limits.TrackPv) || capacity > limits.CapacityHalfUnits)
-                return "The selection exceeds Combat PV or weighted capacity.";
+            return RosterLimitBlock(scale, contract, pv, capacity);
+        }
+
+        internal static string RosterLimitBlock(int scale, bool contract, int pv, int capacity)
+        {
+            var limits = ForceScaleDefinition.For((ForceScale)scale).Value;
+            if (pv > (contract ? limits.ContractPv : limits.TrackPv)) return "The selection exceeds the Combat PV limit.";
+            if (capacity > limits.CapacityHalfUnits) return "The selection exceeds weighted unit capacity.";
             return null;
         }
 
@@ -180,6 +195,10 @@ namespace AlphaStrike.Battlefield
                 project.ResolveAction(track.Id);
             ledger.Active = null;
             ledger.Archive = ledger.Archive.Append(contract).ToArray();
+            // A same-month termination can reveal unused offers, never replenish the board.
+            if (ledger.OfferMonth == project.Month && ledger.Boards.FirstOrDefault(board =>
+                board.Month == project.Month && board.System == ledger.OfferSystem) is { } original)
+                ledger.Offers = original.Offers.Where(offer => ledger.Archive.All(entry => entry.Offer.Id != offer.Id)).ToArray();
             project.Record("closed", "Contract outcome · " + outcome, contract.Offer.Id);
         }
 

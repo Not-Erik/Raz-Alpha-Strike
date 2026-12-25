@@ -47,8 +47,8 @@ namespace AlphaStrike.Battlefield
         {
             var args = Environment.GetCommandLineArgs();
             int option = Array.IndexOf(args, "-database-overrides");
-            string file = option >= 0 && option + 1 < args.Length ? args[option + 1] :
-                Path.Combine(Application.persistentDataPath, "Database", "Overrides.json");
+            string file = PlayerData.TestRoot == null && option >= 0 && option + 1 < args.Length ? args[option + 1] :
+                Path.Combine(PlayerData.Root, "Database", "Overrides.json");
             Current = new DatabaseOverrides(file);
             try { if (File.Exists(Current.path)) Current.SetData(Read(Current.path)); }
             catch (Exception error) when (ArmyLibrary.FileError(error))

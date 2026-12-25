@@ -24,7 +24,7 @@ namespace AlphaStrike.Battlefield
         };
 
         public CampaignFileStore(string directory) => this.directory = Path.GetFullPath(directory);
-        public static CampaignFileStore ForPlayer() => new(Path.Combine(Application.persistentDataPath, "Campaigns"));
+        public static CampaignFileStore ForPlayer() => new(Path.Combine(PlayerData.Root, "Campaigns"));
 
         public void Create(CampaignState state)
         {

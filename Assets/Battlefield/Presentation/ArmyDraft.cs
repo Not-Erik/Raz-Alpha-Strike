@@ -27,13 +27,14 @@ namespace AlphaStrike.Battlefield
         internal string ModelAsset { get; set; }
         internal string PaintScheme { get; set; }
         internal string PaintAsset { get; set; }
+        internal string DisplayAsset => MechGameplayVisuals.RosterAsset(Definition, ModelAsset, PaintAsset, PaintScheme);
         internal int Capacity => ForceScaleDefinition.UnitCapacity(Definition?.Profile);
         internal BattlePilot Pilot { get; set; }
         internal SpecialMunitions Munitions { get; private set; }
         internal ArtilleryAmmo Artillery { get; private set; }
-        internal int Skill => Pilot.Skill;
+        internal int Skill => Pilot?.Skill ?? Definition?.Profile.Skill ?? 4;
         internal long? Pv => Definition == null ? null : CombatPointValue.Adjust(Definition.Profile.Pv, Skill);
-        internal IReadOnlyList<AbilityTag> Training => Pilot.Abilities;
+        internal IReadOnlyList<AbilityTag> Training => Pilot?.Abilities ?? Array.Empty<AbilityTag>();
 
         internal ArmySlot(UnitDefinition definition, BattlePilot pilot = null)
             : this(Guid.NewGuid(), definition.Id, definition.DisplayName,
@@ -99,6 +100,18 @@ namespace AlphaStrike.Battlefield
         internal long PvOverage => Budget is int budget ? Math.Max(0, TotalPv - budget) : 0;
         internal int Year { get; set; } = 3061;
         internal string FactionId { get; set; }
+        internal string CampaignAllegiance { get; set; }
+        private BattlePilot GeneratePilot(Random random, int skill = 4, AbilityTag[] abilities = null, bool identity = true)
+        {
+            string faction = CampaignAllegiance ?? FactionId;
+            string birthplace = OriginTag(faction);
+            if (CampaignAllegiance == LocalUnitDatabase.MercenaryFactionKey)
+            {
+                var origins = CampaignCreation.PoliticalFactions(catalog, Year).ToArray();
+                birthplace = origins.Length == 0 ? null : origins[random.Next(origins.Length)];
+            }
+            return PilotRandomizer.NewPilot(random, birthplace, OriginLabel(faction), Year, skill, abilities, identity);
+        }
         internal string OriginLabel(string tag) => catalog?.NativeFactionLabel(tag) ??
             SupplementalDatabase.DisplayName(DatabaseOverrides.Kind.Factions, tag, tag == "mul:34" ? "Mercenary" : tag);
 
@@ -176,7 +189,7 @@ namespace AlphaStrike.Battlefield
             if (InsertBlock(id) is string blocked) return blocked;
             string error = Prepare(id, 4, Array.Empty<AbilityTag>(), out var definition);
             if (error != null) return error;
-            slot = new ArmySlot(definition, PilotRandomizer.NewPilot(PilotRandomizer.CreateRandom(), OriginTag(FactionId), OriginLabel(FactionId), Year));
+            slot = new ArmySlot(definition, GeneratePilot(PilotRandomizer.CreateRandom()));
             slots.Insert(Math.Clamp(at, 0, slots.Count), slot);
             return null;
         }
@@ -497,21 +510,23 @@ namespace AlphaStrike.Battlefield
             return null;
         }
 
-        internal static string RosterPaintFor(ArmySlot slot)
+        internal static string RosterPaintFor(ArmySlot slot) =>
+            ResolvePaint(slot.Definition, slot.ModelAsset, slot.PaintAsset, slot.PaintScheme);
+
+        internal static string ResolvePaint(UnitDefinition definition, string modelAsset, string paintAsset, string scheme)
         {
-            var definition = slot.Definition;
-            if (definition == null || slot.PaintAsset == null && definition.VisualPaint == null) return null;
-            string model = MechGameplayVisuals.AssetIdFor(definition, slot.ModelAsset);
-            if (slot.PaintAsset != null && slot.PaintAsset == model) return slot.PaintScheme;
-            return slot.ModelAsset == null || model == MechGameplayVisuals.AssetIdFor(definition)
+            if (definition == null || paintAsset == null && definition.VisualPaint == null) return null;
+            string model = MechGameplayVisuals.AssetIdFor(definition,
+                MechGameplayVisuals.RosterAsset(definition, modelAsset, paintAsset, scheme));
+            if (paintAsset != null && paintAsset == model) return scheme;
+            return modelAsset == null || model == MechGameplayVisuals.AssetIdFor(definition)
                 ? definition.VisualPaint : null;
         }
-
         internal ArmyBattleForce Snapshot()
         {
             if (slots.Any(slot => EntryBlock(slot) != null))
                 throw new InvalidOperationException("Resolve blocked roster entries before deploying.");
-            return new ArmyBattleForce(slots.Select(slot => slot.Definition.WithVisual(slot.ModelAsset ?? slot.Definition.VisualAsset,
+            return new ArmyBattleForce(slots.Select(slot => slot.Definition.WithVisual(slot.DisplayAsset,
                     RosterPaintFor(slot))).ToArray(),
                 slots.Select(slot => slot.Pilot).ToArray(),
                 slots.FindIndex(slot => slot.Officer == ArmyOfficer.Commander),

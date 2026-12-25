@@ -4,7 +4,6 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
@@ -61,6 +60,7 @@ namespace AlphaStrike.Battlefield
         private AsyncOperation assetCleanup;
         private bool cleanupPending;
         private Action returnToGame;
+        private bool returnToUnits;
         private RectTransform returnButton, sidebar, confirmationArea;
         private float recordedYaw;
         private bool applyingYawHistory;
@@ -90,9 +90,10 @@ namespace AlphaStrike.Battlefield
         public void Initialize(Camera camera) => previewCamera = camera;
 
         internal void EnterFromGame(Action returnToMenu, MechPaintingPanel.Access access, string asset,
-            string savedPaint = null, string unitPaint = null, Action<string> applyPaint = null, Team? team = null, float? heightMm = null)
+            string savedPaint = null, string unitPaint = null, Action<string> applyPaint = null, Team? team = null, float? heightMm = null, bool campaignUnits = false)
         {
             returnToGame = returnToMenu;
+            returnToUnits = campaignUnits;
             this.access = access;
             requestedAsset = asset;
             savedUnitScheme = savedPaint;
@@ -114,7 +115,8 @@ namespace AlphaStrike.Battlefield
             painting.Configure(access, savedUnitScheme, unitScheme, applyUnitPaint);
             changeModel.gameObject.SetActive(false);
             paintToggle.gameObject.SetActive(false);
-            string label = access == MechPaintingPanel.Access.Player ? "Return to Army Builder" : "Return to Database";
+            string label = returnToUnits ? "Return to Units" :
+                access == MechPaintingPanel.Access.Player ? "Return to Army Builder" : "Return to Database";
             var button = HudWidgets.Button(sidebar, label, label, RequestReturn);
             returnButton = (RectTransform)button.transform;
             HudWidgets.Place(returnButton, 187, 6, 125, 31);
@@ -574,8 +576,7 @@ namespace AlphaStrike.Battlefield
 
         private void BuildControls()
         {
-            var inputs = new GameObject("Preview input", typeof(EventSystem), typeof(InputSystemUIInputModule));
-            inputs.transform.SetParent(transform, false);
+            BattlefieldUiInput.Create("Preview input", transform);
             var root = new GameObject("Preview controls", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             root.transform.SetParent(transform, false);
             canvas = root.GetComponent<Canvas>();

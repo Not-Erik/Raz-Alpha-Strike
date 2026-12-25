@@ -28,14 +28,14 @@
         "Historical campaign locks",
         "Commander customization",
         "Faction Born",
-        "Starting system",
+        "Starting location",
         "Cohesive starting force",
         "Separate force budget"
       ],
       "steps": [
         {
-          "instruction": "Choose an eligible date, faction and starting system. Customize your commander and choose a starting force with the separate 100 Combat PV budget. Unused PV does not become cash.",
-          "diagram": "Date and faction|Starting system|100 PV force"
+          "instruction": "Choose a date and career. Mercenaries can pick a territory or let the game select a hiring hall. Officers choose their faction and receive a starting planet. Customize your commander and spend up to 100 Combat PV. Unused PV does not become cash.",
+          "diagram": "Date and career|Starting location|100 PV force"
         },
         {
           "instruction": "Era-wide availability relaxes starting faction equipment restrictions only. Year and implementation restrictions still apply. The usual treasury starts at 30 million C-Bills."
@@ -99,7 +99,7 @@
       ],
       "steps": [
         {
-          "instruction": "Review the employer, enemy, location, duration and roster limits. Negotiate terms within the available steps, then confirm which units are assigned to the contract.",
+          "instruction": "Open Contracts to see local offers. Review employer, destination, duration and support. Negotiate terms and confirm the roster. Active shows the current contract and History lists completed work.",
           "diagram": "Offer|Terms and roster|Scheduled tracks"
         },
         {
@@ -121,7 +121,7 @@
       ],
       "steps": [
         {
-          "instruction": "Prepare a track from Contracts. Assign eligible units and crew, review BSP and conditions, then deploy or auto-resolve.",
+          "instruction": "Prepare a track from Active in Contracts or Orders. Assign eligible units and crew, review BSP and conditions, then deploy or auto-resolve.",
           "diagram": "Briefing|Deploy or auto-resolve|Results"
         },
         {
@@ -165,7 +165,7 @@
       ],
       "steps": [
         {
-          "instruction": "Browse the current planetary market. Stock changes monthly and depends on history, local development, standing and known supply. Military careers use their requisition terms.",
+          "instruction": "Browse the current planetary market. Stock changes monthly and depends on history, local development, standing and known supply. Military careers use their requisition terms. Recruit pilots in Personnel.",
           "diagram": "Available stock|Price and eligibility|Purchase"
         },
         {
@@ -211,11 +211,11 @@
       ],
       "steps": [
         {
-          "instruction": "Workshop quotes the highest applicable damage category and modifiers. Review the completion time before approving repairs.",
+          "instruction": "In Units, repairs use the highest applicable damage category and modifiers. Review the completion time before approving repairs.",
           "diagram": "Damage class|Quote and availability|Authorize"
         },
         {
-          "instruction": "Rearm before returning an eligible unit to combat. Choose Omni configurations or compatible same-chassis refits from Workshop. Some work needs a qualified facility and a month."
+          "instruction": "Rearm before returning an eligible unit to combat. Choose Omni configurations or compatible same-chassis refits in Units. Some work needs a qualified facility and a month."
         }
       ]
     },
@@ -257,7 +257,7 @@
       ],
       "steps": [
         {
-          "instruction": "Military rank and standing affect procurement and privileges. Parent command and military terms govern assignments and support.",
+          "instruction": "Officers request assignments in Orders under a parent command. Mercenaries can review voluntary enlistment under Company overview → Military service.",
           "diagram": "Standing and rank|Assigned tracks|Requisitions"
         },
         {

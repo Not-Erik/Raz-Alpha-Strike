@@ -73,6 +73,29 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
+        public void PursuitWithUnpricedCampaignReinforcementsCanPrepareAndForecast()
+        {
+            var original = MissionTemplates.Create(MissionKind.Pursuit, Team.Allied, ForceScale.Scale1, 77);
+            var infantry = new UnitDefinition("rifles", "Rifle platoon", 6,
+                new UnitProfile("Rifles", UnitKind.ConventionalInfantry, true, 0, 4, 1, 0, "1", "0*", "0", 0, 0, 3,
+                    motive: GroundMotive.Foot));
+            var troops = ProceduralMapTests.Force(4);
+            var enemy = troops.Concat(new[] { infantry, infantry }).ToArray();
+            var entrants = Enumerable.Range(troops.Length, 2).Select(index =>
+                (Team.Enemy, index, new ScenarioUnitStart(turn: 2, freeEntry: true)));
+            var layout = new ScenarioLayout(Array.Empty<ScenarioZone>(), entrants, ScenarioVictory.Template, false);
+            var mission = new MissionDefinition(original.Kind, original.Attacker, original.Scale, original.TurnLimit,
+                original.Objectives, original.Seed, layout);
+            var map = MissionBoard.Create(MapSize.Small, mission, null, out var sites);
+            var positions = new List<MissionPlacement>();
+            Assert.That(MissionPreparation.Plan(map, mission, sites, troops, enemy, 0, 0, positions), Is.Null);
+            Assert.That(positions.Count(entry => entry.Unit == infantry && entry.Deployment.Turn == 2), Is.EqualTo(2));
+            Assert.That(MissionPreparation.TimingWarnings(map, mission, sites, positions), Is.Not.Null);
+            Assert.That(infantry.Profile.Pv, Is.Zero);
+            Assert.Throws<ArgumentOutOfRangeException>(() => CombatPointValue.Adjust(0, 4));
+        }
+
+        [Test]
         public void CompositionAndReinforcementErrorsAreExplicit()
         {
             var unit = ProceduralMapTests.Force(3);

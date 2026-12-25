@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace AlphaStrike.Battlefield
@@ -121,6 +121,7 @@ namespace AlphaStrike.Battlefield
                 Physics.SyncTransforms();
             }
             RefreshProceduralStructures();
+            RefreshRazgrizVisuals();
             hud.Inspect(Describe(previousHover), Describe(selected));
         }
 
@@ -141,6 +142,7 @@ namespace AlphaStrike.Battlefield
                 SetUrbanVolume(cell.Key, building, cell.Value, cutaway);
             }
             RefreshProceduralStructures();
+            RefreshRazgrizVisuals();
         }
 
         private string DescribeStructure(Hex hex)

@@ -1,6 +1,6 @@
 # Army Builder
 
-Phase 3G adds [shared scale controls, explicit groups and force generation](Force_Organization.md). Custom retains the earlier PV and BSP workflow.
+See [Force Organization and Generation](Force_Organization.md) for shared scale controls, optional groups and random force generation. Custom retains configurable PV, capacity and BSP.
 
 Open **Menu > Army Builder** or start the game with `-army-builder`. The left column contains battle configuration and the virtualized Unit Browser. **Filters** opens the complete search and sort controls. Expand a chassis to expose its variants. Set a faction and open **Force options** in its own column. BLUFOR and REDFOR each have a separate scrolling roster, editable name, PV meter, BSP total, Save and Load. Click the green, amber or red validation icon to inspect that force’s messages. See [Army Persistence](Army_Persistence.md).
 
@@ -11,11 +11,11 @@ Open **Menu > Army Builder** or start the game with `-army-builder`. The left co
 
 ## Selection and deployment
 
-- Year 3061 and 200 PV per force are the defaults. The shared configuration sets the battle year, PV cap, selection mode and PV enforcement for both forces. **Battle rules** edits the same next-battle options as the main menu. Faction, organization, command abilities and BSP are set in each force’s column. New forces start with Mercenary. Loaded forces keep their saved faction.
+- Year 3061 and 200 PV per force are the Custom defaults. Shared configuration sets the scale, battle year and selection mode for both forces, with PV enforcement settings in Custom. **Battle rules** edits the same next-battle options as the main menu. Each column shows actual unit count, used capacity and its limit when applicable, PV and available BSP. Faction, organization, command abilities and support reservations belong to each force. Validate each force independently. New forces start with Mercenary. Loaded forces keep their saved faction.
 - The shared browser retains unavailable variants as grey rows with lock reasons on hover. Turn on **Hide illegal units** beside **Filters** to hide variants unavailable to both forces. It starts off, and resetting browser filters turns it off. A variant available to either force can be dragged. A variant unavailable to both has no active drop target. Historical eligibility checks the receiving faction’s native era listing, the battle year and the configured introduction cutoff. The faction picker requires evidence of activity in the battle year. The Mercenary list uses direct native listings in that era for units introduced by the selected year, since it has no polity dates. Inactive or unverified saved factions remain visible for review and block historical deployment. Unit availability remains era-level.
-- Sandbox drops the year, faction and introduction-cutoff filters while retaining implementation and class locks. A blank PV cap gives both forces an unlimited allowance in sandbox. A cap is enforced by default. Set **PV planning target** to allow overage with a warning. Historical play always enforces its cap.
-- Constructed battles use the existing turn controller and a clear test battlefield. Map size grows to fit both forces, with four rows reserved at each assigned home edge. The configured attack method, Pilot Abilities, Optional Rules and support settings are captured when the battle launches. Restart reuses a frozen snapshot so roster edits apply only to a later launch.
-- Optional Lance, ’Mech Star and Level II group labels follow the published four-, five- and six-unit organization sizes. Mixed ’Mech Star groups use neutral labels. The project design excludes required formations, composition constraints, bonuses and initiative changes based on formations. Roster order determines groups and deployment order.
+- Manual sandbox selection drops the year, faction and introduction-cutoff filters while retaining implementation and class locks. Random generation follows its own [catalog eligibility rules](Force_Organization.md#force-generator). In Custom sandbox, a blank PV cap gives both forces an unlimited allowance. A cap is enforced by default. Set **PV planning target** to allow overage with a warning. Historical play and preset scales enforce their caps.
+- Constructed battles use the existing turn controller and a clear test battlefield. Each preset supplies a default map. Custom can size the map to fit both forces. A manual map selection overrides automatic sizing. Four rows are reserved at each assigned home edge. The configured attack method, Pilot Abilities, Optional Rules and support settings are captured when the battle launches. Restart reuses a frozen snapshot so roster edits apply only to a later launch.
+- Manage optional [organizational groups](Force_Organization.md#organizational-groups) through Force options. Roster order still controls deployment order.
 
 ## Budgets and command
 
@@ -25,7 +25,7 @@ Open **Menu > Army Builder** or start the game with `-army-builder`. The left co
 | SPA | Assign supported abilities to individual crew. The cost counts against the Skill-based SPA limit and never increases Combat PV. The small-game density recommendation is a warning because formation bonuses are excluded. | AS:CE p. 92 and p. 112, v7.02 pp. 19–20 |
 | SCA | The existing scenario-appropriate SCA subset uses the rounded force average Skill and the assignment slots. One commander plus eligible deputies, within one key officer per six units or fraction. Select Tactical Genius only for the commander. The force-level slots do not consume PV. | AS:CE p. 102 and p. 112, v7.02 pp. 20–21 |
 | Organization | Group labels have administrative meaning. Formation-specific requirements and free SPAs remain outside the approved design. | AS:CE pp. 111–113 and 116–121, v7.02 pp. 21–22 |
-| BSP | Choose 0, 5, 12, 20 or 35 BSP per side and reserve supported items at their existing fractional or whole BSP cost. Reservations carry into normal pre-initiative setup. Mine placements still happen on the battlefield. BSP never reduces Combat PV allowance. | AS:CE pp. 54–56 and v7.02 pp. 11–12 |
+| BSP | Custom retains its 0, 5, 12, 20 or 35 BSP choices. Presets use the [shared Track BSP formula](Force_Organization.md#shared-scales). Reserve supported items at their existing fractional or whole BSP cost. Reservations carry into pre-initiative setup. Place mines on the battlefield. | AS:CE pp. 54–56, v7.02 pp. 11–12 and Draconis Reach pp. 18, 36 |
 
 BSP purchases remain editable during the existing on-board support setup before each side locks in. The Army Builder uses the current battle-rule toggles in Menu. Campaign equipment SP, pilot EPV and campaign support procurement are separate systems.
 
@@ -33,12 +33,8 @@ BSP purchases remain editable during the existing on-board support setup before 
 
 Generic infantry still uses a prototype with no verified base PV and cannot be priced or added. Regional Specialization requires an authored scenario region and is absent from the generic builder. Catalog profiles retain their existing battlefield model/placeholder mappings. C3 network assignment and campaign progression remain separate work.
 
-## Earlier random-force workflow
+## Random forces
 
-The current generator adds purpose, experience, composition and cohesion scoring to this workflow. See [Force organization and generation](Force_Organization.md#force-generator).
-
-The shuffle button beside each force name opens a preview for that force. Set a PV ceiling, exact unit count, skill, unit classes and size weights. A weight of zero excludes that size. The generator chooses among eligible variants and reserves enough PV to fill the remaining slots. It may finish under the ceiling. Historical mode uses the selected faction and year. Implementation locks apply in every mode.
-
-Random pilots receive compatible portraits, with optional eligible SPAs when the battle enables them. The preview leaves both armies unchanged. Using it to replace an existing roster requires confirmation. Force name, faction, support and shared battle settings remain in place.
+Use [Shuffle or Dice](Force_Organization.md#force-generator) in the desired force column. Shuffle opens the configurable preview. Dice uses that force’s last settings and offers Undo. Both use the existing pilot generator. A size weight of zero excludes that size.
 
 Open [Skirmish or Sandbox](Skirmish_and_Sandbox.md) for the battle-mode setup, map sources, Quick Battle and independent Sandbox restrictions.

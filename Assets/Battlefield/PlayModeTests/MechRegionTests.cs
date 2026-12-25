@@ -27,6 +27,16 @@ namespace AlphaStrike.Battlefield
         public IEnumerator CapturePatternQualityAt1080p()
         {
             RequirePilot();
+            string patterns = Environment.GetEnvironmentVariable("ALPHASTRIKE_TEST_PATTERNS");
+            if (!Directory.Exists(patterns))
+                Assert.Ignore("Set ALPHASTRIKE_TEST_PATTERNS to a local pattern library for this capture.");
+            foreach (string file in Directory.EnumerateFiles(patterns, "*", SearchOption.AllDirectories))
+            {
+                string copy = Path.Combine(MechPatternLibrary.Root, Path.GetRelativePath(patterns, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(copy));
+                File.Copy(file, copy, overwrite: true);
+            }
+            MechPatternLibrary.Local.RefreshIndex();
             yield return Open();
             yield return null;
             var preview = Object.FindAnyObjectByType<MechCelPreview>();

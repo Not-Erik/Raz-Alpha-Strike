@@ -28,12 +28,23 @@ namespace AlphaStrike.Battlefield
         private void BeginStrategicLoad()
         {
             if (strategicBaseline != null || strategicLoading != null) return;
-            strategicLoading = Task.Run(() =>
+            strategicLoading = LoadStrategic();
+        }
+
+        private static async Task<(StrategicCatalog Base, StrategicOverrides.Document Data, StrategicCatalog Effective)> LoadStrategic()
+        {
+            try
             {
-                var source = StrategicOverrides.LoadBaseline();
-                var data = StrategicOverrides.Load();
-                return (source, data, StrategicOverrides.Apply(source, data));
-            });
+                var atlas = await StrategicAtlasCache.Load().ConfigureAwait(false);
+                // The editor owns its draft. The shared catalogs are read-only.
+                return (StrategicAtlasCache.For(atlas).Baseline, StrategicOverrides.Load(), atlas.Catalog);
+            }
+            catch (FileNotFoundException) when (!File.Exists(Path.Combine(StrategicCatalogFile.Folder, StrategicCatalog.FileName)) &&
+                                                !File.Exists(StrategicOverrides.PathName))
+            {
+                var empty = new StrategicCatalog();
+                return (empty, new StrategicOverrides.Document(), empty);
+            }
         }
 
         private void PollStrategic()

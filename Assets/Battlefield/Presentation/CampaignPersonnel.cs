@@ -238,8 +238,10 @@ namespace AlphaStrike.Battlefield
             pilot = Identity(state, person);
             if (!catalog.TryCreateDefinition(unit.VariantId, person.Skill, out definition, out string reason, applyCutoff: false,
                 spa: pilot.Abilities.ToArray())) return reason;
-            definition = CampaignWorkshop.Supply(state, unit, definition.WithVisual(unit.ModelId ?? definition.VisualAsset,
-                unit.PaintSchemeId ?? definition.VisualPaint));
+            string model = MechGameplayVisuals.RosterAsset(definition, unit.ModelId, unit.PaintAssetId, unit.PaintSchemeId);
+            definition = CampaignWorkshop.Supply(state, unit, definition.WithVisual(model,
+                unit.PaintAssetId == null && unit.PaintSchemeId != null ? unit.PaintSchemeId :
+                    ArmyDraft.ResolvePaint(definition, unit.ModelId, unit.PaintAssetId, unit.PaintSchemeId)));
             return null;
         }
 

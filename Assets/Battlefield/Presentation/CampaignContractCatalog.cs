@@ -11,11 +11,14 @@ namespace AlphaStrike.Battlefield
         private readonly StrategicJumpGraph graph;
         private readonly CampaignPersonnel personnel;
         private readonly CampaignEconomyCatalog economy;
+        private readonly CampaignCreation locations;
 
-        internal CampaignContractCatalog(LocalUnitDatabase units, StrategicAtlas atlas, StrategicJumpGraph graph, CampaignPersonnel personnel)
+        internal CampaignContractCatalog(LocalUnitDatabase units, StrategicAtlas atlas, StrategicJumpGraph graph, CampaignPersonnel personnel,
+            CampaignCreation locations = null)
         {
             (this.units, this.atlas, this.graph, this.personnel) = (units, atlas, graph, personnel);
             economy = new CampaignEconomyCatalog(units, atlas);
+            this.locations = locations ?? new CampaignCreation(units, atlas, new StrategicHistoryPolicy());
         }
 
         public bool CanTravel(CampaignState state, string system) => graph.Find(state.LocationSystemId, system,
@@ -24,18 +27,22 @@ namespace AlphaStrike.Battlefield
         private static bool Navigable(StrategicSystem system, int date) => system.Connector ||
             system.Ownership(date).State != StrategicOwnership.Undiscovered;
 
-        public IEnumerable<ContractSite> Sites(CampaignState state)
+        public IEnumerable<ContractSite> Sites(CampaignState state) =>
+            Sites(units, atlas, graph, state.Month, state.LocationSystemId);
+
+        internal static IEnumerable<ContractSite> Sites(LocalUnitDatabase units, StrategicAtlas atlas,
+            StrategicJumpGraph graph, int month, string origin)
         {
-            int date = CampaignCalendar.FirstDay(state.Month);
-            var seen = new HashSet<string>(StringComparer.Ordinal) { state.LocationSystemId };
+            int date = CampaignCalendar.FirstDay(month);
+            var seen = new HashSet<string>(StringComparer.Ordinal) { origin };
             var queue = new Queue<(string Id, int Jump)>();
-            queue.Enqueue((state.LocationSystemId, 0));
+            queue.Enqueue((origin, 0));
             while (queue.TryDequeue(out var item))
             {
                 if (!atlas.Systems.TryGetValue(item.Id, out var node)) continue;
                 if (!node.Connector && node.Ownership(date) is var location && location.State == StrategicOwnership.Owned)
                 {
-                    string faction = NativeFaction(state, location.Owners[0]);
+                    string faction = NativeFaction(units, atlas, month, location.Owners[0]);
                     if (faction != null) yield return new ContractSite(item.Id, faction, item.Jump);
                 }
                 if (item.Jump == 4) continue;
@@ -44,11 +51,11 @@ namespace AlphaStrike.Battlefield
             }
         }
 
-        private string NativeFaction(CampaignState state, string owner)
+        private static string NativeFaction(LocalUnitDatabase units, StrategicAtlas atlas, int month, string owner)
         {
             if (owner == null || !atlas.Factions.TryGetValue(owner, out var faction)) return null;
             var eligible = faction.MulIds.Append(faction.ExistingId).Where(key => key != null &&
-                units.FactionSetupBlock(state.Month / 100, key) == null).Distinct(StringComparer.Ordinal).ToArray();
+                units.FactionSetupBlock(month / 100, key) == null).Distinct(StringComparer.Ordinal).ToArray();
             return eligible.Length == 1 ? eligible[0] : null;
         }
 
@@ -61,15 +68,26 @@ namespace AlphaStrike.Battlefield
             foreach (var operation in military.Invasions.OrderBy(op => op.Id, StringComparer.Ordinal))
             {
                 if (!regionalSystems.Contains(operation.Target)) continue;
-                string attacker = NativeFaction(state, operation.Attacker);
-                string defender = NativeFaction(state, operation.Defender);
+                string attacker = NativeFaction(units, atlas, state.Month, operation.Attacker);
+                string defender = NativeFaction(units, atlas, state.Month, operation.Defender);
                 if (attacker == null || defender == null || attacker == defender) continue;
-                if (CampaignPricing.Standing(state, attacker) > -10 && !CampaignMilitary.Banned(state, attacker))
+                if ((state.Career != CampaignCareer.Mercenary || !CampaignCreation.PublicHiringSuspended(attacker, state.Month)) &&
+                    CampaignPricing.Standing(state, attacker) > CampaignPricing.ClosedStanding && !CampaignMilitary.Banned(state, attacker))
                     results.Add((operation.Id, operation.Target, attacker, defender, true));
-                if (CampaignPricing.Standing(state, defender) > -10 && !CampaignMilitary.Banned(state, defender))
+                if ((state.Career != CampaignCareer.Mercenary || !CampaignCreation.PublicHiringSuspended(defender, state.Month)) &&
+                    CampaignPricing.Standing(state, defender) > CampaignPricing.ClosedStanding && !CampaignMilitary.Banned(state, defender))
                     results.Add((operation.Id, operation.Target, defender, attacker, false));
             }
             return results.ToArray();
+        }
+
+        // MekHQ records size bands separately from letter grades. They determine offer volume only.
+        internal int UngradedOfferCount(CampaignState state)
+        {
+            if (!atlas.Systems.TryGetValue(state.LocationSystemId, out var node) || node.Connector) return 1;
+            var hall = new StrategicPlanetaryProfile(node, CampaignCalendar.FirstDay(state.Month)).Primary("hiringHall");
+            if (hall?.Evidence is not (StrategicEvidence.Source or StrategicEvidence.Override)) return 1;
+            return hall.Value?.ToUpperInvariant() switch { "GREAT" => 3, "STANDARD" => 2, _ => 1 };
         }
 
         public int HiringHall(CampaignState state)
@@ -77,15 +95,16 @@ namespace AlphaStrike.Battlefield
             if (!atlas.Systems.TryGetValue(state.LocationSystemId, out var node) || node.Connector) return 0;
             int date = CampaignCalendar.FirstDay(state.Month);
             var explicitHall = new StrategicPlanetaryProfile(node, date).Primary("hiringHall");
-            if (explicitHall?.Value?.Length == 1 && explicitHall.Evidence != StrategicEvidence.Procedural &&
+            if (units != null && locations.AdaptedHalls(state.Month).Contains(node.Id)) return 3;
+            if (explicitHall?.Value?.Length == 1 && explicitHall.Evidence is StrategicEvidence.Source or StrategicEvidence.Override &&
                 char.ToUpperInvariant(explicitHall.Value[0]) is >= 'A' and <= 'F')
                 return char.ToUpperInvariant(explicitHall.Value[0]) - 'A' + 1;
             // The published locations are evidenced for the Reach era. Earlier operation is not inferred.
-            if (state.Month / 100 < 3152) return 0;
+            if (state.Month / 100 < 3152 || explicitHall?.Value == "NONE") return 0;
             return node.Name is "Tybalt" or "Proserpina" ? 3 : 0;
         }
 
-        public int HallTypeShift(CampaignState state) => HiringHall(state) == 0 ? 0 :
+        public int HallTypeShift(CampaignState state) => state.Month < 315201 || HiringHall(state) == 0 ? 0 :
             atlas.Systems[state.LocationSystemId].Name switch { "Tybalt" => -1, "Proserpina" => 1, _ => 0 };
 
         public bool TryUnit(CampaignState state, CampaignUnit unit, bool track, out UnitDefinition definition)

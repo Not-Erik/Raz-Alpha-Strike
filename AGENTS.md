@@ -6,6 +6,8 @@ Push future validated commits to `origin/main` on the public `Not-Erik/Raz-Alpha
 
 Write all generated reports to `D:\UnityDev\Reports`. Create the directory when needed. Use this location for new reports and updates across sessions and compactions. The desktop shortcut remains on the Desktop.
 
+After every successful Windows standalone build, automatically update the existing Desktop `AlphaStrike.lnk` to the new executable and its containing directory. Preserve the shortcut name, icon and launch arguments. Keep the Unity `DesktopShortcut` build hook and `Tools/Update-DesktopShortcut.ps1` in sync. Verify the saved target and working directory during build validation. Leave the shortcut untouched on failed or cancelled builds.
+
 For tactical alpha Phases 5G through 6G, validate each milestone before continuing and keep separate local commits and reports. Publication for this series requires a verified private origin as well as the existing exclusions audit.
 
 Use [the tactical alpha gate](Documentation/Tactical_Alpha.md) to reproduce the tactical regression, seeded battles, and

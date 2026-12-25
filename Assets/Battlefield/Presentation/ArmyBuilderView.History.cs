@@ -147,7 +147,7 @@ namespace AlphaStrike.Battlefield
         {
             var copy = new ArmyDraft(catalog)
             {
-                FactionId = FactionId, Year = Year, Historical = Historical, CustomBudget = CustomBudget, Scale = Scale,
+                FactionId = FactionId, CampaignAllegiance = CampaignAllegiance, Year = Year, Historical = Historical, CustomBudget = CustomBudget, Scale = Scale,
                 CustomCapacity = CustomCapacity, MapOverride = MapOverride, CustomSupportBudget = CustomSupportBudget,
                 AllowSandboxPvOverage = AllowSandboxPvOverage, Organization = Organization, ScaleSupportEnabled = ScaleSupportEnabled,
                 FactionRestriction = FactionRestriction, PvRestriction = PvRestriction, CapacityRestriction = CapacityRestriction,

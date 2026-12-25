@@ -13,8 +13,8 @@ namespace AlphaStrike.Battlefield
 
         private ScenarioLibrary SavedScenarioLibrary()
         {
-            mapLibrary ??= new MapLibrary(Path.Combine(Application.persistentDataPath, "Maps"), terrains.Keys);
-            return scenarioLibrary ??= new ScenarioLibrary(Path.Combine(Application.persistentDataPath, "Scenarios"), mapLibrary);
+            mapLibrary ??= new MapLibrary(Path.Combine(PlayerData.Root, "Maps"), terrains.Keys);
+            return scenarioLibrary ??= new ScenarioLibrary(Path.Combine(PlayerData.Root, "Scenarios"), mapLibrary);
         }
 
         private void ConfigureScenarioBrowser() => hud.ConfigureSavedScenarios(

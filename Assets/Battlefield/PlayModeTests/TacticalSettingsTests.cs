@@ -19,6 +19,59 @@ namespace AlphaStrike.Battlefield
     public sealed class TacticalSettingsTests
     {
         [Test]
+        public void TacticalAudioSuspendsWhenItsOwnerIsHiddenAndResumesOnReturn()
+        {
+            var owner = new GameObject("Tactical audio test owner");
+            var catalog = ScriptableObject.CreateInstance<GameAudioCatalog>();
+            try
+            {
+                var audio = owner.AddComponent<TacticalAudio>();
+                audio.Initialize(catalog);
+                Assert.That(audio.IsRunning, Is.True);
+                owner.SetActive(false);
+                Assert.That(audio.IsRunning, Is.False);
+                owner.SetActive(true);
+                Assert.That(audio.IsRunning, Is.True);
+            }
+            finally
+            {
+                Object.DestroyImmediate(owner);
+                Object.DestroyImmediate(catalog);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ContextualDrawerTitlesUsePlayerFacingLabels()
+        {
+            yield return SceneManager.LoadSceneAsync("Battlefield");
+            Click("Menu");
+            Open("Return to Main Menu", "Leave battle");
+            Click("Close drawer");
+            Click("Close drawer");
+
+            MainMenuTestNavigation.Open();
+            Open("Load Game", "Load Game");
+            Click("Close drawer");
+            Open("Exit game", "Exit game");
+            Click("Close drawer");
+            Click("Settings");
+            Open("Reset tactical settings", "Reset settings");
+
+            static void Open(string button, string title)
+            {
+                Click(button);
+                Assert.That(GameObject.Find("Drawer title").GetComponent<TMPro.TMP_Text>().text, Is.EqualTo(title));
+            }
+
+            static void Click(string name)
+            {
+                var button = GameObject.Find(name)?.GetComponent<Button>();
+                Assert.That(button, Is.Not.Null, name);
+                button.onClick.Invoke();
+            }
+        }
+
+        [Test]
         public void SettingsRoundTripAndNormalizeDisplayAndRenderingValues()
         {
             var value = new TacticalSettings { width = 2560, height = 1440, window = FullScreenMode.Windowed,
@@ -158,13 +211,13 @@ namespace AlphaStrike.Battlefield
         public IEnumerator ScenarioDrawerFitsTheMainPanelAtBothUiScaleLimits()
         {
             const string preference = "AlphaStrike.HudScale";
-            bool hadPreference = PlayerPrefs.HasKey(preference);
-            float previous = PlayerPrefs.GetFloat(preference);
+            bool hadPreference = PlayerData.HasKey(preference);
+            float previous = PlayerData.GetFloat(preference);
             try
             {
                 foreach (float scale in new[] { 1f, 1.625f })
                 {
-                    PlayerPrefs.SetFloat(preference, scale);
+                    PlayerData.SetFloat(preference, scale);
                     yield return SceneManager.LoadSceneAsync("Battlefield");
                     MainMenuTestNavigation.Open();
                     Canvas.ForceUpdateCanvases();
@@ -188,8 +241,8 @@ namespace AlphaStrike.Battlefield
             }
             finally
             {
-                if (hadPreference) PlayerPrefs.SetFloat(preference, previous);
-                else PlayerPrefs.DeleteKey(preference);
+                if (hadPreference) PlayerData.SetFloat(preference, previous);
+                else PlayerData.DeleteKey(preference);
             }
         }
 

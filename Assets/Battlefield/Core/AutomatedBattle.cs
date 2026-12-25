@@ -72,7 +72,7 @@ namespace AlphaStrike.Battlefield
             internal UnitEntry(UnitState unit)
             {
                 Unit = unit;
-                Pv = unit.Definition.Profile is { Pv: > 0 } profile ? CombatPointValue.Adjust(profile.Pv, profile.Skill) : 0;
+                Pv = CombatPointValue.MissionValue(unit.Definition.Profile);
             }
         }
 

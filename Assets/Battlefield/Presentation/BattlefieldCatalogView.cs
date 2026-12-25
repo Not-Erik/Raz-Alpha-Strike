@@ -51,7 +51,7 @@ namespace AlphaStrike.Battlefield
                     hud.DatabasePainterReturned();
                     Resources.UnloadUnusedAssets();
                 };
-            }, access, asset, savedPaint, unitPaint, apply, team, heightMm);
+            }, access, asset, savedPaint, unitPaint, apply, team, heightMm, hud.HasOpenStrategicMap);
             foreach (var root in suspended) root.SetActive(false);
         }
 
@@ -166,7 +166,7 @@ namespace AlphaStrike.Battlefield
             var query = new UnitCatalogQuery { UnitClass = "BattleMech", PlayableOnly = true, ApplyCutoff = false };
             var catalog = database.Query(query)
                 .Select(card => (Card: card, Mapping: MechGameplayVisuals.MappingFor(card.Id)))
-                .Where(candidate => candidate.Mapping != null)
+                .Where(candidate => candidate.Mapping?.assetId != null && MechGameplayVisuals.Installed(candidate.Mapping.assetId))
                 .GroupBy(candidate => candidate.Mapping.chassisId, StringComparer.Ordinal)
                 .Select(group => group.First())
                 .ToArray();

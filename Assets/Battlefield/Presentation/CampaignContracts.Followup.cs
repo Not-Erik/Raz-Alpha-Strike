@@ -44,7 +44,7 @@ namespace AlphaStrike.Battlefield
 
         internal static bool ProcurementOpen(CampaignState state, CampaignContract contract, ContractTrack track) =>
             !state.Travel.HasValue && contract.Offer.System == state.LocationSystemId &&
-            CampaignEconomy.Read(state).Debt == 0 && !DebtRepairOnly(state) && CampaignPricing.Standing(state, contract.Offer.Employer) > -10 &&
+            CampaignEconomy.Read(state).Debt == 0 && !DebtRepairOnly(state) && CampaignPricing.Standing(state, contract.Offer.Employer) > CampaignPricing.ClosedStanding &&
             state.PendingActions.All(action => action.RelatedId == contract.Offer.Id) &&
             contract.Outcome != ContractOutcome.Breach && (track.Outcome is TrackOutcome.Success or TrackOutcome.Failure) &&
             track.Month == state.Month && contract.Tracks.LastOrDefault(row => row.Outcome is TrackOutcome.Success or TrackOutcome.Failure) == track &&

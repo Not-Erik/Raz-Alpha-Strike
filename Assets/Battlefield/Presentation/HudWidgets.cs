@@ -110,12 +110,16 @@ namespace AlphaStrike.Battlefield
             var input = rect.gameObject.AddComponent<TMP_InputField>();
             input.targetGraphic = Surface(rect, Background);
             var viewport = Rect(rect, "Input viewport");
-            Fill(viewport, 8);
+            Fill(viewport);
+            viewport.offsetMin = new Vector2(8, 2);
+            viewport.offsetMax = new Vector2(-8, -2);
             viewport.gameObject.AddComponent<RectMask2D>();
             var value = Label(viewport, "Value", "", 16);
             value.richText = false;
             Fill(value.rectTransform);
             var placeholder = Label(viewport, "Placeholder", hint, 15, Secondary);
+            placeholder.textWrappingMode = TextWrappingModes.NoWrap;
+            placeholder.overflowMode = TextOverflowModes.Ellipsis;
             Fill(placeholder.rectTransform);
             input.textViewport = viewport;
             input.textComponent = value;
@@ -160,9 +164,29 @@ namespace AlphaStrike.Battlefield
 
     internal sealed class HudHint : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     {
-        internal string Explanation { get; set; }
+        private string explanation;
+        private bool hovered;
+        internal string Explanation
+        {
+            get => explanation;
+            set
+            {
+                if (explanation == value) return;
+                explanation = value;
+                if (hovered) Show?.Invoke(explanation);
+            }
+        }
         internal Action<string> Show { get; set; }
-        public void OnPointerEnter(PointerEventData eventData) => Show?.Invoke(Explanation);
-        public void OnPointerExit(PointerEventData eventData) => Show?.Invoke(null);
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            hovered = true;
+            Show?.Invoke(explanation);
+        }
+        public void OnPointerExit(PointerEventData eventData)
+        {
+            hovered = false;
+            Show?.Invoke(null);
+        }
+        private void OnDisable() => hovered = false;
     }
 }

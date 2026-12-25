@@ -111,6 +111,7 @@ namespace AlphaStrike.Battlefield
         private string campaignLoadIssue;
         private Guid? pendingCampaignSlot;
         private System.Threading.Tasks.Task<StrategicAtlas> pendingCampaignAtlas;
+        private Queue<(DateTime Time, string Battle, Guid? Campaign)> continueCandidates;
         internal Func<System.Threading.Tasks.Task<StrategicAtlas>> CampaignAtlasForSave { get; set; } = StrategicMapView.StartAtlasLoad;
 
         private void DrawCampaignSaves()
@@ -141,39 +142,39 @@ namespace AlphaStrike.Battlefield
 
         internal void TickMainMenu()
         {
-            if (open != Drawer.CampaignSaves || pendingCampaignSlot is not Guid id ||
+            if (open is not (Drawer.Main or Drawer.CampaignSaves) || pendingCampaignSlot is not Guid id ||
                 pendingCampaignAtlas?.IsCompleted != true) return;
+            var atlas = pendingCampaignAtlas;
             pendingCampaignSlot = null;
+            pendingCampaignAtlas = null;
             try
             {
-                if (!pendingCampaignAtlas.IsCompletedSuccessfully)
+                if (!atlas.IsCompletedSuccessfully)
                     throw new System.IO.InvalidDataException("Local strategic data unavailable.",
-                        pendingCampaignAtlas.Exception?.GetBaseException());
+                        atlas.Exception?.GetBaseException());
                 var state = campaignStore.Load(id);
-                if (!pendingCampaignAtlas.Result.Systems.TryGetValue(state.LocationSystemId, out var world) || world.Connector)
+                if (!atlas.Result.Systems.TryGetValue(state.LocationSystemId, out var world) || world.Connector)
                     throw new System.IO.InvalidDataException("The campaign’s current system is unavailable in the local atlas.");
-                ResumeCampaign(state, pendingCampaignAtlas);
+                ResumeCampaign(state, atlas);
             }
-            catch (Exception error) when (ArmyLibrary.FileError(error)) { campaignLoadIssue = error.Message; DrawDrawer(); }
-            finally { pendingCampaignAtlas = null; }
+            catch (Exception error) when (ArmyLibrary.FileError(error))
+            {
+                if (open == Drawer.Main) TryNextSave();
+                else { campaignLoadIssue = error.Message; DrawDrawer(); }
+            }
         }
 
-        private (DateTime Time, Func<string> Open)[] RecentSaves()
+        private (DateTime Time, string Battle, Guid? Campaign)[] RecentSaves()
         {
-            var result = new List<(DateTime Time, Func<string> Open)>();
+            var result = new List<(DateTime Time, string Battle, Guid? Campaign)>();
             if (battleSaves != null)
                 foreach (var slot in ReadSaves())
-                    result.Add((slot.Utc, () => loadBattle(slot.Name)));
+                    result.Add((slot.Utc, slot.Name, null));
             campaignStore ??= CampaignFileStore.ForPlayer();
             try
             {
                 foreach (var entry in campaignStore.RecentFiles())
-                    result.Add((entry.Utc, () =>
-                    {
-                        var state = campaignStore.Load(entry.Id);
-                        ResumeCampaign(state, StrategicMapView.StartAtlasLoad());
-                        return null;
-                    }));
+                    result.Add((entry.Utc, null, entry.Id));
             }
             catch (Exception error) when (ArmyLibrary.FileError(error)) { }
             return result.OrderByDescending(item => item.Time).ToArray();
@@ -181,16 +182,33 @@ namespace AlphaStrike.Battlefield
 
         private void ContinueLatest()
         {
-            foreach (var candidate in RecentSaves())
+            if (continueCandidates != null) return;
+            continueCandidates = new Queue<(DateTime Time, string Battle, Guid? Campaign)>(RecentSaves());
+            TryNextSave();
+        }
+
+        private void TryNextSave()
+        {
+            while (continueCandidates.TryDequeue(out var candidate))
             {
                 try
                 {
-                    if (candidate.Open() != null) continue;
+                    if (candidate.Campaign is Guid id)
+                    {
+                        pendingCampaignAtlas = CampaignAtlasForSave();
+                        pendingCampaignSlot = id;
+                        mainMenuStatus.text = "Checking the saved campaign against the local atlas…";
+                        continueButton.interactable = false;
+                        return;
+                    }
+                    if (loadBattle(candidate.Battle) != null) continue;
                     SetDrawer(Drawer.None);
                     return;
                 }
                 catch (Exception error) when (ArmyLibrary.FileError(error)) { }
             }
+            continueCandidates = null;
+            continueButton.interactable = true;
             mainMenuStatus.text = "No compatible save could be opened. Check Load Game.";
         }
     }

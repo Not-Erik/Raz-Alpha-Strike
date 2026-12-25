@@ -108,8 +108,7 @@ namespace AlphaStrike.Battlefield
                             SpecialMunitions.None, ArtilleryAmmo.Standard, out _) == null)
                     : Array.Empty<AbilityTag>();
                 if (abilities.Length > 0) Project(id, selectedSkill, abilities, SpecialMunitions.None, ArtilleryAmmo.Standard, out definition);
-                var pilot = PilotRandomizer.NewPilot(random, OriginTag(FactionId), OriginLabel(FactionId), Year,
-                    selectedSkill, abilities, settings.Pilots);
+                var pilot = GeneratePilot(random, selectedSkill, abilities, settings.Pilots);
                 result[i] = new ArmySlot(definition, pilot)
                     { Officer = i == 0 && Commands.Count > 0 ? ArmyOfficer.Commander : ArmyOfficer.None };
             }

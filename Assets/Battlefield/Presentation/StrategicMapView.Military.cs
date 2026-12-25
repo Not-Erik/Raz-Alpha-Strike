@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -15,6 +15,21 @@ namespace AlphaStrike.Battlefield
         private bool detailedNews;
         private string militaryPayload;
 
+        private static StrategicSimulationState ReadMilitary(CampaignState state, CampaignStrategic rules)
+        {
+            var saved = CampaignStrategic.Read(state);
+            return saved == null || saved.HubRevision < StrategicSimulationState.CurrentHubRevision ? rules.Opening(state) : saved;
+        }
+
+        private void InstallMilitary(StrategicSimulationState state, string payload)
+        {
+            military = state;
+            militaryWorlds = military.Worlds.ToDictionary(world => world.Id, StringComparer.Ordinal);
+            activeFronts = military.Invasions.ToDictionary(front => front.Target, StringComparer.Ordinal);
+            militaryPayload = payload;
+            diplomacyColors.Clear();
+        }
+
         private bool RefreshMilitary()
         {
             if (campaign == null || graph == null || atlas == null) return false;
@@ -22,15 +37,7 @@ namespace AlphaStrike.Battlefield
             {
                 var payload = campaign.Extensions.FirstOrDefault(row => row.Id == CampaignStrategic.Extension).Payload;
                 if (military != null && ReferenceEquals(militaryPayload, payload)) return false;
-                military = CampaignStrategic.Read(campaign) ?? military;
-                if (military == null)
-                {
-                    strategicRules ??= new CampaignStrategic(atlas.Catalog, graph);
-                    military = strategicRules.Opening(campaign);
-                }
-                militaryWorlds = military.Worlds.ToDictionary(world => world.Id, StringComparer.Ordinal);
-                activeFronts = military.Invasions.ToDictionary(front => front.Target, StringComparer.Ordinal);
-                militaryPayload = payload;
+                InstallMilitary(ReadMilitary(campaign, strategicRules), payload);
                 return true;
             }
             catch (Exception error) when (ArmyLibrary.FileError(error))
@@ -83,6 +90,8 @@ namespace AlphaStrike.Battlefield
             return new Color32(183, 185, 190, alpha);
         }
 
+        private readonly Dictionary<string, Color> diplomacyColors = new(StringComparer.Ordinal);
+
         private Color MilitaryTint(StrategicSnapshot.Claims claim)
         {
             if (mode == StrategicMapMode.HistoricalClaims)
@@ -103,14 +112,15 @@ namespace AlphaStrike.Battlefield
                     return data.SupplyCut ? new Color32(150, 68, 56, 255) :
                         Color.Lerp(new Color32(42, 49, 59, 255), new Color32(91, 153, 176, 255), (int)data.Hub / 3f);
                 case StrategicMapMode.Diplomacy:
-                    var reference = militaryFocusFaction ?? military.Worlds.FirstOrDefault(world => world.Id == playerSystemId)?.Owner;
+                    var reference = militaryFocusFaction ?? militaryWorlds.GetValueOrDefault(playerSystemId)?.Owner;
                     if (data.Owner == null || reference == null) return CellColor(claim);
                     if (data.Owner == reference) return new Color32(73, 116, 151, 255);
+                    if (diplomacyColors.TryGetValue(data.Owner, out var cached)) return cached;
                     bool war = military.Wars.Any(value => value.Includes(reference) && value.Includes(data.Owner));
-                    if (war) return new Color32(146, 55, 59, 255);
+                    if (war) return diplomacyColors[data.Owner] = new Color32(146, 55, 59, 255);
                     var relation = military.Diplomacy.FirstOrDefault(row => row.A == reference && row.B == data.Owner ||
                         row.B == reference && row.A == data.Owner)?.Status;
-                    return relation switch
+                    return diplomacyColors[data.Owner] = relation switch
                     {
                         StrategicRelations.Allied => new Color32(73, 127, 94, 255),
                         StrategicRelations.BorderDispute => new Color32(145, 104, 65, 255),
@@ -125,9 +135,9 @@ namespace AlphaStrike.Battlefield
         {
             if (militaryWorlds == null || !militaryWorlds.TryGetValue(selected.Id, out var world)) return;
             rows.Add("\nStrategic forces");
-            rows.Add($"Garrison {world.Garrison:N0}/{world.Capacity:N0} PV · tier {world.GarrisonTier} [{world.GarrisonEvidence}]");
-            rows.Add($"Economy tier {world.Economy} [{world.EconomyEvidence}] · {StrategicSimulation.NetAt(world, military.Month):N0} net PV/month");
-            rows.Add($"Hub {world.Hub} · {(world.SupplyCut ? "Supply Cut" : "No recorded supply cut")}");
+            rows.Add($"Garrison {world.Garrison:N0}/{world.Capacity:N0} PV · tier {world.GarrisonTier}");
+            rows.Add($"Economy tier {world.Economy} · {StrategicSimulation.NetAt(world, military.Month):N0} net PV/month");
+            rows.Add(world.SupplyCut ? "Supply Cut" : "No recorded supply cut");
             if (activeFronts.TryGetValue(selected.Id, out var operation))
             {
                 rows.Add($"{OwnerName(operation.Attacker)} {operation.Force:N0} PV → {OwnerName(operation.Defender)} {world.Garrison:N0} PV");
@@ -143,7 +153,7 @@ namespace AlphaStrike.Battlefield
 
         private string MilitaryOverview()
         {
-            if (military == null) return "Strategic campaign balances will appear when the local atlas is ready.";
+            if (military == null || military.HubRevision == 0) return "Strategic campaign balances will appear when the local atlas is ready.";
             var deployed = military.Invasions.ToLookup(front => front.Attacker);
             var garrisons = military.Worlds.Where(world => world.Owner != null).ToLookup(world => world.Owner);
             var transit = military.Transit.ToLookup(transfer => transfer.Owner);

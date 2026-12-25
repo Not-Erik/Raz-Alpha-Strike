@@ -16,7 +16,7 @@ One SP equals 10,000 C-Bills. Player-facing economy and persisted monetary amoun
 
 ## 7C · Creation
 
-Choose a mercenary or military career and a historically eligible faction and starting system. Customize a deployable commander with a portrait and persistent birth faction. Protected commanders convert a death to an injury. Permadeath ends the campaign on commander death.
+Choose a mercenary or military career. Mercenary allegiance is fixed. Choose Random or a historical territory with an eligible medium or larger hiring hall. Officers choose a historically eligible military faction and receive a starting world within its territory. Resolve the planet once before assembling the roster. Use the host territory for mercenary equipment and military allegiance for officer equipment. Pilot birth factions are independent of both. Customize a deployable commander with a portrait and persistent birth faction. Protected commanders convert a death to an injury. Permadeath ends the campaign on commander death.
 
 The configurable starting treasury defaults to 30,000,000 C-Bills. Start at Scale 1, with General Reputation +1, affiliated faction +1 and other factions at 0. Assemble the starting force manually or with cohesive random generation under a separate 100 Combat PV budget. Unused starting PV has no cash value. An optional era-wide pool overrides starting faction equipment restrictions only. Historical year eligibility and implementation locks still apply.
 See [Campaign Creation](Campaign_Creation.md) for the roster, dated opening location and save flow.
@@ -86,7 +86,7 @@ See [Military Career](Campaign_Military.md) for fixed terms, rank persistence, s
 
 ## 7K · Interface
 
-Use the strategic map as headquarters, with a fixed compact company panel on the left, contextual system information on the right, and company, treasury, date and menu across the top. Bottom navigation provides Units, Pilots, Workshop, Market, Contracts, Finances, Factions and Advance Month. Reuse Army Builder, unit cards, painters and the portrait editor. Use Roboto, dark panels, #63593D headers, icon tooltips and scrollable lists. The advance dialog shows projected income, expenses, balance, completed activities and pending battles.
+Use the strategic map as headquarters. The header holds company, treasury, date and menu. Company overview opens from the menu. The right panel shows selected system, owner, services and travel, with expandable planetary details. Bottom navigation provides Units (including Workshop), Personnel, Market, Contracts or Orders, Finances, Factions and Advance Month. Reuse Army Builder, unit cards, painters and the portrait editor. Use Roboto, dark panels, #63593D headers, icon tooltips and scrollable lists. The advance dialog shows projected income, expenses, balance, completed activities and pending battles.
 
 ## 7L · Validation
 

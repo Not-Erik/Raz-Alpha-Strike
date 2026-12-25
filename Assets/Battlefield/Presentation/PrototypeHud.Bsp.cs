@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -7,7 +7,7 @@ namespace AlphaStrike.Battlefield
     internal sealed partial class PrototypeHud
     {
         internal const string DetailedLogPreference = "AlphaStrike.DetailedCombatLog";
-        private bool detailedCombatLog = PlayerPrefs.GetInt(DetailedLogPreference, 1) != 0;
+        private bool detailedCombatLog = PlayerData.GetInt(DetailedLogPreference, 1) != 0;
         private RectTransform bspPanel;
         private HudText bspText;
         private (BspCommand Command, Button Button)[] bspButtons;
@@ -23,8 +23,8 @@ namespace AlphaStrike.Battlefield
         {
             detailedCombatLog = !detailedCombatLog;
             recentLogOffset = 0;
-            PlayerPrefs.SetInt(DetailedLogPreference, detailedCombatLog ? 1 : 0);
-            PlayerPrefs.Save();
+            PlayerData.SetInt(DetailedLogPreference, detailedCombatLog ? 1 : 0);
+            PlayerData.Save();
             UpdateRecentLog();
             DrawDrawer();
         }

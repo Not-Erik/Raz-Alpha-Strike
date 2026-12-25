@@ -23,7 +23,7 @@ namespace AlphaStrike.Battlefield
                 foreach (var child in covered)
                     if (child != null) child.SetActive(true);
                 OpenMainMenu();
-            }, campaign, atlas, browserCatalog, campaignStore, campaign == null ? null : LaunchCampaignTrack, SaveArmyRules);
+            }, campaign, atlas, browserCatalog, campaignStore, campaign == null ? null : LaunchCampaignTrack, SaveArmyRules) { RosterPainter = OpenRosterPainter };
         }
 
         internal void TickStrategicMap(bool input) => strategicMap?.Tick(input);

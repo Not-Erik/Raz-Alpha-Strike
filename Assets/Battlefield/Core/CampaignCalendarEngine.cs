@@ -15,6 +15,21 @@ namespace AlphaStrike.Battlefield
         void ProjectFare(CampaignMonthContext transaction, long cost, string destinationId);
     }
 
+    // Financial details belong only to the projection. No new postings or persisted fields.
+    public readonly struct CampaignMaintenance
+    {
+        public readonly int EquipmentCount, PilotCount, Percent;
+        public readonly long EquipmentEpv, PilotEpv, EquipmentCost, PilotCost;
+        public long Cost => checked((EquipmentCost + PilotCost) * Percent) / 100;
+
+        public CampaignMaintenance(int equipment, int pilots, long equipmentEpv, long pilotEpv,
+            long equipmentCost, long pilotCost, int percent)
+        {
+            (EquipmentCount, PilotCount, EquipmentEpv, PilotEpv) = (equipment, pilots, equipmentEpv, pilotEpv);
+            (EquipmentCost, PilotCost, Percent) = (equipmentCost, pilotCost, percent);
+        }
+    }
+
     public sealed class CampaignTransition
     {
         internal CampaignState Result { get; }
@@ -25,6 +40,10 @@ namespace AlphaStrike.Battlefield
         public long StartingBalance { get; }
         public long Income { get; }
         public long Expenses { get; }
+        public CampaignMaintenance? Maintenance { get; }
+        public long MaintenancePaid { get; }
+        public long InstallmentDue { get; }
+        public long InstallmentPaid { get; }
         public long ProjectedBalance => Result.Treasury;
         public string ProjectedLocation => Result.LocationSystemId;
         public CampaignTravel? ProjectedTravel
@@ -47,6 +66,10 @@ namespace AlphaStrike.Battlefield
                 (original.Revision, original.Month, original.Treasury, result.Copy());
             Income = context.Income;
             Expenses = context.Expenses;
+            Maintenance = context.Maintenance;
+            MaintenancePaid = context.MaintenancePaid;
+            InstallmentDue = context.InstallmentDue;
+            InstallmentPaid = context.InstallmentPaid;
             Events = Array.AsReadOnly(context.Events.ToArray());
             Blockers = Array.AsReadOnly(context.Blockers.ToArray());
         }
@@ -65,6 +88,10 @@ namespace AlphaStrike.Battlefield
         public int Month => projected.Month;
         public long ProjectedBalance => projected.Treasury;
         public long ProjectedIncome => Income;
+        public CampaignMaintenance? Maintenance { get; set; }
+        public long MaintenancePaid { get; set; }
+        public long InstallmentDue { get; set; }
+        public long InstallmentPaid { get; set; }
         public IReadOnlyList<CampaignActivity> Completed { get; }
 
         internal CampaignMonthContext(CampaignState projected, CampaignActivity[] completed)

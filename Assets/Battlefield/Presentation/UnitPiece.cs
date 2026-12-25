@@ -35,7 +35,7 @@ namespace AlphaStrike.Battlefield
         internal bool IsMovementGhost { get; private set; }
 
         public void Initialize(UnitState state, Mesh[] models, Mesh hex, Material body,
-            Material amber, bool ghost = false, Mesh proxyBox = null)
+            Material amber, bool ghost = false)
         {
             State = state;
             IsMovementGhost = ghost;
@@ -60,28 +60,12 @@ namespace AlphaStrike.Battlefield
                 prepared = miniature.Source;
                 modelBounds = miniature.Bounds;
             }
-            else if (proxyBox != null && (state.Definition.Profile?.IsInfantry == true || state.Definition.Profile?.Kind is
-                UnitKind.IndustrialMech or UnitKind.CombatVehicle or UnitKind.SupportVehicle or UnitKind.Vtol))
-            {
-                BuildGroundProxy(proxyBox, body);
-                pickHeight = modelBounds.size.y;
-            }
             else if (models == null)
             {
-                float height = 2 * BattlefieldView.ElevationStep;
-                var proxy = AddMesh("Private model unavailable", hex, body, new Vector3(0, BaseHeight + height, 0),
-                    new Vector3(.32f, height, .32f)).transform;
-                proxy.SetParent(model, false);
-                modelBounds = new Bounds(new Vector3(0, BaseHeight + height * .5f, 0), new Vector3(.64f, height, .64f));
-                if (classHeight.HasValue)
-                {
-                    var bounds = MechGameplayVisuals.TransformBounds(proxy, hex.bounds, model);
-                    float fit = MechGameplayVisuals.ClassScale(bounds.size.y, classHeight.Value, MechGameplayVisuals.UnityPerMm, BaseHeight);
-                    proxy.localScale *= fit;
-                    proxy.localPosition = proxy.localPosition * fit + Vector3.up * (BaseHeight - bounds.min.y * fit);
-                    modelBounds = new Bounds(new Vector3(bounds.center.x * fit, BaseHeight + bounds.extents.y * fit,
-                        bounds.center.z * fit), bounds.size * fit);
-                }
+                // Keep picking and effect bounds when private assets are unavailable.
+                pickHeight = (state.Definition.Profile?.Height ?? 2) * BattlefieldView.ElevationStep;
+                modelBounds = new Bounds(new Vector3(0, BaseHeight + pickHeight / 2, 0),
+                    new Vector3(.8f, pickHeight, .8f));
             }
             else
             {
@@ -139,69 +123,6 @@ namespace AlphaStrike.Battlefield
                 heatRenderers = model.GetComponentsInChildren<MeshRenderer>();
                 heatProperties = new MaterialPropertyBlock();
             }
-        }
-
-        private void BuildGroundProxy(Mesh box, Material body)
-        {
-            var profile = State.Definition.Profile;
-            float height = profile.Height * BattlefieldView.ElevationStep;
-            void Part(string label, float x, float y, float z, float width, float tall, float length) =>
-                AddMesh(label, box, body, new Vector3(x, BaseHeight + height * y, z),
-                    new Vector3(width, height * tall, length)).transform.SetParent(model, false);
-
-            if (profile.IsInfantry)
-            {
-                bool armor = profile.Kind == UnitKind.BattleArmor;
-                for (int i = 0; i < (armor ? 2 : 3); i++)
-                {
-                    float x = armor ? (i - 0.5f) * 0.45f : (i - 1) * 0.28f;
-                    float z = armor ? (i - 0.5f) * 0.20f : i % 2 * 0.23f - 0.12f;
-                    Part(armor ? "Suit body" : "Infantry body", x, armor ? 0.48f : 0.36f, z,
-                        armor ? 0.30f : 0.15f, armor ? 0.82f : 0.60f, armor ? 0.24f : 0.12f);
-                    Part(armor ? "Suit helmet" : "Infantry helmet", x, armor ? 0.91f : 0.74f, z,
-                        armor ? 0.20f : 0.11f, 0.18f, armor ? 0.20f : 0.11f);
-                }
-                modelBounds = new Bounds(new Vector3(0, BaseHeight + height / 2, 0), new Vector3(0.80f, height, 0.56f));
-                return;
-            }
-            if (profile.IsVtol)
-            {
-                Part("Cab", 0, 0.47f, 0.11f, 0.44f, 0.48f, 0.63f);
-                Part("Tail", 0, 0.54f, -0.42f, 0.13f, 0.19f, 0.55f);
-                Part("Rotor mast", 0, 0.75f, 0.07f, 0.10f, 0.20f, 0.10f);
-                Part("Rotor", 0, 0.90f, 0.07f, 1.24f, 0.07f, 0.10f);
-                Part("Left skid", -0.21f, 0.09f, 0.06f, 0.08f, 0.10f, 0.77f);
-                Part("Right skid", 0.21f, 0.09f, 0.06f, 0.08f, 0.10f, 0.77f);
-                if (profile.HasAbility("AMP"))
-                {
-                    Part("Left float", -0.26f, 0.13f, 0.02f, 0.18f, 0.20f, 0.85f);
-                    Part("Right float", 0.26f, 0.13f, 0.02f, 0.18f, 0.20f, 0.85f);
-                }
-                modelBounds = new Bounds(new Vector3(0, BaseHeight + height / 2, 0), new Vector3(1.26f, height, 1.34f));
-                return;
-            }
-            if (profile.IsMech)
-            {
-                Part("Cab", 0, 0.76f, 0, 0.58f, 0.48f, 0.49f);
-                Part("Tool", 0.36f, 0.60f, 0.16f, 0.15f, 0.3f, 0.50f);
-                foreach (int side in new[] { -1, 1 })
-                    Part("Leg", side * 0.16f, 0.30f, 0, 0.16f, 0.60f, 0.25f);
-            }
-            else
-            {
-                Part("Hull", 0, 0.44f, 0, profile.Motive == GroundMotive.Hover ? 0.82f : 0.56f, 0.46f, 0.86f);
-                Part("Cab", 0, 0.81f, -0.06f, 0.43f, 0.38f, 0.43f);
-                foreach (int side in new[] { -1, 1 })
-                {
-                    if (profile.Motive == GroundMotive.Wheeled)
-                    {
-                        Part("Front wheel", side * 0.32f, 0.22f, 0.32f, 0.18f, 0.44f, 0.20f);
-                        Part("Rear wheel", side * 0.32f, 0.22f, -0.32f, 0.18f, 0.44f, 0.20f);
-                    }
-                    else Part("Motive housing", side * 0.33f, 0.17f, 0, 0.18f, 0.34f, 1.03f);
-                }
-            }
-            modelBounds = new Bounds(new Vector3(0, BaseHeight + height / 2, 0), new Vector3(0.88f, height, 1.03f));
         }
 
         internal void SetFlightHeight(float localHeight) =>

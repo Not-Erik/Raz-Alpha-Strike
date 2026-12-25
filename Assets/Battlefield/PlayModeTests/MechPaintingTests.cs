@@ -398,12 +398,12 @@ namespace AlphaStrike.Battlefield
             if (Resources.Load<GameObject>($"{MechCelPreview.ResourceRoot}/{first}/{model}") == null)
                 Assert.Ignore("Import the local painting pilot through the AlphaStrike Tools menu.");
             const string key = MechPaintPalette.CustomColorsKey;
-            bool hadSavedColors = PlayerPrefs.HasKey(key);
-            string savedColors = PlayerPrefs.GetString(key);
+            bool hadSavedColors = PlayerData.HasKey(key);
+            string savedColors = PlayerData.GetString(key);
             var mouse = InputSystem.AddDevice<Mouse>();
             try
             {
-                PlayerPrefs.DeleteKey(key);
+                PlayerData.DeleteKey(key);
                 yield return OpenPreview();
                 yield return null;
                 var preview = Object.FindAnyObjectByType<MechCelPreview>();
@@ -506,14 +506,14 @@ namespace AlphaStrike.Battlefield
                 Assert.That(Find<TMP_InputField>(compact, "Paint hex").text, Is.EqualTo("#315479"));
                 RightClick(slot);
                 Find<Button>(compact, "Delete custom color").onClick.Invoke();
-                Assert.That(PlayerPrefs.GetString(key).Split(',')[0], Is.Empty);
+                Assert.That(PlayerData.GetString(key).Split(',')[0], Is.Empty);
             }
             finally
             {
                 InputSystem.RemoveDevice(mouse);
-                if (hadSavedColors) PlayerPrefs.SetString(key, savedColors);
-                else PlayerPrefs.DeleteKey(key);
-                PlayerPrefs.Save();
+                if (hadSavedColors) PlayerData.SetString(key, savedColors);
+                else PlayerData.DeleteKey(key);
+                PlayerData.Save();
             }
 
             static AsyncOperation OpenPreview() => EditorSceneManager.LoadSceneAsyncInPlayMode(

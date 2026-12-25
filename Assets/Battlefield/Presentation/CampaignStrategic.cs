@@ -82,8 +82,10 @@ namespace AlphaStrike.Battlefield
                 month.ApplyModule(new StrategicSettlement(this, simulation.State));
         }
 
+        internal static string Encode(StrategicSimulationState state) => JsonConvert.SerializeObject(state);
+
         private static void Save(CampaignMonthContext context, StrategicSimulationState state) =>
-            context.SetExtension("simulation", StrategicSimulationState.Schema, JsonConvert.SerializeObject(state));
+            context.SetExtension("simulation", StrategicSimulationState.Schema, Encode(state));
 
         private sealed class StrategicSettlement : ICampaignMonthlyRule
         {

@@ -12,7 +12,7 @@ namespace AlphaStrike.Battlefield
         {
             if (slot?.Definition == null) return;
             rosterModelPicker ??= new DatabaseModelPicker(root);
-            rosterModelPicker.Open(slot.ModelAsset ?? slot.Definition.VisualAsset, asset =>
+            rosterModelPicker.Open(slot.DisplayAsset, asset =>
             {
                 slot.ModelAsset = asset;
                 Changed();
@@ -21,7 +21,7 @@ namespace AlphaStrike.Battlefield
 
         internal void PaintUnit(ArmySlot slot, Team team)
         {
-            string asset = MechGameplayVisuals.AssetIdFor(slot?.Definition, slot?.ModelAsset);
+            string asset = MechGameplayVisuals.AssetIdFor(slot?.Definition, slot?.DisplayAsset);
             if (asset == null || RosterPainter == null)
             {
                 ShowHint("Assign an installed model to paint this unit.");

@@ -51,8 +51,8 @@ namespace AlphaStrike.Battlefield
         {
             const string legacy = "AlphaStrike.TacticalUiScale", key = "AlphaStrike.HudScale";
             float? previousLegacy = SavedFloat(legacy), previous = SavedFloat(key);
-            PlayerPrefs.DeleteKey(legacy);
-            PlayerPrefs.DeleteKey(key);
+            PlayerData.DeleteKey(legacy);
+            PlayerData.DeleteKey(key);
             try
             {
                 yield return SceneManager.LoadSceneAsync("Battlefield");
@@ -93,15 +93,15 @@ namespace AlphaStrike.Battlefield
         {
             const string legacy = "AlphaStrike.TacticalUiScale", key = "AlphaStrike.HudScale";
             float? previousLegacy = SavedFloat(legacy), previous = SavedFloat(key);
-            PlayerPrefs.SetFloat(legacy, 1.2f);
-            PlayerPrefs.DeleteKey(key);
+            PlayerData.SetFloat(legacy, 1.2f);
+            PlayerData.DeleteKey(key);
             try
             {
                 yield return SceneManager.LoadSceneAsync("Battlefield");
                 Assert.That(GameObject.Find("Battlefield HUD").GetComponent<CanvasScaler>().scaleFactor,
                     Is.EqualTo(ExpectedHudScale(1.2f)).Within(0.001f));
-                Assert.That(PlayerPrefs.GetFloat(key), Is.EqualTo(1.5f).Within(0.001f));
-                PlayerPrefs.SetFloat(legacy, 0.8f);
+                Assert.That(PlayerData.GetFloat(key), Is.EqualTo(1.5f).Within(0.001f));
+                PlayerData.SetFloat(legacy, 0.8f);
                 yield return SceneManager.LoadSceneAsync("Battlefield");
                 Assert.That(GameObject.Find("Battlefield HUD").GetComponent<CanvasScaler>().scaleFactor,
                     Is.EqualTo(ExpectedHudScale(1.2f)).Within(0.001f));
@@ -110,7 +110,7 @@ namespace AlphaStrike.Battlefield
                 Click("Gameplay");
                 Click("Increase UI scale");
                 Click("Increase UI scale");
-                Assert.That(PlayerPrefs.GetFloat(key), Is.EqualTo(1.625f).Within(0.001f));
+                Assert.That(PlayerData.GetFloat(key), Is.EqualTo(1.625f).Within(0.001f));
                 Assert.That(GameObject.Find("Battlefield HUD").GetComponent<CanvasScaler>().scaleFactor,
                     Is.EqualTo(ExpectedHudScale(1.3f)).Within(0.001f));
             }
@@ -124,12 +124,12 @@ namespace AlphaStrike.Battlefield
         private static float ExpectedHudScale(float legacyScale) =>
             Mathf.Max(0.4f, Mathf.Min(Screen.width / 1280f, Screen.height / 720f) * legacyScale);
 
-        private static float? SavedFloat(string key) => PlayerPrefs.HasKey(key) ? PlayerPrefs.GetFloat(key) : null;
+        private static float? SavedFloat(string key) => PlayerData.HasKey(key) ? PlayerData.GetFloat(key) : null;
 
         private static void RestoreFloat(string key, float? value)
         {
-            if (value.HasValue) PlayerPrefs.SetFloat(key, value.Value);
-            else PlayerPrefs.DeleteKey(key);
+            if (value.HasValue) PlayerData.SetFloat(key, value.Value);
+            else PlayerData.DeleteKey(key);
         }
 
         [UnityTest]
@@ -186,7 +186,7 @@ namespace AlphaStrike.Battlefield
             VerifyNameHover(identity);
             AssertUiHit(GameObject.Find("Engine"));
             Click("Unit identity");
-            var detailsPortrait = Object.FindObjectsByType<PilotPortraitImage>(FindObjectsSortMode.None)
+            var detailsPortrait = Object.FindObjectsByType<PilotPortraitImage>()
                 .Single(image => image != cardPortrait);
             Assert.That(detailsPortrait.uvRect, Is.EqualTo(cardPortrait.uvRect));
             Assert.That(detailsPortrait.texture, Is.SameAs(cardPortrait.texture));
@@ -232,7 +232,7 @@ namespace AlphaStrike.Battlefield
             Click("Menu");
             Click("Log");
             var (column, row) = next.ToOffset();
-            Assert.That(Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(text =>
+            Assert.That(Object.FindObjectsByType<TMP_Text>().Any(text =>
                 text.name == "Entry" && text.text.Contains($"({column},{row})") && text.text.Contains("SouthWest")), Is.True);
             view.Hud.ShowUnit(null);
             Assert.That(GameObject.Find("Selected unit"), Is.Null);
@@ -258,7 +258,12 @@ namespace AlphaStrike.Battlefield
             var phaseIcon = pass.GetComponentInChildren<HudIconGraphic>();
             Assert.That(phaseIcon.Icon, Is.EqualTo(HudIcon.Movement));
             Assert.That(GameObject.Find("Recent combat log"), Is.Null);
+            var logHint = GameObject.Find("Toggle combat log").GetComponent<HudHint>();
+            logHint.OnPointerEnter(new PointerEventData(EventSystem.current));
+            Assert.That(TextAt("Explanation"), Is.EqualTo("Expand combat log"));
             Click("Toggle combat log");
+            Assert.That(TextAt("Explanation"), Is.EqualTo("Collapse combat log"));
+            logHint.OnPointerExit(new PointerEventData(EventSystem.current));
             Canvas.ForceUpdateCanvases();
             var log = GameObject.Find("Recent combat log").GetComponent<RectTransform>();
             var logText = log.GetComponentInChildren<TMP_Text>();

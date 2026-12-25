@@ -51,8 +51,17 @@ namespace AlphaStrike.Battlefield
     {
         internal const string Collection = "MegaMek-0.51.00";
         private const long MaxTileBytes = 512L * 512 * 4 * 4 / 3 + 4;
-        internal static readonly string Root = Path.Combine(MechGameplayVisuals.PaintRoot, "Patterns");
-        internal static MechPatternLibrary Local { get; } = new(Root);
+        internal static string Root => Path.Combine(MechGameplayVisuals.PaintRoot, "Patterns");
+        private static MechPatternLibrary local;
+        internal static MechPatternLibrary Local
+        {
+            get
+            {
+                string root = Root;
+                if (local?.root != root) local = new MechPatternLibrary(root);
+                return local;
+            }
+        }
         private readonly string root;
         private readonly long detailBudget;
         private readonly Dictionary<(string Id, bool Preview), (Texture2D Texture, int Uses, long Detail)> active = new();
@@ -74,6 +83,8 @@ namespace AlphaStrike.Battlefield
         {
             get { Index(); return paths.Keys; }
         }
+
+        internal void RefreshIndex() => paths = null;
 
         internal static string Name(string id) => string.IsNullOrEmpty(id) ? "Solid / None" :
             Path.GetFileNameWithoutExtension(id);

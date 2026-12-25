@@ -28,7 +28,7 @@ namespace AlphaStrike.Battlefield
     {
         private const int HistoryRevision = 1;
         private Dictionary<string, StrategicSystem> historicalWorlds;
-        private Dictionary<string, StrategicFaction> historicalFactions;
+        private StrategicCatalog hubCatalog;
 
         public static void ValidateHistory(IEnumerable<StrategicHistoricalEvent> timeline)
         {
@@ -49,7 +49,24 @@ namespace AlphaStrike.Battlefield
         public void BindHistory(StrategicCatalog catalog)
         {
             historicalWorlds = catalog.Systems.Where(system => !system.Connector).ToDictionary(system => system.Id, StringComparer.Ordinal);
-            historicalFactions = catalog.Factions.ToDictionary(faction => faction.Id, StringComparer.Ordinal);
+            hubCatalog = catalog;
+            if (State.HubRevision >= StrategicSimulationState.CurrentHubRevision) return;
+            RefreshHubs(CampaignCalendar.FirstDay(State.Month));
+            State.HubRevision = StrategicSimulationState.CurrentHubRevision;
+            State.TerritorialRevision++;
+            State.PoliticalRevision++;
+        }
+
+        private void RefreshHubs(int date, string previousOwner = null, string newOwner = null)
+        {
+            if (hubCatalog == null) return;
+            var affected = previousOwner == null && newOwner == null ? State.Worlds :
+                State.Worlds.Where(w => w.Owner == previousOwner || w.Owner == newOwner).ToArray();
+            var plan = StrategicCalibration.PlanHubs(hubCatalog, date, graph,
+                affected.Select(w => (w.Id, w.Owner, w.Inhabited)));
+            foreach (var world in affected)
+                if (historicalWorlds.ContainsKey(world.Id))
+                    (world.Hub, world.HubOrigin) = plan.GetValueOrDefault(world.Id);
         }
 
         public void InitializeHistory(StrategicCatalog catalog, StrategicHistoricalEvent[] events)
@@ -219,12 +236,8 @@ namespace AlphaStrike.Battlefield
                 var world = worlds[id];
                 world.Owner = item.B;
                 world.Claimants = new[] { item.B };
-                if (world.Hub == StrategicHub.Primary && historicalFactions != null &&
-                    historicalFactions.TryGetValue(item.B, out var sovereign) &&
-                    !string.Equals(sovereign.ValueAt("capital", item.Date, sovereign.Capital), historicalWorlds[id].NameAt(item.Date),
-                        StringComparison.OrdinalIgnoreCase))
-                    world.Hub = StrategicHub.Regional;
             }
+            RefreshHubs(item.Date, item.A, item.B);
             State.TerritorialRevision++;
             State.PoliticalRevision++;
             foreach (var transfer in State.Transit)

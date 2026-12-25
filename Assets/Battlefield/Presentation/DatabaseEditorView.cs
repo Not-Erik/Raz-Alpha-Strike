@@ -13,6 +13,7 @@ namespace AlphaStrike.Battlefield
 {
     internal sealed partial class DatabaseEditorView
     {
+        private const float CategoryRowStep = 36;
         private enum Tab { Units, Models, Pilots, Objects, Systems, Factions, Events }
         private sealed class State
         {
@@ -92,14 +93,19 @@ namespace AlphaStrike.Battlefield
 
             var tabs = HudWidgets.Rect(left, "Database tabs");
             Top(tabs, 4, 36);
-            string[] names = { "Units", "Unit Models", "Pilots", "Objects", "Systems", "Factions", "Events" };
-            foreach (Tab tab in Enum.GetValues(typeof(Tab)))
-                categories[(int)tab] = Slice(tabs, names[(int)tab], (float)tab / names.Length, ((int)tab + 1f) / names.Length,
-                    () => Category(tab, tab == Tab.Pilots ? Kind.Pilots : tab == Tab.Objects ? Kind.Objects :
-                        tab is Tab.Systems or Tab.Factions or Tab.Events ? Kind.Factions : Kind.Units));
+            AddCategory(tabs, Tab.Units, "Units", 0, .21f, Kind.Units);
+            AddCategory(tabs, Tab.Models, "Unit Models", .21f, .56f, Kind.Units);
+            AddCategory(tabs, Tab.Pilots, "Pilots", .56f, .77f, Kind.Pilots);
+            AddCategory(tabs, Tab.Objects, "Objects", .77f, 1, Kind.Objects);
+
+            var strategicTabs = HudWidgets.Rect(left, "Strategic database tabs");
+            Top(strategicTabs, 4 + CategoryRowStep, 36);
+            AddCategory(strategicTabs, Tab.Systems, "Systems", 0, 1f / 3, Kind.Factions);
+            AddCategory(strategicTabs, Tab.Factions, "Factions", 1f / 3, 2f / 3, Kind.Factions);
+            AddCategory(strategicTabs, Tab.Events, "Events", 2f / 3, 1, Kind.Factions);
 
             scope = HudWidgets.Rect(left, "Units scope");
-            Top(scope, 45, 27);
+            Top(scope, 45 + CategoryRowStep, 27);
             variants = Slice(scope, "Variants", 0, .5f, () => Category(Tab.Units, Kind.Units));
             chassis = Slice(scope, "Chassis", .5f, 1, () => Category(Tab.Units, Kind.Chassis));
             search = HudWidgets.Input(left, "Search entries", "Search by name", _ => Refresh(true));
@@ -155,6 +161,9 @@ namespace AlphaStrike.Battlefield
             Bottom(footer, "Export", .89f, 1, Export, 4);
             models = new DatabaseModelPicker(root);
             root.gameObject.SetActive(false);
+
+            void AddCategory(RectTransform row, Tab tab, string label, float from, float to, Kind category) =>
+                categories[(int)tab] = Slice(row, label, from, to, () => Category(tab, category));
         }
 
         private static void Square(RectTransform rect)
@@ -203,8 +212,8 @@ namespace AlphaStrike.Battlefield
         {
             bool unitTab = tabMode == Tab.Units;
             scope.gameObject.SetActive(unitTab);
-            Top((RectTransform)search.transform, unitTab ? 76 : 45, 34);
-            Stretch(browser.Root, unitTab ? 115 : 84, tabMode == Tab.Models ? 8 : 45);
+            Top((RectTransform)search.transform, (unitTab ? 76 : 45) + CategoryRowStep, 34);
+            Stretch(browser.Root, (unitTab ? 115 : 84) + CategoryRowStep, tabMode == Tab.Models ? 8 : 45);
             for (int i = 0; i < categories.Length; i++)
                 categories[i].targetGraphic.color = i == (int)tabMode ? HudWidgets.Title : HudWidgets.Background;
             variants.targetGraphic.color = kind == Kind.Units ? HudWidgets.Title : HudWidgets.Background;
@@ -433,20 +442,12 @@ namespace AlphaStrike.Battlefield
         {
             if (tabMode == Tab.Models) return id;
             if (!IsAssignable) return null;
-            var card = effective.EditorProperties(kind, id);
             if (kind == Kind.Chassis)
             {
                 if (Assigned() is string assigned && modelNames.ContainsKey(assigned)) return assigned;
-                string variant = effective.EditorRepresentative(id);
-                if (variant == null) return null;
-                var profile = effective.EditorProperties(Kind.Units, variant);
-                return MechGameplayVisuals.AssetIdFor(variant, (string)card?["name"], (int?)profile?["card"]?["SZ"] ?? 2,
-                    assigned: null, automatic: (string)card?["unitClass"] == "BattleMech");
+                return effective.EditorChassisModel(id);
             }
-            string label = string.Join(" ", new[] { (string)card?["metadata"]?["chassis"], (string)card?["metadata"]?["model"] }
-                .Where(value => !string.IsNullOrWhiteSpace(value)));
-            return MechGameplayVisuals.AssetIdFor(id, label, (int?)card?["card"]?["SZ"] ?? 2,
-                Assigned(), (string)card?["unitClass"] == "BattleMech");
+            return SelectedVariant() is { } unit ? MechGameplayVisuals.CatalogAsset(unit) : null;
         }
 
         private void PickModel()
@@ -524,7 +525,7 @@ namespace AlphaStrike.Battlefield
                 Tab.Models => description,
                 Tab.Units when kind == Kind.Units && id != null && !editingNew =>
                     (effective.GetEligibility(id, applyCutoff: false).Block ?? "Compatible with the simulator") + "\n" + description,
-                Tab.Units when kind == Kind.Chassis => "Variants inherit the chassis model.\n" + description,
+                Tab.Units when kind == Kind.Chassis => "Chassis assignments apply to all variants unless overridden.\n" + description,
                 Tab.Pilots => "Pilot preset for Army Builder",
                 Tab.Objects => "Objects keep the geometry and rules of their installed asset.",
                 _ => description

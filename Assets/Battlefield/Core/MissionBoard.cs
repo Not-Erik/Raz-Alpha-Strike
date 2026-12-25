@@ -194,7 +194,7 @@ namespace AlphaStrike.Battlefield
             long eligiblePv = force.Where(unit => Math.Max(unit.GroundMove, unit.JumpMove) <= 16).Sum(Pv);
             return eligiblePv * 2 < allPv ? "Pursuit defenders need half their starting PV at 16 inches MV or less." : null;
 
-            long Pv(UnitDefinition unit) => CombatPointValue.Adjust(unit.Profile.Pv, skill ?? unit.Profile.Skill);
+            long Pv(UnitDefinition unit) => CombatPointValue.MissionValue(unit.Profile, skill);
         }
 
         public static string ValidateForces(MissionDefinition mission, BattlefieldMap map,

@@ -62,7 +62,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(view.CombatShortcut(false), Is.False, "A second confirm cannot spend the prior activation.");
             Click("Menu");
             Click("Log");
-            var entries = Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None);
+            var entries = Object.FindObjectsByType<TMP_Text>();
             Assert.That(entries.Any(label => label.text.Contains("splits fire") && label.text.Contains("MAR-NEAR") &&
                 label.text.Contains("MAR-MID")), Is.True);
         }
@@ -131,7 +131,7 @@ namespace AlphaStrike.Battlefield
             Assert.That(GameObject.Find("Combat reaction"), Is.Null);
         }
 
-        private static UnitPiece Find(string variant) => Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None)
+        private static UnitPiece Find(string variant) => Object.FindObjectsByType<UnitPiece>()
             .Single(piece => piece.State.Definition.Profile.Variant == variant);
         private static string CountLabel(string name) => GameObject.Find(name).GetComponent<TMP_Text>().text;
         private static bool Rim(string variant) => Find(variant).transform.Find("Selection rim").GetComponent<MeshRenderer>().enabled;

@@ -112,6 +112,26 @@ namespace AlphaStrike.Battlefield
                     Is.EqualTo(1), "Standstill −1 plus fire-control +2.");
         }
 
+        [TestCase("IF2", 0, 1, 4)]
+        [TestCase("HT1/-/-", 0, 1, 4)]
+        [TestCase("TUR(2/2/-)", 0, 1, 4)]
+        [TestCase("ART-LT1", 0, 1, 4)]
+        [TestCase("IF2", 2, 3, 4)] // An effective 0* remains a damage value until the next hit.
+        [TestCase("IF2", 3, 3, 3)]
+        [TestCase("TAG", 0, 0, 3)]
+        public void WeaponCriticalChecksEffectiveSpecialWeaponDamage(string ability, int previousHits, int hits, int armor)
+        {
+            var (_, turn, blue, red) = Setup(8, new[] { 6, 6 }, critical: () => 3,
+                defenderAbility: ability, defenderWeaponHits: previousHits);
+            Assert.That(turn.DeclareAttack(blue, red), Is.True);
+            turn.FinishCombatSide(Team.Allied);
+            Assert.That(red.Readout.Received(CriticalKind.Weapon), Is.EqualTo(previousHits));
+            turn.FinishCombatSide(Team.Enemy);
+            turn.AdvanceEnd();
+            Assert.That(red.Readout.Received(CriticalKind.Weapon), Is.EqualTo(hits));
+            Assert.That(red.Readout.Armor, Is.EqualTo(armor));
+        }
+
         [TestCase(AttackMethod.Standard, 1)]
         [TestCase(AttackMethod.MultipleAttackRolls, 6)]
         [TestCase(AttackMethod.DualFactor, 6)]
@@ -159,7 +179,8 @@ namespace AlphaStrike.Battlefield
         }
 
         private static (UnitRoster, BattleTurn, UnitState, UnitState) Setup(int armor, int[] dice,
-            string tag = null, Func<int> critical = null, AttackMethod method = AttackMethod.Standard, HeatStage heat = HeatStage.Cool)
+            string tag = null, Func<int> critical = null, AttackMethod method = AttackMethod.Standard, HeatStage heat = HeatStage.Cool,
+            string defenderAbility = null, int defenderWeaponHits = 0)
         {
             var roster = new UnitRoster(BattlefieldMap.Create(MapSize.Small, _ => new Tile("clear", 0)));
             var profile = new UnitProfile("fixture", UnitKind.BattleMech, true, 0, 5, 2, 2, "4", "4", "4",
@@ -168,7 +189,15 @@ namespace AlphaStrike.Battlefield
             var origin = new Hex(4, 4);
             roster.TryPlace(def, Team.Allied, origin, HexDirection.North, out var blue,
                 new UnitReadout(profile, armor, 2, heat), overheatOverride: 2);
-            roster.TryPlace(def, Team.Enemy, origin.Neighbor(HexDirection.North), HexDirection.South, out var red);
+            var defender = def;
+            if (defenderAbility != null)
+            {
+                var targetProfile = new UnitProfile("target", UnitKind.BattleMech, true, 0, 5, 2, 2, "0", "0", "0",
+                    0, armor, 2, new[] { new AbilityTag(defenderAbility, "") });
+                defender = new UnitDefinition("target", "Target", 12, targetProfile);
+            }
+            roster.TryPlace(defender, Team.Enemy, origin.Neighbor(HexDirection.North), HexDirection.South, out var red,
+                new UnitReadout(defender.Profile, armor, 2, weapon: defenderWeaponHits));
             var initiatives = new Queue<int>(new[] { 1, 1, 6, 6, 1, 1, 6, 6 });
             var turn = new BattleTurn(roster, initiatives.Dequeue, method: method,
                 combatDie: new Queue<int>(dice).Dequeue, criticalDie: critical ?? (() => 2));

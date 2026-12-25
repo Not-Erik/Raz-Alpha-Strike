@@ -12,20 +12,23 @@ namespace AlphaStrike.Battlefield
         private RectTransform filterPanel, picker;
         private HudText modeCaption, filterCaption;
         private readonly Dictionary<string, string> constraints = new(StringComparer.Ordinal);
-        private bool showContested = true, showAbandoned = true, showProduction = true, showPlayer = true, connections, procedural;
+        private bool showContested = true, showAbandoned = true, showProduction = true, showPlayer = true, showHubs = true, connections, procedural;
         private string playerSystemId;
         internal string PlayerSystemId { get => playerSystemId; set { playerSystemId = value; RefreshMarkers(); } }
         private int filterRevision;
 
         private void CreateMapControls()
         {
-            modeCaption = Button(sidebar, "Strategic map mode", "Political", ChooseMode, 46, 0, .57f).GetComponentInChildren<HudText>();
-            filterCaption = Button(sidebar, "Strategic filters", "Filters", ShowFilters, 46, .57f, 1).GetComponentInChildren<HudText>();
+            float top = campaign == null ? 46 : 5;
+            if (campaign != null)
+                Button(sidebar, "Frame atlas", "Frame", Fit, top, .74f, 1);
+            modeCaption = Button(sidebar, "Strategic map mode", "Political", ChooseMode, top, 0, campaign == null ? .57f : .4f).GetComponentInChildren<HudText>();
+            filterCaption = Button(sidebar, "Strategic filters", "Filters", ShowFilters, top, campaign == null ? .57f : .4f, campaign == null ? 1 : .74f).GetComponentInChildren<HudText>();
         }
 
         private void ChooseMode()
         {
-            if (picker != null) return;
+            if (snapshot == null || picker != null) return;
             Pick("Map mode", Enum.GetValues(typeof(StrategicMapMode)).Cast<StrategicMapMode>()
                 .Where(m => campaign != null || m <= StrategicMapMode.Environment || m == StrategicMapMode.HistoricalClaims)
                 .Select(m => (m.ToString(), m == StrategicMapMode.HistoricalClaims ? "Historical claims" : m.ToString())),
@@ -41,7 +44,7 @@ namespace AlphaStrike.Battlefield
 
         private void ShowFilters()
         {
-            if (atlas == null || filterPanel != null) return;
+            if (snapshot == null || filterPanel != null) return;
             filterPanel = HudWidgets.Rect(root, "Strategic filter dialog");
             HudWidgets.Fill(filterPanel);
             HudWidgets.Surface(filterPanel, new Color(0, 0, 0, .73f));
@@ -54,7 +57,7 @@ namespace AlphaStrike.Battlefield
             scroll.anchorMax = Vector2.one;
             scroll.offsetMin = new Vector2(5, 6);
             scroll.offsetMax = new Vector2(-5, -43);
-            content.sizeDelta = new Vector2(0, 548);
+            content.sizeDelta = new Vector2(0, 620);
             Toggle(content, "Borders", () => borders, () => { borders = !borders; renderer.Borders(borders); }, 5, 0, .5f);
             Toggle(content, "Faction names", () => factionNames, () => factionNames = !factionNames, 5, .5f, 1);
             Toggle(content, "Systems", () => systemNames, () => systemNames = !systemNames, 41, 0, .5f);
@@ -63,25 +66,28 @@ namespace AlphaStrike.Battlefield
             Toggle(content, "Connectors", () => connectors, () => { connectors = !connectors; RefreshMarkers(); RefreshConnections(); }, 77, .5f, 1);
             FilterSwitch(content, "Contested systems", () => showContested, () => showContested = !showContested, 113, 0, .5f);
             FilterSwitch(content, "Abandoned systems", () => showAbandoned, () => showAbandoned = !showAbandoned, 113, .5f, 1);
-            FilterSwitch(content, "Production markers", () => showProduction, () => showProduction = !showProduction, 149, 0, .5f);
-            FilterSwitch(content, "Player location", () => showPlayer, () => showPlayer = !showPlayer, 149, .5f, 1);
-            FilterSwitch(content, "Jump connections", () => connections, () => connections = !connections, 185, 0, .5f);
-            FilterSwitch(content, "Rating hints", () => procedural, () => procedural = !procedural, 185, .5f, 1);
+            Toggle(content, "Production markers", () => showProduction, () => { showProduction = !showProduction; RefreshMarkers(); }, 149, 0, .5f);
+            Toggle(content, "Player location", () => showPlayer, () => { showPlayer = !showPlayer; RefreshMarkers(); }, 149, .5f, 1);
+            Toggle(content, "Jump connections", () => connections, () => { connections = !connections; RefreshConnections(); }, 185, 0, campaign == null ? .5f : 1);
+            if (campaign == null) FilterSwitch(content, "Rating hints", () => procedural, () => procedural = !procedural, 185, .5f, 1);
+            Toggle(content, "Logistics Hubs", () => showHubs, () => { showHubs = !showHubs; RefreshMarkers(); }, 221, 0, .5f);
+            Toggle(content, "Hiring halls", () => showHalls, () => { showHalls = !showHalls; RefreshMarkers(); }, 221, .5f, 1);
+            Toggle(content, "Military facilities", () => showFacilities, () => { showFacilities = !showFacilities; RefreshMarkers(); }, 257, 0, 1);
             FilterPick(content, "Faction", "faction",
-                atlas.Factions.Values.OrderBy(f => OwnerName(f.Id), StringComparer.OrdinalIgnoreCase).Select(f => (f.Id, OwnerName(f.Id))), 225);
-            FilterPick(content, "Biome", "biome", ValuesFor("biomes").Concat(ValuesFor("biome")).Distinct().Select(s => (s, s)), 265);
-            FilterPick(content, "Atmosphere", "atmosphere", ValuesFor("atmosphere").Select(s => (s, Readable(s))), 305);
+                atlas.Factions.Values.OrderBy(f => OwnerName(f.Id), StringComparer.OrdinalIgnoreCase).Select(f => (f.Id, OwnerName(f.Id))), 297);
+            FilterPick(content, "Biome", "biome", ValuesFor("biomes").Concat(ValuesFor("biome")).Distinct().Select(s => (s, s)), 337);
+            FilterPick(content, "Atmosphere", "atmosphere", ValuesFor("atmosphere").Select(s => (s, Readable(s))), 377);
             FilterPick(content, "Condition", "condition", new[] { ("cold", "Cold · below −15 °C"), ("hot", "Hot · above 35 °C"),
                 ("lowg", "Low gravity · below 0.8 g"), ("highg", "High gravity · above 1.2 g"),
-                ("wet", "Water · at least 50%"), ("dry", "Dry · below 12% water") }, 345);
-            foreach (var (key, y) in new[] { ("wealth", 385), ("technology", 425), ("industry", 465) })
+                ("wet", "Water · at least 50%"), ("dry", "Dry · below 12% water") }, 417);
+            foreach (var (key, y) in new[] { ("wealth", 457), ("technology", 497), ("industry", 537) })
                 FilterPick(content, char.ToUpperInvariant(key[0]) + key[1..], key, Enumerable.Range(1, 5).Select(n => (n.ToString(), n.ToString())), y);
             var goods = HudWidgets.Input(content, "Manufactured product", "Search product or unit designation", value =>
             {
                 Constraint("production", value.Trim());
             });
             goods.SetTextWithoutNotify(constraints.GetValueOrDefault("production", ""));
-            InRow((RectTransform)goods.transform, 505, 32);
+            InRow((RectTransform)goods.transform, 577, 32);
         }
 
         private IEnumerable<string> ValuesFor(string field) => atlas.Named.Values
@@ -163,26 +169,53 @@ namespace AlphaStrike.Battlefield
             RefreshConnections();
             markersDirty = true;
             if (selected != null && !Displayed(selected)) Select(null);
+            else ShowSystem();
             Search();
             RefreshTerritory();
             RefreshWarOverlay();
-            ShowSystem();
         }
 
         private readonly HashSet<string> shown = new(StringComparer.Ordinal);
-        private readonly HashSet<string> productionSites = new(StringComparer.Ordinal);
-        private StrategicSystem[] productionCandidates;
+        private bool showHalls = true, showFacilities = true;
+        private CampaignCreation campaignLocations;
+        private IReadOnlyCollection<string> adaptedHalls = Array.Empty<string>();
+        private ServiceMarkers services;
+
+        internal sealed class ServiceMarkers
+        {
+            internal readonly HashSet<string> Halls = new(StringComparer.Ordinal);
+            internal readonly HashSet<string> Facilities = new(StringComparer.Ordinal);
+            internal readonly HashSet<string> Production = new(StringComparer.Ordinal);
+
+            internal ServiceMarkers(StrategicAtlas atlas, int date)
+            {
+                foreach (var world in atlas.Named.Values)
+                {
+                    var profile = new StrategicPlanetaryProfile(world, date);
+                    if (Service(profile, "hiringHall") != null) Halls.Add(world.Id);
+                    if (Service(profile, "militaryFacility") != null) Facilities.Add(world.Id);
+                    foreach (var key in StrategicOverrides.ProductionKeys)
+                    {
+                        if (profile.Primary(key)?.Values.Length is not > 0) continue;
+                        Production.Add(world.Id);
+                        break;
+                    }
+                }
+            }
+        }
 
         private void RefreshDisplayedSystems()
         {
             shown.Clear();
-            productionSites.Clear();
             if (snapshot == null) return;
             foreach (var world in atlas.Named.Values)
                 if (Matches(world)) shown.Add(world.Id);
-            productionCandidates ??= atlas.Named.Values.Where(s => s.Facts.Any(f => StrategicOverrides.ProductionKeys.Contains(f.Key))).ToArray();
-            foreach (var world in productionCandidates)
-                if (Products(new StrategicPlanetaryProfile(world, currentDate)).Any()) productionSites.Add(world.Id);
+        }
+
+        private void RefreshServices()
+        {
+            services = StrategicAtlasCache.For(atlas).Services(snapshot);
+            if (campaignLocations != null) adaptedHalls = campaignLocations.AdaptedHalls(campaign.Month);
         }
 
         private bool Displayed(StrategicSystem world) => world.Connector || shown.Contains(world.Id);
@@ -249,52 +282,47 @@ namespace AlphaStrike.Battlefield
         private void RefreshMarkers()
         {
             if (snapshot == null) return;
+            HideSystemTooltip();
             renderer.Systems(MarkerPoints());
             markersDirty = true;
         }
 
-        private IEnumerable<(Vector2 Point, Color Tint, int Type)> MarkerPoints()
+        internal IEnumerable<(Vector2 Point, Color Tint, StrategicMarker Type)> MarkerPoints()
         {
             foreach (var world in atlas.Catalog.Systems)
             {
                 if (world.Connector)
                 {
-                    if (connectors) yield return (WorldPoint(world), new Color32(94, 136, 161, 190), 2);
+                    if (connectors) yield return (WorldPoint(world), new Color32(94, 136, 161, 190), StrategicMarker.Connector);
                     continue;
                 }
                 if (!Displayed(world)) continue;
                 var point = WorldPoint(world);
                 var claim = snapshot.Ownership[world.Id];
                 bool capital = snapshot.Capitals.ContainsKey(world.Id);
-                Color32 tint = HudWidgets.Ink;
-                int marker;
-                if (militaryWorlds != null && militaryWorlds.TryGetValue(world.Id, out var militaryWorld))
-                {
-                    marker = !militaryWorld.Inhabited ? 5 : militaryWorld.Hub == StrategicHub.None ? 4 : 3;
-                }
-                else
-                {
-                    var profile = new StrategicPlanetaryProfile(world, currentDate);
-                    var population = profile.Population;
-                    bool empty = population == 0 || claim.State is StrategicOwnership.Abandoned or StrategicOwnership.Undiscovered;
-                    bool hasHubOverride = Enum.TryParse(profile.Primary("logisticsHub")?.Value, true, out StrategicHub hub);
-                    marker = empty ? 5 : (hasHubOverride ? hub != StrategicHub.None : capital) ? 3 : 4;
-                    if (population == null && claim.Owners.Length == 0 && claim.State != StrategicOwnership.Independent)
-                        tint = new Color32(141, 148, 158, 215);
-                }
+                var (inhabited, empty, hub, _) = Site(world.Id);
+                var marker = empty ? StrategicMarker.Empty : hub != StrategicHub.None ? StrategicMarker.Hub : StrategicMarker.Inhabited;
+                Color32 tint = inhabited ? (Color32)HudWidgets.Ink : new Color32(141, 148, 158, 215);
+                if (capitals && capital) tint = HudWidgets.Amber;
+                else if (showProduction && services.Production.Contains(world.Id)) tint = new Color32(239, 168, 103, 255);
+                if (marker != StrategicMarker.Hub || showHubs)
+                    yield return (point, marker == StrategicMarker.Empty ? new Color32(8, 9, 12, 255) : tint, marker);
+                if (!empty && showHalls && (services.Halls.Contains(world.Id) || adaptedHalls.Contains(world.Id)))
+                    yield return (point, new Color32(103, 234, 255, 255), StrategicMarker.HiringHall);
+                if (!empty && showFacilities && services.Facilities.Contains(world.Id))
+                    yield return (point, new Color32(239, 172, 117, 255), StrategicMarker.MilitaryFacility);
                 if (showContested && claim.State == StrategicOwnership.Contested)
-                    yield return (point, new Color32(243, 185, 233, 255), 6);
+                    yield return (point, new Color32(243, 185, 233, 255), StrategicMarker.Contested);
                 if (showPlayer && world.Id == PlayerSystemId)
-                    yield return (point, new Color32(100, 220, 244, 255), 1);
-                else if (capitals && capital) tint = HudWidgets.Amber;
-                else if (showProduction && productionSites.Contains(world.Id)) tint = new Color32(239, 168, 103, 255);
-                yield return (point, marker == 5 ? new Color32(8, 9, 12, 255) : tint, marker);
+                    yield return (point, new Color32(100, 220, 244, 255), StrategicMarker.Player);
             }
         }
 
+        private bool connectionsDrawn;
         private void RefreshConnections()
         {
-            if (snapshot == null) return;
+            if (snapshot == null || !connections && !connectionsDrawn) return;
+            connectionsDrawn = connections && graph != null;
             var mesh = new StrategicMapRenderer.Geometry();
             if (connections && graph != null)
             {
@@ -324,12 +352,12 @@ namespace AlphaStrike.Battlefield
             AddFact(rows, "Temperature (°C)", profile.Primary("temperature"));
             AddFact(rows, "Water (%)", profile.Primary("water"));
             AddFact(rows, "Biomes", profile.Primary("biomes") ?? profile.Primary("biome"));
-            if (profile.Biomes.Length == 0 && profile.RecommendedBiomes() is { Length: > 0 } hints)
+            if (campaign == null && profile.Biomes.Length == 0 && profile.RecommendedBiomes() is { Length: > 0 } hints)
                 rows.Add("Biome generation hint: " + string.Join(", ", hints) + " [inferred]");
             AddFact(rows, "Colonized", profile.Primary("colonizationDate"));
             AddFact(rows, "Abandoned", profile.Primary("abandonmentDate"));
             rows.Add("\nEconomy");
-            rows.Add("Population: " + (profile.Population?.ToString("N0", CultureInfo.InvariantCulture) ?? "Unknown") + Evidence(profile.Primary("population")));
+            rows.Add("Population: " + (profile.Population?.ToString("N0", CultureInfo.InvariantCulture) ?? "Unknown") + (campaign == null ? Evidence(profile.Primary("population")) : ""));
             foreach (var rating in new[] { "wealth", "technology", "industry" })
                 AddFact(rows, char.ToUpperInvariant(rating[0]) + rating[1..], selected.Rating(rating, currentDate, procedural));
             foreach (var key in StrategicOverrides.ProductionKeys)
@@ -337,6 +365,7 @@ namespace AlphaStrike.Battlefield
                 var fact = profile.Primary(key);
                 if (fact != null || key == "production" && !Products(profile).Any()) AddFact(rows, Readable(key), fact);
             }
+            if (campaign != null) return;
             rows.Add("\nInfrastructure and travel");
             foreach (var (key, label) in new[] { ("spaceport", "Spaceports"), ("repairFacility", "Repair facilities"), ("hpg", "HPG"),
                 ("hiringHall", "Hiring hall"), ("zenithCharge", "Zenith station"), ("nadirCharge", "Nadir station"),
@@ -344,8 +373,29 @@ namespace AlphaStrike.Battlefield
                 AddFact(rows, label, profile.Primary(key));
         }
 
-        private static void AddFact(List<string> rows, string label, StrategicFact fact) =>
-            rows.Add(label + ": " + (fact?.Values.Length > 0 ? string.Join(", ", fact.Values.Select(Readable)) : "Unknown") + Evidence(fact));
+        private static string Service(StrategicPlanetaryProfile profile, string key)
+        {
+            var fact = profile.Primary(key);
+            if (fact == null || fact.Evidence is not (StrategicEvidence.Source or StrategicEvidence.Override)) return null;
+            var value = fact.Value?.Trim();
+            return string.IsNullOrEmpty(value) || value.ToUpperInvariant() is "NONE" or "FALSE" or "NO" or "0" or "UNKNOWN" or "QUESTIONABLE"
+                ? null : Readable(value);
+        }
+
+        private void AppendServices(List<string> rows, StrategicSystem system)
+        {
+            var profile = new StrategicPlanetaryProfile(system, currentDate);
+            if (adaptedHalls.Contains(system.Id)) rows.Add("Hiring hall · C (gameplay adaptation)");
+            if (Service(profile, "hiringHall") is string hall) rows.Add("Hiring hall · " + hall);
+            if (services.Facilities.Contains(system.Id)) rows.Add("Military facility · " + Service(profile, "militaryFacility"));
+            if (campaign == null) return;
+            foreach (var (key, label) in new[] { ("spaceport", "Spaceport"), ("repairFacility", "Repair facility"),
+                ("hpg", "HPG"), ("zenithCharge", "Zenith station"), ("nadirCharge", "Nadir station") })
+                if (Service(profile, key) is string value) rows.Add(label + (value.Equals("true", StringComparison.OrdinalIgnoreCase) ? "" : " · " + value));
+        }
+
+        private void AddFact(List<string> rows, string label, StrategicFact fact) =>
+            rows.Add(label + ": " + (fact?.Values.Length > 0 ? string.Join(", ", fact.Values.Select(Readable)) : "Unknown") + (campaign == null ? Evidence(fact) : ""));
 
         private static string Evidence(StrategicFact fact) => fact == null ? "" : fact.Evidence switch
         {

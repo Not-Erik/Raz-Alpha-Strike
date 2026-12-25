@@ -344,7 +344,7 @@ namespace AlphaStrike.Battlefield
                 operation.Regular -= target.Regular;
                 target.RecoveryMonth = State.Month;
                 target.SupplyCut = false;
-                if (target.Hub == StrategicHub.Primary) target.Hub = StrategicHub.Regional;
+                RefreshHubs(CampaignCalendar.FirstDay(State.Month), operation.Defender, operation.Attacker);
                 State.TerritorialRevision++;
                 State.PoliticalRevision++;
                 Publish("capture", target.Id, $"{operation.Attacker} captures {target.Id}", operation.Id);

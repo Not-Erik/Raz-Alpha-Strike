@@ -21,7 +21,7 @@ namespace AlphaStrike.Battlefield
         {
             (this.campaign, Company, Track, Seed, Deployment, Atlas) =
                 (campaign, state.Id, track.Id, (uint)track.Seed, (Guid[])track.Deployment.Clone(), atlas);
-            files = new BattleSaveStore(checkpointFolder ?? Path.Combine(Application.persistentDataPath, "CampaignBattles", Company.ToString("N")));
+            files = new BattleSaveStore(checkpointFolder ?? Path.Combine(PlayerData.Root, "CampaignBattles", Company.ToString("N")));
         }
 
         internal CampaignFileStore Campaign => campaign;

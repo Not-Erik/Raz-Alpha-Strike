@@ -8,6 +8,8 @@ using UnityEngine.UI;
 
 namespace AlphaStrike.Battlefield
 {
+    internal enum StrategicMarker { Inhabited, Player, Connector, Hub, Empty, Contested, HiringHall, MilitaryFacility }
+
     internal sealed class StrategicMapRenderer : IDisposable
     {
         internal static readonly Vector2[] Corners = MakeCorners();
@@ -236,7 +238,7 @@ namespace AlphaStrike.Battlefield
 
         private static bool SameTerrain(Layer layer, StrategicSnapshot snapshot, StrategicMapMode mode, int appearance) =>
             layer.Mode == mode && layer.Appearance == appearance && (layer.Snapshot == snapshot ||
-                mode == StrategicMapMode.Political && layer.Snapshot.Territory == snapshot.Territory);
+                mode == StrategicMapMode.Political && layer.Snapshot.PoliticalKey == snapshot.PoliticalKey);
 
         internal void Borders(bool enabled)
         {
@@ -244,7 +246,7 @@ namespace AlphaStrike.Battlefield
             repaint = true;
         }
 
-        internal void Systems(IEnumerable<(Vector2 Point, Color Tint, int Type)> systems)
+        internal void Systems(IEnumerable<(Vector2 Point, Color Tint, StrategicMarker Type)> systems)
         {
             markers?.Dispose();
             markers = new Layer(root.transform, "System marker chunks");
@@ -253,11 +255,16 @@ namespace AlphaStrike.Battlefield
             foreach (var item in systems)
             {
                 var cell = StrategicHex.Cell(item.Point.x, item.Point.y);
-                var bucket = Get(item.Type is 1 or 6 ? priority : chunks, StrategicAtlas.Chunk(cell.Q, cell.R));
-                if (item.Type == 1) bucket.Star(item.Point, item.Tint, 1.5f);
-                else if (item.Type == 6) bucket.Marker(item.Point, item.Tint, true, 1.65f);
-                else if (item.Type == 2) bucket.Diamond(item.Point, item.Tint, .52f);
-                else bucket.Marker(item.Point, item.Tint, item.Type == 4);
+                var bucket = Get(item.Type is StrategicMarker.Player or StrategicMarker.Contested or StrategicMarker.HiringHall or StrategicMarker.MilitaryFacility ? priority : chunks,
+                    StrategicAtlas.Chunk(cell.Q, cell.R));
+                if (item.Type == StrategicMarker.Player) bucket.Star(item.Point, item.Tint, .95f);
+                else if (item.Type == StrategicMarker.Contested) bucket.Marker(item.Point, item.Tint, true);
+                else if (item.Type is StrategicMarker.Connector or StrategicMarker.HiringHall)
+                    bucket.Diamond(item.Point, item.Tint, item.Type == StrategicMarker.Connector ? 1f : .68f);
+                else if (item.Type == StrategicMarker.MilitaryFacility)
+                    bucket.Quad(item.Point, item.Point, item.Point, item.Point, item.Tint,
+                        new(-.5f, -.5f), new(.5f, -.5f), new(.5f, .5f), new(-.5f, .5f));
+                else bucket.Marker(item.Point, item.Tint, item.Type == StrategicMarker.Inhabited);
             }
             foreach (var item in chunks.Values) new Batch(this, markers.Root.transform, ordinaryMarkers).Set(item);
             foreach (var item in priority.Values) new Batch(this, markers.Root.transform, markerAccent).Set(item);
@@ -512,11 +519,11 @@ namespace AlphaStrike.Battlefield
                 }
             }
 
-            internal void Marker(Vector2 point, Color32 color, bool hollow, float radius = 1)
+            internal void Marker(Vector2 point, Color32 color, bool hollow)
             {
                 int first = Vertices.Count;
                 int count = MarkerOutline.Length;
-                foreach (var direction in MarkerOutline) Vertex(point, color, direction * radius);
+                foreach (var direction in MarkerOutline) Vertex(point, color, direction);
                 if (!hollow)
                 {
                     for (int i = 1; i < count - 1; i++)
@@ -527,7 +534,7 @@ namespace AlphaStrike.Battlefield
                     }
                     return;
                 }
-                foreach (var direction in MarkerOutline) Vertex(point, color, direction * (radius - .34f));
+                foreach (var direction in MarkerOutline) Vertex(point, color, direction * .66f);
                 for (int i = 0; i < count; i++)
                 {
                     int a = first + i, b = first + (i + 1) % count;

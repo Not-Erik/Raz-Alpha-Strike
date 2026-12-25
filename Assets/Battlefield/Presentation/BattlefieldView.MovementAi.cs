@@ -59,9 +59,9 @@ namespace AlphaStrike.Battlefield
             combinedArmsWeights = (combinedAsset == null ? null : JsonUtility.FromJson<CombinedArmsWeights>(combinedAsset.text)) ?? new CombinedArmsWeights();
             combinedArmsAi = new CombinedArmsAi(combinedArmsWeights);
             movementAi = new MovementUtilityAi(movementAiSettings.weights, heatRiskWeights, combinedArmsWeights);
-            enableEnemyMovement = PlayerPrefs.GetInt(EnemyAiPref, 1) != 0;
-            logMovementAi = PlayerPrefs.GetInt(AiLogPref, 0) != 0;
-            enemyPersonality = (MovementPersonality)Mathf.Clamp(PlayerPrefs.GetInt(AiPersonalityPref, 1), 0, 2);
+            enableEnemyMovement = PlayerData.GetInt(EnemyAiPref, 1) != 0;
+            logMovementAi = PlayerData.GetInt(AiLogPref, 0) != 0;
+            enemyPersonality = (MovementPersonality)Mathf.Clamp(PlayerData.GetInt(AiPersonalityPref, 1), 0, 2);
             hud.ConfigureAiMovement(
                 () => ShowMap(MapSize.Small, 0, scenario: BattlefieldFixture.AiOpen),
                 () => ShowMap(MapSize.Standard, 0, scenario: BattlefieldFixture.AiUrban),
@@ -71,23 +71,23 @@ namespace AlphaStrike.Battlefield
                 () =>
                 {
                     enableEnemyMovement = !enableEnemyMovement;
-                    PlayerPrefs.SetInt(EnemyAiPref, enableEnemyMovement ? 1 : 0);
-                    PlayerPrefs.Save();
+                    PlayerData.SetInt(EnemyAiPref, enableEnemyMovement ? 1 : 0);
+                    PlayerData.Save();
                     EnsureActingSelection();
                 },
                 () => $"AI personality · {enemyPersonality}",
                 () =>
                 {
                     enemyPersonality = (MovementPersonality)(((int)enemyPersonality + 1) % 3);
-                    PlayerPrefs.SetInt(AiPersonalityPref, (int)enemyPersonality);
-                    PlayerPrefs.Save();
+                    PlayerData.SetInt(AiPersonalityPref, (int)enemyPersonality);
+                    PlayerData.Save();
                 },
                 () => $"AI decisions · {(logMovementAi ? "On" : "Off")}",
                 () =>
                 {
                     logMovementAi = !logMovementAi;
-                    PlayerPrefs.SetInt(AiLogPref, logMovementAi ? 1 : 0);
-                    PlayerPrefs.Save();
+                    PlayerData.SetInt(AiLogPref, logMovementAi ? 1 : 0);
+                    PlayerData.Save();
                 });
             ConfigureCombatAi();
             ConfigureMissionAi();

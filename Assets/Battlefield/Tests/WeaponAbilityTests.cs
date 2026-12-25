@@ -272,6 +272,32 @@ namespace AlphaStrike.Battlefield
         [TestCase(AttackMethod.Standard)]
         [TestCase(AttackMethod.MultipleAttackRolls)]
         [TestCase(AttackMethod.DualFactor)]
+        public void InfernoPreviewAndAiOddsApplyTheHeatCapBeforeReflectiveArmor(AttackMethod method)
+        {
+            var (turn, roster) = Battle(method, alternateAmmunition: true);
+            var source = Place(roster, Profile("5", new[] { "SRM4/4" }, munitions: SpecialMunitions.Inferno), Team.Allied, Origin);
+            var target = Place(roster, Profile("1", "RFA"), Team.Enemy, Contact);
+            StartCombat(turn, source, target);
+            var preview = turn.PreviewAttack(source, target, 0, mode: WeaponMode.Inferno, heatRolls: 4);
+            Assert.That(preview.Legal, Is.True, preview.Reason);
+            Assert.That(preview.MaximumHeat, Is.EqualTo(1));
+            var heat = new double[5];
+            var calculate = (OddsCalculator)typeof(AttackPreview).Assembly.GetType("AlphaStrike.Battlefield.WeaponOdds")
+                .GetMethod("Calculate", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
+                .CreateDelegate(typeof(OddsCalculator));
+            calculate(preview, method, default, heat);
+            Assert.That(heat[0] + heat[1], Is.EqualTo(1).Within(1e-10));
+            Assert.That(heat[1], Is.GreaterThan(0));
+            Assert.That(turn.DeclareAttack(source, target, mode: WeaponMode.Inferno, heatRolls: 4), Is.True);
+            turn.FinishCombatSide(Team.Allied);
+            Assert.That(turn.CombatResults[0].TargetHeat, Is.EqualTo(1));
+        }
+
+        private delegate AttackOdds OddsCalculator(AttackPreview preview, AttackMethod method, Span<double> damage, Span<double> heat);
+
+        [TestCase(AttackMethod.Standard)]
+        [TestCase(AttackMethod.MultipleAttackRolls)]
+        [TestCase(AttackMethod.DualFactor)]
         public void AcFlakQualifiesOnlyAgainstAirAndDoesNotDuplicateDamage(AttackMethod method)
         {
             var (turn, roster) = Battle(method, alternateAmmunition: true);

@@ -35,17 +35,24 @@ namespace AlphaStrike.Battlefield
             if (text.Length == 0 || limit < 1) yield break;
             foreach (var (system, names) in search)
             {
-                if (!names.Any(name => name.Equals(text, StringComparison.OrdinalIgnoreCase))) continue;
+                if (!Matches(names, text, true)) continue;
                 yield return system;
                 if (--limit == 0) yield break;
             }
             foreach (var (system, names) in search)
             {
-                if (names.Any(name => name.Equals(text, StringComparison.OrdinalIgnoreCase)) ||
-                    !names.Any(name => name.Contains(text, StringComparison.OrdinalIgnoreCase))) continue;
+                if (Matches(names, text, true) || !Matches(names, text, false)) continue;
                 yield return system;
                 if (--limit == 0) yield break;
             }
+        }
+
+        private static bool Matches(string[] names, string text, bool exact)
+        {
+            foreach (var name in names)
+                if (exact ? name.Equals(text, StringComparison.OrdinalIgnoreCase) :
+                    name.Contains(text, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
         }
 
         public StrategicSnapshot Snapshot(int date) => new(this, date);
@@ -60,7 +67,16 @@ namespace AlphaStrike.Battlefield
         public const int SupportRadiusLy = 48;
         public readonly int Date;
         public readonly Dictionary<(int Q, int R), Claims> Territory = new();
+        // Only the political fill uses these nearby owners. The named cell keeps its own claim and border.
+        private readonly Dictionary<(int Q, int R), Claims> nearbyOwners = new();
+        private readonly HashSet<string> emptySystems = new(StringComparer.Ordinal);
+        public Claims PoliticalFill((int Q, int R) cell, Claims claim) =>
+            emptySystems.Contains(claim.System.Id) && nearbyOwners.TryGetValue(cell, out var nearby) ? nearby : claim;
+
+        public object PoliticalKey => emptySystems;
         public readonly Dictionary<string, Claims> Ownership = new(StringComparer.Ordinal);
+        private readonly HashSet<string> undiscovered = new(StringComparer.Ordinal);
+        public bool IsUndiscovered(string id) => undiscovered.Contains(id);
         public readonly Dictionary<string, string> DisplayNames = new(StringComparer.Ordinal);
         public readonly Dictionary<string, string> FactionNames = new(StringComparer.Ordinal);
         public readonly Dictionary<string, string> Capitals = new(StringComparer.Ordinal);
@@ -81,12 +97,18 @@ namespace AlphaStrike.Battlefield
             {
                 var system = entry.Value;
                 var ownership = system.Ownership(date);
+                // Navigation uses dated discovery, even when the campaign has diverged politically.
+                if (ownership.State == StrategicOwnership.Undiscovered) undiscovered.Add(system.Id);
                 if (worlds != null && worlds.TryGetValue(system.Id, out var world))
-                    ownership = world.Owner != null ? (StrategicOwnership.Owned, world.Claimants) :
+                    ownership = world.Owner != null ? (world.Owner == "IND" ? StrategicOwnership.Independent : StrategicOwnership.Owned, world.Claimants) :
                         world.Claimants.Length > 1 ? (StrategicOwnership.Contested, world.Claimants) : ownership;
                 var claims = unchangedGeography?.Ownership[system.Id] ?? new Claims(system, ownership.State, ownership.Owners);
                 if (unchangedGeography == null) Territory.Add(entry.Key, claims);
                 Ownership.Add(system.Id, claims);
+                if (claims.Owners.Length == 0 && (worlds != null && worlds.TryGetValue(system.Id, out var saved)
+                    ? !saved.Inhabited
+                    : StrategicCalibration.KnownEmpty(claims.State, new StrategicPlanetaryProfile(system, date).Population)))
+                    emptySystems.Add(system.Id);
                 IndexName(names, system.Name, system);
                 var display = system.NameAt(date);
                 DisplayNames.Add(system.Id, display);
@@ -96,6 +118,9 @@ namespace AlphaStrike.Battlefield
             if (unchangedGeography != null)
             {
                 Territory = unchangedGeography.Territory;
+                nearbyOwners = unchangedGeography.nearbyOwners;
+                if (emptySystems.SetEquals(unchangedGeography.emptySystems))
+                    emptySystems = unchangedGeography.emptySystems;
                 Capitals = unchangedGeography.Capitals;
                 RegionalLabels = unchangedGeography.RegionalLabels;
                 return;
@@ -112,7 +137,7 @@ namespace AlphaStrike.Battlefield
                 foreach (var offset in Influence)
                 {
                     var cell = (Q: home.Q + offset.Q, R: home.R + offset.R);
-                    if (atlas.Named.ContainsKey(cell)) continue;
+                    if (Territory.TryGetValue(cell, out var named) && named.Owners.Length != 0) continue;
                     candidates.TryGetValue(cell, out var candidate);
                     candidate.Support++;
                     if (candidate.Nearest == null || offset.DistanceSquared < candidate.DistanceSquared ||
@@ -123,11 +148,15 @@ namespace AlphaStrike.Battlefield
             }
             foreach (var (cell, claim) in candidates)
                 if (claim.Support >= 2 && claim.DistanceSquared <= OwnershipRadiusLy * OwnershipRadiusLy)
-                    Territory.Add(cell, claim.Nearest);
+                {
+                    if (Territory.ContainsKey(cell)) nearbyOwners.Add(cell, claim.Nearest);
+                    else Territory.Add(cell, claim.Nearest);
+                }
             var enclosed = new List<((int Q, int R) Cell, Claims Owner)>();
             foreach (var (cell, candidate) in candidates)
             {
-                if (Territory.ContainsKey(cell) || candidate.DistanceSquared > 38 * 38) continue;
+                if (nearbyOwners.ContainsKey(cell) || candidate.DistanceSquared > 38 * 38 ||
+                    Territory.ContainsKey(cell) && !atlas.Named.ContainsKey(cell)) continue;
                 var matches = 0;
                 foreach (var side in StrategicHex.Directions)
                 {
@@ -135,7 +164,9 @@ namespace AlphaStrike.Battlefield
                         edge.Key != candidate.Nearest.Key) break;
                     matches++;
                 }
-                if (matches == 6) enclosed.Add((cell, candidate.Nearest));
+                if (matches != 6) continue;
+                if (atlas.Named.ContainsKey(cell)) nearbyOwners.Add(cell, candidate.Nearest);
+                else enclosed.Add((cell, candidate.Nearest));
             }
             foreach (var (cell, owner) in enclosed) Territory.Add(cell, owner);
             foreach (var code in RegionalLabels.Keys.ToArray())

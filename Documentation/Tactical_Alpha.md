@@ -24,6 +24,8 @@ Wait for each Pipeline operation before starting the next. The release player ac
 
 The render benchmark measures the live camera and Atlas fixture. Simulation timing is reported separately. Availability of allocation counters depends on the player backend. Console output names missing counters explicitly.
 
+Editor Play Mode reloads the scripting domain and scene so each session gets fresh static state and input lifecycles. Run leak diagnostics by launching the Editor with `-diag-job-temp-memory-leak-validation`, running the relevant workflow, and closing it normally so shutdown diagnostics are recorded. See [Battle Saves](Battle_Saves.md) for the isolated test profile.
+
 Use Continue to resume a saved battle. A checkpoint on a safe boundary preserves the seed and resolved effects. Replaying the same actions should produce the same results. During combat, test audio routing from the Audio settings page, then use Alt+Tab and confirm focus and cursor recovery.
 
 ## Remaining tactical limitations

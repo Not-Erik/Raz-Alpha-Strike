@@ -61,6 +61,7 @@ namespace AlphaStrike.Battlefield
         public string System;
         public int Month;
         public ContractOffer[] Offers;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string EmptyReason;
     }
 
     internal sealed class ContractLedger
@@ -137,6 +138,7 @@ namespace AlphaStrike.Battlefield
             if (extension.Version != 1) throw new InvalidDataException("Unsupported campaign contract version.");
             var ledger = JsonConvert.DeserializeObject<ContractLedger>(extension.Payload);
             if (ledger?.Offers == null || ledger.Boards == null || ledger.Archive == null || ledger.Offers.Any(offer => !Valid(offer)) ||
+                ledger.Boards.Any(board => board?.Offers == null || board.Offers.Any(offer => !Valid(offer))) ||
                 ledger.Archive.Any(contract => !Valid(contract) || contract.Outcome == ContractOutcome.Open) ||
                 ledger.Active != null && (!Valid(ledger.Active) || ledger.Active.Outcome != ContractOutcome.Open))
                 throw new InvalidDataException("Invalid campaign contract records.");
@@ -245,11 +247,31 @@ namespace AlphaStrike.Battlefield
             Save(month, ledger);
         }
 
+        internal static string BoardBlock(CampaignState state, ContractLedger ledger)
+        {
+            if (state.Career != CampaignCareer.Mercenary) return "Military officers receive assignments through Orders.";
+            if (CampaignPersonnel.Read(state).Ended) return "The campaign has ended.";
+            if (ledger.Active != null) return "Finish the active contract before accepting another.";
+            if (state.Travel.HasValue) return "Local offers resume after arrival.";
+            return null;
+        }
+
+        internal static bool CurrentBoard(CampaignState state, ContractLedger ledger) =>
+            ledger.OfferMonth == state.Month && ledger.OfferSystem == state.LocationSystemId;
+
+        internal string OfferBlock(CampaignState state, ContractOffer offer)
+        {
+            if (state.Career == CampaignCareer.Mercenary && CampaignCreation.PublicHiringSuspended(offer.Employer, state.Month))
+                return "Public mercenary hiring is suspended in the Draconis Combine.";
+            if (CampaignPricing.Standing(state, offer.Employer) <= CampaignPricing.ClosedStanding) return "Employer standing is −10 or lower.";
+            if (CampaignMilitary.Banned(state, offer.Employer)) return "This employer is closed to the company after a rogue departure.";
+            return catalog.CanTravel(state, offer.System) ? null : "No legal route to the contract destination.";
+        }
+
         internal ICampaignMonthlyRule RefreshOffers() => Action((project, state, ledger) =>
         {
-            if (ledger.Active != null || state.Travel.HasValue || state.Career != CampaignCareer.Mercenary)
-                return "Contract offers require a mercenary company at a settled system without an active contract.";
-            if (ledger.OfferMonth == state.Month && ledger.OfferSystem == state.LocationSystemId)
+            if (BoardBlock(state, ledger) is string issue) return issue;
+            if (CurrentBoard(state, ledger))
                 return "The current offer board has already been generated.";
             Refresh(project, ledger);
             return null;
@@ -258,7 +280,7 @@ namespace AlphaStrike.Battlefield
         private void Refresh(CampaignMonthContext project, ContractLedger ledger)
         {
             var state = project.Snapshot();
-            if (state.Travel.HasValue || ledger.OfferMonth == state.Month && ledger.OfferSystem == state.LocationSystemId) return;
+            if (state.Travel.HasValue || CurrentBoard(state, ledger)) return;
             ledger.OfferMonth = state.Month;
             ledger.OfferSystem = state.LocationSystemId;
             ledger.Boards = ledger.Boards.Where(board => board.Month == state.Month).ToArray();
@@ -268,20 +290,23 @@ namespace AlphaStrike.Battlefield
                 ledger.Offers = cached.Offers.Where(offer => ledger.Archive.All(contract => contract.Offer.Id != offer.Id)).ToArray();
                 return;
             }
-            var sites = catalog.Sites(state).Where(site => CampaignPricing.Standing(state, site.Faction) > -10 &&
+            var reachable = catalog.Sites(state).ToArray();
+            var sites = reachable.Where(site => CampaignPricing.Standing(state, site.Faction) > CampaignPricing.ClosedStanding &&
                 !CampaignMilitary.Banned(state, site.Faction))
                 .OrderBy(site => site.Jumps).ThenBy(site => site.Id, StringComparer.Ordinal).ToArray();
+            var employers = sites.Where(site => !CampaignCreation.PublicHiringSuspended(site.Faction, state.Month)).ToArray();
             var offers = new List<ContractOffer>();
             var fronts = catalog is CampaignContractCatalog region ? region.Fronts(state, sites) :
                 Array.Empty<(string Invasion, string System, string Employer, string Enemy, bool Attack)>();
             int grade = catalog.HiringHall(state);
             int count = grade is 1 or 2 ? 3 : grade is 3 or 4 ? 2 : 1;
-            for (int i = 0; i < count && sites.Length > 0; i++)
+            if (grade == 0 && catalog is CampaignContractCatalog local) count = local.UngradedOfferCount(state);
+            for (int i = 0; i < count && employers.Length > 0; i++)
             {
                 string key = "offer/" + i;
                 var kind = ContractRules.Kind(Two(project, key + "/type") + catalog.HallTypeShift(state));
                 var employer = ContractRules.Employer(Two(project, key + "/employer"));
-                var site = sites[Pick(project, key + "/site", sites.Length)];
+                var site = employers[Pick(project, key + "/site", employers.Length)];
                 var opposition = sites.Select(row => row.Faction).Where(faction => faction != site.Faction).Distinct(StringComparer.Ordinal)
                     .OrderBy(faction => faction, StringComparer.Ordinal).ToArray();
                 string enemy = opposition.Length == 0 ? null : opposition[Pick(project, key + "/enemy", opposition.Length)];
@@ -308,8 +333,12 @@ namespace AlphaStrike.Battlefield
                 });
             }
             ledger.Offers = offers.ToArray();
+            string reason = offers.Count != 0 ? null : reachable.Length == 0
+                ? "No system within four jumps has a verified, era-eligible employer."
+                : sites.Length == 0 ? "All nearby employers are unavailable because of standing or a service ban."
+                : "No eligible opposing force is available for a regional contract.";
             ledger.Boards = ledger.Boards.Append(new ContractBoard { System = state.LocationSystemId, Month = state.Month,
-                Offers = ledger.Offers }).ToArray();
+                Offers = ledger.Offers, EmptyReason = reason }).ToArray();
             project.Record("board", $"Contract board refreshed · {offers.Count} offer(s)", state.LocationSystemId);
         }
 

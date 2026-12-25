@@ -50,8 +50,9 @@ namespace AlphaStrike.Battlefield
         private readonly RectTransform filterContent, detailContent;
         private readonly Button close, locked, reset;
         private readonly HudText title, status, detailTitle, modelCaption, details, lockedLabel;
-        private readonly TMP_InputField search, year, size, pv, movement, damage, sua;
-        private readonly Choice era, faction, technology, unitClass, movementMode, damageRange, sort;
+        private readonly TMP_InputField search, year, movement, sua;
+        private readonly UnitRangeFilters ranges;
+        private readonly Choice era, faction, technology, unitClass, movementMode, sort;
         private readonly List<RectTransform> filters = new();
         private readonly HashSet<string> expanded = new(StringComparer.Ordinal);
         private readonly Dictionary<string, Group> byGroup = new(StringComparer.Ordinal);
@@ -95,7 +96,7 @@ namespace AlphaStrike.Battlefield
             header = Panel(root, "Browser title bar", HudWidgets.Title);
             title = HudWidgets.Label(header, "Title", "Unit Browser", 23);
             close = HudWidgets.Button(header, "Close Unit Browser", "Return", back);
-            search = Input(root, "Catalog search", "Search chassis, designation or SUA");
+            search = Input(root, "Catalog search", "Search units or SUAs");
             search.targetGraphic.color = HudWidgets.Graphite;
             locked = HudWidgets.Button(root, "Show Locked", "Show Locked: off", ToggleLocked);
             lockedLabel = locked.GetComponentInChildren<HudText>();
@@ -108,13 +109,10 @@ namespace AlphaStrike.Battlefield
             faction = AddChoice("Faction", catalog?.BrowserFactions.Select(item => new Option(item.Key, item.Label)));
             technology = AddChoice("Technology", catalog?.BrowserTechnology.Select(value => new Option(value, value)));
             unitClass = AddChoice("Unit type", catalog?.BrowserClasses.Select(value => new Option(value, ClassLabel(value))));
-            size = AddField("Size", "Size", "e.g. 2–4");
-            pv = AddField("PV", "PV", "e.g. 25–45");
+            ranges = new UnitRangeFilters(filterContent, Schedule);
+            filters.AddRange(ranges.Rows);
             movementMode = AddChoice("Movement", catalog?.BrowserMovementModes.Select(value => new Option(value, ModeLabel(value))));
             movement = AddField("Minimum movement", "Min MV", "Printed MV");
-            damageRange = AddChoice("Damage range", new[] { new Option("Short", "Short"), new Option("Medium", "Medium"),
-                new Option("Long", "Long"), new Option("Extreme", "Extreme") }, false);
-            damage = AddField("Minimum damage", "Min damage", "Points");
             sua = AddField("Required SUAs", "Require SUAs", "AMS, ECM");
 
             resultColumn = Panel(root, "Catalog results", HudWidgets.Graphite);
@@ -360,8 +358,9 @@ namespace AlphaStrike.Battlefield
         internal void Reset()
         {
             resetting = true;
-            foreach (var field in new[] { search, year, size, pv, movement, damage, sua }) field.SetTextWithoutNotify("");
-            foreach (var choice in new[] { era, faction, technology, unitClass, movementMode, damageRange, sort })
+            ranges.Reset();
+            foreach (var field in new[] { search, year, movement, sua }) field.SetTextWithoutNotify("");
+            foreach (var choice in new[] { era, faction, technology, unitClass, movementMode, sort })
                 choice.Update(choice.Options[0]);
             if (pickerYear is int fixedYear)
             {
@@ -435,8 +434,7 @@ namespace AlphaStrike.Battlefield
         {
             int? historicalYear = null;
             bool valid = (embedded || ReadNumber(year.text, out historicalYear)) & ReadNumber(movement.text, out int? minMovement) &
-                ReadNumber(damage.text, out int? minDamage) & ReadRange(size.text, out int? minSize, out int? maxSize) &
-                ReadRange(pv.text, out int? minPv, out int? maxPv);
+                ranges.Read(query);
             query.Search = search.text.Trim();
             if (embedded)
             {
@@ -453,14 +451,8 @@ namespace AlphaStrike.Battlefield
             }
             query.TechnologyBase = technology.Key;
             query.UnitClass = unitClass.Key;
-            query.MinimumSize = minSize;
-            query.MaximumSize = maxSize;
-            query.MinimumPv = minPv;
-            query.MaximumPv = maxPv;
             query.MovementMode = movementMode.Key;
             query.MinimumMovement = minMovement;
-            query.MinimumDamage = minDamage;
-            query.DamageRange = Enum.Parse<CatalogDamageRange>(damageRange.Key);
             query.RequiredSua = sua.text;
             query.PlayableOnly = !embedded && !showLocked;
             return valid;
@@ -648,7 +640,7 @@ namespace AlphaStrike.Battlefield
             popup = null;
         }
 
-        private static bool ReadNumber(string value, out int? result)
+        internal static bool ReadNumber(string value, out int? result)
         {
             result = null;
             if (string.IsNullOrWhiteSpace(value)) return true;
@@ -705,5 +697,74 @@ namespace AlphaStrike.Battlefield
             "r" => "Rail",
             _ => mode + " (printed)"
         };
+    }
+    internal sealed class UnitRangeFilters
+    {
+        private readonly (TMP_InputField Min, TMP_InputField Max)[] fields = new (TMP_InputField, TMP_InputField)[5];
+        internal readonly List<RectTransform> Rows = new();
+        internal bool Empty => fields.All(pair => pair.Min.text.Length == 0 && pair.Max.text.Length == 0);
+
+        internal UnitRangeFilters(Transform parent, Action changed)
+        {
+            string[] captions = { "PV", "Size", "Short", "Medium", "Long" };
+            for (int i = 0; i < captions.Length; i++)
+            {
+                string caption = captions[i];
+                var row = HudWidgets.Rect(parent, caption + " range");
+                HudWidgets.Surface(row, HudWidgets.Background);
+                Rows.Add(row);
+                var label = HudWidgets.Label(row, "Filter label", caption, 14, HudWidgets.Secondary);
+                HudWidgets.Fill(label.rectTransform);
+                label.rectTransform.anchorMax = new Vector2(.38f, 1);
+                label.rectTransform.offsetMin = new Vector2(5, 0);
+                fields[i] = (Field("Min", .38f, .69f), Field("Max", .69f, 1));
+
+                TMP_InputField Field(string bound, float left, float right)
+                {
+                    var input = HudWidgets.Input(row, caption + " " + bound, bound, _ => changed());
+                    input.contentType = TMP_InputField.ContentType.IntegerNumber;
+                    input.characterLimit = 6;
+                    input.textViewport.offsetMin = new Vector2(3, 2);
+                    input.textViewport.offsetMax = new Vector2(-3, -2);
+                    var placeholder = (TMP_Text)input.placeholder;
+                    placeholder.fontSize = 13;
+                    placeholder.alignment = TextAlignmentOptions.Center;
+                    input.targetGraphic.color = HudWidgets.Graphite;
+                    var rect = (RectTransform)input.transform;
+                    HudWidgets.Fill(rect, 2);
+                    rect.anchorMin = new Vector2(left, 0);
+                    rect.anchorMax = new Vector2(right, 1);
+                    return input;
+                }
+            }
+        }
+
+        internal void Reset()
+        {
+            foreach (var pair in fields)
+            {
+                pair.Min.SetTextWithoutNotify("");
+                pair.Max.SetTextWithoutNotify("");
+            }
+        }
+
+        internal bool Read(UnitCatalogQuery query)
+        {
+            bool valid = true;
+            (query.MinimumPv, query.MaximumPv) = Range(0);
+            (query.MinimumSize, query.MaximumSize) = Range(1);
+            query.ShortDamage = Range(2);
+            query.MediumDamage = Range(3);
+            query.LongDamage = Range(4);
+            return valid;
+
+            (int?, int?) Range(int index)
+            {
+                valid &= UnitBrowser.ReadNumber(fields[index].Min.text, out var min);
+                valid &= UnitBrowser.ReadNumber(fields[index].Max.text, out var max);
+                valid &= !min.HasValue || !max.HasValue || min <= max;
+                return (min, max);
+            }
+        }
     }
 }

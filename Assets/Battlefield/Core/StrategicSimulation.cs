@@ -15,6 +15,7 @@ namespace AlphaStrike.Battlefield
         public long Militia, Regular;
         public long Garrison => Militia + Regular;
         public StrategicHub Hub;
+        public StrategicHubOrigin HubOrigin;
         public StrategicEvidence EconomyEvidence, GarrisonEvidence;
     }
 
@@ -38,6 +39,8 @@ namespace AlphaStrike.Battlefield
         public uint Random;
         public long OpeningPv, ProducedPv, LostPv;
         public int TerritorialRevision, PoliticalRevision;
+        public const int CurrentHubRevision = 2;
+        public int HubRevision;
         public StrategicParameters Parameters = new();
         public StrategicWorldState[] Worlds = Array.Empty<StrategicWorldState>();
         public StrategicMilitaryState[] Factions = Array.Empty<StrategicMilitaryState>();
@@ -61,14 +64,14 @@ namespace AlphaStrike.Battlefield
             var calibration = new StrategicCalibration(catalog, CampaignCalendar.FirstDay(month), parameters, graph);
             var state = new StrategicSimulationState
             {
-                Month = month, Random = seed, Parameters = parameters,
+                Month = month, Random = seed, Parameters = parameters, HubRevision = StrategicSimulationState.CurrentHubRevision,
                 Worlds = calibration.Systems.Select(world => new StrategicWorldState
                 {
                     Id = world.Id, Owner = world.Owner, Claimants = world.Claimants, Economy = world.Economy, Inhabited = world.Inhabited,
                     GarrisonTier = world.Garrison, Capacity = parameters.GarrisonCapacity[world.Garrison],
                     Gross = world.GrossOverride ?? parameters.GrossProduction[world.Economy],
                     Militia = world.InitialGarrison - world.InitialRegular, Regular = world.InitialRegular, Hub = world.Hub,
-                    EconomyEvidence = world.EconomyEvidence, GarrisonEvidence = world.GarrisonEvidence
+                    HubOrigin = world.HubOrigin, EconomyEvidence = world.EconomyEvidence, GarrisonEvidence = world.GarrisonEvidence
                 }).ToArray(),
                 Factions = calibration.Factions.Select(faction => new StrategicMilitaryState
                 {

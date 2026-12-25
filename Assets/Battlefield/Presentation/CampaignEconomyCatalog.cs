@@ -72,7 +72,9 @@ namespace AlphaStrike.Battlefield
         public int? PrintedPv(string variant) => units?.EconomyPrintedPv(variant);
         public string UnitName(string variant) => units?.EconomyUnitName(variant) ?? variant;
 
-        public string MarketFaction(CampaignState state)
+        public string MarketFaction(CampaignState state) => MarketFaction(units, atlas, state);
+
+        internal static string MarketFaction(LocalUnitDatabase units, StrategicAtlas atlas, CampaignState state)
         {
             if (units == null || !atlas.Systems.TryGetValue(state.LocationSystemId, out var world) || world.Connector) return null;
             int date = CampaignCalendar.FirstDay(state.Month);
@@ -98,7 +100,7 @@ namespace AlphaStrike.Battlefield
             var offers = new List<CampaignStock>();
             var random = new Random(Seed(CampaignEconomy.LotId(state.Id, state.Month, state.LocationSystemId)));
             string era = units.EraForYear(year);
-            if (state.Career == CampaignCareer.Mercenary && standing > -10)
+            if (state.Career == CampaignCareer.Mercenary && standing > CampaignPricing.ClosedStanding)
             {
                 string legalFaction = faction == Independent ? LocalUnitDatabase.MercenaryFactionKey : faction;
                 var candidates = new List<(CatalogUnit Unit, CampaignStockSource Source, int Weight)>();
@@ -125,7 +127,7 @@ namespace AlphaStrike.Battlefield
                         Variant = item.Unit.Id, Source = item.Source, Price = CampaignPricing.Purchase(CampaignPricing.EquipmentEpv(item.Unit.Pv.Value)) });
                 }
             }
-            if (standing > -10 && residents is not 0)
+            if (standing > CampaignPricing.ClosedStanding && residents is not 0)
             {
                 int count = Math.Clamp(capacity / 3, 1, 3);
                 for (int i = 0; i < count; i++)
@@ -156,7 +158,7 @@ namespace AlphaStrike.Battlefield
         public bool IsOfferLegal(CampaignState state, string faction, CampaignStock offer)
         {
             int standing = CampaignPricing.Standing(state, faction);
-            if (offer.Source == CampaignStockSource.Recruitment) return standing > -10;
+            if (offer.Source == CampaignStockSource.Recruitment) return standing > CampaignPricing.ClosedStanding;
             int year = state.Month / 100;
             string legalFaction = faction == Independent ? LocalUnitDatabase.MercenaryFactionKey : faction;
             if (units.GetEligibility(offer.Variant, applyCutoff: false).CanDeploy == false ||
@@ -177,16 +179,26 @@ namespace AlphaStrike.Battlefield
                 return fact?.Evidence is StrategicEvidence.Source or StrategicEvidence.Override ? fact.Values : Array.Empty<string>();
             }).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        private static bool Access(int standing, int? tech, int? tier, int? normal, bool madeHere)
+        // The threshold tuple also drives the standing explanation in Factions.
+        internal static (int Tier, int Trade, bool Restricted) AccessBand(int standing) => standing switch
         {
-            if (standing <= -10) return false;
-            if (!madeHere && tier > (tech ?? 2)) return false;
-            if (standing <= -5) return tier == 1 && (madeHere || normal >= 30);
-            if (standing < 0) return tier <= 2 && (madeHere || normal >= 12);
-            if (madeHere || !tier.HasValue || tier <= 2 || standing >= 10) return true;
-            if (standing == 0) return tier == 3 && normal >= 30;
-            if (standing <= 4) return tier <= 3;
-            return tier < 5 || normal >= 30;
+            <= CampaignPricing.ClosedStanding => (0, 0, true),
+            <= -5 => (1, 30, true),
+            < 0 => (2, 12, true),
+            0 => (3, 30, false),
+            <= 4 => (3, 0, false),
+            <= 9 => (5, 30, false),
+            _ => (5, 0, false)
+        };
+
+        internal static bool Access(int standing, int? tech, int? tier, int? normal, bool madeHere)
+        {
+            var band = AccessBand(standing);
+            if (band.Tier == 0 || !madeHere && tier > (tech ?? 2)) return false;
+            if (band.Restricted)
+                return tier <= band.Tier && (madeHere || normal >= band.Trade);
+            if (madeHere || !tier.HasValue || tier < band.Tier) return true;
+            return tier == band.Tier && (band.Trade == 0 || normal >= band.Trade);
         }
 
         private CatalogUnit[] Eligible(int year, string faction)

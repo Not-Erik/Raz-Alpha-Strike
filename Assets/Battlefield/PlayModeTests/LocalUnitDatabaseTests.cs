@@ -231,6 +231,24 @@ namespace AlphaStrike.Battlefield
                 Canvas.ForceUpdateCanvases();
                 yield return null;
                 Assert.That(browser.VariantCount, Is.EqualTo(1200));
+                Assert.That(GameObject.Find("Damage range filter"), Is.Null);
+                foreach (string field in new[] { "PV", "Size", "Short", "Medium", "Long" })
+                {
+                    Assert.That(GameObject.Find(field + " Min"), Is.Not.Null);
+                    Assert.That(GameObject.Find(field + " Max"), Is.Not.Null);
+                }
+                GameObject.Find("Long Max").GetComponent<TMPro.TMP_InputField>().text = "0";
+                GameObject.Find("Short Min").GetComponent<TMPro.TMP_InputField>().text = "2";
+                GameObject.Find("PV Max").GetComponent<TMPro.TMP_InputField>().text = "31";
+                GameObject.Find("Size Min").GetComponent<TMPro.TMP_InputField>().text = "3";
+                GameObject.Find("Medium Max").GetComponent<TMPro.TMP_InputField>().text = "0";
+                yield return new WaitForSecondsRealtime(.22f);
+                browser.Tick();
+                Assert.That(browser.VariantCount, Is.Zero);
+                GameObject.Find("Medium Max").GetComponent<TMPro.TMP_InputField>().text = "";
+                yield return new WaitForSecondsRealtime(.22f);
+                browser.Tick();
+                Assert.That(browser.VariantCount, Is.EqualTo(1200));
                 var firstLabel = GameObject.Find("Unit list row 1").GetComponentInChildren<TMPro.TMP_Text>();
                 firstLabel.ForceMeshUpdate();
                 Assert.That(firstLabel.textInfo.characterInfo.Take(firstLabel.textInfo.characterCount).Any(c => c.isVisible), Is.True);
@@ -244,6 +262,24 @@ namespace AlphaStrike.Battlefield
                 Assert.That(browser.Selection.Id, Is.EqualTo("variant-locked"));
                 Assert.That(database.TryCreateDefinition(browser.Selection.Id, 4, out _, out _), Is.False);
                 browser.Reset();
+                Assert.That(browser.VariantCount, Is.EqualTo(1200));
+                Assert.That(GameObject.Find("Damage range filter"), Is.Null);
+                foreach (string field in new[] { "PV", "Size", "Short", "Medium", "Long" })
+                {
+                    Assert.That(GameObject.Find(field + " Min"), Is.Not.Null);
+                    Assert.That(GameObject.Find(field + " Max"), Is.Not.Null);
+                }
+                GameObject.Find("Long Max").GetComponent<TMPro.TMP_InputField>().text = "0";
+                GameObject.Find("Short Min").GetComponent<TMPro.TMP_InputField>().text = "2";
+                GameObject.Find("PV Max").GetComponent<TMPro.TMP_InputField>().text = "31";
+                GameObject.Find("Size Min").GetComponent<TMPro.TMP_InputField>().text = "3";
+                GameObject.Find("Medium Max").GetComponent<TMPro.TMP_InputField>().text = "0";
+                yield return new WaitForSecondsRealtime(.22f);
+                browser.Tick();
+                Assert.That(browser.VariantCount, Is.Zero);
+                GameObject.Find("Medium Max").GetComponent<TMPro.TMP_InputField>().text = "";
+                yield return new WaitForSecondsRealtime(.22f);
+                browser.Tick();
                 Assert.That(browser.VariantCount, Is.EqualTo(1200));
                 Assert.That(browser.Selection.Id, Is.Null);
                 browser.Close();

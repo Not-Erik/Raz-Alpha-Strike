@@ -67,7 +67,7 @@ namespace AlphaStrike.Battlefield
             this.battleMode = battleMode;
             this.battleMaps = battleMaps;
             if (battleMode != TacticalMode.Legacy)
-                draftPath = Path.Combine(draftDirectory ?? Path.Combine(Application.persistentDataPath, "BattleSetups"), battleMode + ".json");
+                draftPath = Path.Combine(draftDirectory ?? Path.Combine(PlayerData.Root, "BattleSetups"), battleMode + ".json");
             generationRules = mapRules ?? (() => OptionalBattleRules.All);
             drafts = new[] { NewForce(), NewForce() };
             var defaults = drafts[0];
@@ -78,7 +78,7 @@ namespace AlphaStrike.Battlefield
                 selectedMission = MissionKind.MeetingEngagement;
                 automation = new ArmyAutomation(ArmyPlayback.Manual, AiDifficulty.Normal, AiDifficulty.Normal, 1, 10);
             }
-            library = armyLibrary ?? new ArmyLibrary(Path.Combine(Application.persistentDataPath, "Armies"));
+            library = armyLibrary ?? new ArmyLibrary(Path.Combine(PlayerData.Root, "Armies"));
             root = Panel(parent, "Army Builder view", HudWidgets.Background);
             HudWidgets.Fill(root);
             dragSurface = root.gameObject.AddComponent<ArmyDragSurface>();
@@ -168,6 +168,13 @@ namespace AlphaStrike.Battlefield
             libraryView = new ArmyLibraryView(root, library, () => armyNames[(int)librarySide],
                 () => libraryEntries[(int)librarySide], SaveDraft, NewDraft, LoadDraft, LibraryEntryChanged);
             root.gameObject.SetActive(false);
+        }
+
+        internal void SetCampaignLocation(string planet)
+        {
+            title.textWrappingMode = TextWrappingModes.NoWrap;
+            title.overflowMode = TextOverflowModes.Ellipsis;
+            title.text = "Campaign starting force · " + planet;
         }
 
         internal void ConfigureCampaign(CampaignStart start)

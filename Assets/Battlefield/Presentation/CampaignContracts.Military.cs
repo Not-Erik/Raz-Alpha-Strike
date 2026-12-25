@@ -16,18 +16,29 @@ namespace AlphaStrike.Battlefield
             return null;
         });
 
+        internal string AssignmentBlock(CampaignState state, ContractLedger ledger, out ContractSite[] sites,
+            out ContractSite[] friendly, out string[] opponents)
+        {
+            sites = friendly = Array.Empty<ContractSite>();
+            opponents = Array.Empty<string>();
+            if (state.Career != CampaignCareer.Military) return "Military orders require an officer career.";
+            if (CampaignPersonnel.Read(state).Ended) return "The campaign has ended.";
+            if (state.Travel.HasValue) return "Finish travel before requesting orders.";
+            if (ledger.Active != null) return "Complete the current assignment before requesting new orders.";
+            if (state.PendingActions.Length > 0) return "Resolve the pending actions first.";
+            if (CampaignMilitary.Read(state).Parent == null) return "Choose a parent command to request orders.";
+            sites = catalog.Sites(state).OrderBy(site => site.Jumps).ThenBy(site => site.Id, StringComparer.Ordinal).ToArray();
+            friendly = sites.Where(site => site.Faction == state.AllegianceFactionId).ToArray();
+            opponents = sites.Select(site => site.Faction).Where(faction => faction != state.AllegianceFactionId)
+                .Distinct(StringComparer.Ordinal).ToArray();
+            if (friendly.Length == 0) return "No verified system of your faction is reachable within four jumps.";
+            return opponents.Length == 0 ? "No dated opposing faction is reachable within four jumps." : null;
+        }
+
         internal ICampaignMonthlyRule RequestOrders(Guid[] roster, bool autonomy) => Action((project, state, ledger) =>
         {
-            if (state.Career != CampaignCareer.Military || CampaignMilitary.Read(state).Parent == null ||
-                state.Travel.HasValue || ledger.Active != null || state.PendingActions.Length > 0)
-                return "Orders require a parent command and a settled company with no active assignment.";
-            if (RosterBlock(state, roster, state.Scale, true, null, out int pv, out _) is string issue) return issue;
-            if (pv * 3 < state.Scale * 200) return "Available equipment lacks the minimum Track Combat PV.";
-            var sites = catalog.Sites(state).OrderBy(site => site.Jumps).ThenBy(site => site.Id, StringComparer.Ordinal).ToArray();
-            var friendly = sites.Where(site => site.Faction == state.AllegianceFactionId).ToArray();
-            var opponents = sites.Select(site => site.Faction).Where(faction => faction != state.AllegianceFactionId)
-                .Distinct(StringComparer.Ordinal).ToArray();
-            if (friendly.Length == 0 || opponents.Length == 0) return "No reachable native assignment with a dated opposing faction.";
+            if (AssignmentBlock(state, ledger, out var sites, out var friendly, out var opponents) is string blocked) return blocked;
+            if (SigningBlock(state, roster, state.Scale, out _, out _) is string issue) return issue;
             var site = friendly[Pick(project, "orders/site", friendly.Length)];
             var front = catalog is CampaignContractCatalog region ? region.Fronts(state, sites)
                 .FirstOrDefault(item => item.Employer == state.AllegianceFactionId) : default;

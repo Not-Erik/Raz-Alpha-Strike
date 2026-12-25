@@ -8,7 +8,17 @@ namespace AlphaStrike.Battlefield
 {
     internal static class EditorHistoryInput
     {
-        internal static bool Typing => EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>()?.isFocused == true;
+        internal static bool Typing
+        {
+            get
+            {
+                // A dismissed popup can remain selected after Unity destroys its native object.
+                var events = EventSystem.current;
+                if (events == null) return false;
+                var selected = events.currentSelectedGameObject;
+                return selected != null && selected.TryGetComponent<TMP_InputField>(out var field) && field.isFocused;
+            }
+        }
 
         internal static bool TryRead(out bool redo, bool mouseButtons = false)
         {

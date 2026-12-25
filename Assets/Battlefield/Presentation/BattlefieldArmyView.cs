@@ -28,7 +28,7 @@ namespace AlphaStrike.Battlefield
         private void OpenTacticalBuilder(TacticalMode mode)
         {
             if (animation.Busy) { hud.ShowHint("Wait for the current battle animation to finish."); return; }
-            mapLibrary ??= new MapLibrary(Path.Combine(Application.persistentDataPath, "Maps"), terrains.Keys);
+            mapLibrary ??= new MapLibrary(Path.Combine(PlayerData.Root, "Maps"), terrains.Keys);
             hud.OpenTacticalBuilder(mode, mapLibrary, OpenSandboxScenario);
         }
 

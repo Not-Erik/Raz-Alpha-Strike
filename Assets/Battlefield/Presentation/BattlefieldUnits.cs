@@ -11,7 +11,7 @@ namespace AlphaStrike.Battlefield
         private const int OpaqueUnitQueue = (int)UnityEngine.Rendering.RenderQueue.Geometry + 10;
         private readonly UnitDefinition atlas = PrototypeUnitData.Load();
         private readonly Mesh[] atlasMeshes = new Mesh[4];
-        private readonly Mesh baseMesh, proxyBox;
+        private readonly Mesh baseMesh;
         private readonly Material body, selection, targetRim;
         private readonly Material ghostBody;
         private readonly List<UnitPiece> visuals = new();
@@ -24,10 +24,6 @@ namespace AlphaStrike.Battlefield
         internal BattlefieldUnits(Mesh baseMesh, Shader shader)
         {
             this.baseMesh = baseMesh;
-            var primitive = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            primitive.SetActive(false);
-            proxyBox = primitive.GetComponent<MeshFilter>().sharedMesh;
-            Object.Destroy(primitive);
             // Serialized keyword retains the Lit emission variant in the player.
             body = new Material(Resources.Load<Material>("UnitBodyHeat")) { renderQueue = OpaqueUnitQueue };
             body.SetColor("_BaseColor", new Color32(0x8C, 0x96, 0x9F, 255));
@@ -285,7 +281,7 @@ namespace AlphaStrike.Battlefield
                 return;
             }
 
-            if (fixture is BattlefieldFixture.StreetShowcase or BattlefieldFixture.WaterBridgeShowcase or BattlefieldFixture.UrbanBridgeShowcase)
+            if (fixture is BattlefieldFixture.StreetShowcase or BattlefieldFixture.WaterBridgeShowcase or BattlefieldFixture.UrbanBridgeShowcase or BattlefieldFixture.RazgrizShowcase)
             {
                 PlaceShowcaseUnits(map, elevationStep, fixture);
                 return;
@@ -408,6 +404,12 @@ namespace AlphaStrike.Battlefield
                     Place(17, 5, 3, map, step, HexDirection.NorthWest);
                     Place(11, 9, 4, map, step, HexDirection.NorthEast, PrototypeUnitData.Load("PrototypeHover"));
                     Place(17, 10, 5, map, step, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeTracked"));
+                    break;
+                case BattlefieldFixture.RazgrizShowcase:
+                    Place(12, 6, 0, map, step, HexDirection.North);
+                    Place(14, 6, 4, map, step, HexDirection.NorthWest, PrototypeUnitData.Load("PrototypeBattleArmor"));
+                    Place(12, 12, 3, map, step, HexDirection.South);
+                    Place(15, 10, 5, map, step, HexDirection.SouthWest, PrototypeUnitData.Load("PrototypeTracked"));
                     break;
                 case BattlefieldFixture.UrbanBridgeShowcase:
                     Place(6, 7, 0, map, step, HexDirection.NorthEast);
@@ -620,7 +622,7 @@ namespace AlphaStrike.Battlefield
             var (x, z) = hex.ToPlane();
             piece.transform.localPosition = new Vector3((float)x,
                 (definition.Profile.IsVtol ? map[hex].Elevation : state.LevelOn(map[hex])) * elevationStep, (float)z);
-            piece.Initialize(state, definition == atlas ? atlasMeshes : null, baseMesh, body, selection, proxyBox: proxyBox);
+            piece.Initialize(state, definition == atlas ? atlasMeshes : null, baseMesh, body, selection);
             if (definition.Profile.IsVtol) piece.SetFlightHeight((state.Altitude ?? GroundMovement.Level(map[hex], definition.Profile)) * elevationStep);
             visuals.Add(piece);
         }
@@ -686,7 +688,7 @@ namespace AlphaStrike.Battlefield
         {
             var ghost = new GameObject("Destination preview").AddComponent<UnitPiece>();
             ghost.transform.SetParent(parent, false);
-            ghost.Initialize(unit, unit.Definition == atlas ? atlasMeshes : null, baseMesh, ghostBody, selection, ghost: true, proxyBox: proxyBox);
+            ghost.Initialize(unit, unit.Definition == atlas ? atlasMeshes : null, baseMesh, ghostBody, selection, ghost: true);
             return ghost;
         }
 

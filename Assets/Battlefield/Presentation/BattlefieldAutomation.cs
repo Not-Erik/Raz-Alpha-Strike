@@ -160,7 +160,7 @@ namespace AlphaStrike.Battlefield
         {
             const string workstationReports = @"D:\UnityDev\Reports";
             string directory = Directory.Exists(workstationReports) ? workstationReports :
-                Path.Combine(Application.persistentDataPath, "Reports");
+                Path.Combine(PlayerData.Root, "Reports");
             return Path.Combine(directory, $"AlphaStrike_AI_{kind}_{DateTime.UtcNow:yyyyMMdd_HHmmss_ffff}.csv");
         }
     }

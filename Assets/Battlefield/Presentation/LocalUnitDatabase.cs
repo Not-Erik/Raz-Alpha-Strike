@@ -78,6 +78,7 @@ namespace AlphaStrike.Battlefield
             public Card card;
             public string[] simulationAbilities, unsupportedAbilities;
             [NonSerialized] public string supportReason;
+            [NonSerialized] public string visualSource;
         }
 
         private Dictionary<string, Variant> variants = new(StringComparer.Ordinal);
@@ -226,14 +227,13 @@ namespace AlphaStrike.Battlefield
                 ? variant.metadata.chassis : $"{variant.metadata.chassis} {variant.metadata.model}";
             definition = new UnitDefinition(id, displayName, ground, unit, jumpMove: jump, network: network, swimMove: swim,
                 munitions: munitions, artilleryAmmunition: artillery);
-            string visual = DatabaseOverrides.AssignedModel(id, variant.chassisId);
-            if (DatabaseOverrides.Current?.Data.VariantPaint.ContainsKey(id) == true)
+            if (variant.visualSource != null || DatabaseOverrides.Current?.Data.VariantPaint.ContainsKey(id) == true)
             {
-                string resolved = MechGameplayVisuals.AssetIdFor(id, displayName, card.SZ.Value, visual, profileKind == UnitKind.BattleMech);
-                string paint = DatabaseOverrides.PaintFor(id, resolved);
-                if (paint != null) definition = definition.WithVisual(visual, paint);
+                var model = MechGameplayVisuals.CatalogAsset(Describe(variant));
+                definition = definition.WithVisual(model, DatabaseOverrides.PaintFor(id, model));
             }
-            if (visual != null && definition.VisualAsset == null) definition = definition.WithVisual(visual, null);
+            else if (DatabaseOverrides.AssignedModel(id, variant.chassisId) is string visual)
+                definition = definition.WithVisual(visual, null);
             reason = null;
             return true;
         }

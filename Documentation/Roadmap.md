@@ -98,17 +98,26 @@ The [Army Builder](Army_Builder.md) creates two validated forces and starts a ba
 
 [Army Persistence](Army_Persistence.md) stores reusable named forces apart from the catalog and live battles. Version 1 carries unit, pilot, setup and loadout choices. Current validation and revised PV are applied on load. Campaign storage and Phase 4 AI are separate milestones.
 
-## Phase 3G force organization and generation
-
-[Force scale presets, organization and generation](Force_Organization.md) extend the Army Builder. The frozen battle setup carries group membership and roles for Phase 4E. Campaign application stays in Phase 7.
-
 ## Phase 4A movement AI
 
 [Utility movement AI](Movement_AI.md) handles enemy movement in constructed battles and four test scenarios.
 
 ## Phase 4B combat AI
 
-[Utility combat AI](Combat_AI.md) selects enemy unit targets, weapon modes, legal melee attacks and passes. Phase 4C covers heat and overheat strategy. Special attacks and coordination follow in 4D and 4E.
+[Utility combat AI](Combat_AI.md) selects enemy unit targets, weapon modes, legal melee attacks and passes.
+
+## Phase 3G force organization and generation
+
+Sequence this milestone after 4B and before 4C. The [force organization and generation specification](Force_Organization.md) covers scale presets, organizational groups and cohesive random forces. Persisted group membership and roles support future 4E coordination. Campaign application stays in Phase 7.
+
+## Phases 4C–4F
+
+- 4C covers heat and overheat strategy.
+- 4D covers special attack strategies.
+- 4E covers coordinated tactics.
+- 4F may include optional AI-vs-AI benchmarking.
+
+Android-specific work is deferred to Phase 10.
 
 ## Phase 5D scenario editor
 

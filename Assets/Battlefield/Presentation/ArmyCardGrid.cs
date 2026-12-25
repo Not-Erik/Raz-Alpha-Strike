@@ -25,6 +25,7 @@ namespace AlphaStrike.Battlefield
         private readonly ArmyDragSurface drag;
         private readonly Func<ArmySlot, PointerEventData, bool> begin;
         private ArmyDraft draft;
+        private IReadOnlyList<CampaignCard> equipment;
         private ArmySlot selected;
         private bool trained, layingOut;
         private float cardWidth;
@@ -63,6 +64,23 @@ namespace AlphaStrike.Battlefield
             HudWidgets.Place(Root, x, y, width, height);
             cardWidth = Mathf.Max(100, width - Scrollbar);
             Reflow(reset: false);
+        }
+
+        internal void ResizeEquipment()
+        {
+            float width = Mathf.Max(100, Root.rect.width - Scrollbar);
+            if (equipment == null || layingOut || cardWidth == width) return;
+            cardWidth = width;
+            Reflow(false);
+        }
+
+        internal void BindEquipment(IReadOnlyList<CampaignCard> rows, ArmySlot selection, bool reset)
+        {
+            equipment = rows;
+            cardWidth = Mathf.Max(100, Root.rect.width - Scrollbar);
+            selected = selection;
+            trained = true;
+            Reflow(reset);
         }
 
         internal void Bind(ArmyDraft draft, ArmySlot selection, bool pilotAbilities, bool reset)
@@ -132,7 +150,12 @@ namespace AlphaStrike.Battlefield
             heights.Clear();
             rows.Clear();
             float y = 0;
-            if (draft != null)
+            if (equipment != null)
+            {
+                for (int i = 0; i < equipment.Count; i++)
+                    Add(i, null, collapsed.Contains(equipment[i].Slot.Id) ? ArmyUnitCard.HeaderHeight : ArmyUnitCard.ExpandedHeight);
+            }
+            else if (draft != null)
             {
                 foreach (var group in draft.Groups)
                 {
@@ -183,11 +206,12 @@ namespace AlphaStrike.Battlefield
                     BindGroup(usedGroups++, row.Group, starts[index]);
                     continue;
                 }
-                var slot = draft.Slots[row.Slot];
+                var slot = equipment == null ? draft.Slots[row.Slot] : equipment[row.Slot].Slot;
                 if (used == cards.Count) cards.Add(new ArmyUnitCard(content, select, Toggle, editPilot, hint, explain, drag, begin, editModel, paint, team));
                 var card = cards[used++];
                 HudWidgets.Place(card.Root, 0, starts[index], cardWidth, heights[index]);
-                card.Bind(slot, selected == slot, !collapsed.Contains(slot.Id), trained, null, draft.EntryBlock(slot), catalog, cardWidth);
+                card.Bind(slot, equipment?[row.Slot].InForce ?? selected == slot, !collapsed.Contains(slot.Id), trained, null, draft?.EntryBlock(slot), catalog,
+                    cardWidth, equipment?[row.Slot]);
             }
             for (int index = used; index < cards.Count; index++)
                 if (cards[index].Slot != null) cards[index].Recycle();

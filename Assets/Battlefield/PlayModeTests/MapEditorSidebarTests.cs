@@ -98,8 +98,8 @@ namespace AlphaStrike.Battlefield
         {
             yield return SceneManager.LoadSceneAsync("Battlefield");
             var (view, _) = Open();
-            var input = new InputTestFixture();
-            input.Setup();
+            var runtime = new SceneInputScope();
+            var input = runtime.Input;
             try
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
@@ -146,7 +146,7 @@ namespace AlphaStrike.Battlefield
                 input.Release(keyboard.yKey);
                 input.Release(keyboard.leftCtrlKey);
             }
-            finally { input.TearDown(); }
+            finally { runtime.Dispose(); }
         }
 
         [UnityTest]

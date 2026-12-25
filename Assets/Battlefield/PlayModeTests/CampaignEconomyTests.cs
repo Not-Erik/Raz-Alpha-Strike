@@ -41,6 +41,96 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
+        public void ForecastIncludesOnlyScheduledCashAndShowsFundedMaintenanceSeparately()
+        {
+            var state = State(0);
+            state.MonthlyEntries = new[]
+            {
+                new CampaignMonthlyEntry { Id = "receipt", Label = "Scheduled income", Amount = 900_000, FirstMonth = 306102 },
+                new CampaignMonthlyEntry { Id = "expense", Label = "Scheduled expense", Amount = -100_000, FirstMonth = 306102 },
+                new CampaignMonthlyEntry { Id = "later", Label = "Future income", Amount = 800_000, FirstMonth = 306103 }
+            };
+            var session = NewSession(state);
+            var forecast = session.PreviewAdvance();
+            var upkeep = forecast.Maintenance.Value;
+            Assert.That(upkeep.EquipmentEpv, Is.EqualTo(18));
+            Assert.That(upkeep.PilotEpv, Is.EqualTo(6));
+            Assert.That(upkeep.EquipmentCost, Is.EqualTo(1_080_000));
+            Assert.That(upkeep.PilotCost, Is.EqualTo(360_000));
+            Assert.That(upkeep.Cost, Is.EqualTo(1_440_000));
+            Assert.That(forecast.MaintenancePaid, Is.EqualTo(800_000));
+            Assert.That(forecast.Income, Is.EqualTo(900_000));
+            Assert.That(forecast.Expenses, Is.EqualTo(900_000));
+            Assert.That(forecast.ProjectedBalance, Is.Zero);
+            Assert.That(store.Load(state.Id).Revision, Is.Zero);
+            Assert.That(session.Confirm(forecast), Is.True);
+            var reopened = new CampaignSession(store, state.Id, calendar);
+            var saved = reopened.Snapshot();
+            Assert.That(saved.Treasury, Is.EqualTo(forecast.ProjectedBalance));
+            Assert.That(CampaignEconomy.Read(saved).Debt, Is.EqualTo(640_000));
+            Assert.That(saved.History, Is.EqualTo(forecast.Events));
+            Assert.That(reopened.Confirm(forecast), Is.False);
+            var next = reopened.PreviewAdvance();
+            Assert.That(next.Events.Single(e => e.Label == "Mandatory Warchest Debt repayment").Amount, Is.EqualTo(-640_000));
+            Assert.That(next.MaintenancePaid, Is.EqualTo(960_000));
+            Assert.That(next.ProjectedBalance, Is.Zero);
+        }
+
+        [Test]
+        public void LoanQuoteRoundingEarlyPaymentAndFinalInstallmentSurviveReload()
+        {
+            var state = State();
+            state.FactionReputation = new[] { new CampaignFactionStanding { FactionId = "mul:30", Reputation = 1 } };
+            var session = NewSession(state);
+            foreach (long amount in new long[] { 1, 2, 4, 5, 6, 1_000_001, 60_000_000 })
+                Assert.That(CampaignEconomy.LoanPrincipal(CampaignEconomy.LoanTotal(amount)), Is.EqualTo(amount));
+            Assert.That(CampaignEconomy.LoanTotal(1_000_001), Is.EqualTo(1_200_002));
+            Assert.That(CampaignEconomy.LoanInstallment(1_200_002), Is.EqualTo(100_001));
+            Assert.That(session.Confirm(Preview(session, new(CampaignEconomyAction.Borrow, amount: 1_000_001))), Is.True);
+            Assert.That(session.Confirm(Preview(session, new(CampaignEconomyAction.Repay, amount: 100_001))), Is.True);
+            session.Reload();
+            Assert.That(CampaignEconomy.Read(session.Snapshot()).Loan.PaidTowardDue, Is.EqualTo(100_001));
+            for (int i = 1; i <= 12; i++)
+            {
+                var forecast = session.PreviewAdvance();
+                long due = i == 1 ? 0 : i == 12 ? 99_991 : 100_001;
+                Assert.That(forecast.InstallmentDue, Is.EqualTo(due));
+                Assert.That(forecast.InstallmentPaid, Is.EqualTo(due));
+                Assert.That(session.Confirm(forecast), Is.True);
+                Assert.That(store.Load(state.Id).Treasury, Is.EqualTo(forecast.ProjectedBalance));
+            }
+            Assert.That(CampaignEconomy.Read(store.Load(state.Id)).Loan, Is.Null);
+            Assert.That(economy.LoanBlock(session.Snapshot()), Is.Null);
+        }
+
+        [Test]
+        public void StandingBandsControlPricesAndAvailabilityWithoutCappingReputation()
+        {
+            var state = State();
+            state.FactionReputation = new[] { new CampaignFactionStanding { FactionId = "mul:30", Reputation = 1 } };
+            var session = NewSession(state);
+            var market = economy.Market(state);
+            foreach (var (score, percent, tier) in new[] { (-15, 150, 0), (-10, 150, 0), (-9, 150, 1), (-5, 150, 1),
+                (-4, 125, 2), (-1, 125, 2), (0, 100, 3), (1, 95, 3), (4, 95, 3), (5, 90, 5), (9, 90, 5), (10, 85, 5), (41, 85, 5) })
+            {
+                state.FactionReputation[0].Reputation = score;
+                Assert.That(economy.OfferPrice(state, market, market.Stock[0]), Is.EqualTo(9_000_000 * percent / 100));
+                Assert.That(CampaignEconomyCatalog.AccessBand(score).Tier, Is.EqualTo(tier));
+                Assert.That(CampaignEconomyCatalog.Access(score, 5, 1, 30, false), Is.EqualTo(score > -10));
+                Assert.That(CampaignEconomyCatalog.Access(score, 5, 5, 29, false), Is.EqualTo(score >= 10));
+                Assert.That(CampaignEconomyCatalog.Access(score, 5, 5, 30, false), Is.EqualTo(score >= 5));
+                Assert.That(CampaignEconomyCatalog.Access(score, 1, 5, 30, true), Is.EqualTo(score >= 0));
+                Assert.That(economy.LoanBlock(state) == null, Is.EqualTo(score >= 1));
+            }
+            Assert.That(store.Load(state.Id).FactionReputation.Single().Reputation, Is.EqualTo(1));
+            Assert.That(session.Snapshot().Revision, Is.Zero);
+            state.Career = CampaignCareer.Military;
+            Assert.That(economy.LoanBlock(state), Does.Contain("mercenary"));
+            Assert.That(new CampaignCalendarEngine().PreviewAction(state,
+                economy.Action(new(CampaignEconomyAction.Borrow, amount: 1))).CanConfirm, Is.False);
+        }
+
+        [Test]
         public void MarketPurchaseAndRecruitmentPersistAndCannotRepeat()
         {
             var state = State();
@@ -129,8 +219,14 @@ namespace AlphaStrike.Battlefield
             Assert.That(session.Confirm(Preview(session, new(CampaignEconomyAction.Repay, amount: 120_000))), Is.True);
             var projection = session.PreviewAdvance();
             Assert.That(projection.Events.Single(entry => entry.Label == "Voluntary loan installment").Amount, Is.EqualTo(-120_000));
+            Assert.That(projection.InstallmentDue, Is.EqualTo(120_000));
+            Assert.That(projection.InstallmentPaid, Is.EqualTo(120_000));
             Assert.That(session.Confirm(projection), Is.True);
-            Assert.That(session.Confirm(session.PreviewAdvance()), Is.True);
+            var shortfall = session.PreviewAdvance();
+            Assert.That(shortfall.InstallmentDue, Is.EqualTo(240_000));
+            Assert.That(shortfall.InstallmentPaid, Is.Zero);
+            Assert.That(shortfall.MaintenancePaid, Is.EqualTo(720_000));
+            Assert.That(session.Confirm(shortfall), Is.True);
             var result = store.Load(state.Id);
             var accounts = CampaignEconomy.Read(result);
             Assert.That(accounts.Debt, Is.EqualTo(720_000));
@@ -155,6 +251,23 @@ namespace AlphaStrike.Battlefield
             Assert.That(session.Snapshot().GeneralReputation, Is.Zero);
             Assert.That(session.Confirm(session.PreviewAdvance()), Is.True);
             Assert.That(store.Load(state.Id).History.Count(row => row.Label.Contains("lowered General Reputation")), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void MilitaryTravelWithoutOrdersCannotChargeOrMoveTheCompany()
+        {
+            var state = State();
+            state.Career = CampaignCareer.Military;
+            var session = NewSession(state);
+            var graph = new StrategicJumpGraph(new[] { new StrategicSystem { Id = "test", Name = "Test" },
+                new StrategicSystem { Id = "other", Name = "Other", X = 25 } });
+            var preview = session.PreviewTravel(graph, "other", 1);
+            Assert.That(preview.CanConfirm, Is.False);
+            Assert.That(session.Confirm(preview), Is.False);
+            var saved = store.Load(state.Id);
+            Assert.That(saved.LocationSystemId, Is.EqualTo(state.LocationSystemId));
+            Assert.That(saved.Treasury, Is.EqualTo(state.Treasury));
+            Assert.That(saved.Revision, Is.EqualTo(state.Revision));
         }
 
         [Test]

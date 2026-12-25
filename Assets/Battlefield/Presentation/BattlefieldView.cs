@@ -148,7 +148,7 @@ namespace AlphaStrike.Battlefield
             movement = new MovementInteraction(units, hud, transform, viewCamera, ElevationStep, animation, EnsureActingSelection, BridgeDeckRenderer, RampRestHeight);
             animation.RampRestHeight = RampRestHeight;
             animation.RampTransitHeight = RampTransitHeight;
-            animation.Speed = (PlaybackSpeed)Mathf.Clamp(PlayerPrefs.GetInt("AlphaStrike.Animation", 1), 0, 3);
+            animation.Speed = (PlaybackSpeed)Mathf.Clamp(PlayerData.GetInt("AlphaStrike.Animation", 1), 0, 3);
             hud.ConfigureAutomation(AutomationMenu, ToggleAutomationPause, TerminateAutomation);
             hud.ConfigureGeneratedShowcases(ShowGeneratedShowcase);
             hud.ConfigureMapEditor(OpenMapEditor);
@@ -243,6 +243,7 @@ namespace AlphaStrike.Battlefield
                 terrainRoot.SetActive(false);
                 Destroy(terrainRoot);
             }
+            ClearRazgrizPlacements();
             currentSize = size;
             fixture = scenario;
             var scenarioSetup = scenario == BattlefieldFixture.ConstructedArmy ? constructedBattle?.Scenario : null;
@@ -313,6 +314,7 @@ namespace AlphaStrike.Battlefield
                 BattlefieldFixture.Streets or BattlefieldFixture.StreetShowcase => StreetFixture(normal),
                 BattlefieldFixture.WaterBridgeShowcase => WaterBridgeShowcase(normal),
                 BattlefieldFixture.UrbanBridgeShowcase => UrbanFixture(false, overpass: true, showcase: true),
+                BattlefieldFixture.RazgrizShowcase => RazgrizFixture(normal),
                 BattlefieldFixture.UrbanOverpass => UrbanFixture(false, overpass: true),
                 _ => BattlefieldMap.CreateGroundFixture(normal)
             });
@@ -361,7 +363,8 @@ namespace AlphaStrike.Battlefield
                 var top = new Vector3((float)x, tile.Elevation * ElevationStep, (float)z);
                 cell.transform.localPosition = top;
                 cell.transform.localScale = new Vector3(1, top.y - terrainBaseHeight, 1);
-                cell.GetComponent<MeshFilter>().sharedMesh = EditedSurfaceMesh(hex, terrainMesh);
+                var geometry = RenderMeshFor(hex);
+                cell.GetComponent<MeshFilter>().sharedMesh = EditedSurfaceMesh(hex, geometry == mesh ? terrainMesh : geometry);
                 var renderer = cell.GetComponent<MeshRenderer>();
                 SetTerrainMaterials(renderer, hex, tile);
                 evolvingTerrain.Add(hex, renderer);
@@ -378,6 +381,7 @@ namespace AlphaStrike.Battlefield
             CreateStreets();
             if (visualRamps.Count > 0)
                 foreach (var unit in units.Visuals) RestOnBridgeSurface(unit);
+            CreateRazgrizVisuals();
             AttachMapVisualEvents();
             CancelBsp();
             if (editingPreview)
@@ -1450,7 +1454,7 @@ namespace AlphaStrike.Battlefield
         private void CycleSpeed()
         {
             animation.Speed = (PlaybackSpeed)(((int)animation.Speed + 1) % 4);
-            PlayerPrefs.SetInt("AlphaStrike.Animation", (int)animation.Speed);
+            PlayerData.SetInt("AlphaStrike.Animation", (int)animation.Speed);
             units.SetHeatPlayback(animation.Speed);
         }
 
@@ -1881,6 +1885,7 @@ namespace AlphaStrike.Battlefield
             Destroy(highlight);
             if (terrainMesh != mesh) Destroy(terrainMesh);
             Destroy(mesh);
+            Destroy(excavationMesh);
             Destroy(editedExcavation);
             Destroy(fieldworkInk);
             Destroy(border);

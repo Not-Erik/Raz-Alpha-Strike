@@ -49,7 +49,7 @@ namespace AlphaStrike.Battlefield
             ("production", "Other production"), ("spaceport", "Spaceports"), ("repairFacility", "Repair facilities"),
             ("zenithCharge", "Zenith recharge station"), ("nadirCharge", "Nadir recharge station"),
             ("spectralType", "Stellar type"), ("rechargeHours", "Recharge duration (hours)"), ("transitDays", "Transit (days)"),
-            ("hpg", "HPG"), ("hiringHall", "Hiring hall"),
+            ("hpg", "HPG"), ("hiringHall", "Hiring hall"), ("militaryFacility", "Military facility"),
             ("economicTier", "Strategic economy tier (0–6)"), ("garrisonTier", "Garrison tier (0–6)"),
             ("garrisonPv", "Opening garrison PV"), ("regularGarrisonPv", "Regular PV committed to garrison"),
             ("regionalCapital", "Regional capital (true/false)"), ("logisticsHub", "Hub (None/Industrial/Regional/Primary)"),

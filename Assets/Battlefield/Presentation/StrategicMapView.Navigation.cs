@@ -22,6 +22,7 @@ namespace AlphaStrike.Battlefield
         private readonly int daysPerJump;
         private RectTransform presetPanel;
         private Task<StrategicJumpGraph> graphLoading;
+        private Task<(StrategicSimulationState State, StrategicSnapshot Snapshot, IReadOnlyCollection<string> Halls)> opening;
         private StrategicJumpGraph graph;
         private StrategicSystem routeOrigin;
         private StrategicRoute route;
@@ -75,34 +76,87 @@ namespace AlphaStrike.Battlefield
 
         private void TickNavigation()
         {
+            if (opening != null && opening.IsCompleted)
+            {
+                var completed = opening;
+                opening = null;
+                if (!completed.IsCompletedSuccessfully)
+                {
+                    LoadError("Campaign map", completed.Exception);
+                    return;
+                }
+                var result = completed.Result;
+                InstallMilitary(result.State, campaign.Extensions.FirstOrDefault(row => row.Id == CampaignStrategic.Extension).Payload);
+                snapshotMilitaryRevision = military.PoliticalRevision;
+                adaptedHalls = result.Halls;
+                CommitDate(result.Snapshot);
+                return;
+            }
             if (graphLoading == null || !graphLoading.IsCompleted) return;
-            if (graphLoading.IsCompletedSuccessfully) graph = graphLoading.Result;
-            else
+            var completedGraph = graphLoading;
+            graphLoading = null;
+            if (!completedGraph.IsCompletedSuccessfully)
             {
                 routeGraphFailed = true;
-                Debug.LogWarning("Strategic routing unavailable: " + graphLoading.Exception?.GetBaseException().Message);
+                LoadError("Jump routes", completedGraph.Exception);
+                return;
             }
-            graphLoading = null;
-            if (graph != null && campaign != null && RefreshMilitary())
+            graph = completedGraph.Result;
+            if (campaign == null)
             {
-                snapshotMilitaryRevision = -1;
-                ApplyDate(CampaignCalendar.FirstDay(campaign.Month));
+                if (snapshot != null)
+                {
+                    RefreshConnections();
+                    RefreshRoute();
+                    ShowSystem();
+                }
+                return;
             }
-            RefreshConnections();
-            RefreshRoute();
-            ShowSystem();
+
+            // Unity resources must be read here. The expensive state and territory calculations use only managed data.
+            try
+            {
+                strategicRules = new CampaignStrategic(atlas.Catalog, graph);
+                var cache = StrategicAtlasCache.For(atlas);
+                var state = campaign;
+                var rules = strategicRules;
+                var locations = campaignLocations = campaignCatalog == null ? null : cache.Locations(campaignCatalog, historyPolicy);
+                loadingText.text = "Preparing campaign map…";
+                opening = Task.Run(() =>
+                {
+                    var data = ReadMilitary(state, rules);
+                    var map = cache.CampaignSnapshot(state, data);
+                    var halls = locations?.AdaptedHalls(state.Month) ?? Array.Empty<string>();
+                    return (data, map, halls);
+                });
+            }
+            catch (Exception error) when (ArmyLibrary.FileError(error))
+            {
+                LoadError("Campaign map", error);
+            }
         }
 
-        private bool Navigable(StrategicSystem system) => system.Connector ||
-            snapshot.Ownership[system.Id].State != StrategicOwnership.Undiscovered;
+        private bool Navigable(StrategicSystem system) => system.Connector || !snapshot.IsUndiscovered(system.Id);
+
+        private StrategicSnapshot routeDate;
+        private StrategicSystem previousOrigin, previousDestination;
 
         private void RefreshRoute()
         {
-            route = atlas != null && graph != null && routeOrigin != null && selected != null
+            if (campaign != null)
+                routeOrigin = atlas?.Systems.GetValueOrDefault(campaign.LocationSystemId);
+            if (routeDate == snapshot && routeOrigin == previousOrigin && selected == previousDestination && graph != null) return;
+            routeDate = graph == null ? null : snapshot;
+            previousOrigin = routeOrigin;
+            previousDestination = selected;
+            route = snapshot != null && graph != null && routeOrigin != null && selected != null && (campaign == null || selected != routeOrigin)
                 ? graph.Find(routeOrigin.Id, selected.Id, Navigable) : null;
-            routeFrom.interactable = graph != null && selected != null && Navigable(selected);
-            clearRoute.interactable = routeOrigin != null;
-            frameRoute.interactable = route?.Jumps > 0;
+            if (campaign == null)
+            {
+                routeFrom.interactable = graph != null && selected != null && Navigable(selected);
+                clearRoute.interactable = routeOrigin != null;
+                frameRoute.interactable = route?.Jumps > 0;
+            }
             RefreshRouteMesh();
             markersDirty = true;
         }
@@ -156,7 +210,7 @@ namespace AlphaStrike.Battlefield
                 {
                     var position = WorldPoint(route.Nodes[i]);
                     if (i > 0) mesh.Line(WorldPoint(route.Nodes[i - 1]), position, color, 1.8f);
-                    mesh.Diamond(position, color, i == 0 ? 5 : 3);
+                    if (route.Nodes[i].Connector) mesh.Diamond(position, color, 3);
                 }
             }
             renderer.Route(mesh);
@@ -176,7 +230,7 @@ namespace AlphaStrike.Battlefield
 
         private void ShowPresets()
         {
-            if (atlas == null || presetPanel != null) return;
+            if (snapshot == null || presetPanel != null) return;
             var choices = LoadHistoricalPresets();
             presetPanel = HudWidgets.Rect(root, "Historical preset dialog");
             HudWidgets.Fill(presetPanel);

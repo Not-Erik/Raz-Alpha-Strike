@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-25 - Miniature assignments
+
+Reviewed the private automatic model tables across the full catalog. Added variant sculpt selection, screened substitutes for compatible silhouettes and movement, and preserved model-bound paint across changes to automatic assignments. Database and campaign previews use the same resolution as deployed units. Unsupported matches retain their existing fallback.
+
+## 2026-12-25 - Strategic map responsiveness
+
+Fixed a destroyed selection that interrupted the map update after dismissing a popup. Scrollbar clicks stay inside the picker. Accelerated catalog loading, moved campaign preparation off the main thread and cached dated markers, discovery and hiring data. Added loading errors and preserved the return to contract settlement during asynchronous map opening.
+
+## 2026-12-25 - Campaign hiring coverage
+
+Added deterministic C-rated offices to eligible territories without a qualifying hall, with dated capital preference and a public hiring suspension for the Draconis Combine. Dated Federated Commonwealth equipment queries use eligible parent listings when the entire native era list is missing. Preserved source records and the save format.
+
+## 2026-12-24 - Campaign acceptance fixes
+
+Military starts prefer stations with a reachable opponent for Orders. Shared faction IDs display their catalog names. Equipment search accepts full designations, refit choices respect local eligibility and the painter returns to Units. Campaign rows reflow with UI scale. Mission preparation and timing forecasts now use the same PV as scoring for unpriced scenario reinforcements.
+
+## 2026-12-24 - Campaign finances and faction standing
+
+Added a monthly cash forecast with expandable maintenance and transaction history, separate mercenary loan reviews and military requisition status. Factions now shows historical standing, local emblems and the effects of reputation on markets, contracts and credit. The forecast uses the settlement projection without changing save formats or economic rules.
+
 ## 2026-12-22 - BattleMech miniature heights and team bases
 
 Fixed total heights for the four BattleMech classes across the battlefield and previews. Added a paired BLUFOR/REDFOR scale showcase. Dark team colors on the beveled bases complement the existing emissive front face, which now serves as the tactical facing marker.
@@ -217,7 +237,6 @@ Migrated recognized placeholder appearances on load, retired the old atlas and v
 ## 2026-12-18 - Modular pilot portraits
 
 Integrated the local 108-variant portrait collection with mask-based URP recoloring, compatible randomized appearances, linked hair layers and non-destructive headgear. The pilot editor keeps the preview visible while scrolling through appearance controls. Army and tactical cards reuse cached composites. The existing army JSON and legacy portrait data remain supported.
-
 
 ## 2026-12-18 - Army Builder alignment, filtering and named saves
 
@@ -557,6 +576,10 @@ Renamed the custom hex terrain subscriber to avoid Unity's reserved Terrain call
 ## 2026-12-18 - Army Builder card grid
 
 Replaced the roster list with responsive cards, isolated interactive miniature previews, independent expansion and three scrollable SUA rows. The compact header and settings expose the existing PV, BSP, force and unit operations without changing their rules.
+
+## 2026-12-18 - Razgriz terrain integration
+
+Registered the private base-less FBX catalog, generated three-level prefabs, and added a playable showcase for paved connections, multi-hex and stacked buildings, glazing, linked ruins and a recessed excavation. Existing grid, rules and bridge scenarios remain in place.
 
 ## 2026-12-19 - Phase 4A utility movement AI
 

@@ -106,8 +106,9 @@ namespace AlphaStrike.Battlefield
         private int discardedAmmunitionPoints;
         public bool HeatOnly { get; private set; }
         public int DesignationRolls => RollCount(method);
-        public int MaximumHeat => Math.Min(2, Defense.Resolve(0, 0, method == AttackMethod.Standard ?
-            (HeatRating.Minimal ? 1 : HeatRating.Points) : Allocation.Heat).Heat);
+        public int MaximumHeat => Math.Min(2, Defense.Resolve(0, 0, LimitInfernoHeat(method == AttackMethod.Standard ?
+            (HeatRating.Minimal ? 1 : HeatRating.Points) : Allocation.Heat)).Heat);
+        internal int LimitInfernoHeat(int heat) => Mode == WeaponMode.Inferno ? Math.Min(2, heat) : heat;
         public bool HasCompetingDesignation => heatRollLimit > 0 && FlakRating.Points > 0 &&
             (long)FlakRating.Points + heatRollLimit > RollCount(AttackMethod.MultipleAttackRolls);
         public bool FlakAvailable => method == AttackMethod.Standard ? FlakRating.Points > 0 || FlakRating.Minimal : Allocation.Flak > 0;

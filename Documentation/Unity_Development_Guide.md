@@ -426,7 +426,7 @@ Run the full AlphaStrike.Battlefield Edit and Play suites from the live Editor t
 
 ## Reports
 
-Write all generated reports under `D:/UnityDev/Reports`. Keep the existing Desktop shortcut and update its target when publishing a validated local build.
+Write all generated reports under `D:/UnityDev/Reports`. For local Windows x64 builds, use a separate output directory and name the executable `AlphaStrike.exe`. After Unity reports a successful build with no errors, the Windows Editor updates the existing Desktop `AlphaStrike.lnk` target and working directory through `Tools/Update-DesktopShortcut.ps1`. It preserves the icon and launch arguments. Check the shortcut during the startup smoke test. For separately validated artifacts, pass the executable path to the script with `-Executable`.
 
 ## Phase 2H.2 validation
 

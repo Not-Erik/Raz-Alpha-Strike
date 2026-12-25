@@ -455,6 +455,35 @@ namespace AlphaStrike.Battlefield
         }
 
         [Test]
+        public void AdjacentAbilityCaptionsHaveSpaceBeforeTheFirstCanvasLayout()
+        {
+            var canvas = new GameObject("Army ability canvas", typeof(Canvas));
+            try
+            {
+                var tags = new UnitAbilityTags((RectTransform)canvas.transform, "Army SUA scroll", _ => { }, _ => { }, true);
+                tags.Add("SUA", new[] { new AbilityTag("IF1", "Indirect"), new AbilityTag("REAR1/1/-", "Rear") });
+                HudWidgets.Place(tags.Root, 0, 0, 184, 102);
+                tags.LayoutThreeLines(184, 102);
+                Canvas.ForceUpdateCanvases();
+                var buttons = tags.Root.GetComponentsInChildren<Button>();
+                Assert.That(buttons, Has.Length.EqualTo(2));
+                foreach (var button in buttons)
+                {
+                    var label = button.GetComponentInChildren<HudText>();
+                    label.ForceMeshUpdate();
+                    Assert.That(label.rectTransform.rect.width, Is.GreaterThanOrEqualTo(label.preferredWidth), button.name);
+                }
+                var first = (RectTransform)buttons[0].transform;
+                var second = (RectTransform)buttons[1].transform;
+                Assert.That(second.anchoredPosition.x, Is.GreaterThan(first.anchoredPosition.x + first.rect.width));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(canvas);
+            }
+        }
+
+        [Test]
         public void ArmyAbilityWheelIsHandledByItsOwnScrollRect()
         {
             var canvas = new GameObject("Army nested scroll canvas", typeof(Canvas));

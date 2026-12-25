@@ -66,7 +66,7 @@ namespace AlphaStrike.Battlefield
             yield return null;
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             view.Animation.Speed = PlaybackSpeed.Instant;
-            var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
+            var pieces = Object.FindObjectsByType<UnitPiece>();
             var infantry = pieces.Single(piece => piece.State.Definition.Id == "inf-test");
             var armor = pieces.Single(piece => piece.State.Definition.Id == "ba-test");
             Assert.That(infantry.transform.Find("Model pivot/Infantry helmet"), Is.Not.Null);
@@ -105,7 +105,7 @@ namespace AlphaStrike.Battlefield
 
             var view = Object.FindAnyObjectByType<BattlefieldView>();
             view.Animation.Speed = PlaybackSpeed.Instant;
-            var pieces = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None);
+            var pieces = Object.FindObjectsByType<UnitPiece>();
             var passenger = pieces.Single(piece => piece.State.Definition.Id == "inf-test");
             var carrier = pieces.Single(piece => piece.State.Definition.Id == "transport-test");
             var exit = passenger.State.Position;
@@ -156,7 +156,7 @@ namespace AlphaStrike.Battlefield
             for (int i = 0; i < 21 && phase.text.Contains("Movement"); i++)
                 Assert.That(view.CombatShortcut(true), Is.True);
             Assert.That(phase.text, Does.Contain("Combat"));
-            var tank = Object.FindObjectsByType<UnitPiece>(FindObjectsSortMode.None)
+            var tank = Object.FindObjectsByType<UnitPiece>()
                 .Single(piece => piece.State.Definition.Id == "ground-tracked");
             view.SelectUnit(tank, 3);
             Assert.That(view.Hud.PressAction(1), Is.True);

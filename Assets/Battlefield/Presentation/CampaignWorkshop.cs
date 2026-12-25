@@ -198,6 +198,20 @@ namespace AlphaStrike.Battlefield
                 return issue;
             });
 
+        internal ICampaignMonthlyRule Paint(Guid id, string asset, string scheme) =>
+            UnitAction(id, (project, state, data, unit, condition, equipment) =>
+            {
+                var selected = MechGameplayVisuals.RosterAsset(equipment.Definition, unit.ModelId, unit.PaintAssetId, unit.PaintSchemeId);
+                if (string.IsNullOrWhiteSpace(scheme) || !DatabaseOverrides.ValidAssetId(asset) ||
+                    MechGameplayVisuals.AssetIdFor(equipment.Definition, selected) != asset)
+                    return "The miniature or paint scheme is unavailable.";
+                unit.PaintAssetId = asset;
+                unit.PaintSchemeId = scheme;
+                project.SetRoster(state.Units.Select(row => row.Id == id ? unit : row).ToArray(), state.Pilots);
+                project.Record("paint", "Painted " + equipment.Name, id.ToString("N"));
+                return null;
+            });
+
         private static void StartJob(CampaignMonthContext project, WorkshopUnit condition, string label, string target = null)
         {
             string activity = "workshop-" + condition.UnitId.ToString("N");

@@ -33,7 +33,7 @@ namespace AlphaStrike.Battlefield
     {
         public Guid Id;
         public Guid? PilotId;
-        public string VariantId, ModelId, PaintSchemeId;
+        public string VariantId, ModelId, PaintSchemeId, PaintAssetId;
     }
 
     public struct CampaignFactionStanding

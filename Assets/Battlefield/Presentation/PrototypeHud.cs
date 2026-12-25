@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 using static AlphaStrike.Battlefield.HudIcons;
 
@@ -124,10 +123,7 @@ namespace AlphaStrike.Battlefield
             this.select = select;
             this.focus = focus;
             if (EventSystem.current == null)
-            {
-                var inputs = new GameObject("Battlefield input", typeof(EventSystem), typeof(InputSystemUIInputModule));
-                inputs.transform.SetParent(parent, false);
-            }
+                BattlefieldUiInput.Create("Battlefield input", parent);
             var obj = new GameObject("Battlefield HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             obj.transform.SetParent(parent, false);
             canvas = obj.GetComponent<Canvas>();
@@ -1028,8 +1024,13 @@ namespace AlphaStrike.Battlefield
 
         private void SetDrawer(Drawer target)
         {
-            if (open != target) ResetScenarioSearch();
-            if (target != Drawer.CampaignSaves) { pendingCampaignSlot = null; pendingCampaignAtlas = null; }
+            if (open != target)
+            {
+                ResetScenarioSearch();
+                pendingCampaignSlot = null;
+                pendingCampaignAtlas = null;
+                continueCandidates = null;
+            }
             if (target != Drawer.BattleSaves) saveConfirmation = null;
             open = target;
             if (target == Drawer.Main)
@@ -1088,6 +1089,10 @@ namespace AlphaStrike.Battlefield
             drawerCursor = 0;
             drawerTitle.text = open switch
             {
+                Drawer.LoadGame => "Load Game",
+                Drawer.LeaveBattle => "Leave battle",
+                Drawer.SettingsReset => "Reset settings",
+                Drawer.ExitConfirm => "Exit game",
                 Drawer.Log => "Event / combat log",
                 Drawer.Information => "Unit information",
                 Drawer.Explanation => "Explanation",
@@ -1333,19 +1338,19 @@ namespace AlphaStrike.Battlefield
 
         private static float ReadHudScale()
         {
-            if (PlayerPrefs.HasKey(ScaleSetting))
-                return Mathf.Clamp(PlayerPrefs.GetFloat(ScaleSetting, MinHudScale), MinHudScale, MaxHudScale);
-            if (!PlayerPrefs.HasKey(LegacyScaleSetting)) return MinHudScale;
-            float migrated = Mathf.Clamp(PlayerPrefs.GetFloat(LegacyScaleSetting, ReferenceHudScale) / ReferenceHudScale,
+            if (PlayerData.HasKey(ScaleSetting))
+                return Mathf.Clamp(PlayerData.GetFloat(ScaleSetting, MinHudScale), MinHudScale, MaxHudScale);
+            if (!PlayerData.HasKey(LegacyScaleSetting)) return MinHudScale;
+            float migrated = Mathf.Clamp(PlayerData.GetFloat(LegacyScaleSetting, ReferenceHudScale) / ReferenceHudScale,
                 MinHudScale, MaxHudScale);
-            PlayerPrefs.SetFloat(ScaleSetting, migrated);
+            PlayerData.SetFloat(ScaleSetting, migrated);
             return migrated;
         }
 
         private void ChangeScale(float amount)
         {
             userScale = Mathf.Clamp(userScale + amount, MinHudScale, MaxHudScale);
-            PlayerPrefs.SetFloat(ScaleSetting, userScale);
+            PlayerData.SetFloat(ScaleSetting, userScale);
             screenWidth = 0;
             UpdateLayout();
         }

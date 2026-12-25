@@ -37,6 +37,8 @@ namespace AlphaStrike.Battlefield
             campaignRoster ??= new ArmyBuilderView(canvasRect, browserCatalog, () => CampaignCreation.RosterRules, null,
                 () => campaignCreation.Show(true), foundCampaign: FoundCampaign);
             campaignRoster.RosterPainter = OpenRosterPainter;
+            string planet = campaignCreation.Atlas.Result.Systems[start.System].NameAt(CampaignCalendar.FirstDay(start.Month));
+            campaignRoster.SetCampaignLocation(planet);
             campaignRoster.ConfigureCampaign(start);
             campaignCreation.Show(false);
             armyBuilder = campaignRoster;
